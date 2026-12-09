@@ -12,3 +12,8 @@ tags ending in `-test.N` are test builds.
   drives). The source list is read from TestDisk's own `Makefile.am`, and the generated
   `config.h` is checked against the one TestDisk's autotools build makes
   (`tools/check_config_parity.py`, `tools/build_stock_testdisk.sh`).
+- Feature map: every TestDisk, PhotoRec and fidentify menu entry, scripting keyword and
+  command-line option now has a place in Salvor (`docs/feature-map.yaml`), every PhotoRec file
+  format has a category (`docs/format-categories.yaml`), and every point where the core would
+  talk to a terminal is listed for a hook (`docs/ui-sites.yaml`). `tools/check_feature_map.py`
+  fails when TestDisk adds something Salvor hasn't placed.

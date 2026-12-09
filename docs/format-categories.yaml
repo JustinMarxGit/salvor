@@ -1,0 +1,400 @@
+# Salvor's grouping of PhotoRec's file formats, for Deep scan → File types.
+#
+# Upstream has no grouping, so Salvor keeps its own. tools/check_feature_map.py (CI)
+# fails when PhotoRec adds a format that isn't listed here, or when this file lists one
+# that upstream removed.
+#
+# formats: <file_hint name>: <category>, or a list when a format covers several kinds of
+# file (riff is avi, wav and cdr). Keys are file_hint_t names from file_list.c, not
+# extensions: upstream reuses extensions (sit is both Mikron images and StuffIt).
+# The comment on each line is the format's extension and upstream description.
+# "other" is for formats upstream doesn't describe well enough to place.
+
+categories:
+  photos: Photos & camera RAW
+  video: Video
+  audio: Audio & music
+  documents: Documents & e-books
+  email: Email, contacts & messages
+  archives: Archives, backups & disk images
+  databases: Databases & accounting
+  design: Design, 3D & CAD
+  code: Code
+  system: System, browser & program files
+  security: Passwords, keys & encrypted files
+  games: Games
+  science: Science, medical & devices
+  filesystem: Filesystem structures
+  custom: Your own signatures
+  other: Other
+
+formats:
+  # ---- Photos & camera RAW
+  bmp: photos                           # bmp  BMP bitmap image
+  bpg: photos                           # bpg  Better Portable Graphics image
+  cam: photos                           # cam  Casio QV Digital Camera Image
+  crw: photos                           # crw  Canon Raw picture
+  ctg: photos                           # ctg  Canon catalog
+  dpx: photos                           # dpx  Cineon image file/SMTPE DPX
+  dsc: photos                           # dsc  Nikon dsc
+  exr: photos                           # exr  OpenEXR
+  gif: photos                           # gif  Graphic Interchange Format
+  info: photos                          # info  ZoomBrowser Thumbnail info
+  jpg: photos                           # jpg  JPG picture
+  mrw: photos                           # mrw  Minolta Raw picture
+  orf: photos                           # orf  Olympus Raw Format picture
+  pct: photos                           # pct  Macintosh Picture
+  pcx: photos                           # pcx  PCX bitmap image
+  png: photos                           # png  Portable/JPEG/Multiple-Image Network Graphics
+  pnm: photos                           # pnm  Netpbm (PBM/PGM/PPM)
+  qkt: photos                           # qkt  Apple QuickTake 100
+  raf: photos                           # raf  Raw Fujifilm picture
+  raw: photos                           # raw  Contax picture RAW
+  rdc: photos                           # rdc  Rollei picture
+  rw2: photos                           # rw2  Panasonic/Leica RAW
+  sit: photos                           # sit  Mikron image
+  tiff: photos                          # tif  Tag Image File Format and some raw file formats (pef/nef/dcr/sr2/cr2)
+  wdp: photos                           # wdp  JPEG XR
+  x3f: photos                           # x3f  Sigma/Foveon X3 raw picture
+  x3i: photos                           # x3i  Sigma/Foveon X3 raw picture
+  xv: photos                            # xv  XV thumbnail image
+  # ---- Video
+  ari: video                            # ari  ARRI Raw Video
+  asf: [video, audio]                   # asf  ASF, WMA, WMV: Advanced Streaming Format used for Audio/Video
+  axp: video                            # axp  Pinnacle Studio
+  bdm: video                            # bdm  AVHCD index
+  bvr: video                            # bvr  Blue Iris DVR
+  cpi: video                            # cpi  AVCHD Clip Information
+  dad: video                            # dad  Micae DVR
+  dv: video                             # dv  DIF Digital Video
+  fcp: video                            # fcp  Final Cut Pro
+  flv: video                            # flv  Macromedia
+  ifo: video                            # ifo  DVD Video manager or title set
+  m2ts: video                           # m2ts  Blu-ray MPEG-2
+  mkv: video                            # mkv  Matroska
+  mlv: video                            # mlv  Magic Lantern Video
+  mov: video                            # mov  mov/mp4/3gp/3g2/jp2
+  mov_mdat: video                       # mov/mdat  Recover mdat atom as a separate file
+  mpg: video                            # mpg  Moving Picture Experts Group video
+  mpl: video                            # mpl  AVHCD playlist
+  mxf: video                            # mxf  Material Exchange Format
+  r3d: video                            # r3d  RED r3d camera
+  riff: [video, audio, design]          # riff  RIFF audio/video: wav, cdr, avi
+  swf: video                            # swf  Macromedia Flash (Compiled)
+  tivo: video                           # TiVo  TiVo video record
+  ts: video                             # ts  MPEG transport stream (TS)
+  veg: video                            # veg  Sony Vegas
+  wnk: video                            # wnk  Wink
+  wtv: video                            # wtv  Windows Media Center TV
+  # ---- Audio & music
+  aif: audio                            # aif  Audio Interchange File Format
+  all: audio                            # all  Cubase Song file: .all
+  als: audio                            # als  Ableton Live Sets
+  amr: audio                            # amr  Adaptive Multi-Rate
+  ape: audio                            # ape  Monkey's Audio compressed format
+  au: audio                             # au  Sun/NeXT audio data
+  caf: audio                            # caf  Core Audio Format
+  ds2: audio                            # ds2  Digital Speech Standard v2
+  dss: audio                            # dss  Digital Speech Standard
+  exs: audio                            # exs  Apple Logic
+  flac: audio                           # flac  FLAC audio
+  flp: audio                            # flp  Fruity Loop
+  fxp: audio                            # fxp  FX Preset files
+  gp5: audio                            # gp5  Guitar Pro 4 & 5
+  gpx: audio                            # gpx  Guitar Pro 6
+  gsm: audio                            # gsm  Group Speciale Mobile GSM 06.10
+  it: audio                             # it  Impulse Tracker
+  itunes: audio                         # itu  iTunes
+  logic: audio                          # logic  Apple Logic Studio
+  lso: audio                            # lso  Logic Platinum File
+  mid: audio                            # mid  MIDI Musical Instrument Digital Interface
+  mp3: audio                            # mp3  MP3 audio (MPEG ADTS, layer III, v1)
+  mus: audio                            # mus  Finale Music Score
+  ogg: audio                            # ogg  OGG audio
+  ptb: audio                            # ptb  PowerTab
+  ptf: audio                            # ptf  Pro Tools session File
+  ra: audio                             # ra  Real Audio
+  rm: audio                             # rm  Real Audio
+  rns: audio                            # rns  Reason Audio File
+  rx2: audio                            # rx2  Zotope RX 2, Audio Repair Software file
+  ses: audio                            # ses  Cool Edit/Adobe Audition session
+  shn: audio                            # shn  Shorten audio file
+  sib: audio                            # sib  Sibelius
+  tg: audio                             # tg  Tux Guitar 1.2
+  vdj: audio                            # vdj  VirtualDJ
+  wv: audio                             # wv  WavPack, Hybrid Lossless Wavefile Compressor
+  x4a: audio                            # x4a  Yamaha-YSFC
+  xm: audio                             # xm  FastTrackerII Extended Module
+  # ---- Documents & e-books
+  apa: documents                        # apa  APA Style Helper
+  chm: documents                        # chm  MS Windows HtmlHelp Data
+  cwk: documents                        # cwk  AppleWorks
+  djv: documents                        # djv  DjVu
+  doc: documents                        # doc  Microsoft Office Document (doc/xls/ppt/vsd/...), 3ds Max, MetaStock, Wilcom ES
+  dvi: documents                        # dvi  TeX DVI
+  fasttxt: documents                    # tx?  Text files with header: rtf,xml,xhtml,mbox/imm,pm,ram,reg,sh,slk,stp,jad,url
+  gp2: documents                        # gp2  Gobe Productive Document
+  lit: documents                        # lit  Microsoft ITOL/ITLS
+  max: documents                        # max  PaperPort
+  mobi: documents                       # mobi  Mobi e-book
+  njx: documents                        # njx  NJStar Document
+  one: documents                        # one  Microsoft OneNote
+  pap: documents                        # pap  Papyrus word file
+  pdf: documents                        # pdf  Portable Document Format, Adobe Illustrator
+  ps: documents                         # ps  PostScript or Encapsulated PostScript document
+  pzh: documents                        # pzh  Presto
+  txt: [documents, code]                # txt  Other text files: txt,html,asp,bat,C,jsp,perl,php,py/emlx... scripts
+  wks: documents                        # wks  Lotus 1-2-3
+  wpd: documents                        # wpd  Corel Documents
+  # ---- Email, contacts & messages
+  addressbook: email                    # ab  MAC Address Book
+  dovecot: [email, security]            # dovecot  dovecot encrypted files
+  edb: email                            # edb  Exchange Database
+  imb: email                            # imb  Incredimail
+  nk2: email                            # nk2  Outlook Nickfile
+  nsf: email                            # nsf  Lotus Notes
+  pst: email                            # pst  Outlook (pst/wab/dbx)
+  sqm: email                            # sqm  Windows Live Messenger Log File
+  vmg: email                            # vmg  Nokia Text Message
+  # ---- Archives, backups & disk images
+  7z: archives                          # 7z  7zip archive file
+  a: archives                           # a  Unix Archive/Debian package
+  ace: archives                         # ace  ACE archive
+  arj: archives                         # arj  ARJ archive
+  bac: archives                         # bac  Bacula backup
+  bkf: archives                         # bkf  MS Backup file
+  bz2: archives                         # bz2  bzip2 compressed data
+  cab: archives                         # cab  Microsoft Cabinet archive
+  compress: archives                    # cp_  MS compress file (SZDD)
+  cow: archives                         # cow  Qemu Image
+  dar: archives                         # dar  dar archive
+  dim: archives                         # diskimage  SunPCI Disk Image
+  dump: archives                        # dump  Dump/Restore archive
+  e01: archives                         # e01  Encase
+  fbf: archives                         # fbf  SymBackup
+  gho: archives                         # gho  Ghost
+  gi: archives                          # gi  Roxio Creator
+  gz: archives                          # gz  gzip compressed data
+  hdr: archives                         # hdr  InstallShield
+  hds: archives                         # hds  Parallels disk image
+  iso: archives                         # iso  ISO
+  lz: archives                          # lz  lzip compressed file
+  lzh: archives                         # lzh  lzh/LArc archive
+  lzo: archives                         # lzo  lzo archive
+  mig: archives                         # mig  Windows Migration Backup
+  pa: archives                          # pa  PowerArchiver
+  par2: archives                        # par2  parchive
+  rar: archives                         # rar  Rar archive
+  rpm: archives                         # rpm  RPM package
+  spf: archives                         # spf  ShadowProtect
+  stuffit: archives                     # sit  StuffIt Archive
+  tar: archives                         # tar  tar archive
+  tib: archives                         # tib  Acronis True Image
+  v2i: archives                         # v2i  v2i backup
+  vdi: archives                         # vdi  Virtual desktop infrastructure 1.1
+  vib: archives                         # vib  Veeam Incremental Backup
+  vmdk: archives                        # vmdk  VMWare
+  wim: archives                         # wim  Windows imaging (WIM) image
+  xar: archives                         # xar  xar archive
+  xz: archives                          # xz  xz Archive
+  zip: [archives, documents]            # zip  zip archive including OpenOffice and MSOffice 2007
+  # ---- Databases & accounting
+  1cd: databases                        # 1cd  Russian Finance 1C:Enterprise 8
+  accdb: databases                      # accdb  Access Data Base
+  ahn: databases                        # ahn  Ahnenblatt
+  atd: databases                        # atd  Agelong Tree Database/Abs0luteDatabase
+  berkeley: databases                   # db  Berkeley DB (Little Endian)
+  dbf: databases                        # dbf  DBase 3, prone to false positive
+  dmp: databases                        # dmp  Oracle Dump (export)
+  fbk: databases                        # fbk  Microsoft Dynamics NAV (MS Navision)
+  fdb: databases                        # fdb  Microsoft Dynamics NAV (MS Navision)
+  fob: databases                        # fob  Microsoft Dynamics NAV (MS Navision)
+  fp5: databases                        # fp5  File Maker Pro
+  fp7: databases                        # fp7  File Maker Pro
+  fs: databases                         # fs  Zope
+  hr9: databases                        # hr9  Heredis - Genealogy
+  ibd: databases                        # ibd  InnoDB database file
+  ldf: databases                        # ldf  Microsoft SQL Server Log Data File
+  mdb: databases                        # mdb  Access Data Base
+  mdf: databases                        # mdf  Microsoft SQL Server Master Database File
+  myo: databases                        # myo  Mind Your Own Business
+  mysql: databases                      # MYI  MySQL (myi/frm)
+  paf: databases                        # paf  Personal Ancestral File
+  pgdump: databases                     # dump  Postgresql Binary Dump
+  qbb: databases                        # qbb  Quickbooks (qbb/qbw)
+  qdf: databases                        # qdf  Quicken
+  sdw: databases                        # sdw  Microsoft Jet DB / Sage Simply Accounting database
+  sgcta: databases                      # sgcta  Ciel
+  sqlite: databases                     # sqlite  SQLite
+  steuer2014: databases                 # steuer2014  Steuer 2014/...
+  tax: databases                        # tax  Turbo Tax
+  # ---- Design, 3D & CAD
+  3dm: design                           # 3dm  Rhino / openNURBS
+  3ds: design                           # 3ds  3d Studio
+  abr: design                           # abr  Adobe Brush
+  acb: design                           # acb  Adobe Color Book
+  ado: design                           # ado  Adobe Duotone Options
+  afdesign: design                      # afdesign  afdesign
+  amd: design                           # amd  AlphaCAM (amd/amt/atd/att)
+  aseprite: design                      # aseprite  LibreSprite/Aseprite .ase/.aseprite Files.
+  asl: design                           # asl  Adobe Layer Style
+  asm: design                           # asm  Pro/ENGINEER Assembly
+  binvox: design                        # binvox  Binvox Voxel File
+  blend: design                         # blend  blender
+  c4d: design                           # c4d  Cinema 4d
+  catdrawing: design                    # catdrawing  CATIA
+  cdt: design                           # cdt  cdl/cdt/cdd Concept Draw
+  che: design                           # che  Compucon EOS Design File
+  clip: design                          # clip  Clip Studio Paint
+  cm: design                            # comicdoc  Comic Life
+  csh: design                           # csh  Adobe Custom shapes
+  drw: design                           # drw  Pro/ENGINEER Drawing
+  drw2: design                          # drw  Designer DRW file
+  dst: design                           # dst  Tajima
+  dwg: design                           # dwg  AutoCAD
+  dxf: design                           # dxf  Drawing Interchange File
+  emf: design                           # emf  Windows Enhanced MetaFile
+  fbx: design                           # fbx  Kaydara 3D file
+  fh10: design                          # fh10  Macromedia Freehand 10
+  fh5: design                           # fh5  Macromedia Freehand 5
+  freeway: design                       # freeway  Freeway 5 Pro
+  frm: design                           # frm  Pro/ENGINEER Drawing Form
+  hm: design                            # hm  HyperMesh, structural analysis software
+  icc: design                           # icc  Color profiles
+  icns: design                          # icns  Apple Icon Image
+  ico: design                           # ico  Windows Icon
+  indd: design                          # indd  InDesign File
+  lxo: design                           # lxo  lxo/lwo 3d model
+  mb: design                            # mb  Maya
+  mcd: design                           # mcd  VectorWorks
+  mdp: design                           # mdp  MediBang Paint Pro
+  mfg: design                           # mfg  Pro/ENGINEER Manufacturing
+  mk5: design                           # mk5  Custom CAD-CAM
+  oci: design                           # oci  OpenCanvas Image
+  pcb: design                           # pcb  PCB Wizard
+  plt: design                           # plt  Gerber Graphix Advantage
+  prt: design                           # prt  Pro/ENGINEER Model
+  psb: design                           # psb  Adobe Photoshop Image
+  psd: design                           # psd  Adobe Photoshop Image
+  psf: design                           # psf  Print Shop
+  psp: design                           # psp  Paint Shop Pro Image File
+  qxd: design                           # qxd  QuarkXpress Document
+  skd: design                           # skd  AutoSketch drawing
+  skp: design                           # skp  SketchUp
+  snag: design                          # snag  Snagit
+  stl: design                           # stl  Stereolithography CAD (Binary format)
+  studio: design                        # studio  Silhouette Cameo cutting machine
+  tph: design                           # tph  Pro/ENGINEER ToolPath
+  tpl: design                           # tpl  Adobe Tool Preset
+  ttf: design                           # ttf  TrueType Font
+  vfb: design                           # vfb  FontLab
+  wmf: design                           # wmf  Microsoft Windows Metafile
+  woff: design                          # woff  Web Open Font Format
+  wpb: design                           # wpb  OpenCanvas
+  xcf: design                           # xcf  Gimp XCF File
+  z2d: design                           # z2d  ZeroCad
+  zcode: design                         # zcode  Zortrax 3D printing
+  zpr: design                           # zpr  ZBrush
+  # ---- Code
+  class: code                           # class  Java Class
+  dex: code                             # dex  Dalvik
+  pyc: code                             # pyc  Python Compiled Script
+  res: code                             # res  Microsoft Visual Studio Resource file
+  xpt: code                             # xpt  Mozilla XPCOM Type Library
+  # ---- System, browser & program files
+  apple: system                         # apple  AppleSingle/AppleDouble
+  dat: [system, databases]              # dat  IE History, Glavna Knjiga account data
+  ds_store: system                      # DS_Store  Apple Desktop Services Store
+  elf: system                           # elf  Executable and Linking Format
+  evt: system                           # evt  Windows Event Log
+  evtx: system                          # evtx  Microsoft Event Log
+  exe: system                           # exe  MS Windows executable
+  http: system                          # http  HTTP Cache
+  journal: system                       # journal  Systemd journal
+  jsonlz4: system                       # jsonlz4  Mozilla bookmarks
+  lnk: system                           # lnk  MS Windows Link
+  pcap: system                          # pcap  tcpdump capture file
+  pf: system                            # pf  Windows prefetch file
+  plist: system                         # plist  Apple binary property list
+  prc: system                           # prc  PalmOS application
+  prd: system                           # prd  Paessler PRTG
+  reg: system                           # reg  Windows Registry
+  torrent: system                       # torrent  Torrent
+  tz: system                            # tz  Timezone info
+  win: system                           # win  Opera preferences
+  # ---- Passwords, keys & encrypted files
+  axx: security                         # axx  AxCrypt
+  bfa: security                         # bfa  Blowfish Advanced CS
+  ecryptfs: security                    # eCryptfs  Encrypted file by eCryptfs
+  filevault: security                   # sparseimage  Filevault
+  gpg: security                         # gpg  OpenPGP/GPG (Partial support)
+  jks: security                         # jks  Java Keystore
+  kdb: security                         # kdb  KeePassX
+  kdbx: security                        # kdbx  KeePassX
+  key: security                         # key  Synology AES key
+  luks: security                        # luks  LUKS encrypted file
+  pfx: security                         # pfx  PKCS#12 keys
+  rfp: security                         # rfp  RoboForm
+  rvl: security                         # rvl  Revelation password
+  sdsk: security                        # sdsk  SafeHouse virtual disk
+  vault: security                       # vault  McAfee Anti-Theft/FileVault
+  wallet: security                      # wallet  Armory and multibit wallets
+  xml: security                         # xml  Symantec encrypted xml files
+  # ---- Games
+  d2s: games                            # d2s  Diablo II
+  ess: games                            # ess  Skyrim Savegame
+  fds: games                            # fds  fwNES Disk Image (with header)
+  fm: games                             # fm  Football Manager
+  fos: games                            # fos  Fallout 4 Savegame
+  gam: games                            # gam  Games Factory
+  gm6: games                            # gm*  Game Maker (4.3 - 8.1)
+  maxis: games                          # maxis  Maxis games (ie. The Sims)
+  mfa: games                            # mfa  The Games Factory Multimedia Fusion Files
+  nds: games                            # nds  Nintendo DS Game ROM Image
+  nes: games                            # nes  iNES/iNES 2.0 ROM image
+  plr: games                            # plr  Terraria Player File
+  save: games                           # save  Assassin's Creed II
+  wad: games                            # wad  Doom
+  wld: games                            # wld  Terraria world
+  xsv: games                            # xsv  XBOX GTA San Andreas Save File
+  # ---- Science, medical & devices
+  dbn: science                          # dbn  DriftBox
+  dcm: science                          # dcm  Digital Imaging and Communications in Medicine (DICOM)
+  ddf: science                          # ddf  Didson Data File
+  dta: science                          # dta  SPSS
+  fcs: science                          # fcs  Flow Cytometry Standard 3.0
+  fit: science                          # fit  Flexible & Interoperable Data Transfer / Garmin track file
+  fits: science                         # fits  Flexible Image Transport System
+  fwd: science                          # fwd  FRWD Sports Computer
+  gct: science                          # gct  XFI Electronic Fuel Injection Systems
+  hdf: science                          # hdf  Hierarchical Data Format 4
+  hdf5: science                         # h5  Hierarchical Data Format 5
+  mat: science                          # mat  Matlab
+  nd2: science                          # nd2  NIS-Elements
+  pdb: science                          # pdb  Protein Data Bank data
+  pds: science                          # pds  Reson - Sonar Data
+  shp: science                          # shp  ESRI Shapefile
+  snz: science                          # snz  Olfaction SeeNez odorama
+  sp3: science                          # sp3  Sisporto SP3/SPM
+  spe: science                          # spe  WinSpec bitmap image
+  spss: science                         # sav  SPSS (Statistical Package for the Social Sciences) saved data
+  xfi: science                          # xfi  XFI Electronic Fuel Injection Systems
+  # ---- Filesystem structures
+  dir: filesystem                       # fat  FAT subdirectory
+  ext2_fs: filesystem                   # ext2  ext2/ext3/ext4 Filesystem
+  ext2_sb: filesystem                   # ext  ext2/ext3/ext4 Superblock
+  fat: filesystem                       # fat  FAT
+  hfsp: filesystem                      # hfsp  HFS+/HFSX
+  mft: filesystem                       # mft  NTFS MFT record
+  xfs: filesystem                       # xfs  xfs structure
+  # ---- Your own signatures
+  sig: custom                           # custom  Own custom signatures
+  # ---- Other
+  bim: other                            # bim  Broadcast Interface Module
+  bin: other                            # bin  DINO
+  DB: other                             # DB  (no upstream description)
+  dvr: other                            # dvr  RT60
+  idx: other                            # idx  RT60
+  msa: other                            # msa  Mensura
+  pzf: other                            # pzf  GraphPrism 4
+  wee: other                            # wee  weecast

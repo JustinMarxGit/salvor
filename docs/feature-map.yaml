@@ -1,0 +1,1088 @@
+# Where every TestDisk, PhotoRec and fidentify feature lives in Salvor.
+#
+# This file is the source of truth for the feature checklist of each milestone, for
+# Ctrl K search (titles, terms and upstream names) and for the "Writes to disk" and
+# "Expert" tags. tools/check_feature_map.py runs in CI. It fails when an upstream menu
+# entry, /cmd keyword or command-line flag isn't listed here, or when this file names
+# one that upstream removed.
+#
+# features[]
+#   id         unique: <area>.<name>
+#   title      plain name, as shown in the app and in search
+#   place      where it lives: tab → section. Settings holds defaults only; the value for
+#              one disk is set on that disk's tabs.
+#   milestone  M1–M6, from the plan's build order
+#   status     planned | in-progress | done (done needs engine and test)
+#   writes     true if it changes the source disk: red button, staged, Review dialog
+#   expert     true if it only shows in Expert mode
+#   platforms  only when it isn't on both linux and windows
+#   terms      extra search words: TestDisk/PhotoRec names, keys, file names
+#   up         what it covers upstream:
+#                menu:<file>:<array>:<key>       a MenuItem entry
+#                cmd:<keyword>                   a /cmd scripting keyword
+#                flag:<tool>:<name>              a command-line flag
+#                manual:<tool>:<screen>:<what>   anything without a menu entry: keys,
+#                                                questions, files. Not checked by the
+#                                                tool, so keep these accurate by hand.
+#   engine     engine request that does it (added when built)
+#   test       test that proves it (added when built)
+#   note       what a builder needs to know
+#
+# not_applicable[]: upstream items Salvor has no use for, and why.
+#
+# Upstream: cgsecurity/testdisk @ 16568935 (7.3-WIP). Behaviour notes cite its files.
+
+features:
+
+# ---- Sources panel ------------------------------------------------------------------
+- id: sources.drives
+  title: Drives
+  place: Sources → Drives
+  milestone: M1
+  status: planned
+  terms: [disk selection, select disk, Proceed]
+  up: [manual:testdisk:args:device, manual:photorec:args:device,
+       menu:tdisksel.c:menuMain:O, menu:pdiskseln.c:menuMain:O]
+  note: >-
+    Choosing a drive in the panel replaces Proceed in both tools' disk lists. Linux
+    enumeration comes from sysfs (fork patch), so nvme10+, mmcblk10+ and nbd appear.
+
+- id: sources.volumes
+  title: Volumes (drive letters)
+  place: Sources → Volumes
+  milestone: M1
+  status: planned
+  platforms: [windows]
+  terms: [/all, drive letter]
+  up: [flag:testdisk:all, flag:photorec:all]
+  note: >-
+    Upstream lists a drive letter only when it isn't already listed as a physical drive,
+    unless /all is given (hdaccess.c hd_parse). Salvor always lists every drive letter in
+    its own Volumes group, so /all needs no switch.
+
+- id: sources.images
+  title: Open an image file
+  place: Sources → Images → Open image…
+  milestone: M1
+  status: planned
+  terms: [image, dd, raw, img, E01]
+  up: [manual:testdisk:args:image, manual:photorec:args:image]
+  note: >-
+    Raw/dd and DOSEMU images. E01 arrives with libewf once the licence work lands (plan,
+    Licensing). 4Kn images need the sector-size override in Disk tools → Geometry.
+
+- id: sources.admin
+  title: Grant admin access
+  place: Sources → Grant admin access (also the status bar)
+  milestone: M1
+  status: planned
+  terms: [Sudo, root, administrator, pkexec, UAC]
+  up: [menu:nodisk.c:menuSudo:S, menu:tdisksel.c:menuMain:S, menu:pdiskseln.c:menuMain:S]
+  note: >-
+    Starts the engine broker through pkexec (Linux) or UAC (Windows). Declined or no
+    polkit agent → images-only mode, with the reason shown.
+
+# ---- Overview tab -------------------------------------------------------------------
+- id: overview.drive-facts
+  title: Drive facts
+  place: Overview → Drive
+  milestone: M1
+  status: planned
+  terms: [model, serial number, firmware, sector size, size]
+  up: [manual:testdisk:disk:facts]
+  note: Model, serial, firmware, size, sector size and geometry, as in testdisk /list.
+
+- id: overview.drive-report
+  title: Copy drive report
+  place: Overview → Copy drive report
+  milestone: M1
+  status: planned
+  terms: [/list, -l, -lu, partition list]
+  up: [flag:testdisk:list, flag:testdisk:l, flag:testdisk:lu, cmd:list]
+  note: >-
+    Everything testdisk /list prints: drive facts, HPA/DCO sizes and the partition
+    table, in both size units and sectors (-lu).
+
+- id: overview.table-type
+  title: Partition table type
+  place: Overview → Partition table
+  milestone: M1
+  status: planned
+  terms: [Intel, MBR, EFI GPT, Humax, Mac, None, Sun, XBox, autodetect]
+  up: [manual:testdisk:disk:table-type-detected]
+  note: The detected type, with the reason when it's a guess.
+
+- id: overview.change-table-type
+  title: Change partition table type
+  place: Overview → Partition table → Change…
+  milestone: M2
+  status: planned
+  terms: [Intel, EFI GPT, Humax, Mac, None, Sun, XBox]
+  up: [cmd:ask_type, cmd:partition_i386, cmd:partition_gpt, cmd:partition_humax,
+       cmd:partition_mac, cmd:partition_none, cmd:partition_sun, cmd:partition_xbox,
+       manual:testdisk:disk:table-type-list]
+  note: >-
+    Per disk, used by every tab. Warns against None the way TestDisk does. Needed by
+    Deep scan's partition list, hence M2.
+
+- id: overview.warn-137gb
+  title: 137 GB limit warning
+  place: Overview → Warnings
+  milestone: M1
+  status: planned
+  terms: [LBA48, LBA28, 137 GB]
+  up: [menu:diskcapa.c:menuMain:C, menu:diskcapa.c:menuMain:Q]
+  note: Shown when the drive reports exactly the 28-bit LBA limit (diskcapa.c).
+
+- id: overview.warn-no-write-access
+  title: No write access warning
+  place: Overview → Warnings
+  milestone: M1
+  status: planned
+  terms: [read-only, write access]
+  up: [menu:diskacc.c:menuDiskAccess:C, menu:diskacc.c:menuDiskAccess:Q]
+  note: >-
+    Upstream asks at disk selection. Salvor always opens read-only and asks for write
+    access only inside a commit, so this becomes a note on the tabs that can write.
+
+- id: overview.warn-hidden-sectors
+  title: Hidden sectors (HPA/DCO) warning
+  place: Overview → Warnings
+  milestone: M1
+  status: planned
+  terms: [HPA, DCO, Host Protected Area, Device Configuration Overlay]
+  up: [menu:hiddenn.c:menuHidden:C]
+
+- id: overview.warn-bitlocker
+  title: BitLocker guidance
+  place: Overview → Warnings
+  milestone: M1
+  status: planned
+  terms: [BitLocker, -FVE-FS-, encrypted]
+  note: Salvor's own. Detects the -FVE-FS- signature on a raw partition and explains.
+
+- id: overview.warn-system-disk
+  title: System disk guidance
+  place: Overview → Warnings (and the guided start)
+  milestone: M1
+  status: planned
+  terms: [system disk, boot drive, live USB]
+  note: Salvor's own. Routes to image first, portable Salvor from a USB stick, or a live USB.
+
+# ---- Partitions tab (TestDisk Analyse) ----------------------------------------------
+- id: partitions.analyse
+  title: Check the partition table
+  place: Partitions → Current table
+  milestone: M4
+  status: planned
+  terms: [Analyse, Analyze, structure]
+  up: [menu:tdiskop.c:menuMain:A, cmd:analyze, cmd:analyse]
+  note: Reads the on-disk table and checks its structure before any search.
+
+- id: partitions.quick-search
+  title: Search for lost partitions
+  place: Partitions → Search
+  milestone: M4
+  status: planned
+  terms: [Quick Search, lost partition]
+  up: [menu:tanalyse.c:menuAnalyse:Q]
+  note: >-
+    In /cmd, Quick Search runs after analyse without a keyword. Uses the UI-free search
+    exported by fork patch 2.
+
+- id: partitions.search-controls
+  title: Stop, skip ahead or jump ahead during a search
+  place: Partitions → Search (while running)
+  milestone: M4
+  status: planned
+  terms: [Stop, skip, jump ahead]
+  up: [manual:testdisk:search:stop, manual:testdisk:search:skip,
+       manual:testdisk:search:jump-ahead]
+  note: >-
+    Upstream keys while searching: Enter or s stops (after a confirm), F skips to the
+    next likely spot, + jumps ahead (godmode.c search_part, intrfn.c
+    check_enter_key_or_s).
+
+- id: partitions.deeper-search
+  title: Deeper Search
+  place: Partitions → Results → Deeper Search
+  milestone: M4
+  status: planned
+  terms: [Deeper Search]
+  up: [menu:tpartwr.c:menuWrite:S, cmd:search]
+
+- id: partitions.results
+  title: Results list and partition status
+  place: Partitions → Results
+  milestone: M4
+  status: planned
+  terms: [Primary, Bootable, Logical, Extended, Deleted, P, '*', L, D]
+  up: [manual:testdisk:partition-list:status]
+  note: >-
+    Each row's status cycles like TestDisk's left/right keys; TestDisk's P * L D keys
+    also work. Warnings: disk too small, heads per cylinder, invalid structure.
+
+- id: partitions.browse-found
+  title: Browse files of a found partition
+  place: Partitions → Results → Browse files
+  milestone: M4
+  status: planned
+  terms: [P, list files]
+  up: [manual:testdisk:partition-list:list-files, cmd:list]
+  note: Before anything is written, so the user can tell which result is right.
+
+- id: partitions.change-type
+  title: Change a partition's type
+  place: Partitions → Results → Change type…
+  milestone: M4
+  status: planned
+  terms: [T, partition type, type code, GUID]
+  up: [manual:testdisk:partition-list:type, menu:chgtypen.c:menuType:Q]
+  note: >-
+    Intel hex list, GPT GUID list or filesystem list depending on the table type. Proceed
+    in upstream's type list (chgtypen.c) is typing a code by hand.
+
+- id: partitions.add
+  title: Add a partition by hand
+  place: Partitions → Results → Add partition…
+  milestone: M4
+  status: planned
+  terms: [A, add partition]
+  up: [manual:testdisk:partition-list:add,
+       menu:parti386n.c:menuGeometry:c, menu:parti386n.c:menuGeometry:h,
+       menu:parti386n.c:menuGeometry:s, menu:parti386n.c:menuGeometry:C,
+       menu:parti386n.c:menuGeometry:H, menu:parti386n.c:menuGeometry:S,
+       menu:parti386n.c:menuGeometry:T,
+       menu:partgptn.c:menuGeometry:s, menu:partgptn.c:menuGeometry:S,
+       menu:partgptn.c:menuGeometry:T,
+       menu:partmacn.c:menuGeometry:s, menu:partmacn.c:menuGeometry:S,
+       menu:partmacn.c:menuGeometry:T,
+       menu:partsunn.c:menuGeometry:c, menu:partsunn.c:menuGeometry:C,
+       menu:partsunn.c:menuGeometry:T,
+       menu:partxboxn.c:menuGeometry:s, menu:partxboxn.c:menuGeometry:S,
+       menu:partxboxn.c:menuGeometry:T,
+       "cmd:c,", "cmd:h,", "cmd:s,", "cmd:C,", "cmd:H,", "cmd:S,", "cmd:T,"]
+  note: >-
+    Fields per table type: start/end cylinder-head-sector and type (Intel), start/end
+    sector and type (GPT, Mac, XBox), start/end cylinder and type (Sun). Not
+    expert-only upstream (intrface.c offers A to everyone).
+
+- id: partitions.backup-save
+  title: Save the partition list (backup.log)
+  place: Partitions → Results → Save backup
+  milestone: M4
+  status: planned
+  terms: [Backup, backup.log, B]
+  up: [menu:tanalyse.c:menuAnalyse:B, cmd:backup, flag:testdisk:backup,
+       manual:testdisk:partition-list:save-backup]
+  note: Written to the destination folder, never the source disk.
+
+- id: partitions.backup-load
+  title: Load a saved partition list
+  place: Partitions → Load backup…
+  milestone: M4
+  status: planned
+  terms: [Load, backup.log, L]
+  up: [menu:tload.c:menuLoadBackup:L, manual:testdisk:partition-list:load-backup]
+  note: Merges into the results list. Fork fixes the Humax NULL call on load.
+
+- id: partitions.extended
+  title: Extended partition size (smallest or largest)
+  place: Partitions → Results → Extended partition
+  milestone: M4
+  status: planned
+  terms: [Extd Part, extended, logical]
+  up: [menu:tpartwr.c:menuWrite:E]
+  note: Intel tables only.
+
+- id: partitions.write
+  title: Write partition table
+  place: Partitions → Write…
+  milestone: M4
+  status: planned
+  writes: true
+  terms: [Write, write partition table]
+  up: [menu:tpartwr.c:menuWrite:W, cmd:write, manual:testdisk:write:reboot-notice]
+  note: >-
+    Intel and GPT. Mac, Sun, XBox and Humax say why not. After the commit: kernel
+    re-read (BLKRRPART/BLKPG) instead of upstream's "reboot", and boot-sector repair
+    offered for partitions found through a backup boot sector.
+
+# ---- Files tab (TestDisk List / Undelete) -------------------------------------------
+- id: files.browse
+  title: Browse files and folders
+  place: Files
+  milestone: M3
+  status: planned
+  terms: [List, list files, directory]
+  up: [menu:adv.c:menuAdv:l, menu:fat1x.c:menu_fat1x:L, menu:fat32.c:menu_fat32:L,
+       menu:tntfs.c:menu_ntfs:L, cmd:list, manual:testdisk:file-browser:navigate]
+  note: >-
+    FAT12/16/32, exFAT, NTFS, ext2/3/4. ext on Windows only if libext2fs builds with
+    mingw (plan). Other filesystems: says why and points to Deep scan.
+
+- id: files.deleted
+  title: Show deleted files and NTFS data streams
+  place: Files → Show deleted
+  milestone: M3
+  status: planned
+  terms: [Undelete, h, deleted files, Alternate Data Stream, ADS]
+  up: [menu:adv.c:menuAdv:u, cmd:undelete, manual:testdisk:file-browser:show-deleted]
+  note: >-
+    Deleted entries on FAT, exFAT and ext; Alternate Data Streams on NTFS (h key in
+    dirn.c). Undelete on NTFS opens files.ntfs-undelete instead (adv.c).
+
+- id: files.ntfs-undelete
+  title: Find deleted NTFS files
+  place: Files → Deleted NTFS files
+  milestone: M3
+  status: planned
+  terms: [Undelete, NTFS, deleted, filter, minimum size]
+  up: [menu:adv.c:menuAdv:u, cmd:undelete, cmd:allundelete,
+       manual:testdisk:ntfs-undelete:name-filter, manual:testdisk:ntfs-undelete:min-size,
+       manual:testdisk:ntfs-undelete:reset-filters, manual:testdisk:ntfs-undelete:select,
+       manual:testdisk:ntfs-undelete:copy]
+  note: >-
+    Scans the MFT for deleted records (ntfs_udl.c). Filters by name (f) and minimum
+    size (s); r clears them. allundelete copies them all in /cmd.
+
+- id: files.select
+  title: Select files
+  place: Files → selection
+  milestone: M3
+  status: planned
+  terms: [':', a, select all, F, filter, mark]
+  up: [manual:testdisk:file-browser:select, manual:testdisk:file-browser:select-all,
+       manual:testdisk:file-browser:mark-matching]
+  note: One (:), all (a), or every name containing some text (F toggles their marks).
+
+- id: files.find
+  title: Find a file by name
+  place: Files → Find
+  milestone: M3
+  status: planned
+  terms: [/, f, n, N, find next, find previous]
+  up: [manual:testdisk:file-browser:find]
+
+- id: files.copy
+  title: Copy files out
+  place: Files → Copy to…
+  milestone: M3
+  status: planned
+  terms: [c, C, copy, copy selected, recover files]
+  up: [manual:testdisk:file-browser:copy, manual:testdisk:file-browser:copy-selected,
+       cmd:filecopy]
+  note: >-
+    File, folder or selection to a chosen folder, recreating the tree. Blocked on the
+    source disk. On Linux the copy runs as the user (plan, Privileges).
+
+- id: files.export-list
+  title: Save a list of every file
+  place: Files → Save file list…
+  milestone: M3
+  status: planned
+  terms: [recursive, full path, file list]
+  up: [cmd:recursive, cmd:fullpathname]
+  note: Upstream /cmd lists a whole partition recursively, optionally with full paths (dirpart.c).
+
+- id: files.system-files
+  title: Show NTFS system files
+  place: Files → View → System files
+  milestone: M3
+  status: planned
+  expert: true
+  terms: [$MFT, metadata files]
+  up: [manual:testdisk:file-browser:system-files]
+  note: Upstream lists them when Expert mode is on (adv.c passes expert to dir_partition).
+
+- id: files.treat-as
+  title: Treat as another filesystem
+  place: Files and Repair → Treat as…
+  milestone: M3
+  status: planned
+  terms: [Type, change type, not saved on disk]
+  up: [menu:adv.c:menuAdv:t, cmd:type]
+  note: Temporary. Affects listing and repair only, never written ("not saved on disk").
+
+# ---- Deep scan tab (PhotoRec) -------------------------------------------------------
+- id: deep-scan.start
+  title: Start a deep scan
+  place: Deep scan → Start
+  milestone: M2
+  status: planned
+  terms: [PhotoRec, Search, carve, file recovery]
+  up: [menu:ppartseln.c:menuMain:S, cmd:search]
+
+- id: deep-scan.scope
+  title: Choose what to scan
+  place: Deep scan → Scan
+  milestone: M2
+  status: planned
+  terms: [partition, whole disk]
+  up: [manual:photorec:partition-list:select]
+  note: A partition from the map, or the whole disk.
+
+- id: deep-scan.region
+  title: Scan a region you mark out
+  place: Deep scan → Scan → Custom region…
+  milestone: M2
+  status: planned
+  expert: true
+  terms: [A, region, offset]
+  up: [manual:photorec:partition-list:add-region]
+  note: >-
+    PhotoRec's hidden A key opens the same add-partition dialog as TestDisk's A key
+    (ppartseln.c calls add_partition_ncurses), so it shares partitions.add's form.
+
+- id: deep-scan.ext-mode
+  title: Filesystem is ext2/3/4, or another one
+  place: Deep scan → Options → Filesystem
+  milestone: M2
+  status: planned
+  terms: [ext2/ext3, Other, mode_ext2, skip indirect block]
+  up: [menu:pfree_whole.c:menuMode:E, menu:pfree_whole.c:menuMode:O,
+       menu:phrecn.c:menuOptions:S, cmd:mode_ext2]
+  note: >-
+    One setting upstream asks twice: the ext2/ext3 or Other question (pfree_whole.c)
+    and "ext2/ext3 mode" in Options both set options->mode_ext2. Pre-chosen from the
+    detected filesystem.
+
+- id: deep-scan.free-or-whole
+  title: Free space only, or the whole partition
+  place: Deep scan → Scan
+  milestone: M2
+  status: planned
+  terms: [Free, Whole, unallocated]
+  up: [menu:pfree_whole.c:menuexFAT:F, menu:pfree_whole.c:menuexFAT:W,
+       menu:pfree_whole.c:menuFAT12:F, menu:pfree_whole.c:menuFAT12:W,
+       menu:pfree_whole.c:menuFAT16:F, menu:pfree_whole.c:menuFAT16:W,
+       menu:pfree_whole.c:menuFAT32:F, menu:pfree_whole.c:menuFAT32:W,
+       menu:pfree_whole.c:menuNTFS:F, menu:pfree_whole.c:menuNTFS:W,
+       menu:pfree_whole.c:menuEXT2:F, menu:pfree_whole.c:menuEXT2:W,
+       cmd:freespace, cmd:wholespace]
+  note: Free is offered for FAT, exFAT, NTFS and ext; for others Salvor says why not.
+
+- id: deep-scan.file-types
+  title: Choose file types
+  place: Deep scan → File types
+  milestone: M2
+  status: planned
+  terms: [File Opt, fileopt, everything, enable, disable, formats]
+  up: [menu:ppartseln.c:menuMain:F, cmd:fileopt, cmd:everything, cmd:enable,
+       cmd:disable, manual:photorec:file-types:toggle, manual:photorec:file-types:all-or-none]
+  note: >-
+    All formats in Salvor's categories (docs/format-categories.yaml), with search,
+    presets, All, None and Defaults. Formats are keyed by name, not extension: upstream
+    has duplicate extensions (fat, sit, dump, drw).
+
+- id: deep-scan.file-types-default
+  title: Save file types as the default
+  place: Deep scan → File types → Save as default
+  milestone: M2
+  status: planned
+  terms: [photorec.cfg, b, save settings]
+  up: [manual:photorec:file-types:save, manual:photorec:files:photorec.cfg]
+  note: >-
+    Imports and exports photorec.cfg. The engine is given the file explicitly, never
+    /root/.photorec.cfg (pkexec sets HOME=/root).
+
+- id: deep-scan.custom-signatures
+  title: Custom file signatures
+  place: Deep scan → File types → Custom signatures…
+  milestone: M2
+  status: planned
+  terms: [photorec.sig, signature, magic bytes]
+  up: [manual:photorec:files:photorec.sig]
+  note: Editor for photorec.sig lines (extension, offset, hex or text), passed to the engine explicitly.
+
+- id: deep-scan.paranoid
+  title: Check recovered files (Paranoid)
+  place: Deep scan → Options → Paranoid
+  milestone: M2
+  status: planned
+  terms: [Paranoid, brute force, fragmented, Check JPG files]
+  up: [menu:phrecn.c:menuOptions:P, cmd:paranoid, cmd:paranoid_no, cmd:paranoid_bf]
+  note: No, Yes, or Yes + brute force for fragmented files.
+
+- id: deep-scan.keep-corrupted
+  title: Keep partly recovered files
+  place: Deep scan → Options
+  milestone: M2
+  status: planned
+  terms: [Keep corrupted files, keep_corrupted_file, broken]
+  up: [menu:phrecn.c:menuOptions:K, cmd:keep_corrupted_file, cmd:keep_corrupted_file_no]
+  note: PhotoRec names these files with a b prefix.
+
+- id: deep-scan.low-memory
+  title: Low memory mode
+  place: Deep scan → Options
+  milestone: M2
+  status: planned
+  terms: [Low memory, lowmem]
+  up: [menu:phrecn.c:menuOptions:L, cmd:lowmem]
+
+- id: deep-scan.block-size
+  title: Block size and offset
+  place: Deep scan → Options → Block size
+  milestone: M2
+  status: planned
+  expert: true
+  terms: [blocksize, cluster size, offset]
+  up: [menu:pblocksize.c:menuBlocksize:B, menu:pblocksize.c:menuBlocksize:S,
+       menu:pblocksize.c:menuBlocksize:5, menu:pblocksize.c:menuBlocksize:1,
+       menu:pblocksize.c:menuBlocksize:2, menu:pblocksize.c:menuBlocksize:4,
+       menu:pblocksize.c:menuBlocksize:8, menu:pblocksize.c:menuBlocksize:7,
+       menu:pblocksize.c:menuBlocksize:3, menu:pblocksize.c:menuBlocksize:6,
+       menu:pblocksize.c:menuBlocksize:0, menu:pblocksize.c:menuBlocksize:A,
+       menu:pblocksize.c:menuBlocksize:C, menu:pblocksize.c:menuBlocksize:M,
+       "cmd:blocksize,"]
+  note: Automatic by default; upstream asks after the block-size pass in Expert mode (phrecn.c).
+
+- id: deep-scan.fat-unformat
+  title: Unformat a FAT filesystem
+  place: Deep scan → Options
+  milestone: M2
+  status: planned
+  expert: true
+  terms: [unformat, FAT, formatted]
+  up: [cmd:status=unformat, manual:photorec:start:unformat-question]
+  note: Upstream asks "Try to unformat a FAT filesystem" in Expert mode (phrecn.c, fat_unformat.c).
+
+- id: deep-scan.ext-group
+  title: Limit to one ext block group
+  place: Deep scan → Options
+  milestone: M2
+  status: planned
+  expert: true
+  terms: [ext2_group, ext2_inode, block group, inode]
+  up: ["cmd:ext2_group,", "cmd:ext2_inode,"]
+  note: A group by number, or the group that holds an inode. /cmd only upstream.
+
+- id: deep-scan.leftover-data
+  title: Save leftover data (image_remaining.dd)
+  place: Deep scan → Options
+  milestone: M2
+  status: planned
+  expert: true
+  terms: [image_remaining.dd, unknown data]
+  up: [manual:photorec:end:image-remaining]
+  note: Upstream asks at the end of an Expert mode scan (phrecn.c).
+
+- id: deep-scan.destination
+  title: Where to save recovered files
+  place: Deep scan → Destination
+  milestone: M2
+  status: planned
+  terms: [/d, recup_dir, destination, output folder]
+  up: [flag:photorec:d, manual:photorec:destination:folder]
+  note: >-
+    Blocked on the source disk, with a free-space check. PhotoRec's layout is kept:
+    recup_dir.N, 500 files per folder, f<sector>.ext.
+
+- id: deep-scan.progress
+  title: Scan progress
+  place: Deep scan (while running) and Activity
+  milestone: M2
+  status: planned
+  terms: [sector map, ETA, logjson, files found]
+  up: [flag:photorec:logjson, manual:photorec:search:progress]
+  note: >-
+    Pass, sector X of Y, files found, elapsed, ETA, live counts per type, sector map,
+    newest files. Fed by PhotoRec's JSON log.
+
+- id: deep-scan.stop
+  title: Stop a scan
+  place: Deep scan → Stop
+  milestone: M2
+  status: planned
+  terms: [Stop, abort]
+  up: [manual:photorec:search:stop]
+  note: Asks whether to keep progress to resume later.
+
+- id: deep-scan.resume
+  title: Resume an interrupted scan
+  place: Deep scan → Resume (listed per drive)
+  milestone: M2
+  status: planned
+  terms: [photorec.ses, session, continue the recovery]
+  up: [menu:phrecn.c:menuMain:C, menu:phrecn.c:menuMain:Q, manual:photorec:files:photorec.ses,
+       cmd:status=find_offset, cmd:status=unformat, cmd:status=ext2_on,
+       cmd:status=ext2_on_bf, cmd:status=ext2_on_save_everything, cmd:status=ext2_off,
+       cmd:status=ext2_off_bf, cmd:status=ext2_off_save_everything]
+  note: >-
+    The session records the pass it stopped in (the status= keywords) and Salvor
+    resumes there. Salvor keeps sessions in its data folder with the destination,
+    which PhotoRec forgets.
+
+- id: deep-scan.summary
+  title: Scan summary and report
+  place: Deep scan → Summary
+  milestone: M2
+  status: planned
+  terms: [report.xml, DFXML, photorec.log, recovery completed]
+  up: [manual:photorec:end:summary, manual:photorec:files:report.xml]
+  note: >-
+    Why it ended, files per type. Destination full → choose another folder and carry on.
+    Windows "can't create file" → antivirus hint (phrecn.c messages).
+
+# ---- Identify files (fidentify) -----------------------------------------------------
+- id: identify.run
+  title: Identify files
+  place: Disk tools → Identify files (also offered after a Deep scan)
+  milestone: M2
+  status: planned
+  terms: [fidentify, file type, check recovered files]
+  up: [manual:fidentify:args:files]
+  note: Pick files or a folder; shows the detected type of each.
+
+- id: identify.check
+  title: Check whole files
+  place: Disk tools → Identify files → Options
+  milestone: M2
+  status: planned
+  terms: [--check]
+  up: [flag:fidentify:check]
+
+- id: identify.time
+  title: Show the date inside each file
+  place: Disk tools → Identify files → Options
+  milestone: M2
+  status: planned
+  terms: [--time, date, timestamp]
+  up: [flag:fidentify:time]
+
+- id: identify.only-formats
+  title: Limit to chosen formats
+  place: Disk tools → Identify files → Options
+  milestone: M2
+  status: planned
+  terms: [+ext]
+  up: [manual:fidentify:args:+ext]
+
+# ---- Repair tab ---------------------------------------------------------------------
+- id: repair.boot-sectors
+  title: Boot sector check
+  place: Repair → boot sector card per partition
+  milestone: M5
+  status: planned
+  terms: [Boot, boot sector, backup boot sector, superblock, volume header]
+  up: [menu:adv.c:menuAdv:b, cmd:boot, menu:adv.c:menuAdv:s]
+  note: >-
+    Status of the boot sector and its backup, with only the actions that are valid,
+    like TestDisk: FAT, NTFS and exFAT from Boot, HFS/HFS+ from Superblock (adv.c).
+
+- id: repair.boot-to-backup
+  title: Copy the boot sector over its backup
+  place: Repair → boot sector card
+  milestone: M5
+  status: planned
+  writes: true
+  terms: [Org. BS, original boot sector]
+  up: [menu:fat32.c:menu_fat32:O, menu:tntfs.c:menu_ntfs:O, menu:texfat.c:menu_exFAT:O,
+       menu:thfs.c:menu_hfsp:O, cmd:originalfat, cmd:originalntfs, cmd:originalexFAT,
+       cmd:originalhfsp]
+
+- id: repair.backup-to-boot
+  title: Restore the boot sector from its backup
+  place: Repair → boot sector card
+  milestone: M5
+  status: planned
+  writes: true
+  terms: [Backup BS, backup boot sector]
+  up: [menu:fat32.c:menu_fat32:B, menu:tntfs.c:menu_ntfs:B, menu:texfat.c:menu_exFAT:B,
+       menu:thfs.c:menu_hfsp:B, cmd:backupfat, cmd:backupntfs, cmd:backupexFAT,
+       cmd:backuphfsp]
+
+- id: repair.rebuild-boot
+  title: Rebuild the boot sector
+  place: Repair → boot sector card → Rebuild…
+  milestone: M5
+  status: planned
+  writes: true
+  terms: [Rebuild BS, rebuildbs]
+  up: [menu:fat1x.c:menu_fat1x:R, menu:fat32.c:menu_fat32:R, menu:tntfs.c:menu_ntfs:R,
+       cmd:rebuildbs, menu:fat_adv.c:menuSaveBoot:W, menu:ntfs_adv.c:menuSaveBoot:W,
+       cmd:write]
+  note: FAT12/16/32 and NTFS. Preview first (repair.rebuild-preview), then Write.
+
+- id: repair.rebuild-preview
+  title: Preview a rebuilt boot sector
+  place: Repair → Rebuild… → Preview
+  milestone: M5
+  status: planned
+  terms: [Dump, List]
+  up: [menu:fat_adv.c:menuSaveBoot:D, menu:fat_adv.c:menuSaveBoot:L,
+       menu:ntfs_adv.c:menuSaveBoot:D, menu:ntfs_adv.c:menuSaveBoot:L, cmd:dump, cmd:list]
+  note: >-
+    Side-by-side sectors, plus the file list read through the rebuilt sector on the
+    staging disk, before anything is written.
+
+- id: repair.rebuild-expert
+  title: Rebuild settings (FAT and NTFS)
+  place: Repair → Rebuild… → Settings
+  milestone: M5
+  status: planned
+  expert: true
+  terms: [FAT location, cluster size, root cluster, MFT LCN, MFTMirr LCN, sectors per cluster]
+  up: [menu:fat_adv.c:menuSelectFAT:Q, manual:testdisk:rebuild:fat-fields,
+       manual:testdisk:rebuild:ntfs-fields]
+  note: >-
+    FAT: FAT1/FAT2 location, number of FATs, cluster size, root cluster, new root
+    cluster. NTFS: sectors per cluster, MFT and MFTMirr LCN, record size, MFT vs mirror.
+
+- id: repair.dump
+  title: Show the boot sector and its backup
+  place: Repair → boot sector card → Show sectors
+  milestone: M5
+  status: planned
+  terms: [Dump, hex]
+  up: [menu:fat1x.c:menu_fat1x:D, menu:fat32.c:menu_fat32:D, menu:tntfs.c:menu_ntfs:D,
+       menu:texfat.c:menu_exFAT:D, menu:thfs.c:menu_hfsp:D, cmd:dump]
+  note: exFAT shows its 12-sector boot region.
+
+- id: repair.fat-tables
+  title: Repair the FAT
+  place: Repair → boot sector card (FAT)
+  milestone: M5
+  status: planned
+  writes: true
+  terms: [Repair FAT, repairfat, file allocation table]
+  up: [menu:fat1x.c:menu_fat1x:C, menu:fat32.c:menu_fat32:C, cmd:repairfat]
+  note: Upstream labels it "Very Dangerous! Expert only" but offers it in every mode.
+
+- id: repair.init-root
+  title: Reset the FAT root folder
+  place: Repair → boot sector card (FAT12/16)
+  milestone: M5
+  status: planned
+  writes: true
+  expert: true
+  terms: [Init Root, initroot, root directory]
+  up: [menu:fat1x.c:menu_fat1x:I, cmd:initroot]
+  note: Offered only with a valid FAT boot sector and Expert mode on (fat1x.c).
+
+- id: repair.mft
+  title: Repair the MFT from its mirror
+  place: Repair → boot sector card (NTFS)
+  milestone: M5
+  status: planned
+  writes: true
+  terms: [Repair MFT, repairmft, MFT mirror, $MFTMirr]
+  up: [menu:tntfs.c:menu_ntfs:M, menu:ntfs_fix.c:menuMFT:B, menu:ntfs_fix.c:menuMFT:M,
+       cmd:repairmft]
+  note: >-
+    Either direction: MFT from the mirror, or the mirror from the MFT. Upstream can't
+    write this without ncurses (use_MFT is only set there, ntfs_fix.c); the staging
+    disk and hooks fix that.
+
+- id: repair.ext-superblocks
+  title: ext backup superblocks
+  place: Repair → superblock card (ext2/3/4)
+  milestone: M5
+  status: planned
+  terms: [Superblock, fsck, backup superblock, e2fsck -b]
+  up: [menu:adv.c:menuAdv:s, cmd:superblock, manual:testdisk:superblock:fsck-command]
+  note: Lists up to 10 backups with the exact fsck.extN -p -b … -B … command and a copy button.
+
+- id: repair.mbr-code
+  title: Write standard MBR boot code
+  place: Repair → Disk level
+  milestone: M5
+  status: planned
+  writes: true
+  terms: [MBR Code, mbr_code, boot code]
+  up: [menu:tdiskop.c:menuMain:C, cmd:mbr_code]
+  note: Intel tables only (arch->write_MBR_code).
+
+# ---- Create image tab ---------------------------------------------------------------
+- id: image.create
+  title: Create an image
+  place: Create image
+  milestone: M5
+  status: planned
+  terms: [Image Creation, image.dd, copy, clone, bad sectors]
+  up: [menu:adv.c:menuAdv:c, cmd:copy, manual:testdisk:image:file,
+       manual:testdisk:image:append]
+  note: >-
+    A partition, or the whole drive through table type None. Resumes an existing image
+    file (TestDisk's append). Bad areas are skipped 10 MiB at a time, then filled in
+    backwards (dimage.c).
+
+# ---- Disk tools tab -----------------------------------------------------------------
+- id: disk-tools.geometry
+  title: Geometry and sector size
+  place: Disk tools → Geometry
+  milestone: M5
+  status: planned
+  terms: [Geometry, cylinders, heads, sectors, sector size, CHS, 4Kn]
+  up: [menu:tdiskop.c:menuMain:G, menu:ppartseln.c:menuMain:G,
+       menu:geometryn.c:menuGeometry:c, menu:geometryn.c:menuGeometry:h,
+       menu:geometryn.c:menuGeometry:s, menu:geometryn.c:menuGeometry:n,
+       "cmd:geometry,", "cmd:C,", "cmd:H,", "cmd:S,", "cmd:N,"]
+  note: >-
+    Per disk, used by Partitions and Deep scan. Heads 1–255. Changing the sector size
+    is marked dangerous, as upstream does.
+
+- id: disk-tools.delete-table
+  title: Delete the partition table
+  place: Disk tools → Delete partition table…
+  milestone: M5
+  status: planned
+  writes: true
+  terms: [Delete, erase partition table]
+  up: [menu:tdiskop.c:menuMain:D, cmd:delete]
+  note: Intel only (arch->erase_list_part). Two confirmations.
+
+- id: disk-tools.sector-viewer
+  title: Sector viewer
+  place: Disk tools → Sector viewer
+  milestone: M5
+  status: planned
+  terms: [Editor, hex, dump sector, go to sector, LBA]
+  up: [menu:tdiskop.c:menuMain:E, menu:edit.c:menuEditor:C, menu:edit.c:menuEditor:D,
+       menu:edit.c:menuGeometry:c, menu:edit.c:menuGeometry:h, menu:edit.c:menuGeometry:s,
+       menu:edit.c:menuGeometry:l, menu:edit.c:menuDump:P, menu:edit.c:menuDump:N]
+  note: >-
+    TestDisk's hidden Editor (E on the disk menu): go to a CHS or LBA location,
+    previous/next sector, dump to the log. Read-only.
+
+- id: disk-tools.look-at-offset
+  title: Look at an offset
+  place: Disk tools → Look at an offset…
+  milestone: M5
+  status: planned
+  expert: true
+  terms: [addpart, temporary partition]
+  up: [cmd:addpart]
+  note: A temporary partition at a chosen offset, for Files and Repair. /cmd only upstream.
+
+- id: disk-tools.align
+  title: Align partitions
+  place: Disk tools → Options (default in Settings → Partition search)
+  milestone: M4
+  status: planned
+  terms: [align, cylinder boundary, 1 MiB]
+  up: [menu:toptions.c:menuOptions:C, cmd:align, cmd:noalign]
+  note: TestDisk resets its options per disk; Salvor remembers the default.
+
+- id: disk-tools.dump
+  title: Dump essential sectors to the log
+  place: Disk tools → Options (default in Settings → Partition search)
+  milestone: M4
+  status: planned
+  terms: [Dump, /dump]
+  up: [menu:toptions.c:menuOptions:D, cmd:dump, cmd:nodump, flag:testdisk:dump]
+
+- id: disk-tools.os-geometry
+  title: Don't ask the system for geometry
+  place: Disk tools → Options
+  milestone: M5
+  status: planned
+  terms: [/safe, safe]
+  up: [flag:testdisk:safe]
+  note: Skips hd_update_all_geometry (testdisk.c).
+
+- id: disk-tools.direct-io
+  title: Read without the system cache
+  place: Disk tools → Options
+  milestone: M5
+  status: planned
+  platforms: [linux]
+  terms: [/direct, O_DIRECT, direct I/O]
+  up: [flag:testdisk:direct, flag:photorec:direct]
+  note: O_DIRECT only exists on Linux builds (hdaccess.c, #ifdef O_DIRECT).
+
+- id: disk-tools.save-headers
+  title: Save partition headers (header.log)
+  place: Disk tools → Options
+  milestone: M5
+  status: planned
+  terms: [/saveheader, header.log]
+  up: [flag:testdisk:saveheader]
+  note: Saved to the destination folder, never the source disk.
+
+# ---- Command line (salvor-engine) ---------------------------------------------------
+- id: cli.testdisk
+  title: TestDisk command line
+  place: Help → Command line (salvor-engine testdisk)
+  milestone: M5
+  status: planned
+  terms: [/cmd, scripting, testdisk]
+  up: [flag:testdisk:cmd, cmd:noconfirm, "cmd:noconfirm,", flag:testdisk:help,
+       flag:testdisk:h, "flag:testdisk:?", flag:testdisk:version, flag:testdisk:v]
+  note: >-
+    salvor-engine testdisk /list and /cmd with TestDisk's grammar, no terminal.
+    Confirmations are answered only when noconfirm is given.
+
+- id: cli.photorec
+  title: PhotoRec command line
+  place: Help → Command line (salvor-engine photorec)
+  milestone: M5
+  status: planned
+  terms: [/cmd, scripting, photorec]
+  up: [flag:photorec:cmd, flag:photorec:help, flag:photorec:h, "flag:photorec:?",
+       flag:photorec:version, flag:photorec:v]
+
+- id: cli.fidentify
+  title: fidentify command line
+  place: Help → Command line (salvor-engine fidentify)
+  milestone: M5
+  status: planned
+  terms: [fidentify]
+  up: [flag:fidentify:help, flag:fidentify:h, "flag:fidentify:?", flag:fidentify:version,
+       flag:fidentify:v]
+
+# ---- Settings -----------------------------------------------------------------------
+- id: settings.log-file
+  title: Log file
+  place: Settings → Logging
+  milestone: M1
+  status: planned
+  terms: [/log, /logname, /nolog, testdisk.log, photorec.log, Create, Append, No Log]
+  up: [flag:testdisk:log, flag:testdisk:logname, flag:testdisk:nolog, flag:photorec:log,
+       flag:photorec:logname, flag:photorec:nolog, menu:tlog.c:menuLogCreation:C,
+       menu:tlog.c:menuLogCreation:A, menu:tlog.c:menuLogCreation:Q]
+  note: Upstream's Create/Append/No Log question becomes a setting. Logs never go to a source disk.
+
+- id: settings.debug-log
+  title: Debug detail in the log
+  place: Settings → Logging
+  milestone: M1
+  status: planned
+  terms: [/debug, verbose]
+  up: [flag:testdisk:debug, flag:photorec:debug]
+
+- id: settings.expert-mode
+  title: Expert mode
+  place: Settings → General (and the Expert switch in the status bar)
+  milestone: M1
+  status: planned
+  terms: [Expert, expert mode, noexpert]
+  up: [menu:toptions.c:menuOptions:E, menu:phrecn.c:menuOptions:E, cmd:expert,
+       cmd:noexpert]
+  note: >-
+    One switch for both tools. Shows expert-only controls in place, tagged Expert,
+    rather than in another menu.
+
+- id: settings.theme
+  title: Light or dark theme
+  place: Settings → General
+  milestone: M1
+  status: planned
+  terms: [dark mode, appearance]
+  note: Salvor's own. Follows the system by default.
+
+- id: settings.start-screen
+  title: Start screen
+  place: Settings → General
+  milestone: M1
+  status: planned
+  terms: [guided start, what happened, drive list]
+  note: Salvor's own. Guided "What happened?" or straight to the drive list.
+
+- id: settings.read-only
+  title: Read-only mode
+  place: Settings → Safety
+  milestone: M4
+  status: planned
+  terms: [read-only, no writes]
+  note: Salvor's own. Blocks every commit.
+
+# ---- App ----------------------------------------------------------------------------
+- id: app.search
+  title: Search tools and settings
+  place: Title bar (Ctrl K)
+  milestone: M1
+  status: planned
+  terms: [command palette, find setting]
+  note: Built from this file, so every feature here can be found by plain name and by TestDisk/PhotoRec names.
+
+- id: app.activity
+  title: Activity panel
+  place: Activity
+  milestone: M1
+  status: planned
+  terms: [jobs, progress, history, logs]
+  note: Salvor's own. Long jobs keep running while you look elsewhere.
+
+- id: app.review-changes
+  title: Review changes before writing
+  place: Status bar → pending changes
+  milestone: M4
+  status: planned
+  terms: [pending changes, review, staged]
+  note: Salvor's own. Old and new sectors, sectors touched, backup location; then the red Write button.
+
+- id: app.undo-last-write
+  title: Undo last write
+  place: Activity (and the tab that wrote)
+  milestone: M4
+  status: planned
+  terms: [undo, restore, backup sectors]
+  note: Salvor's own. Puts back the original sectors saved before the commit.
+
+- id: app.updates
+  title: Updates
+  place: Settings → Updates
+  milestone: M1
+  status: planned
+  terms: [update, check for updates, test builds, channel, install from file, specific version]
+  note: Salvor's own. Check now, stable or test channel, version history, install from file.
+
+not_applicable:
+
+- reason: >-
+    Paging and leaving: Previous/Next page through a list; Quit, Return and Cancel go
+    back. Salvor's lists scroll and its pages have their own Back and Close.
+  up: [menu:adv.c:menuAdv:q, menu:chgarchn.c:menuOptions:Q,
+       menu:chgtypen.c:menuType:P, menu:chgtypen.c:menuType:N,
+       menu:edit.c:menuEditor:Q, menu:edit.c:menuDump:Q,
+       menu:ext2_sb.c:menuSuperblock:P, menu:ext2_sb.c:menuSuperblock:N,
+       menu:ext2_sb.c:menuSuperblock:Q,
+       menu:fat1x.c:menu_fat1x:P, menu:fat1x.c:menu_fat1x:N, menu:fat1x.c:menu_fat1x:Q,
+       menu:fat32.c:menu_fat32:P, menu:fat32.c:menu_fat32:N, menu:fat32.c:menu_fat32:Q,
+       menu:fat_adv.c:menuSaveBoot:Q, menu:fat_adv.c:menuSelectFAT:P,
+       menu:fat_adv.c:menuSelectFAT:N,
+       menu:intrfn.c:menuDump:P, menu:intrfn.c:menuDump:N, menu:intrfn.c:menuDump:Q,
+       menu:intrfn.c:menuDefault:P, menu:intrfn.c:menuDefault:N,
+       menu:intrfn.c:menuDefault:Q,
+       menu:nodisk.c:menuSudo:Q, menu:ntfs_adv.c:menuSaveBoot:Q, menu:ntfs_fix.c:menuMFT:Q,
+       menu:pdiskseln.c:menuMain:P, menu:pdiskseln.c:menuMain:N, menu:pdiskseln.c:menuMain:Q,
+       menu:phrecn.c:menuOptions:Q, menu:phrecn.c:menuAdv:q, menu:ppartseln.c:menuMain:Q,
+       menu:tanalyse.c:menuAnalyse:P, menu:tanalyse.c:menuAnalyse:N,
+       menu:tdiskop.c:menuMain:Q,
+       menu:tdisksel.c:menuMain:P, menu:tdisksel.c:menuMain:N, menu:tdisksel.c:menuMain:Q,
+       menu:texfat.c:menu_exFAT:P, menu:texfat.c:menu_exFAT:N, menu:texfat.c:menu_exFAT:Q,
+       menu:thfs.c:menu_hfsp:P, menu:thfs.c:menu_hfsp:N, menu:thfs.c:menu_hfsp:Q,
+       menu:tload.c:menuLoadBackup:P, menu:tload.c:menuLoadBackup:N,
+       menu:tload.c:menuLoadBackup:Q,
+       menu:tntfs.c:menu_ntfs:P, menu:tntfs.c:menu_ntfs:N, menu:tntfs.c:menu_ntfs:Q,
+       menu:tpartwr.c:menuWrite:P, menu:tpartwr.c:menuWrite:N, menu:tpartwr.c:menuWrite:Q,
+       menu:tpartwr.c:menuWrite:R]
+
+- reason: >-
+    Dialog buttons (Done, Ok, [ Ok ]) that close a form. Salvor's dialogs have their
+    own OK and Cancel.
+  up: [menu:edit.c:menuGeometry:d, menu:geometryn.c:menuGeometry:q,
+       menu:intrfn.c:menuGeometry:Q, menu:partgptn.c:menuGeometry:d,
+       menu:parti386n.c:menuGeometry:d, menu:partmacn.c:menuGeometry:d,
+       menu:partsunn.c:menuGeometry:d, menu:partxboxn.c:menuGeometry:d,
+       menu:toptions.c:menuOptions:Q]
+
+- reason: >-
+    Menus that only lead to other items, each mapped on its own: TestDisk's Advanced
+    (Filesystem Utils → Files, Repair, Create image), TestDisk's Options (Expert mode,
+    Align, Dump) and PhotoRec's Options (Paranoid, Keep corrupted files, ext2/ext3
+    mode, Expert mode, Low memory).
+  up: [menu:tdiskop.c:menuMain:T, cmd:advanced, menu:tdiskop.c:menuMain:O, "cmd:options,",
+       menu:ppartseln.c:menuMain:O, cmd:options]
+
+- reason: >-
+    /cmd keyword that hands control to the ncurses menus part-way through a script.
+    salvor-engine has no ncurses menus; in the app the same steps are interactive.
+  up: [cmd:inter]
+
+- reason: >-
+    Stops the tools calling setlocale(), which only changes how the ncurses screen
+    draws text. salvor-engine has no ncurses screen and sends UTF-8.
+  up: [flag:testdisk:nosetlocale, flag:photorec:nosetlocale]
