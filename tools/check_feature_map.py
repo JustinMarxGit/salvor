@@ -175,7 +175,9 @@ def extract_ui_sites():
     return sites
 
 
-MILESTONES = {f"M{n}" for n in range(7)} | {"M2b"}   # M2b: Rebuild videos, after M2
+# M2b: Rebuild fragmented files (framework + Matroska), right after M2.
+# R2-R7: more Rebuild formats, built alongside M3-M6.
+MILESTONES = {f"M{n}" for n in range(7)} | {"M2b"} | {f"R{n}" for n in range(2, 8)}
 STATUSES = ("planned", "in-progress", "done")
 PLATFORMS = {"linux", "windows"}
 FEATURE_FIELDS = {"id", "title", "place", "milestone", "status", "writes", "expert",
@@ -191,7 +193,7 @@ def check_feature(feature, fid):
     for field in sorted(set(feature) - FEATURE_FIELDS):
         problems.append(f"feature {fid}: unknown field {field}")
     if feature.get("milestone") and feature["milestone"] not in MILESTONES:
-        problems.append(f"feature {fid}: milestone must be M0-M6 or M2b")
+        problems.append(f"feature {fid}: milestone must be M0-M6, M2b or R2-R7")
     if feature.get("status") and feature["status"] not in STATUSES:
         problems.append(f"feature {fid}: status must be one of {', '.join(STATUSES)}")
     if feature.get("status") == "done":

@@ -21,10 +21,12 @@ desktop interface, and it writes nothing to your drive until you press a clearly
   types, grouped so you can pick "photos" instead of hunting through extensions). On SSDs it
   first checks whether the drive has already erased deleted data, so you don't wait hours for
   nothing.
-- **Rebuild videos** that were split into pieces across the drive, such as long OBS recordings,
-  even when the file's own header and the filesystem's record of it are gone. Pieces are joined
-  only where the video's own checksums prove they belong together, and Salvor shows which parts
-  of each recording came back.
+- **Rebuild fragmented files.** Large files, such as long video recordings, are often stored in
+  hundreds of pieces across the drive. Once the drive's record of where those pieces are has
+  been reused, other tools get back only the first piece. Salvor finds the pieces and joins them
+  where the file's own checksums or structure show they belong together, then shows what came
+  back and what is missing. It starts with MKV and WebM video (such as OBS recordings), then adds
+  photos, documents, other video, audio, archives and databases.
 - **Repair:** rebuild FAT and NTFS boot sectors, fix FAT tables and the NTFS MFT, and find ext
   backup superblocks.
 - **Create an image** of a failing drive first, then recover from the copy.

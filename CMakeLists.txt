@@ -19,7 +19,8 @@ option(SALVOR_BUILD_ENGINE "Build salvor-engine (the TestDisk/PhotoRec core)" ON
 # Off until the four GPL-2.0-only headers in TestDisk are rewritten: libewf is
 # LGPL-3.0-or-later and can't be combined with them. See the plan's Licensing section.
 option(SALVOR_WITH_EWF "Read EnCase (.E01) images through libewf" OFF)
-option(SALVOR_WITH_REISERFS "Browse ReiserFS through libreiserfs (progsreiserfs)" OFF)
+# No ReiserFS file browsing: libreiserfs is unmaintained and ReiserFS left Linux in 6.13.
+# Partition search and Deep scan still handle ReiserFS without it.
 set(SALVOR_UPDATER "self" CACHE STRING
   "How this build updates: self (AppImage, Windows), packaged (distro packages), off")
 set_property(CACHE SALVOR_UPDATER PROPERTY STRINGS self packaged off)

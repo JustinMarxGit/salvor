@@ -1,0 +1,162 @@
+# Rebuilding fragmented and partly overwritten files
+
+Notes for Salvor's **Rebuild fragmented files** feature (Deep scan tab). Milestone M2b builds
+the format-independent part and the first format, Matroska video. Later formats follow in the
+order given under "Other formats".
+
+The method comes from a real recovery in December 2026: OBS recordings, deleted from a 10 TB
+NTFS hard drive, where Recuva, winfr and DMDE found only the first piece of each file. It was
+done with one-off scripts; Salvor makes it a feature and extends it to every format whose
+contents can prove which pieces belong together.
+
+## Why ordinary recovery fails on fragmented files
+
+- **Fragmentation.** A large file on a busy drive is split into many pieces (in that case a
+  ~200 GB recording was in about 400). The filesystem's record of where the pieces are (the
+  NTFS MFT record, the FAT chain, the ext extent tree) is the first thing to be reused after a
+  delete. Undelete tools need that record, and carvers start at a file header and copy forward,
+  so both get the first piece and then unrelated data.
+- **PhotoRec today.** Most of its 353 formats are carved from the header forward. Its Matroska
+  carver (`file_mkv.c`) copies the declared Segment size without looking inside. Its MP4/MOV
+  carver (`file_mov.c`) walks the atoms and can save the media data on its own when the index
+  is lost (`mov/mdat`). Its brute-force mode (`phbf.c`, Paranoid + brute force) can follow a
+  file across fewer than ten pieces, for the dozen or so formats whose carver can tell where the
+  data stops making sense (JPEG, PNG, ZIP, MOV, RIFF and a few more). It tries the blocks that
+  follow one at a time, so it is slow, and it can't join hundreds of pieces.
+- **SSDs with TRIM.** The drive erases deleted blocks within seconds or minutes, and reads of
+  erased blocks return zeros. In that recovery, all 256 GB of an NVMe drive's free space read
+  back as zeros. Nothing can be recovered, so Salvor should say so before a long scan (see
+  "TRIM check").
+- **Overwritten data is gone.** No method brings back blocks that now hold other data. What
+  rebuilding can do is find every piece that survives, prove which ones belong together, and
+  say exactly what is missing.
+
+## The format-independent part (M2b)
+
+The same five steps serve every format. Only the step that proves a join is format-specific.
+
+1. **Catalogue.** Read the free space (the filesystem's allocation bitmap tells where it is;
+   read the whole partition if the filesystem is gone) in large blocks, carrying a few dozen
+   bytes across each block edge. Each format plug-in recognises its own units (a Matroska
+   Cluster, an Ogg page, a ZIP entry, a JPEG segment) and records each one's disk offset, length
+   and what it can check (CRC, timestamp, sequence number). It also keeps every file header it
+   finds. When combined with a normal deep scan this can share its pass over the drive.
+2. **Runs.** Units that follow each other on disk the way they would in a file form a run, a
+   piece of a file that is still in one place.
+3. **Joins.** A run usually ends partway through a unit, because the filesystem put the rest
+   of the file somewhere else. A candidate next run must pass:
+   - **block alignment**, for every format: filesystems move file data in whole blocks (4 KiB
+     on NTFS by default), so the gap between two pieces of one file is a whole number of
+     blocks. A wrong pair passes 1 time in 4,096;
+   - the format's own **proof**: a checksum over the unit that spans the break, a sequence
+     number or timestamp that continues, or a decoder that carries on without error.
+   Joins backed by a checksum are shown as **proven**. Joins that rest on structure alone
+   (sequence numbers, timestamps, an index, a decoder) are shown as **likely**, never as proven.
+4. **Rebuild.** Write the pieces in order, cut at the proven points, under the file's own header
+   or one borrowed from a reference file (same app, same camera, same settings). Drop units
+   whose checks fail. Pieces that are copies of files that still exist are dropped too: they
+   match the reference files unit by unit.
+5. **Report.** Per file: what was recovered and what is missing (time ranges for audio and
+   video, pages or entries for documents), how many pieces, and how each join was proven.
+   Pieces that couldn't be joined to anything are kept and listed, not thrown away.
+
+## Worked example: Matroska (MKV, WebM)
+
+A Matroska file is a header followed by Clusters of about a second of audio and video each.
+Recordings made through ffmpeg's Matroska muxer, which OBS uses, start every Cluster with a
+CRC-32 element and a timestamp:
+
+| Element | Bytes | Notes |
+|---|---|---|
+| EBML header | `1A 45 DF A3` | DocType `matroska` or `webm`; then the Segment (`18 53 80 67`) |
+| Cluster | `1F 43 B6 75` + size (EBML vint) | OBS: about 1 s or 5 MB, whichever comes first |
+| CRC-32 | `BF 84` + 4 bytes | zlib CRC-32 of the rest of the Cluster, stored little-endian |
+| Timestamp | `E7` + size + value | the Cluster's time, in the Segment's timescale (usually ms) |
+| Cues (index) | `1C 53 BB 6B`, then CuePoint `BB` | at the end of a file; rarely survives |
+
+- **Catalogue.** Every Cluster (offset, size, CRC-32, timestamp), every EBML header with its
+  first MiB (Info, Tracks, Duration), every Cues element. That recovery read 826 GB of free
+  space in 89 minutes at about 170 MB/s with Python and numpy; C reading sequentially should
+  run at the drive's own speed. It found about 221,000 Clusters, 10 headers and no usable index.
+- **Runs.** A Cluster continues a run when the next one starts at
+  `offset + 4 + vint_length(size) + size` (1,596 runs there).
+- **Joins.** Alignment: `(start_B − start_A_last − length_A_last) mod block_size == 0`, where
+  `start_A_last` and `length_A_last` are the disk offset and full length of A's last (cut-off)
+  Cluster and `start_B` is the disk offset of B's first whole Cluster. Timestamps: B's first
+  Cluster is between 3 s before and 4 s after A's last one. Checksum: for each block-aligned
+  point where A could have been cut, join the head of A's last Cluster to the tail just before
+  B's first Cluster and check the Cluster's CRC-32. `crc32_combine` over precomputed prefix and
+  suffix CRCs makes each candidate one pass. A wrong join passes about 1 time in 4 billion.
+- **Results there.** 1,158 joins proven by checksum, 330 run ends with no aligned candidate
+  (the rest was overwritten), 108 candidates that failed the checksum. Before using it, the
+  method was run on a recording that still existed and found all 25 of its real break points to
+  the exact byte.
+- **Recordings.** Joined runs form chains. A chain whose timestamps start at 0 is the start of a
+  recording; a surviving header gives its Duration and Tracks. Chains without a header can
+  borrow one.
+- **Copies.** Compare candidate Clusters (timestamp, size, CRC-32) with the same timestamps in
+  recordings that still exist, and drop matches. That recovery found more than 25 copies, and
+  caught a known copy when tested on purpose.
+- **Rebuild.** The header is the recording's own, or one borrowed from a recording with
+  identical Tracks. Set the Segment size to unknown (`01 FF FF FF FF FF FF FF`) and rewrite
+  Duration (a float, in timescale units). Write the runs in order, cut at the proven points,
+  skipping leading Clusters whose timestamps overlap the previous piece. Stop after the last
+  Cluster whose CRC-32 is valid: a cut-off last Cluster made ffmpeg's demuxer read a bogus
+  3.2 GB sample, and the MP4 converted from it wouldn't play. Clusters keep their original
+  timestamps, so players skip gaps and surviving parts stay at their original time.
+- **Outcome there.** One 2 h 41 min recording complete apart from its last ~5 s, and 84% of
+  the part of another recording that was needed.
+- **Without CRC-32 elements** (for example mkvmerge's default output): the same steps with
+  alignment, timestamps and EBML structure only, so joins are "likely".
+
+## Other formats: what proves a join
+
+| Formats | What proves a join | Joins shown as |
+|---|---|---|
+| JPEG | the picture keeps decoding across the break and its rows line up there (no sudden jump in colour); restart markers (`RST0`–`RST7`) continue in order when the camera writes them | likely |
+| ZIP-based: docx, xlsx, pptx, odt, epub, jar, apk, zip | each entry's Deflate stream must keep decoding across the break, and the entry's CRC-32 must match once it ends; the central directory, if found, gives every entry's offset | proven, per entry |
+| PDF | the cross-reference table gives each object's byte offset, and `N 0 obj` must be found exactly there | likely |
+| MP4, MOV, 3GP | the index (`moov`), when it survives, gives every sample's offset and size; H.264/H.265 frames carry length fields that must add up to each sample's size | likely |
+| AVI | RIFF chunk IDs and sizes; the `idx1` index at the end gives offsets | likely |
+| PNG | CRC-32 on every chunk | proven |
+| Ogg (Vorbis, Opus, Theora) | CRC-32 and a sequence number on every page | proven |
+| FLAC | CRC-8 on every frame header, CRC-16 on every frame, frame numbers | proven |
+| MP3 | frame headers that chain by their lengths; CRC-16 when present | likely (the optional CRC-16 covers only the start of each frame) |
+| MPEG-TS, M2TS | a 4-bit continuity counter per stream in every packet, and PCR timestamps | likely |
+| SQLite | page size, the page count in the header, and B-tree pages whose keys must fit between their parent's | likely |
+| gzip, 7z, RAR | decompression must keep going across the break; the CRC-32 of the finished file must match | proven, once the whole file checks out |
+| everything else | no internal check (WAV and other raw audio, text, many proprietary formats) | not rebuilt: PhotoRec recovers each file's first piece, and Save leftover data (Expert) keeps the rest for manual work |
+
+Order after M2b, most-lost first, each shipped with its own tests alongside M3–M6 so v1.0 has
+all of them:
+
+1. **R2** JPEG photos (PhotoRec's brute force tries a few pieces by trial; Salvor adds the
+   catalogue, block alignment and the check that rows line up at each break).
+2. **R3** documents: ZIP-based Office and OpenDocument files, and PDF.
+3. **R4** camera video: MP4, MOV, 3GP and AVI (index rebuild from a reference video already
+   comes with M2b's Fix a video file).
+4. **R5** PNG, Ogg, FLAC and MP3.
+5. **R6** MPEG-TS and M2TS.
+6. **R7** SQLite, gzip, 7z and RAR.
+
+## TRIM check (M2)
+
+Before a deep scan, sample a few thousand free blocks. If they all read back as zeros and the
+drive reports TRIM support (Linux: `/sys/block/<dev>/queue/discard_max_bytes` above 0; Windows:
+`IOCTL_STORAGE_QUERY_PROPERTY` with `StorageDeviceTrimProperty`), tell the user that deleted
+files on this drive have most likely been erased already. Then point them to other copies:
+backups, cloud sync, a NAS, or an editor's cache files. In that recovery, a video editor's
+audio cache survived on the SSD after the video itself was gone.
+
+## Tests
+
+For each format: make files with the usual tools, write them into a test image in shuffled,
+block-aligned pieces with some pieces overwritten, then delete them. Then:
+
+- every unbroken chain is rebuilt byte for byte, and every missing part is reported;
+- the output opens in the format's usual tools (ffprobe and frames at set times for video,
+  `unzip -t` and LibreOffice for documents, image decoders for photos);
+- no wrong joins across a large corpus of unrelated files on one image;
+- deliberate copies of files that still exist are dropped;
+- joins shown as "proven" always are: a test corrupts one byte across a break and expects the
+  join to be refused.

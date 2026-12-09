@@ -82,7 +82,9 @@ The configure output lists what it found.
 | libuuid | new GUIDs when writing a GPT partition table |
 | iconv | file name conversion on exFAT and NTFS (built into glibc on Linux) |
 | libewf | E01 images. Off (`-DSALVOR_WITH_EWF=ON`) until the licence work in the plan is done |
-| libreiserfs | ReiserFS file browsing. Off (`-DSALVOR_WITH_REISERFS=ON`): the library is unmaintained |
+
+ReiserFS file browsing isn't built: its library, libreiserfs, is unmaintained, and ReiserFS left
+Linux in 6.13. Partition search and Deep scan still handle ReiserFS.
 
 ## Checks CI runs
 

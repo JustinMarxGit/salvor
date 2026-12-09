@@ -11,7 +11,8 @@
 #   title      plain name, as shown in the app and in search
 #   place      where it lives: tab → section. Settings holds defaults only; the value for
 #              one disk is set on that disk's tabs.
-#   milestone  M1–M6, or M2b (Rebuild videos, right after M2), from the plan's build order
+#   milestone  from the plan's build order: M1–M6; M2b (Rebuild fragmented files with
+#              Matroska, right after M2); R2–R7 (more Rebuild formats, alongside M3–M6)
 #   status     planned | in-progress | done (done needs engine and test)
 #   writes     true if it changes the source disk: red button, staged, Review dialog
 #   expert     true if it only shows in Expert mode
@@ -634,47 +635,69 @@ features:
   note: >-
     Salvor's own. Samples free blocks; when they read back as zeros on a drive that
     supports TRIM, says deleted files there are most likely gone before the user starts a
-    long scan, and points to other copies. docs/research/video-rebuild.md, "TRIM check".
+    long scan, and points to other copies. docs/research/rebuild-fragmented-files.md,
+    "TRIM check".
 
-# ---- Rebuild videos (Salvor's own; PhotoRec can't do this) --------------------------
-- id: video.rebuild-mkv
-  title: Rebuild fragmented MKV and WebM recordings
-  place: Deep scan → Rebuild videos
+# ---- Rebuild fragmented files (Salvor's own; PhotoRec can't do this) ---------------
+# Method and order of formats: docs/research/rebuild-fragmented-files.md. M2b builds the
+# format-independent part and Matroska; R2–R7 add formats alongside M3–M6.
+- id: rebuild.start
+  title: Rebuild fragmented files
+  place: Deep scan → Rebuild fragmented files
   milestone: M2b
   status: planned
-  terms: [fragmented video, partly deleted, partly overwritten, OBS, Matroska, MKV, WebM,
-          recording, reassemble]
+  terms: [fragmented, partly deleted, partly overwritten, reassemble, split file, pieces]
   note: >-
-    Catalogues every Matroska Cluster in free space, joins pieces only where block
-    alignment and the Cluster's own CRC-32 prove the join, and writes playable files.
-    Works without the file's header or filesystem record, which is where PhotoRec and
-    undelete tools stop. docs/research/video-rebuild.md.
+    Reads free space (or the whole partition), catalogues the pieces of each supported
+    format, and joins pieces only where block alignment and the format's own checks
+    agree. Works without the file's header or filesystem record, which is where PhotoRec
+    and undelete tools stop. Formats without internal checks aren't rebuilt.
 
-- id: video.reference-recordings
-  title: Use working recordings as a reference
-  place: Deep scan → Rebuild videos → Reference recordings
+- id: rebuild.matroska
+  title: Rebuild MKV and WebM videos
+  place: Deep scan → Rebuild fragmented files → Video
+  milestone: M2b
+  status: planned
+  terms: [OBS, Matroska, MKV, WebM, recording, Cluster, CRC-32]
+  note: >-
+    Joins Clusters where block alignment, timestamps and the Cluster's CRC-32 agree
+    (proven). Files without CRC-32 elements, such as mkvmerge's default output, are
+    joined on alignment, timestamps and structure (likely).
+
+- id: rebuild.reference-files
+  title: Use working files as a reference
+  place: Deep scan → Rebuild fragmented files → Reference files
   milestone: M2b
   status: planned
   terms: [donor header, same settings, copies, existing recordings]
   note: >-
-    Recordings from the same app or camera that still exist. They lend a header to a
-    recording whose own header is gone, and pieces that turn out to be copies of them
-    are dropped.
+    Files from the same app or camera that still exist. They lend a header to a file
+    whose own header is gone, and pieces that turn out to be copies of them are dropped.
 
-- id: video.coverage-report
-  title: Recovered and missing time ranges
-  place: Deep scan → Rebuild videos → Results
+- id: rebuild.report
+  title: What was recovered and what is missing
+  place: Deep scan → Rebuild fragmented files → Results
   milestone: M2b
   status: planned
-  terms: [coverage, gaps, timeline, how much was recovered]
+  terms: [coverage, gaps, timeline, how much was recovered, proven, likely]
   note: >-
-    Per recording, a timeline of what was recovered and what is missing, the number of
-    pieces, and whether every join was proven by checksum. Gaps keep their original
-    timestamps, so surviving parts stay at their original time.
+    Per file: the recovered and missing parts (time ranges for audio and video, pages or
+    entries for documents), the number of pieces, and whether each join is proven by a
+    checksum or only likely. Video gaps keep their original timestamps.
 
-- id: video.fix-file
+- id: rebuild.leftover-pieces
+  title: Keep pieces that couldn't be joined
+  place: Deep scan → Rebuild fragmented files → Results → Leftover pieces
+  milestone: M2b
+  status: planned
+  terms: [orphan, unjoined, fragments, leftovers]
+  note: >-
+    Pieces of supported formats with no proven or likely neighbour are saved and listed
+    (what they hold, for example a video's time range), not thrown away.
+
+- id: rebuild.fix-video
   title: Fix a video file that won't play
-  place: Deep scan → Rebuild videos → Fix a video file…
+  place: Deep scan → Rebuild fragmented files → Fix a video file…
   milestone: M2b
   status: planned
   terms: [repair video, unplayable, broken, missing index, moov, mdat, untrunc, crashed recording]
@@ -682,6 +705,84 @@ features:
     MKV and WebM: a new header and Duration, cut after the last valid Cluster. MP4 and MOV:
     rebuild the lost index from a reference video from the same device, which also makes
     PhotoRec's mov/mdat pieces playable.
+
+- id: rebuild.jpeg
+  title: Rebuild JPEG photos
+  place: Deep scan → Rebuild fragmented files → Photos
+  milestone: R2
+  status: planned
+  terms: [JPEG, JPG, photo, picture, camera, half grey photo, brute force]
+  note: >-
+    No checksum, so joins are likely, never proven: the picture must keep decoding across
+    the break, its rows must line up there, and restart markers must continue in order.
+    Goes further than PhotoRec's brute force (Paranoid + brute force), which tries a few
+    pieces block by block.
+
+- id: rebuild.documents
+  title: Rebuild Office documents, OpenDocument files and PDFs
+  place: Deep scan → Rebuild fragmented files → Documents
+  milestone: R3
+  status: planned
+  terms: [docx, xlsx, pptx, odt, ods, odp, epub, jar, apk, zip, PDF, Word, Excel, PowerPoint]
+  note: >-
+    ZIP-based files: each entry's Deflate stream must keep decoding across a break, and
+    its CRC-32 must match (proven per entry). PDF: each object must sit where the
+    cross-reference table says (likely).
+
+- id: rebuild.camera-video
+  title: Rebuild MP4, MOV, 3GP and AVI videos
+  place: Deep scan → Rebuild fragmented files → Video
+  milestone: R4
+  status: planned
+  terms: [MP4, MOV, 3GP, AVI, camera, phone, dashcam, moov, mdat, idx1]
+  note: >-
+    Joins are checked against the file's index (moov for MP4 and MOV, idx1 for AVI) when
+    it survives, and against the video frames' length fields otherwise. Likely, not
+    proven: these formats carry no checksums.
+
+- id: rebuild.png
+  title: Rebuild PNG images
+  place: Deep scan → Rebuild fragmented files → Photos
+  milestone: R5
+  status: planned
+  terms: [PNG, screenshot, image, chunk]
+  note: Every PNG chunk has a CRC-32, so joins are proven.
+
+- id: rebuild.audio
+  title: Rebuild Ogg, FLAC and MP3 audio
+  place: Deep scan → Rebuild fragmented files → Audio
+  milestone: R5
+  status: planned
+  terms: [Ogg, Vorbis, Opus, FLAC, MP3, music, voice recording, podcast]
+  note: >-
+    Ogg pages and FLAC frames carry checksums and sequence or frame numbers (proven). MP3
+    frames chain by their lengths (likely).
+
+- id: rebuild.mpeg-ts
+  title: Rebuild MPEG-TS and M2TS videos
+  place: Deep scan → Rebuild fragmented files → Video
+  milestone: R6
+  status: planned
+  terms: [TS, M2TS, MTS, AVCHD, camcorder, TV recording, continuity counter, PCR]
+  note: Joined on each stream's continuity counter and the PCR clock (likely).
+
+- id: rebuild.sqlite
+  title: Rebuild SQLite databases
+  place: Deep scan → Rebuild fragmented files → Databases
+  milestone: R7
+  status: planned
+  terms: [SQLite, database, browser history, chat history, app data]
+  note: Page size, the page count in the header, and B-tree keys that must fit (likely).
+
+- id: rebuild.archives
+  title: Rebuild gzip, 7z and RAR archives
+  place: Deep scan → Rebuild fragmented files → Archives
+  milestone: R7
+  status: planned
+  terms: [gzip, tar.gz, tgz, 7z, 7-Zip, RAR, archive]
+  note: >-
+    Decompression must carry on across each break, and the finished file's CRC-32 must
+    match (proven once the whole file checks out).
 
 # ---- Identify files (fidentify) -----------------------------------------------------
 - id: identify.run

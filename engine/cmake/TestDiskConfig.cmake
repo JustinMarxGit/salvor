@@ -199,13 +199,6 @@ if(SALVOR_WITH_EWF)
   endif()
   _td_define(HAVE_LIBEWF 1)
 endif()
-if(SALVOR_WITH_REISERFS)
-  _td_library(REISERFS reiserfs libreiserfs_get_version TRUE)
-  if(NOT TD_HAVE_LIBREISERFS)
-    message(FATAL_ERROR "SALVOR_WITH_REISERFS is on but libreiserfs wasn't found")
-  endif()
-  _td_define(HAVE_LIBREISERFS 1)
-endif()
 
 # ---- functions -----------------------------------------------------------------------
 # configure.ac checks most functions without extra libraries; a few inside a
