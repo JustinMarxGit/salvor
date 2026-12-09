@@ -37,7 +37,9 @@ jobs:
           update: false
           install: git
           pacboy: >-
-            gcc:p autotools:p libiconv:p
+            gcc:p autotools:p libiconv:p libgcrypt:p
+          # libgcrypt only for its autoconf macro: ntfs-3g's configure.ac calls
+          # AM_PATH_LIBGCRYPT even when crypto is turned off.
 
       - name: libntfs-3g
         if: matrix.lib == 'ntfs-3g'
@@ -69,5 +71,7 @@ jobs:
             || { tail -60 config.log; exit 1; }
           make -j"$(nproc)" -C lib/et
           make -j"$(nproc)" -C lib/uuid
+          # Generated header first: a parallel make compiles before it exists.
+          make -C lib/ext2fs ext2_err.h
           make -j"$(nproc)" -C lib/ext2fs
           ls -l lib/libext2fs.a lib/libcom_err.a lib/libuuid.a
