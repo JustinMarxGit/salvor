@@ -4,7 +4,8 @@
 #   Salvor-<version>-windows-x64         Windows 10/11 portable folder (settings and
 #                                        the log stay beside salvor.exe)
 #
-# Start it from the Actions tab: Test build → Run workflow. Signed releases with
+# Start it from the Actions tab: Test build → Run workflow, and choose which builds
+# (Windows minutes cost double on a private repo). Signed releases with
 # self-updating come from release.yml once the update keys exist.
 #
 # Third-party Actions are pinned by commit SHA; the comment gives the release. The
@@ -13,6 +14,12 @@ name: Test build
 
 on:
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: Which builds to make
+        type: choice
+        options: [both, linux, windows]
+        default: both
 
 permissions:
   contents: read
@@ -20,6 +27,7 @@ permissions:
 jobs:
   appimage:
     name: Linux AppImage
+    if: inputs.platforms != 'windows'
     runs-on: ubuntu-latest
     # The oldest base Salvor supports, so the AppImage runs on older distros too.
     container: ubuntu:22.04
@@ -123,6 +131,7 @@ jobs:
 
   windows:
     name: Windows portable
+    if: inputs.platforms != 'linux'
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:

@@ -12,8 +12,6 @@
 
 EngineClient::EngineClient(QObject *parent) : QObject(parent)
 {
-    AppLog::write(QStringLiteral("Salvor %1 (build %2) starting")
-                      .arg(QCoreApplication::applicationVersion(), QStringLiteral(SALVOR_BUILD_ID)));
     restart();
 }
 

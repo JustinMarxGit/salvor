@@ -9,4 +9,10 @@ if [ "$1" = "--engine" ]; then
     shift
     exec "$HERE/usr/libexec/salvor/salvor-engine" "$@"
 fi
+# Only Qt's X11 display plugin is bundled so far. Qt falls back to it by itself on
+# Wayland, unless the desktop sets QT_QPA_PLATFORM=wayland without a fallback.
+case "${QT_QPA_PLATFORM:-}" in
+    "" | *xcb*) ;;
+    *) export QT_QPA_PLATFORM="$QT_QPA_PLATFORM;xcb" ;;
+esac
 exec "$HERE/usr/bin/salvor" "$@"
