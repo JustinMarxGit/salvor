@@ -27,6 +27,7 @@ function(testdisk_engine_sources src_dir out)
   set(makefile "${src_dir}/Makefile.am")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${makefile}")
   file(READ "${makefile}" mk)
+  string(REPLACE "\r" "" mk "${mk}")     # a Windows checkout may have CRLF line ends
   string(REPLACE "\\\n" " " mk "${mk}")   # join continued lines
 
   set(sources "")

@@ -14,6 +14,7 @@ include(CMakePushCheckState)
 set(TD_CONFIG_DIR "${CMAKE_CURRENT_BINARY_DIR}/testdisk-config")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${TD_ROOT}/configure.ac")
 file(READ "${TD_ROOT}/configure.ac" _td_ac)
+string(REPLACE "\r" "" _td_ac "${_td_ac}")   # a Windows checkout may have CRLF line ends
 
 set(_td_defs "")
 macro(_td_define name value)

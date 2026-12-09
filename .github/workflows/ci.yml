@@ -1,0 +1,125 @@
+# Every push to main and every pull request: build and test salvor-engine on Linux and
+# natively on Windows, and check the feature map and config.h parity.
+#
+#   Linux · Arch          newest toolchain and libraries; also runs the feature-map and
+#                         config.h checks
+#   Linux · Ubuntu 22.04  the AppImage's base system (oldest glibc Salvor supports)
+#   Windows · MSYS2       native mingw-w64 build (UCRT64), so tests can run on Windows
+#
+# Third-party Actions are pinned by commit SHA; the comment gives the release.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/research/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/research/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arch:
+    name: Linux · Arch
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 30
+    steps:
+      - name: Install packages
+        run: >-
+          pacman -Syu --noconfirm --needed
+          git cmake ninja python python-yaml
+          e2fsprogs ntfs-3g libjpeg-turbo zlib util-linux-libs
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Let git read the checkout (the container runs as root, the files aren't root's)
+        run: git config --global --add safe.directory '*'
+
+      - name: Configure
+        run: cmake --preset ci
+      - name: Build
+        run: cmake --build --preset ci
+      - name: Test
+        run: ctest --preset ci
+
+      - name: Every TestDisk feature has a place (feature map)
+        run: python3 -I tools/check_feature_map.py
+
+      - name: config.h matches TestDisk's own autotools build
+        run: |
+          stock=$(tools/build_stock_testdisk.sh "$RUNNER_TEMP/stock")
+          python3 -I tools/check_config_parity.py out/build/ci/engine/testdisk-config/config.h "$stock"
+
+  ubuntu:
+    name: Linux · Ubuntu 22.04
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    timeout-minutes: 30
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git build-essential ninja-build python3-pip \
+            autoconf automake libtool gettext autopoint pkg-config \
+            libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev
+          # 22.04 ships CMake 3.22; the presets need 3.25 or newer.
+          pip3 install --no-cache-dir 'cmake>=3.25'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Let git read the checkout (the container runs as root, the files aren't root's)
+        run: git config --global --add safe.directory '*'
+
+      - name: Configure
+        run: cmake --preset ci
+      - name: Build
+        run: cmake --build --preset ci
+      - name: Test
+        run: ctest --preset ci
+
+      - name: config.h matches TestDisk's own autotools build
+        run: |
+          stock=$(tools/build_stock_testdisk.sh "$RUNNER_TEMP/stock")
+          python3 -I tools/check_config_parity.py out/build/ci/engine/testdisk-config/config.h "$stock"
+
+  windows:
+    name: Windows · MSYS2 UCRT64
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          update: false
+          install: git
+          pacboy: >-
+            gcc:p cmake:p ninja:p zlib:p libjpeg-turbo:p libiconv:p
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Configure
+        run: cmake --preset ci
+      - name: Build
+        run: cmake --build --preset ci
+      - name: Test
+        run: ctest --preset ci
