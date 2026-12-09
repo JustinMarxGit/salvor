@@ -1,0 +1,9 @@
+# Builds go to ~/.cache/salvor (see CMakePresets.json); these are just in case.
+/build/
+/out/
+/dist/
+CMakeUserPresets.json
+*.user
+__pycache__/
+.pytest_cache/
+*.AppImage

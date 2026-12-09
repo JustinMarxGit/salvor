@@ -1,0 +1,4 @@
+[submodule "third_party/testdisk"]
+	path = third_party/testdisk
+	url = https://github.com/JustinMarxGit/testdisk.git
+	branch = salvor-hooks
