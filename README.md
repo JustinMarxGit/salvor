@@ -18,7 +18,13 @@ desktop interface, and it writes nothing to your drive until you press a clearly
 - **Browse a damaged drive and copy files off it**, including recently deleted files on FAT,
   exFAT, NTFS and ext2/3/4.
 - **Deep scan:** recover files by their content when the filesystem is gone (PhotoRec, 350+ file
-  types, grouped so you can pick "photos" instead of hunting through extensions).
+  types, grouped so you can pick "photos" instead of hunting through extensions). On SSDs it
+  first checks whether the drive has already erased deleted data, so you don't wait hours for
+  nothing.
+- **Rebuild videos** that were split into pieces across the drive, such as long OBS recordings,
+  even when the file's own header and the filesystem's record of it are gone. Pieces are joined
+  only where the video's own checksums prove they belong together, and Salvor shows which parts
+  of each recording came back.
 - **Repair:** rebuild FAT and NTFS boot sectors, fix FAT tables and the NTFS MFT, and find ext
   backup superblocks.
 - **Create an image** of a failing drive first, then recover from the copy.

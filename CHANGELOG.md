@@ -17,3 +17,6 @@ tags ending in `-test.N` are test builds.
   format has a category (`docs/format-categories.yaml`), and every point where the core would
   talk to a terminal is listed for a hook (`docs/ui-sites.yaml`). `tools/check_feature_map.py`
   fails when TestDisk adds something Salvor hasn't placed.
+- CI builds and tests the engine on every push: Arch Linux, Ubuntu 22.04 (the base of the Linux
+  AppImage) and Windows (MSYS2). It also runs the feature-map check and compares `config.h` with
+  TestDisk's own build.

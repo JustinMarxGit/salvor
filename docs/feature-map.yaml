@@ -11,7 +11,7 @@
 #   title      plain name, as shown in the app and in search
 #   place      where it lives: tab → section. Settings holds defaults only; the value for
 #              one disk is set on that disk's tabs.
-#   milestone  M1–M6, from the plan's build order
+#   milestone  M1–M6, or M2b (Rebuild videos, right after M2), from the plan's build order
 #   status     planned | in-progress | done (done needs engine and test)
 #   writes     true if it changes the source disk: red button, staged, Review dialog
 #   expert     true if it only shows in Expert mode
@@ -624,6 +624,64 @@ features:
   note: >-
     Why it ended, files per type. Destination full → choose another folder and carry on.
     Windows "can't create file" → antivirus hint (phrecn.c messages).
+
+- id: deep-scan.trim-check
+  title: Check whether deleted data was already erased (TRIM)
+  place: Deep scan → before a scan (and Overview → Warnings)
+  milestone: M2
+  status: planned
+  terms: [TRIM, SSD, NVMe, all zeros, discard, nothing found]
+  note: >-
+    Salvor's own. Samples free blocks; when they read back as zeros on a drive that
+    supports TRIM, says deleted files there are most likely gone before the user starts a
+    long scan, and points to other copies. docs/research/video-rebuild.md, "TRIM check".
+
+# ---- Rebuild videos (Salvor's own; PhotoRec can't do this) --------------------------
+- id: video.rebuild-mkv
+  title: Rebuild fragmented MKV and WebM recordings
+  place: Deep scan → Rebuild videos
+  milestone: M2b
+  status: planned
+  terms: [fragmented video, partly deleted, partly overwritten, OBS, Matroska, MKV, WebM,
+          recording, reassemble]
+  note: >-
+    Catalogues every Matroska Cluster in free space, joins pieces only where block
+    alignment and the Cluster's own CRC-32 prove the join, and writes playable files.
+    Works without the file's header or filesystem record, which is where PhotoRec and
+    undelete tools stop. docs/research/video-rebuild.md.
+
+- id: video.reference-recordings
+  title: Use working recordings as a reference
+  place: Deep scan → Rebuild videos → Reference recordings
+  milestone: M2b
+  status: planned
+  terms: [donor header, same settings, copies, existing recordings]
+  note: >-
+    Recordings from the same app or camera that still exist. They lend a header to a
+    recording whose own header is gone, and pieces that turn out to be copies of them
+    are dropped.
+
+- id: video.coverage-report
+  title: Recovered and missing time ranges
+  place: Deep scan → Rebuild videos → Results
+  milestone: M2b
+  status: planned
+  terms: [coverage, gaps, timeline, how much was recovered]
+  note: >-
+    Per recording, a timeline of what was recovered and what is missing, the number of
+    pieces, and whether every join was proven by checksum. Gaps keep their original
+    timestamps, so surviving parts stay at their original time.
+
+- id: video.fix-file
+  title: Fix a video file that won't play
+  place: Deep scan → Rebuild videos → Fix a video file…
+  milestone: M2b
+  status: planned
+  terms: [repair video, unplayable, broken, missing index, moov, mdat, untrunc, crashed recording]
+  note: >-
+    MKV and WebM: a new header and Duration, cut after the last valid Cluster. MP4 and MOV:
+    rebuild the lost index from a reference video from the same device, which also makes
+    PhotoRec's mov/mdat pieces playable.
 
 # ---- Identify files (fidentify) -----------------------------------------------------
 - id: identify.run
