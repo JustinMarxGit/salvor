@@ -12,9 +12,9 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/research/**"]
+    paths-ignore: ["**.md", "docs/research/**", ".github/workflows/windows-libs.yml"]
   pull_request:
-    paths-ignore: ["**.md", "docs/research/**"]
+    paths-ignore: ["**.md", "docs/research/**", ".github/workflows/windows-libs.yml"]
   workflow_dispatch:
 
 permissions:

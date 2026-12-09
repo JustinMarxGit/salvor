@@ -43,6 +43,8 @@ Not yet. When the first version is out it will be available as a Windows install
 Windows zip, a Linux AppImage, and packages for Arch (AUR), Debian, Ubuntu, Fedora and openSUSE.
 Every copy can update itself to the newest release.
 
+To build from source, see [docs/building.md](docs/building.md).
+
 ## Credits and licences
 
 - **TestDisk and PhotoRec** © Christophe Grenier, [CGSecurity](https://www.cgsecurity.org/),

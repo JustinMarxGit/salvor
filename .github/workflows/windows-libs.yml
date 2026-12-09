@@ -1,0 +1,73 @@
+# Test-build of the libraries TestDisk uses for NTFS and ext2/3/4 file browsing, with
+# mingw-w64 (MSYS2 UCRT64), which has no packages for them. Run by hand from the Actions
+# tab. Its result decides whether the Windows build can browse ext2/3/4 files (plan,
+# "Waiting for Justin" item 3). Once both build, this becomes the cached dependency
+# build that CI uses.
+name: Windows libraries
+
+on:
+  workflow_dispatch:
+    inputs:
+      ntfs3g_ref:
+        description: ntfs-3g tag (github.com/tuxera/ntfs-3g)
+        default: "2026.11.30"
+      e2fsprogs_ref:
+        description: e2fsprogs tag (github.com/tytso/e2fsprogs)
+        default: v1.47.4
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.lib }} · MSYS2 UCRT64
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        lib: [ntfs-3g, e2fsprogs]
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          update: false
+          install: git
+          pacboy: >-
+            gcc:p autotools:p libiconv:p
+
+      - name: libntfs-3g
+        if: matrix.lib == 'ntfs-3g'
+        env:
+          REF: ${{ inputs.ntfs3g_ref }}
+        run: |
+          git clone --depth 1 --branch "$REF" https://github.com/tuxera/ntfs-3g.git src
+          cd src
+          ./autogen.sh
+          # Only the library: no FUSE driver, no tools.
+          ./configure --prefix="$PWD/../out" --enable-static --disable-shared \
+            --disable-ntfs-3g --disable-ntfsprogs --disable-plugins --disable-crypto \
+            || { tail -60 config.log; exit 1; }
+          make -j"$(nproc)" -C include
+          make -j"$(nproc)" -C libntfs-3g
+          make -C libntfs-3g install && make -C include install
+          ls -l ../out/lib ../out/include/ntfs-3g | head -40
+
+      - name: libext2fs and libcom_err
+        if: matrix.lib == 'e2fsprogs'
+        env:
+          REF: ${{ inputs.e2fsprogs_ref }}
+        run: |
+          git clone --depth 1 --branch "$REF" https://github.com/tytso/e2fsprogs.git src
+          cd src
+          ./configure --prefix="$PWD/../out" --disable-nls --disable-elf-shlibs \
+            --disable-fuse2fs --disable-uuidd --disable-defrag --disable-debugfs \
+            --disable-imager --disable-resizer --disable-e2initrd-helper --disable-tdb \
+            || { tail -60 config.log; exit 1; }
+          make -j"$(nproc)" -C lib/et
+          make -j"$(nproc)" -C lib/uuid
+          make -j"$(nproc)" -C lib/ext2fs
+          ls -l lib/libext2fs.a lib/libcom_err.a lib/libuuid.a
