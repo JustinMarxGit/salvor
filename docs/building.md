@@ -83,6 +83,11 @@ ctest --preset ci
 MSYS2 has no packages for libntfs-3g or libext2fs, so this build can't browse NTFS or ext files
 yet. Both will be built from source in CI.
 
+Outside the MSYS2 shell the program needs its DLLs, plugins and QML modules beside it, plus
+[`packaging/windows/qt.conf`](../packaging/windows/qt.conf), which tells Qt where they are. The
+Test build workflow (`.github/workflows/test-build.yml`) shows the steps: `windeployqt6`, then
+the remaining MSYS2 DLLs found with `ldd`.
+
 ## Optional libraries
 
 CMake finds these by itself and turns the matching TestDisk feature off when one is missing.

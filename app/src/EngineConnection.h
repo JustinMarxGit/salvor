@@ -12,6 +12,7 @@
 class QIODevice;
 class QProcess;
 class QLocalServer;
+class QLocalSocket;
 class QWinEventNotifier;
 
 class EngineConnection : public QObject
@@ -46,6 +47,7 @@ private:
     void startProcess(const QString &program, const QStringList &arguments);
 #ifdef Q_OS_WIN
     void startElevatedWindows();
+    void acceptElevated(QLocalSocket *socket);
 #endif
 
     Mode m_mode;
@@ -57,6 +59,8 @@ private:
 #ifdef Q_OS_WIN
     void *m_elevatedProcess = nullptr;  // HANDLE
     QWinEventNotifier *m_exitNotifier = nullptr;
+    // A connection that arrived before UAC said which process it started.
+    QLocalSocket *m_early = nullptr;
 #endif
     QByteArray m_buffer;
     QHash<qint64, Callback> m_pending;

@@ -7,12 +7,28 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QMutex>
 #include <QStandardPaths>
 
 namespace {
 
 bool g_debug = false;
 constexpr qint64 kMaxLogSize = 5 * 1024 * 1024;
+QMutex g_mutex;
+QtMessageHandler g_previousHandler = nullptr;
+thread_local bool t_inHandler = false;
+
+void qtMessage(QtMsgType type, const QMessageLogContext &context, const QString &message)
+{
+    if (type != QtDebugMsg && type != QtInfoMsg && !t_inHandler) {
+        t_inHandler = true;
+        const char *kind = type == QtWarningMsg ? "warning" : (type == QtCriticalMsg ? "critical" : "fatal");
+        AppLog::write(QStringLiteral("qt %1: %2").arg(QLatin1String(kind), message));
+        t_inHandler = false;
+    }
+    if (g_previousHandler)
+        g_previousHandler(type, context, message);
+}
 
 } // namespace
 
@@ -37,6 +53,8 @@ void setDebug(bool on)
 
 void write(const QString &line)
 {
+    // Qt's messages can come from the render thread.
+    const QMutexLocker lock(&g_mutex);
     QDir().mkpath(folder());
     QFile log(file());
     if (log.size() > kMaxLogSize) {
@@ -56,6 +74,11 @@ void debug(const QString &line)
 {
     if (g_debug)
         write(line);
+}
+
+void captureQtMessages()
+{
+    g_previousHandler = qInstallMessageHandler(qtMessage);
 }
 
 } // namespace AppLog

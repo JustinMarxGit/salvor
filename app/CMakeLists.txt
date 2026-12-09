@@ -13,7 +13,10 @@ qt_add_executable(salvor WIN32
   src/SearchIndex.cpp src/SearchIndex.h
 )
 if(WIN32)
-  target_sources(salvor PRIVATE salvor.rc)
+  # windres looks for the icon from the build folder, so the script gets its full path.
+  set(SALVOR_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/salvor.ico")
+  configure_file(salvor.rc.in "${CMAKE_CURRENT_BINARY_DIR}/salvor.rc" @ONLY)
+  target_sources(salvor PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/salvor.rc")
 endif()
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)

@@ -53,9 +53,13 @@ static int whole_disk_name(const char *device, char *name, size_t size)
 {
   char real[PATH_MAX];
   char path[PATH_MAX];
+  size_t len;
   if(realpath(device, real) == NULL || strncmp(real, "/dev/", 5) != 0)
     return -1;
-  snprintf(name, size, "%s", real + 5);
+  len = strlen(real + 5);
+  if(len >= size)
+    return -1;
+  memcpy(name, real + 5, len + 1);
   snprintf(path, sizeof(path), "/sys/block/%s", name);
   return access(path, F_OK) == 0 ? 0 : -1;
 }

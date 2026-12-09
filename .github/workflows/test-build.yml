@@ -171,6 +171,8 @@ jobs:
               done
             done
           done
+          # Without it Qt looks for the QML modules where MSYS2 keeps them, not in qml\.
+          cp packaging/windows/qt.conf "$dist/"
           cp LICENSE "$dist/LICENSE.txt"
           echo "DIST=$dist" >> "$GITHUB_ENV"
 
@@ -179,8 +181,15 @@ jobs:
           "$DIST/salvor-engine.exe" --version
           mkdir -p screenshots
           # Fails if a DLL or QML module is missing: the window then never appears.
-          QT_QUICK_BACKEND=software SALVOR_SCREENSHOT="$(cygpath -w "$PWD/screenshots/windows.png")" \
-            timeout 120 "$DIST/salvor.exe"
+          # A Windows program sends Qt's messages to the debugger, not to the console;
+          # QT_FORCE_STDERR_LOGGING shows them here, and the log is printed as well.
+          export QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1
+          export SALVOR_SCREENSHOT="$(cygpath -w "$PWD/screenshots/windows.png")"
+          status=0
+          timeout 120 "$DIST/salvor.exe" || status=$?
+          echo "salvor.exe exit status: $status"
+          cat "$(cygpath -u "$LOCALAPPDATA")/Salvor/Salvor/logs/salvor.log" || true
+          test "$status" = 0
           test -s screenshots/windows.png
 
       - name: Make it portable

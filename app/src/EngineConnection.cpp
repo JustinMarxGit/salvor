@@ -11,6 +11,8 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <utility>
+
 #ifdef Q_OS_WIN
 #include <QWinEventNotifier>
 #include <windows.h>
@@ -134,22 +136,18 @@ void EngineConnection::startElevatedWindows()
     }
     m_token = randomHex();
     connect(m_server, &QLocalServer::newConnection, this, [this] {
-        QLocalSocket *socket = m_server->nextPendingConnection();
-        ULONG pid = 0;
-        // Only the process UAC just started may be the engine.
-        if (!socket || !m_elevatedProcess
-            || !GetNamedPipeClientProcessId(reinterpret_cast<HANDLE>(socket->socketDescriptor()), &pid)
-            || pid != GetProcessId(static_cast<HANDLE>(m_elevatedProcess))) {
-            if (socket)
+        while (QLocalSocket *socket = m_server->nextPendingConnection()) {
+            if (m_elevatedProcess) {
+                acceptElevated(socket);
+            } else if (!m_early) {
+                // ShellExecuteEx can process messages while the UAC prompt is up, so
+                // the engine may connect before it returns: check it once it has.
+                m_early = socket;
+            } else {
                 socket->abort();
-            return;
+                socket->deleteLater();
+            }
         }
-        m_server->close();
-        connect(socket, &QLocalSocket::disconnected, this, [this] {
-            if (!m_stopping)
-                fail(-1, tr("Salvor's engine stopped unexpectedly."));
-        });
-        attach(socket);
     });
 
     const std::wstring file = m_enginePath.toStdWString();
@@ -183,6 +181,28 @@ void EngineConnection::startElevatedWindows()
         if (!m_stopping)
             fail(-1, tr("Salvor's engine stopped unexpectedly."));
     });
+    if (QLocalSocket *early = std::exchange(m_early, nullptr))
+        acceptElevated(early);
+}
+
+// Only the process UAC just started may be the engine: another program of the same
+// user could connect to the pipe too.
+void EngineConnection::acceptElevated(QLocalSocket *socket)
+{
+    ULONG pid = 0;
+    if (m_io || !GetNamedPipeClientProcessId(reinterpret_cast<HANDLE>(socket->socketDescriptor()), &pid)
+        || pid != GetProcessId(static_cast<HANDLE>(m_elevatedProcess))) {
+        AppLog::write(QStringLiteral("refused a connection to the engine pipe from process %1").arg(pid));
+        socket->abort();
+        socket->deleteLater();
+        return;
+    }
+    m_server->close();
+    connect(socket, &QLocalSocket::disconnected, this, [this] {
+        if (!m_stopping)
+            fail(-1, tr("Salvor's engine stopped unexpectedly."));
+    });
+    attach(socket);
 }
 #endif
 

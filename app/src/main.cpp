@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Salvor: data recovery built on TestDisk and PhotoRec.
+#include "AppLog.h"
 #include "Desktop.h"
 
 #include <QCommandLineParser>
@@ -33,6 +34,9 @@ int main(int argc, char *argv[])
                                  QStringLiteral("A drive or image file to open, e.g. /dev/sdb or card.img."),
                                  QStringLiteral("[source]"));
     parser.process(app);
+    AppLog::captureQtMessages();
+    AppLog::write(QStringLiteral("Salvor %1 starting (build %2, Qt %3)")
+                      .arg(QStringLiteral(SALVOR_VERSION), QStringLiteral(SALVOR_BUILD_ID), QLatin1String(qVersion())));
     if (!parser.positionalArguments().isEmpty()) {
         const QString source = parser.positionalArguments().constFirst();
         // Devices are passed through as given; files become absolute paths.
@@ -49,8 +53,11 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     QQmlApplicationEngine engine;
-    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
-                     [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    // The reason (a missing QML module, say) is in the Qt messages logged just before.
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] {
+        AppLog::write(QStringLiteral("the window couldn't be loaded"));
+        QCoreApplication::exit(1);
+    }, Qt::QueuedConnection);
     engine.loadFromModule("Salvor", "Main");
 
     // Development aid: SALVOR_SCREENSHOT=file.png saves the window once it has
@@ -59,10 +66,14 @@ int main(int argc, char *argv[])
     if (!screenshot.isEmpty()) {
         const int delay = qEnvironmentVariableIsSet("SALVOR_SCREENSHOT_DELAY")
                               ? qEnvironmentVariableIntValue("SALVOR_SCREENSHOT_DELAY") : 3000;
+        // Exit codes: 0 saved, 2 no window, 3 nothing rendered, 4 couldn't write the file.
         QTimer::singleShot(delay, &app, [&engine, screenshot] {
-            if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0)))
-                window->grabWindow().save(screenshot);
-            QCoreApplication::quit();
+            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+            const QImage image = window ? window->grabWindow() : QImage();
+            const int code = !window ? 2 : (image.isNull() ? 3 : (image.save(screenshot) ? 0 : 4));
+            if (code != 0)
+                AppLog::write(QStringLiteral("screenshot failed (%1)").arg(code));
+            QCoreApplication::exit(code);
         });
     }
     return app.exec();

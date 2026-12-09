@@ -81,7 +81,7 @@ jobs:
             autoconf automake libtool gettext autopoint pkg-config \
             libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev \
             libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev \
-            libfreetype6-dev libvulkan-dev \
+            libfreetype6-dev libvulkan-dev libdbus-1-3 \
             fdisk dosfstools e2fsprogs ntfs-3g
           # 22.04 ships CMake 3.22; the presets need 3.25 or newer.
           pip3 install --no-cache-dir 'cmake>=3.25' aqtinstall
