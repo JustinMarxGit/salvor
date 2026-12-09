@@ -1,0 +1,240 @@
+pragma ComponentBehavior: Bound
+// One drive or image file: its name and facts, the partition map, and a tab for
+// each thing you can do with it.
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Salvor
+
+Rectangle {
+    id: page
+    property string path: ""
+    // The open_source reply (docs/protocol.md); null while it's being read.
+    property var result: null
+    property bool loading: false
+    property string error: ""
+    property string tab: "overview"
+    // A feature chosen in search, highlighted on its tab.
+    property string highlight: ""
+    property int selectedIndex: -1
+    // What the sources panel knows about this drive before it's opened.
+    property var listed: null
+    signal tabChosen(string tab)
+    signal copied()
+    signal retry()
+    color: Theme.surface
+
+    readonly property var source: result ? result.source : listed
+
+    onPathChanged: selectedIndex = -1
+
+    component PageTab: AbstractButton {
+        id: tabButton
+        property var entry: ({})
+        readonly property bool current: page.tab === entry.id
+        hoverEnabled: true
+        padding: 10
+        leftPadding: 12
+        rightPadding: 12
+        Accessible.role: Accessible.PageTab
+        Accessible.name: entry.title
+        Accessible.selected: current
+        onClicked: page.tabChosen(entry.id)
+        contentItem: Text {
+            text: tabButton.entry.title
+            font.family: Theme.sans
+            font.pixelSize: 14
+            font.weight: tabButton.current ? Font.DemiBold : Font.Normal
+            color: tabButton.current || tabButton.hovered ? Theme.text : Theme.text2
+        }
+        background: Item {
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 2
+                color: Theme.accent
+                visible: tabButton.current
+            }
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 2
+                radius: 3
+                color: "transparent"
+                border.width: 2
+                border.color: Theme.focus
+                visible: tabButton.visualFocus
+            }
+        }
+    }
+
+    ScrollView {
+        id: scroll
+        anchors.fill: parent
+        contentWidth: availableWidth
+        clip: true
+
+        ColumnLayout {
+            x: 28
+            width: scroll.availableWidth - 56
+            spacing: 0
+
+            Item { implicitHeight: 20 }
+
+            // ---- name, facts and partition table ---------------------------------
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 18
+                Text {
+                    Layout.alignment: Qt.AlignBaseline
+                    // The name keeps its room; the facts beside it give way first.
+                    Layout.minimumWidth: Math.min(implicitWidth, 280)
+                    Layout.preferredWidth: implicitWidth
+                    Layout.maximumWidth: 480
+                    text: page.source ? Theme.sourceName(page.source) : Desktop.fileName(page.path)
+                    font.family: Theme.sans
+                    font.pixelSize: 22
+                    font.weight: Font.DemiBold
+                    color: Theme.text
+                    elide: Text.ElideMiddle
+                    Accessible.role: Accessible.Heading
+                }
+                Text {
+                    Layout.alignment: Qt.AlignBaseline
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 60
+                    Layout.preferredWidth: implicitWidth
+                    text: {
+                        const s = page.source
+                        if (!s)
+                            return page.path
+                        const bits = [Theme.bytes(s.size)]
+                        if (!s.image && Theme.busLabel(s.bus).length > 0)
+                            bits.push(Theme.busLabel(s.bus))
+                        if (s.sector_size)
+                            bits.push(qsTr("%1-byte sectors").arg(s.sector_size))
+                        bits.push(s.path)
+                        return bits.join(" · ")
+                    }
+                    font.family: Theme.mono
+                    font.pixelSize: 12
+                    color: Theme.text2
+                    elide: Text.ElideMiddle
+                }
+                Text {
+                    Layout.alignment: Qt.AlignBaseline
+                    visible: page.result !== null
+                    textFormat: Text.StyledText
+                    text: page.result
+                        ? qsTr("Partition table <b>%1</b>, %2").arg(Theme.tableText(page.result.table))
+                              .arg(page.result.table.detected ? qsTr("detected") : qsTr("guessed"))
+                        : ""
+                    font.family: Theme.sans
+                    font.pixelSize: 13
+                    color: Theme.text2
+                    linkColor: Theme.text
+                    ToolTip.visible: tableHover.hovered && page.result !== null && !page.result.table.detected
+                    ToolTip.delay: 500
+                    ToolTip.text: qsTr("TestDisk didn't recognise a partition table, so it assumed this type. Partition search works either way.")
+                    HoverHandler { id: tableHover }
+                }
+            }
+
+            // ---- the map ------------------------------------------------------------
+            PartitionMap {
+                Layout.fillWidth: true
+                Layout.topMargin: 14
+                visible: page.result !== null
+                result: page.result
+                selectedIndex: page.selectedIndex
+                onPartitionClicked: index => page.selectedIndex = page.selectedIndex === index ? -1 : index
+            }
+
+            // While the drive is being read, a plain strip where the map will be.
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.topMargin: 14
+                implicitHeight: 50
+                visible: page.result === null
+                radius: 3
+                color: Theme.field
+                border.width: 1
+                border.color: page.error.length > 0 ? Theme.line : Theme.mapLine
+                Text {
+                    anchors.centerIn: parent
+                    text: page.loading ? qsTr("Reading the partition table…") : ""
+                    font.family: Theme.mono
+                    font.pixelSize: 12
+                    color: Theme.text2
+                }
+            }
+
+            // ---- tabs ---------------------------------------------------------------
+            Item {
+                Layout.fillWidth: true
+                Layout.topMargin: 16
+                implicitHeight: tabRow.implicitHeight
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 1
+                    color: Theme.line
+                }
+
+                RowLayout {
+                    id: tabRow
+                    width: parent.width
+                    spacing: 2
+                    Accessible.role: Accessible.PageTabList
+                    Accessible.name: qsTr("Tools for this drive")
+
+                    Repeater {
+                        model: Theme.tabs.slice(0, Theme.tabs.length - 1)
+                        delegate: PageTab {
+                            required property var modelData
+                            entry: modelData
+                        }
+                    }
+                    // Disk tools sits apart, at the right.
+                    Item { Layout.fillWidth: true }
+                    PageTab { entry: Theme.tabs[Theme.tabs.length - 1] }
+                }
+            }
+
+            // ---- the tab's page -------------------------------------------------------
+            Item { implicitHeight: 18 }
+
+            Callout {
+                Layout.fillWidth: true
+                visible: page.error.length > 0
+                tone: "warn"
+                title: qsTr("Salvor couldn't read this drive")
+                text: page.error
+                SButton {
+                    text: qsTr("Try again")
+                    onClicked: page.retry()
+                }
+            }
+
+            OverviewTab {
+                Layout.fillWidth: true
+                visible: page.tab === "overview" && page.result !== null
+                result: page.result
+                selectedIndex: page.selectedIndex
+                onSelect: index => page.selectedIndex = page.selectedIndex === index ? -1 : index
+                onCopied: page.copied()
+            }
+
+            ComingTab {
+                Layout.fillWidth: true
+                visible: page.tab !== "overview"
+                tab: Theme.tab(page.tab)
+                highlight: page.highlight
+            }
+
+            Item { implicitHeight: 28 }
+        }
+    }
+}

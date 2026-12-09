@@ -1,7 +1,9 @@
 # Building Salvor
 
-So far only the engine builds: `salvor-engine`, the TestDisk/PhotoRec core compiled without
-its text interface. The Qt app follows in milestone M1, and this page will grow with it.
+Salvor is two programs: `salvor`, the window (Qt 6 and QML, needs Qt 6.8 or newer), and
+`salvor-engine`, the TestDisk/PhotoRec core compiled without its text interface. The app runs as
+you and starts the engine, with admin rights when you grant them. They talk as described in
+[protocol.md](protocol.md). `-DSALVOR_BUILD_APP=OFF` builds only the engine, without Qt.
 
 ## Get the source
 
@@ -21,17 +23,26 @@ Install the tools and libraries. These are the packages CI uses.
 
 ```sh
 sudo pacman -S --needed base-devel git cmake ninja python python-yaml \
-  e2fsprogs ntfs-3g libjpeg-turbo zlib util-linux-libs
+  e2fsprogs ntfs-3g libjpeg-turbo zlib util-linux-libs qt6-base qt6-declarative
 ```
+
+The engine tests make small disk images and need `sfdisk`, `mkfs.vfat` and `mkfs.ext4`
+(`util-linux`, `dosfstools`, `e2fsprogs`); with `mkntfs` (`ntfsprogs`) they also test NTFS on
+GPT. Tests whose tools are missing are skipped.
 
 **Debian and Ubuntu** (CI tests Ubuntu 22.04):
 
 ```sh
 sudo apt install build-essential git cmake ninja-build python3-yaml \
-  libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev
+  libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev \
+  qt6-base-dev qt6-declarative-dev
 ```
 
-CMake must be 3.25 or newer. Ubuntu 22.04 ships 3.22, so there run `pip install cmake` first.
+CMake must be 3.25 or newer, and Qt 6.8 or newer: Debian 13 and Ubuntu 25.04 have both. On
+older releases, run `pip install cmake aqtinstall`, then
+`aqt install-qt linux desktop 6.8.3 linux_gcc_64 --outputdir ~/Qt` and add
+`-DCMAKE_PREFIX_PATH=~/Qt/6.8.3/gcc_64` to the configure command. That is what CI does on
+Ubuntu 22.04, the base of the AppImage.
 
 Then configure, build and test:
 
@@ -48,18 +59,22 @@ permissions). The `ci` preset builds in `out/build/ci` inside the checkout inste
 Try it:
 
 ```sh
+~/.cache/salvor/build/dev/app/salvor              # the window
+~/.cache/salvor/build/dev/app/salvor card.img     # open an image straight away
 ~/.cache/salvor/build/dev/engine/salvor-engine --version
 sudo ~/.cache/salvor/build/dev/engine/salvor-engine --list-disks
 ```
 
-`--list-disks` needs root to open drives. As a normal user it lists nothing.
+Run from the build folder, the app finds the engine beside it. Drives appear once you press
+**Grant admin access**, which asks for your password through polkit (`pkexec`). As a normal
+user, `--list-disks` lists nothing.
 
 ## Windows
 
 Build natively with [MSYS2](https://www.msys2.org/). In the **MSYS2 UCRT64** shell:
 
 ```sh
-pacman -S --needed git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,zlib,libjpeg-turbo,libiconv}
+pacman -S --needed git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,zlib,libjpeg-turbo,libiconv,qt6-base,qt6-declarative}
 cmake --preset ci
 cmake --build --preset ci
 ctest --preset ci
@@ -111,3 +126,34 @@ autoconf, automake, libtool, gettext (autopoint) and pkg-config.
 stock=$(tools/build_stock_testdisk.sh)     # builds stock TestDisk in ~/.cache/salvor/stock
 python3 -I tools/check_config_parity.py ~/.cache/salvor/build/dev/engine/testdisk-config/config.h "$stock"
 ```
+
+**Search index.** Ctrl K search reads `app/resources/search-index.json`, which is generated from
+the feature map. After changing `feature-map.yaml`, regenerate it; CI fails if it's out of date.
+
+```sh
+python3 -I tools/make_search_index.py
+```
+
+## Screenshots
+
+For reviewing the design in light and dark without clicking through by hand, the app can save
+a picture of its window and quit. It renders without a screen when run with the offscreen
+platform:
+
+```sh
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+  SALVOR_SCREENSHOT=overview.png SALVOR_DEV_THEME=dark \
+  ~/.cache/salvor/build/dev/app/salvor card.img
+```
+
+| Variable | |
+|---|---|
+| `SALVOR_SCREENSHOT` | Save the window to this PNG file once it has settled, then quit. |
+| `SALVOR_SCREENSHOT_DELAY` | How long to wait first, in milliseconds (default 3000). |
+| `SALVOR_DEV_THEME` | `light` or `dark`, whatever the setting says. |
+| `SALVOR_DEV_TAB` | The tab to show for the drive or image named on the command line, e.g. `partitions`. |
+| `SALVOR_DEV_PANEL` | `activity`, `help`, or `settings:<category>`, e.g. `settings:about`. |
+| `SALVOR_DEV_SEARCH` | Type this into the search box. |
+
+Point `XDG_CONFIG_HOME` and `XDG_DATA_HOME` at a scratch folder so the run doesn't add to your
+own recent images or log.

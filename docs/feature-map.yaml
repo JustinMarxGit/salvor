@@ -40,7 +40,9 @@ features:
   title: Drives
   place: Sources → Drives
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: list_sources
+  test: tests/engine/test_protocol.py
   terms: [disk selection, select disk, Proceed]
   up: [manual:testdisk:args:device, manual:photorec:args:device,
        menu:tdisksel.c:menuMain:O, menu:pdiskseln.c:menuMain:O]
@@ -52,7 +54,8 @@ features:
   title: Volumes (drive letters)
   place: Sources → Volumes
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: list_sources
   platforms: [windows]
   terms: [/all, drive letter]
   up: [flag:testdisk:all, flag:photorec:all]
@@ -65,7 +68,9 @@ features:
   title: Open an image file
   place: Sources → Images → Open image…
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: open_source
+  test: tests/engine/test_protocol.py
   terms: [image, dd, raw, img, E01]
   up: [manual:testdisk:args:image, manual:photorec:args:image]
   note: >-
@@ -76,7 +81,9 @@ features:
   title: Grant admin access
   place: Sources → Grant admin access (also the status bar)
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: hello
+  test: tests/engine/test_protocol.py
   terms: [Sudo, root, administrator, pkexec, UAC]
   up: [menu:nodisk.c:menuSudo:S, menu:tdisksel.c:menuMain:S, menu:pdiskseln.c:menuMain:S]
   note: >-
@@ -88,7 +95,9 @@ features:
   title: Drive facts
   place: Overview → Drive
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: open_source
+  test: tests/engine/test_protocol.py
   terms: [model, serial number, firmware, sector size, size]
   up: [manual:testdisk:disk:facts]
   note: Model, serial, firmware, size, sector size and geometry, as in testdisk /list.
@@ -97,7 +106,9 @@ features:
   title: Copy drive report
   place: Overview → Copy drive report
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: open_source
+  test: tests/engine/test_protocol.py
   terms: [/list, -l, -lu, partition list]
   up: [flag:testdisk:list, flag:testdisk:l, flag:testdisk:lu, cmd:list]
   note: >-
@@ -108,7 +119,9 @@ features:
   title: Partition table type
   place: Overview → Partition table
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: open_source
+  test: tests/engine/test_protocol.py
   terms: [Intel, MBR, EFI GPT, Humax, Mac, None, Sun, XBox, autodetect]
   up: [manual:testdisk:disk:table-type-detected]
   note: The detected type, with the reason when it's a guess.
@@ -130,7 +143,8 @@ features:
   title: 137 GB limit warning
   place: Overview → Warnings
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: open_source
   terms: [LBA48, LBA28, 137 GB]
   up: [menu:diskcapa.c:menuMain:C, menu:diskcapa.c:menuMain:Q]
   note: Shown when the drive reports exactly the 28-bit LBA limit (diskcapa.c).
@@ -139,7 +153,8 @@ features:
   title: No write access warning
   place: Overview → Warnings
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: open_source
   terms: [read-only, write access]
   up: [menu:diskacc.c:menuDiskAccess:C, menu:diskacc.c:menuDiskAccess:Q]
   note: >-
@@ -150,7 +165,8 @@ features:
   title: Hidden sectors (HPA/DCO) warning
   place: Overview → Warnings
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: open_source
   terms: [HPA, DCO, Host Protected Area, Device Configuration Overlay]
   up: [menu:hiddenn.c:menuHidden:C]
 
@@ -158,7 +174,9 @@ features:
   title: BitLocker guidance
   place: Overview → Warnings
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: open_source
+  test: tests/engine/test_protocol.py
   terms: [BitLocker, -FVE-FS-, encrypted]
   note: Salvor's own. Detects the -FVE-FS- signature on a raw partition and explains.
 
@@ -166,7 +184,8 @@ features:
   title: System disk guidance
   place: Overview → Warnings (and the guided start)
   milestone: M1
-  status: planned
+  status: in-progress
+  engine: open_source
   terms: [system disk, boot drive, live USB]
   note: Salvor's own. Routes to image first, portable Salvor from a USB stick, or a live USB.
 
@@ -1107,7 +1126,7 @@ features:
   title: Debug detail in the log
   place: Settings → Logging
   milestone: M1
-  status: planned
+  status: in-progress
   terms: [/debug, verbose]
   up: [flag:testdisk:debug, flag:photorec:debug]
 
@@ -1115,7 +1134,7 @@ features:
   title: Expert mode
   place: Settings → General (and the Expert switch in the status bar)
   milestone: M1
-  status: planned
+  status: in-progress
   terms: [Expert, expert mode, noexpert]
   up: [menu:toptions.c:menuOptions:E, menu:phrecn.c:menuOptions:E, cmd:expert,
        cmd:noexpert]
@@ -1127,7 +1146,7 @@ features:
   title: Light or dark theme
   place: Settings → General
   milestone: M1
-  status: planned
+  status: in-progress
   terms: [dark mode, appearance]
   note: Salvor's own. Follows the system by default.
 
@@ -1135,7 +1154,7 @@ features:
   title: Start screen
   place: Settings → General
   milestone: M1
-  status: planned
+  status: in-progress
   terms: [guided start, what happened, drive list]
   note: Salvor's own. Guided "What happened?" or straight to the drive list.
 
@@ -1152,7 +1171,7 @@ features:
   title: Search tools and settings
   place: Title bar (Ctrl K)
   milestone: M1
-  status: planned
+  status: in-progress
   terms: [command palette, find setting]
   note: Built from this file, so every feature here can be found by plain name and by TestDisk/PhotoRec names.
 
@@ -1160,7 +1179,7 @@ features:
   title: Activity panel
   place: Activity
   milestone: M1
-  status: planned
+  status: in-progress
   terms: [jobs, progress, history, logs]
   note: Salvor's own. Long jobs keep running while you look elsewhere.
 

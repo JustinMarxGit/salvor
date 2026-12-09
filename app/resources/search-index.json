@@ -1,0 +1,2061 @@
+{
+ "features": [
+  {
+   "id": "sources.drives",
+   "title": "Drives",
+   "place": "Sources → Drives",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "disk selection",
+    "select disk",
+    "Proceed"
+   ]
+  },
+  {
+   "id": "sources.volumes",
+   "title": "Volumes (drive letters)",
+   "place": "Sources → Volumes",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "windows"
+   ],
+   "terms": [
+    "/all",
+    "drive letter"
+   ]
+  },
+  {
+   "id": "sources.images",
+   "title": "Open an image file",
+   "place": "Sources → Images → Open image…",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "image",
+    "dd",
+    "raw",
+    "img",
+    "E01"
+   ]
+  },
+  {
+   "id": "sources.admin",
+   "title": "Grant admin access",
+   "place": "Sources → Grant admin access (also the status bar)",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Sudo",
+    "root",
+    "administrator",
+    "pkexec",
+    "UAC"
+   ]
+  },
+  {
+   "id": "overview.drive-facts",
+   "title": "Drive facts",
+   "place": "Overview → Drive",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "model",
+    "serial number",
+    "firmware",
+    "sector size",
+    "size"
+   ]
+  },
+  {
+   "id": "overview.drive-report",
+   "title": "Copy drive report",
+   "place": "Overview → Copy drive report",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "/list",
+    "-l",
+    "-lu",
+    "partition list"
+   ]
+  },
+  {
+   "id": "overview.table-type",
+   "title": "Partition table type",
+   "place": "Overview → Partition table",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Intel",
+    "MBR",
+    "EFI GPT",
+    "Humax",
+    "Mac",
+    "None",
+    "Sun",
+    "XBox",
+    "autodetect"
+   ]
+  },
+  {
+   "id": "overview.change-table-type",
+   "title": "Change partition table type",
+   "place": "Overview → Partition table → Change…",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Intel",
+    "EFI GPT",
+    "Humax",
+    "Mac",
+    "None",
+    "Sun",
+    "XBox"
+   ]
+  },
+  {
+   "id": "overview.warn-137gb",
+   "title": "137 GB limit warning",
+   "place": "Overview → Warnings",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "LBA48",
+    "LBA28",
+    "137 GB"
+   ]
+  },
+  {
+   "id": "overview.warn-no-write-access",
+   "title": "No write access warning",
+   "place": "Overview → Warnings",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "read-only",
+    "write access"
+   ]
+  },
+  {
+   "id": "overview.warn-hidden-sectors",
+   "title": "Hidden sectors (HPA/DCO) warning",
+   "place": "Overview → Warnings",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "HPA",
+    "DCO",
+    "Host Protected Area",
+    "Device Configuration Overlay"
+   ]
+  },
+  {
+   "id": "overview.warn-bitlocker",
+   "title": "BitLocker guidance",
+   "place": "Overview → Warnings",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "BitLocker",
+    "-FVE-FS-",
+    "encrypted"
+   ]
+  },
+  {
+   "id": "overview.warn-system-disk",
+   "title": "System disk guidance",
+   "place": "Overview → Warnings (and the guided start)",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "system disk",
+    "boot drive",
+    "live USB"
+   ]
+  },
+  {
+   "id": "partitions.analyse",
+   "title": "Check the partition table",
+   "place": "Partitions → Current table",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Analyse",
+    "Analyze",
+    "structure"
+   ]
+  },
+  {
+   "id": "partitions.quick-search",
+   "title": "Search for lost partitions",
+   "place": "Partitions → Search",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Quick Search",
+    "lost partition"
+   ]
+  },
+  {
+   "id": "partitions.search-controls",
+   "title": "Stop, skip ahead or jump ahead during a search",
+   "place": "Partitions → Search (while running)",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Stop",
+    "skip",
+    "jump ahead"
+   ]
+  },
+  {
+   "id": "partitions.deeper-search",
+   "title": "Deeper Search",
+   "place": "Partitions → Results → Deeper Search",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Deeper Search"
+   ]
+  },
+  {
+   "id": "partitions.results",
+   "title": "Results list and partition status",
+   "place": "Partitions → Results",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Primary",
+    "Bootable",
+    "Logical",
+    "Extended",
+    "Deleted",
+    "P",
+    "*",
+    "L",
+    "D"
+   ]
+  },
+  {
+   "id": "partitions.browse-found",
+   "title": "Browse files of a found partition",
+   "place": "Partitions → Results → Browse files",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "P",
+    "list files"
+   ]
+  },
+  {
+   "id": "partitions.change-type",
+   "title": "Change a partition's type",
+   "place": "Partitions → Results → Change type…",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "T",
+    "partition type",
+    "type code",
+    "GUID"
+   ]
+  },
+  {
+   "id": "partitions.add",
+   "title": "Add a partition by hand",
+   "place": "Partitions → Results → Add partition…",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "A",
+    "add partition"
+   ]
+  },
+  {
+   "id": "partitions.backup-save",
+   "title": "Save the partition list (backup.log)",
+   "place": "Partitions → Results → Save backup",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Backup",
+    "backup.log",
+    "B"
+   ]
+  },
+  {
+   "id": "partitions.backup-load",
+   "title": "Load a saved partition list",
+   "place": "Partitions → Load backup…",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Load",
+    "backup.log",
+    "L"
+   ]
+  },
+  {
+   "id": "partitions.extended",
+   "title": "Extended partition size (smallest or largest)",
+   "place": "Partitions → Results → Extended partition",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Extd Part",
+    "extended",
+    "logical"
+   ]
+  },
+  {
+   "id": "partitions.write",
+   "title": "Write partition table",
+   "place": "Partitions → Write…",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": true,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Write",
+    "write partition table"
+   ]
+  },
+  {
+   "id": "files.browse",
+   "title": "Browse files and folders",
+   "place": "Files",
+   "milestone": "M3",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "List",
+    "list files",
+    "directory"
+   ]
+  },
+  {
+   "id": "files.deleted",
+   "title": "Show deleted files and NTFS data streams",
+   "place": "Files → Show deleted",
+   "milestone": "M3",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Undelete",
+    "h",
+    "deleted files",
+    "Alternate Data Stream",
+    "ADS"
+   ]
+  },
+  {
+   "id": "files.ntfs-undelete",
+   "title": "Find deleted NTFS files",
+   "place": "Files → Deleted NTFS files",
+   "milestone": "M3",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Undelete",
+    "NTFS",
+    "deleted",
+    "filter",
+    "minimum size"
+   ]
+  },
+  {
+   "id": "files.select",
+   "title": "Select files",
+   "place": "Files → selection",
+   "milestone": "M3",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    ":",
+    "a",
+    "select all",
+    "F",
+    "filter",
+    "mark"
+   ]
+  },
+  {
+   "id": "files.find",
+   "title": "Find a file by name",
+   "place": "Files → Find",
+   "milestone": "M3",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "/",
+    "f",
+    "n",
+    "N",
+    "find next",
+    "find previous"
+   ]
+  },
+  {
+   "id": "files.copy",
+   "title": "Copy files out",
+   "place": "Files → Copy to…",
+   "milestone": "M3",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "c",
+    "C",
+    "copy",
+    "copy selected",
+    "recover files"
+   ]
+  },
+  {
+   "id": "files.export-list",
+   "title": "Save a list of every file",
+   "place": "Files → Save file list…",
+   "milestone": "M3",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "recursive",
+    "full path",
+    "file list"
+   ]
+  },
+  {
+   "id": "files.system-files",
+   "title": "Show NTFS system files",
+   "place": "Files → View → System files",
+   "milestone": "M3",
+   "status": "planned",
+   "writes": false,
+   "expert": true,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "$MFT",
+    "metadata files"
+   ]
+  },
+  {
+   "id": "files.treat-as",
+   "title": "Treat as another filesystem",
+   "place": "Files and Repair → Treat as…",
+   "milestone": "M3",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Type",
+    "change type",
+    "not saved on disk"
+   ]
+  },
+  {
+   "id": "deep-scan.start",
+   "title": "Start a deep scan",
+   "place": "Deep scan → Start",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "PhotoRec",
+    "Search",
+    "carve",
+    "file recovery"
+   ]
+  },
+  {
+   "id": "deep-scan.scope",
+   "title": "Choose what to scan",
+   "place": "Deep scan → Scan",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "partition",
+    "whole disk"
+   ]
+  },
+  {
+   "id": "deep-scan.region",
+   "title": "Scan a region you mark out",
+   "place": "Deep scan → Scan → Custom region…",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": true,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "A",
+    "region",
+    "offset"
+   ]
+  },
+  {
+   "id": "deep-scan.ext-mode",
+   "title": "Filesystem is ext2/3/4, or another one",
+   "place": "Deep scan → Options → Filesystem",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "ext2/ext3",
+    "Other",
+    "mode_ext2",
+    "skip indirect block"
+   ]
+  },
+  {
+   "id": "deep-scan.free-or-whole",
+   "title": "Free space only, or the whole partition",
+   "place": "Deep scan → Scan",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Free",
+    "Whole",
+    "unallocated"
+   ]
+  },
+  {
+   "id": "deep-scan.file-types",
+   "title": "Choose file types",
+   "place": "Deep scan → File types",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "File Opt",
+    "fileopt",
+    "everything",
+    "enable",
+    "disable",
+    "formats"
+   ]
+  },
+  {
+   "id": "deep-scan.file-types-default",
+   "title": "Save file types as the default",
+   "place": "Deep scan → File types → Save as default",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "photorec.cfg",
+    "b",
+    "save settings"
+   ]
+  },
+  {
+   "id": "deep-scan.custom-signatures",
+   "title": "Custom file signatures",
+   "place": "Deep scan → File types → Custom signatures…",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "photorec.sig",
+    "signature",
+    "magic bytes"
+   ]
+  },
+  {
+   "id": "deep-scan.paranoid",
+   "title": "Check recovered files (Paranoid)",
+   "place": "Deep scan → Options → Paranoid",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Paranoid",
+    "brute force",
+    "fragmented",
+    "Check JPG files"
+   ]
+  },
+  {
+   "id": "deep-scan.keep-corrupted",
+   "title": "Keep partly recovered files",
+   "place": "Deep scan → Options",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Keep corrupted files",
+    "keep_corrupted_file",
+    "broken"
+   ]
+  },
+  {
+   "id": "deep-scan.low-memory",
+   "title": "Low memory mode",
+   "place": "Deep scan → Options",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Low memory",
+    "lowmem"
+   ]
+  },
+  {
+   "id": "deep-scan.block-size",
+   "title": "Block size and offset",
+   "place": "Deep scan → Options → Block size",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": true,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "blocksize",
+    "cluster size",
+    "offset"
+   ]
+  },
+  {
+   "id": "deep-scan.fat-unformat",
+   "title": "Unformat a FAT filesystem",
+   "place": "Deep scan → Options",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": true,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "unformat",
+    "FAT",
+    "formatted"
+   ]
+  },
+  {
+   "id": "deep-scan.ext-group",
+   "title": "Limit to one ext block group",
+   "place": "Deep scan → Options",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": true,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "ext2_group",
+    "ext2_inode",
+    "block group",
+    "inode"
+   ]
+  },
+  {
+   "id": "deep-scan.leftover-data",
+   "title": "Save leftover data (image_remaining.dd)",
+   "place": "Deep scan → Options",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": true,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "image_remaining.dd",
+    "unknown data"
+   ]
+  },
+  {
+   "id": "deep-scan.destination",
+   "title": "Where to save recovered files",
+   "place": "Deep scan → Destination",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "/d",
+    "recup_dir",
+    "destination",
+    "output folder"
+   ]
+  },
+  {
+   "id": "deep-scan.progress",
+   "title": "Scan progress",
+   "place": "Deep scan (while running) and Activity",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "sector map",
+    "ETA",
+    "logjson",
+    "files found"
+   ]
+  },
+  {
+   "id": "deep-scan.stop",
+   "title": "Stop a scan",
+   "place": "Deep scan → Stop",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Stop",
+    "abort"
+   ]
+  },
+  {
+   "id": "deep-scan.resume",
+   "title": "Resume an interrupted scan",
+   "place": "Deep scan → Resume (listed per drive)",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "photorec.ses",
+    "session",
+    "continue the recovery"
+   ]
+  },
+  {
+   "id": "deep-scan.summary",
+   "title": "Scan summary and report",
+   "place": "Deep scan → Summary",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "report.xml",
+    "DFXML",
+    "photorec.log",
+    "recovery completed"
+   ]
+  },
+  {
+   "id": "deep-scan.trim-check",
+   "title": "Check whether deleted data was already erased (TRIM)",
+   "place": "Deep scan → before a scan (and Overview → Warnings)",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "TRIM",
+    "SSD",
+    "NVMe",
+    "all zeros",
+    "discard",
+    "nothing found"
+   ]
+  },
+  {
+   "id": "rebuild.start",
+   "title": "Rebuild fragmented files",
+   "place": "Deep scan → Rebuild fragmented files",
+   "milestone": "M2b",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "fragmented",
+    "partly deleted",
+    "partly overwritten",
+    "reassemble",
+    "split file",
+    "pieces"
+   ]
+  },
+  {
+   "id": "rebuild.matroska",
+   "title": "Rebuild MKV and WebM videos",
+   "place": "Deep scan → Rebuild fragmented files → Video",
+   "milestone": "M2b",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "OBS",
+    "Matroska",
+    "MKV",
+    "WebM",
+    "recording",
+    "Cluster",
+    "CRC-32"
+   ]
+  },
+  {
+   "id": "rebuild.reference-files",
+   "title": "Use working files as a reference",
+   "place": "Deep scan → Rebuild fragmented files → Reference files",
+   "milestone": "M2b",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "donor header",
+    "same settings",
+    "copies",
+    "existing recordings"
+   ]
+  },
+  {
+   "id": "rebuild.report",
+   "title": "What was recovered and what is missing",
+   "place": "Deep scan → Rebuild fragmented files → Results",
+   "milestone": "M2b",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "coverage",
+    "gaps",
+    "timeline",
+    "how much was recovered",
+    "proven",
+    "likely"
+   ]
+  },
+  {
+   "id": "rebuild.leftover-pieces",
+   "title": "Keep pieces that couldn't be joined",
+   "place": "Deep scan → Rebuild fragmented files → Results → Leftover pieces",
+   "milestone": "M2b",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "orphan",
+    "unjoined",
+    "fragments",
+    "leftovers"
+   ]
+  },
+  {
+   "id": "rebuild.fix-video",
+   "title": "Fix a video file that won't play",
+   "place": "Deep scan → Rebuild fragmented files → Fix a video file…",
+   "milestone": "M2b",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "repair video",
+    "unplayable",
+    "broken",
+    "missing index",
+    "moov",
+    "mdat",
+    "untrunc",
+    "crashed recording"
+   ]
+  },
+  {
+   "id": "rebuild.jpeg",
+   "title": "Rebuild JPEG photos",
+   "place": "Deep scan → Rebuild fragmented files → Photos",
+   "milestone": "R2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "JPEG",
+    "JPG",
+    "photo",
+    "picture",
+    "camera",
+    "half grey photo",
+    "brute force"
+   ]
+  },
+  {
+   "id": "rebuild.documents",
+   "title": "Rebuild Office documents, OpenDocument files and PDFs",
+   "place": "Deep scan → Rebuild fragmented files → Documents",
+   "milestone": "R3",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "docx",
+    "xlsx",
+    "pptx",
+    "odt",
+    "ods",
+    "odp",
+    "epub",
+    "jar",
+    "apk",
+    "zip",
+    "PDF",
+    "Word",
+    "Excel",
+    "PowerPoint"
+   ]
+  },
+  {
+   "id": "rebuild.camera-video",
+   "title": "Rebuild MP4, MOV, 3GP and AVI videos",
+   "place": "Deep scan → Rebuild fragmented files → Video",
+   "milestone": "R4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "MP4",
+    "MOV",
+    "3GP",
+    "AVI",
+    "camera",
+    "phone",
+    "dashcam",
+    "moov",
+    "mdat",
+    "idx1"
+   ]
+  },
+  {
+   "id": "rebuild.png",
+   "title": "Rebuild PNG images",
+   "place": "Deep scan → Rebuild fragmented files → Photos",
+   "milestone": "R5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "PNG",
+    "screenshot",
+    "image",
+    "chunk"
+   ]
+  },
+  {
+   "id": "rebuild.audio",
+   "title": "Rebuild Ogg, FLAC and MP3 audio",
+   "place": "Deep scan → Rebuild fragmented files → Audio",
+   "milestone": "R5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Ogg",
+    "Vorbis",
+    "Opus",
+    "FLAC",
+    "MP3",
+    "music",
+    "voice recording",
+    "podcast"
+   ]
+  },
+  {
+   "id": "rebuild.mpeg-ts",
+   "title": "Rebuild MPEG-TS and M2TS videos",
+   "place": "Deep scan → Rebuild fragmented files → Video",
+   "milestone": "R6",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "TS",
+    "M2TS",
+    "MTS",
+    "AVCHD",
+    "camcorder",
+    "TV recording",
+    "continuity counter",
+    "PCR"
+   ]
+  },
+  {
+   "id": "rebuild.sqlite",
+   "title": "Rebuild SQLite databases",
+   "place": "Deep scan → Rebuild fragmented files → Databases",
+   "milestone": "R7",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "SQLite",
+    "database",
+    "browser history",
+    "chat history",
+    "app data"
+   ]
+  },
+  {
+   "id": "rebuild.archives",
+   "title": "Rebuild gzip, 7z and RAR archives",
+   "place": "Deep scan → Rebuild fragmented files → Archives",
+   "milestone": "R7",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "gzip",
+    "tar.gz",
+    "tgz",
+    "7z",
+    "7-Zip",
+    "RAR",
+    "archive"
+   ]
+  },
+  {
+   "id": "identify.run",
+   "title": "Identify files",
+   "place": "Disk tools → Identify files (also offered after a Deep scan)",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "fidentify",
+    "file type",
+    "check recovered files"
+   ]
+  },
+  {
+   "id": "identify.check",
+   "title": "Check whole files",
+   "place": "Disk tools → Identify files → Options",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "--check"
+   ]
+  },
+  {
+   "id": "identify.time",
+   "title": "Show the date inside each file",
+   "place": "Disk tools → Identify files → Options",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "--time",
+    "date",
+    "timestamp"
+   ]
+  },
+  {
+   "id": "identify.only-formats",
+   "title": "Limit to chosen formats",
+   "place": "Disk tools → Identify files → Options",
+   "milestone": "M2",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "+ext"
+   ]
+  },
+  {
+   "id": "repair.boot-sectors",
+   "title": "Boot sector check",
+   "place": "Repair → boot sector card per partition",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Boot",
+    "boot sector",
+    "backup boot sector",
+    "superblock",
+    "volume header"
+   ]
+  },
+  {
+   "id": "repair.boot-to-backup",
+   "title": "Copy the boot sector over its backup",
+   "place": "Repair → boot sector card",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": true,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Org. BS",
+    "original boot sector"
+   ]
+  },
+  {
+   "id": "repair.backup-to-boot",
+   "title": "Restore the boot sector from its backup",
+   "place": "Repair → boot sector card",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": true,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Backup BS",
+    "backup boot sector"
+   ]
+  },
+  {
+   "id": "repair.rebuild-boot",
+   "title": "Rebuild the boot sector",
+   "place": "Repair → boot sector card → Rebuild…",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": true,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Rebuild BS",
+    "rebuildbs"
+   ]
+  },
+  {
+   "id": "repair.rebuild-preview",
+   "title": "Preview a rebuilt boot sector",
+   "place": "Repair → Rebuild… → Preview",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Dump",
+    "List"
+   ]
+  },
+  {
+   "id": "repair.rebuild-expert",
+   "title": "Rebuild settings (FAT and NTFS)",
+   "place": "Repair → Rebuild… → Settings",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": true,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "FAT location",
+    "cluster size",
+    "root cluster",
+    "MFT LCN",
+    "MFTMirr LCN",
+    "sectors per cluster"
+   ]
+  },
+  {
+   "id": "repair.dump",
+   "title": "Show the boot sector and its backup",
+   "place": "Repair → boot sector card → Show sectors",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Dump",
+    "hex"
+   ]
+  },
+  {
+   "id": "repair.fat-tables",
+   "title": "Repair the FAT",
+   "place": "Repair → boot sector card (FAT)",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": true,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Repair FAT",
+    "repairfat",
+    "file allocation table"
+   ]
+  },
+  {
+   "id": "repair.init-root",
+   "title": "Reset the FAT root folder",
+   "place": "Repair → boot sector card (FAT12/16)",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": true,
+   "expert": true,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Init Root",
+    "initroot",
+    "root directory"
+   ]
+  },
+  {
+   "id": "repair.mft",
+   "title": "Repair the MFT from its mirror",
+   "place": "Repair → boot sector card (NTFS)",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": true,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Repair MFT",
+    "repairmft",
+    "MFT mirror",
+    "$MFTMirr"
+   ]
+  },
+  {
+   "id": "repair.ext-superblocks",
+   "title": "ext backup superblocks",
+   "place": "Repair → superblock card (ext2/3/4)",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Superblock",
+    "fsck",
+    "backup superblock",
+    "e2fsck -b"
+   ]
+  },
+  {
+   "id": "repair.mbr-code",
+   "title": "Write standard MBR boot code",
+   "place": "Repair → Disk level",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": true,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "MBR Code",
+    "mbr_code",
+    "boot code"
+   ]
+  },
+  {
+   "id": "image.create",
+   "title": "Create an image",
+   "place": "Create image",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Image Creation",
+    "image.dd",
+    "copy",
+    "clone",
+    "bad sectors"
+   ]
+  },
+  {
+   "id": "disk-tools.geometry",
+   "title": "Geometry and sector size",
+   "place": "Disk tools → Geometry",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Geometry",
+    "cylinders",
+    "heads",
+    "sectors",
+    "sector size",
+    "CHS",
+    "4Kn"
+   ]
+  },
+  {
+   "id": "disk-tools.delete-table",
+   "title": "Delete the partition table",
+   "place": "Disk tools → Delete partition table…",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": true,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Delete",
+    "erase partition table"
+   ]
+  },
+  {
+   "id": "disk-tools.sector-viewer",
+   "title": "Sector viewer",
+   "place": "Disk tools → Sector viewer",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Editor",
+    "hex",
+    "dump sector",
+    "go to sector",
+    "LBA"
+   ]
+  },
+  {
+   "id": "disk-tools.look-at-offset",
+   "title": "Look at an offset",
+   "place": "Disk tools → Look at an offset…",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": true,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "addpart",
+    "temporary partition"
+   ]
+  },
+  {
+   "id": "disk-tools.align",
+   "title": "Align partitions",
+   "place": "Disk tools → Options (default in Settings → Partition search)",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "align",
+    "cylinder boundary",
+    "1 MiB"
+   ]
+  },
+  {
+   "id": "disk-tools.dump",
+   "title": "Dump essential sectors to the log",
+   "place": "Disk tools → Options (default in Settings → Partition search)",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Dump",
+    "/dump"
+   ]
+  },
+  {
+   "id": "disk-tools.os-geometry",
+   "title": "Don't ask the system for geometry",
+   "place": "Disk tools → Options",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "/safe",
+    "safe"
+   ]
+  },
+  {
+   "id": "disk-tools.direct-io",
+   "title": "Read without the system cache",
+   "place": "Disk tools → Options",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux"
+   ],
+   "terms": [
+    "/direct",
+    "O_DIRECT",
+    "direct I/O"
+   ]
+  },
+  {
+   "id": "disk-tools.save-headers",
+   "title": "Save partition headers (header.log)",
+   "place": "Disk tools → Options",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "/saveheader",
+    "header.log"
+   ]
+  },
+  {
+   "id": "cli.testdisk",
+   "title": "TestDisk command line",
+   "place": "Help → Command line (salvor-engine testdisk)",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "/cmd",
+    "scripting",
+    "testdisk"
+   ]
+  },
+  {
+   "id": "cli.photorec",
+   "title": "PhotoRec command line",
+   "place": "Help → Command line (salvor-engine photorec)",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "/cmd",
+    "scripting",
+    "photorec"
+   ]
+  },
+  {
+   "id": "cli.fidentify",
+   "title": "fidentify command line",
+   "place": "Help → Command line (salvor-engine fidentify)",
+   "milestone": "M5",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "fidentify"
+   ]
+  },
+  {
+   "id": "settings.log-file",
+   "title": "Log file",
+   "place": "Settings → Logging",
+   "milestone": "M1",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "/log",
+    "/logname",
+    "/nolog",
+    "testdisk.log",
+    "photorec.log",
+    "Create",
+    "Append",
+    "No Log"
+   ]
+  },
+  {
+   "id": "settings.debug-log",
+   "title": "Debug detail in the log",
+   "place": "Settings → Logging",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "/debug",
+    "verbose"
+   ]
+  },
+  {
+   "id": "settings.expert-mode",
+   "title": "Expert mode",
+   "place": "Settings → General (and the Expert switch in the status bar)",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Expert",
+    "expert mode",
+    "noexpert"
+   ]
+  },
+  {
+   "id": "settings.theme",
+   "title": "Light or dark theme",
+   "place": "Settings → General",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "dark mode",
+    "appearance"
+   ]
+  },
+  {
+   "id": "settings.start-screen",
+   "title": "Start screen",
+   "place": "Settings → General",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "guided start",
+    "what happened",
+    "drive list"
+   ]
+  },
+  {
+   "id": "settings.read-only",
+   "title": "Read-only mode",
+   "place": "Settings → Safety",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "read-only",
+    "no writes"
+   ]
+  },
+  {
+   "id": "app.search",
+   "title": "Search tools and settings",
+   "place": "Title bar (Ctrl K)",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "command palette",
+    "find setting"
+   ]
+  },
+  {
+   "id": "app.activity",
+   "title": "Activity panel",
+   "place": "Activity",
+   "milestone": "M1",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "jobs",
+    "progress",
+    "history",
+    "logs"
+   ]
+  },
+  {
+   "id": "app.review-changes",
+   "title": "Review changes before writing",
+   "place": "Status bar → pending changes",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "pending changes",
+    "review",
+    "staged"
+   ]
+  },
+  {
+   "id": "app.undo-last-write",
+   "title": "Undo last write",
+   "place": "Activity (and the tab that wrote)",
+   "milestone": "M4",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "undo",
+    "restore",
+    "backup sectors"
+   ]
+  },
+  {
+   "id": "app.updates",
+   "title": "Updates",
+   "place": "Settings → Updates",
+   "milestone": "M1",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "update",
+    "check for updates",
+    "test builds",
+    "channel",
+    "install from file",
+    "specific version"
+   ]
+  }
+ ]
+}

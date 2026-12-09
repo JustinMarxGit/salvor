@@ -9,8 +9,10 @@ with menus to memorise and a few hidden keys. Salvor gives every one of their fe
 desktop interface, and it writes nothing to your drive until you press a clearly marked
 **Write** button.
 
-> **Status: early development.** Nothing here is ready to use yet. If you need to recover data
-> today, use [TestDisk or PhotoRec](https://www.cgsecurity.org/wiki/TestDisk_Download) directly.
+> **Status: early development.** The first test build opens drives and disk images and shows
+> their partitions and any warnings. The recovery tools arrive over the next test builds. If you
+> need to recover data today, use
+> [TestDisk or PhotoRec](https://www.cgsecurity.org/wiki/TestDisk_Download) directly.
 
 ## What it will do
 

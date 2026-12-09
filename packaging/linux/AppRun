@@ -1,0 +1,12 @@
+#!/bin/sh
+# Salvor's AppImage entry point.
+#
+# "--engine ARGS" starts salvor-engine instead of the window. The app needs it for
+# admin access: it runs  pkexec "$APPIMAGE" --engine serve,  because root can't read
+# the user's FUSE mount of this AppImage and so can't start the engine inside it.
+HERE=$(dirname "$(readlink -f "$0")")
+if [ "$1" = "--engine" ]; then
+    shift
+    exec "$HERE/usr/libexec/salvor/salvor-engine" "$@"
+fi
+exec "$HERE/usr/bin/salvor" "$@"

@@ -16,6 +16,7 @@ project(salvor
   LANGUAGES C)
 
 option(SALVOR_BUILD_ENGINE "Build salvor-engine (the TestDisk/PhotoRec core)" ON)
+option(SALVOR_BUILD_APP "Build the salvor app (needs Qt 6.8 or newer)" ON)
 # Off until the four GPL-2.0-only headers in TestDisk are rewritten: libewf is
 # LGPL-3.0-or-later and can't be combined with them. See the plan's Licensing section.
 option(SALVOR_WITH_EWF "Read EnCase (.E01) images through libewf" OFF)
@@ -55,4 +56,11 @@ endif()
 
 if(SALVOR_BUILD_ENGINE)
   add_subdirectory(engine)
+endif()
+
+if(SALVOR_BUILD_APP)
+  enable_language(CXX)
+  set(CMAKE_CXX_STANDARD 17)
+  set(CMAKE_CXX_STANDARD_REQUIRED ON)
+  add_subdirectory(app)
 endif()

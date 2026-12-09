@@ -17,6 +17,22 @@ tags ending in `-test.N` are test builds.
   format has a category (`docs/format-categories.yaml`), and every point where the core would
   talk to a terminal is listed for a hook (`docs/ui-sites.yaml`). `tools/check_feature_map.py`
   fails when TestDisk adds something Salvor hasn't placed.
-- CI builds and tests the engine on every push: Arch Linux, Ubuntu 22.04 (the base of the Linux
-  AppImage) and Windows (MSYS2). It also runs the feature-map check and compares `config.h` with
-  TestDisk's own build.
+- The app's first window (milestone M1, first part):
+  - the guided start, "What happened to your data?", which leads to the right tool;
+  - drives, Windows drive letters and image files on the left, with **Grant admin access**:
+    the window always runs as you, and only the engine gets admin rights (polkit on Linux, UAC
+    on Windows);
+  - a drive's page: the partition map drawn to scale, and the Overview tab with warnings
+    (hidden sectors, BitLocker, the 137 GB limit, SSD TRIM, write protection, the system
+    drive), the drive's facts, the partition table and **Copy drive report**;
+  - the other tabs list everything they will hold, with the milestone that brings it;
+  - search (Ctrl K) over every feature and setting, also by TestDisk and PhotoRec names;
+  - Settings (theme, start screen, Expert mode, logging, About), the Activity panel and Help;
+  - light and dark themes; `salvor card.img` opens an image from the command line.
+- The engine speaks JSON Lines to the app (`docs/protocol.md`) and refuses a window from
+  another build. Its tests build small MBR, GPT, BitLocker and no-table images and check that
+  nothing is ever written to them.
+- CI builds and tests the engine and the app on every push: Arch Linux, Ubuntu 22.04 with Qt
+  6.8 (the base of the Linux AppImage) and Windows (MSYS2). It also runs the feature-map check,
+  checks the search index, and compares `config.h` with TestDisk's own build.
+- Test builds: a Linux AppImage and a portable Windows folder, from the Test build workflow.

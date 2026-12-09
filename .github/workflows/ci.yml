@@ -1,9 +1,10 @@
-# Every push to main and every pull request: build and test salvor-engine on Linux and
-# natively on Windows, and check the feature map and config.h parity.
+# Every push to main and every pull request: build salvor-engine and the app on Linux
+# and natively on Windows, run the tests, and check the feature map and config.h parity.
 #
-#   Linux · Arch          newest toolchain and libraries; also runs the feature-map and
-#                         config.h checks
-#   Linux · Ubuntu 22.04  the AppImage's base system (oldest glibc Salvor supports)
+#   Linux · Arch          newest toolchain, libraries and Qt; also runs the feature-map,
+#                         search-index and config.h checks
+#   Linux · Ubuntu 22.04  the AppImage's base system (oldest glibc Salvor supports) with
+#                         Qt 6.8, the oldest Qt the app supports
 #   Windows · MSYS2       native mingw-w64 build (UCRT64), so tests can run on Windows
 #
 # Third-party Actions are pinned by commit SHA; the comment gives the release.
@@ -36,6 +37,8 @@ jobs:
           pacman -Syu --noconfirm --needed
           git cmake ninja python python-yaml
           e2fsprogs ntfs-3g libjpeg-turbo zlib util-linux-libs
+          qt6-base qt6-declarative
+          util-linux dosfstools ntfsprogs
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +56,8 @@ jobs:
 
       - name: Every TestDisk feature has a place (feature map)
         run: python3 -I tools/check_feature_map.py
+      - name: Search index matches the feature map
+        run: python3 -I tools/make_search_index.py --check
 
       - name: config.h matches TestDisk's own autotools build
         run: |
@@ -63,9 +68,10 @@ jobs:
     name: Linux · Ubuntu 22.04
     runs-on: ubuntu-latest
     container: ubuntu:22.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       DEBIAN_FRONTEND: noninteractive
+      QT_VERSION: 6.8.3
     steps:
       - name: Install packages
         run: |
@@ -73,9 +79,14 @@ jobs:
           apt-get install -y --no-install-recommends \
             ca-certificates git build-essential ninja-build python3-pip \
             autoconf automake libtool gettext autopoint pkg-config \
-            libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev
+            libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev \
+            libfreetype6-dev libvulkan-dev \
+            fdisk dosfstools e2fsprogs ntfs-3g
           # 22.04 ships CMake 3.22; the presets need 3.25 or newer.
-          pip3 install --no-cache-dir 'cmake>=3.25'
+          pip3 install --no-cache-dir 'cmake>=3.25' aqtinstall
+      - name: Install Qt ${{ env.QT_VERSION }}
+        run: aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 --outputdir /opt/qt
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,7 +96,7 @@ jobs:
         run: git config --global --add safe.directory '*'
 
       - name: Configure
-        run: cmake --preset ci
+        run: cmake --preset ci -DCMAKE_PREFIX_PATH="/opt/qt/$QT_VERSION/gcc_64"
       - name: Build
         run: cmake --build --preset ci
       - name: Test
@@ -111,6 +122,7 @@ jobs:
           install: git
           pacboy: >-
             gcc:p cmake:p ninja:p zlib:p libjpeg-turbo:p libiconv:p
+            qt6-base:p qt6-declarative:p python:p
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

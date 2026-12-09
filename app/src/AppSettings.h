@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Settings → defaults only; values for one drive live on that drive's tabs.
+#pragma once
+
+#include <QObject>
+#include <QSettings>
+#include <QStringList>
+#include <QtQml/qqmlregistration.h>
+#include <memory>
+
+class AppSettings : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    // "system", "light" or "dark"
+    Q_PROPERTY(QString theme READ theme WRITE setTheme NOTIFY changed)
+    // "guided" (What happened?) or "drives"
+    Q_PROPERTY(QString startScreen READ startScreen WRITE setStartScreen NOTIFY changed)
+    Q_PROPERTY(bool expertMode READ expertMode WRITE setExpertMode NOTIFY changed)
+    Q_PROPERTY(bool debugLog READ debugLog WRITE setDebugLog NOTIFY changed)
+    Q_PROPERTY(QStringList recentImages READ recentImages NOTIFY changed)
+    Q_PROPERTY(bool portable READ portable CONSTANT)
+    Q_PROPERTY(QString logFile READ logFile CONSTANT)
+
+public:
+    explicit AppSettings(QObject *parent = nullptr);
+
+    // A salvor.ini beside the program makes this a portable copy: settings and logs
+    // stay beside it, so a USB stick carries everything.
+    static bool portableMode();
+
+    QString theme() const;
+    void setTheme(const QString &theme);
+    QString startScreen() const;
+    void setStartScreen(const QString &screen);
+    bool expertMode() const;
+    void setExpertMode(bool on);
+    bool debugLog() const;
+    void setDebugLog(bool on);
+    QStringList recentImages() const;
+    Q_INVOKABLE void addRecentImage(const QString &path);
+    Q_INVOKABLE void forgetRecentImage(const QString &path);
+    bool portable() const { return portableMode(); }
+    QString logFile() const;
+
+signals:
+    void changed();
+
+private:
+    void set(const QString &key, const QVariant &value);
+    std::unique_ptr<QSettings> m_settings;
+};
