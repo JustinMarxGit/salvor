@@ -1,0 +1,109 @@
+/*
+ * salvor-engine — entry point.
+ *
+ * Copyright (C) 2026 Justin Marx
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * M0: proves the TestDisk/PhotoRec core links as one program, and gives two
+ * debug commands. The broker, workers and JSON Lines protocol come in M1
+ * (docs/protocol.md).
+ *
+ *   salvor-engine --version      versions of the engine, core and libraries
+ *   salvor-engine --list-disks   one JSON object per line for each disk the
+ *                                core can open read-only
+ */
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+#include <stdio.h>
+#include <string.h>
+#include "types.h"
+#include "common.h"
+#include "hdaccess.h"
+#include "fnctdsk.h"
+#include "misc.h"
+#include "ewf.h"
+#include "dir.h"
+#include "filegen.h"
+#include "ext2_dir.h"
+#include "ntfs_dir.h"
+#include "file_jpg.h"
+#include "file_gz.h"
+
+/* PhotoRec's stop flag. Upstream defines it beside main() in phmain.c and
+   testdisk.c, which the engine doesn't build. */
+int need_to_stop = 0;
+
+static void json_string(FILE *out, const char *s)
+{
+  if(s == NULL)
+  {
+    fputs("null", out);
+    return;
+  }
+  fputc('"', out);
+  for(; *s != '\0'; s++)
+  {
+    const unsigned char c = (unsigned char)*s;
+    switch(c)
+    {
+      case '"':  fputs("\\\"", out); break;
+      case '\\': fputs("\\\\", out); break;
+      case '\n': fputs("\\n", out); break;
+      case '\r': fputs("\\r", out); break;
+      case '\t': fputs("\\t", out); break;
+      default:
+        if(c < 0x20)
+          fprintf(out, "\\u%04x", c);
+        else
+          fputc(c, out);
+    }
+  }
+  fputc('"', out);
+}
+
+static int print_version(void)
+{
+  printf("salvor-engine %s\n", SALVOR_VERSION);
+  printf("TestDisk/PhotoRec core %s, %s\n", VERSION, TESTDISKDATE);
+  printf("ext2fs %s, ntfs %s, ewf %s, jpeg %s, zlib %s\n",
+      td_ext2fs_version(), td_ntfs_version(), td_ewf_version(),
+      td_jpeg_version(), td_zlib_version());
+  printf("%s, %s\n", get_os(), get_compiler());
+  return 0;
+}
+
+static int list_disks(void)
+{
+  const int verbose = 0;
+  const int testdisk_mode = TESTDISK_O_RDONLY | TESTDISK_O_READAHEAD_8K;
+  list_disk_t *list_disk = hd_parse(NULL, verbose, testdisk_mode);
+  const list_disk_t *element;
+  hd_update_all_geometry(list_disk, verbose);
+  for(element = list_disk; element != NULL; element = element->next)
+  {
+    disk_t *disk = element->disk;
+    fputs("{\"device\":", stdout);
+    json_string(stdout, disk->device);
+    fputs(",\"description\":", stdout);
+    json_string(stdout, disk->description(disk));
+    fputs(",\"model\":", stdout);
+    json_string(stdout, disk->model);
+    fputs(",\"serial\":", stdout);
+    json_string(stdout, disk->serial_no);
+    printf(",\"size\":%llu,\"sector_size\":%u}\n",
+        (unsigned long long)disk->disk_size, disk->sector_size);
+  }
+  delete_list_disk(list_disk);
+  return 0;
+}
+
+int main(int argc, char **argv)
+{
+  if(argc == 2 && strcmp(argv[1], "--version") == 0)
+    return print_version();
+  if(argc == 2 && strcmp(argv[1], "--list-disks") == 0)
+    return list_disks();
+  fprintf(stderr, "usage: %s --version | --list-disks\n", argc > 0 ? argv[0] : "salvor-engine");
+  return 2;
+}
