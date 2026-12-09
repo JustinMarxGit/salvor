@@ -1,0 +1,149 @@
+/*
+ * salvor-engine — the request loop behind `salvor-engine serve` (docs/protocol.md).
+ *
+ * Copyright (C) 2026 Justin Marx
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "types.h"
+#include "common.h"
+#include "misc.h"
+#include "ewf.h"
+#include "dir.h"
+#include "filegen.h"
+#include "ext2_dir.h"
+#include "ntfs_dir.h"
+#include "file_jpg.h"
+#include "file_gz.h"
+#include "protocol.h"
+#include "platform.h"
+#include "sources.h"
+#include "serve.h"
+
+static cJSON *hello_result(void)
+{
+  cJSON *result = cJSON_CreateObject();
+  cJSON *core = NULL;
+  cJSON *libraries = NULL;
+  cJSON_AddNumberToObject(result, "protocol", SALVOR_PROTOCOL);
+  cJSON_AddStringToObject(result, "build_id", SALVOR_BUILD_ID);
+  cJSON_AddStringToObject(result, "version", SALVOR_VERSION);
+  core = cJSON_AddObjectToObject(result, "core");
+  cJSON_AddStringToObject(core, "version", VERSION);
+  cJSON_AddStringToObject(core, "date", TESTDISKDATE);
+  libraries = cJSON_AddObjectToObject(result, "libraries");
+  cJSON_AddStringToObject(libraries, "ext2fs", td_ext2fs_version());
+  cJSON_AddStringToObject(libraries, "ntfs", td_ntfs_version());
+  cJSON_AddStringToObject(libraries, "ewf", td_ewf_version());
+  cJSON_AddStringToObject(libraries, "jpeg", td_jpeg_version());
+  cJSON_AddStringToObject(libraries, "zlib", td_zlib_version());
+  cJSON_AddStringToObject(result, "os", get_os());
+  cJSON_AddStringToObject(result, "compiler", get_compiler());
+  cJSON_AddStringToObject(result, "platform", platform_name());
+  cJSON_AddBoolToObject(result, "admin", platform_is_admin());
+  return result;
+}
+
+static const char *string_param(const cJSON *params, const char *name)
+{
+  const cJSON *item = cJSON_GetObjectItemCaseSensitive(params, name);
+  return cJSON_IsString(item) ? item->valuestring : NULL;
+}
+
+static void hello(proto_t *p, const cJSON *id, const cJSON *params)
+{
+  const cJSON *protocol = cJSON_GetObjectItemCaseSensitive(params, "protocol");
+  const char *build_id = string_param(params, "build_id");
+  const char *token = string_param(params, "token");
+  if(p->token != NULL && (token == NULL || strcmp(token, p->token) != 0))
+  {
+    proto_error(p, id, "bad_token", "This engine was started for another window.");
+    p->quit = 1;
+    return;
+  }
+  if(!cJSON_IsNumber(protocol) || protocol->valueint != SALVOR_PROTOCOL)
+  {
+    proto_error(p, id, "protocol_mismatch", "The app and the engine speak different protocol versions.");
+    return;
+  }
+  if(build_id != NULL && strcmp(build_id, SALVOR_BUILD_ID) != 0)
+  {
+    proto_error(p, id, "build_mismatch",
+        "Salvor was updated while it was open. Restart Salvor to use the new version.");
+    return;
+  }
+  p->greeted = 1;
+  proto_reply(p, id, hello_result());
+}
+
+static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON *params)
+{
+  if(strcmp(method, "hello") == 0)
+  {
+    hello(p, id, params);
+    return;
+  }
+  if(!p->greeted)
+  {
+    proto_error(p, id, "not_greeted", "Send hello first.");
+    return;
+  }
+  if(strcmp(method, "list_sources") == 0)
+    proto_reply(p, id, sources_list());
+  else if(strcmp(method, "open_source") == 0)
+  {
+    const char *path = string_param(params, "path");
+    const char *error = NULL;
+    cJSON *result;
+    if(path == NULL || path[0] == '\0')
+    {
+      proto_error(p, id, "bad_params", "open_source needs a path.");
+      return;
+    }
+    result = sources_open(path, &error);
+    if(result != NULL)
+      proto_reply(p, id, result);
+    else
+      proto_error(p, id, "open_failed", error);
+  }
+  else if(strcmp(method, "shutdown") == 0)
+  {
+    proto_reply(p, id, NULL);
+    p->quit = 1;
+  }
+  else
+    proto_error(p, id, "unknown_method", method);
+}
+
+int serve(proto_t *p)
+{
+  char *line;
+  while(!p->quit && (line = proto_read_line(p)) != NULL)
+  {
+    cJSON *request = cJSON_Parse(line);
+    const cJSON *id;
+    const cJSON *method;
+    const cJSON *params;
+    free(line);
+    if(!cJSON_IsObject(request))
+    {
+      proto_error(p, NULL, "bad_request", "Each line must be one JSON object.");
+      cJSON_Delete(request);
+      continue;
+    }
+    id = cJSON_GetObjectItemCaseSensitive(request, "id");
+    method = cJSON_GetObjectItemCaseSensitive(request, "method");
+    params = cJSON_GetObjectItemCaseSensitive(request, "params");
+    if(!cJSON_IsString(method))
+      proto_error(p, id, "bad_request", "A request needs a method.");
+    else
+      handle(p, id, method->valuestring, cJSON_IsObject(params) ? params : NULL);
+    cJSON_Delete(request);
+  }
+  return 0;
+}

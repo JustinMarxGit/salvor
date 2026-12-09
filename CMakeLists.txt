@@ -28,6 +28,31 @@ set_property(CACHE SALVOR_UPDATER PROPERTY STRINGS self packaged off)
 include(GNUInstallDirs)
 enable_testing()
 
+# The GUI only talks to an engine from its own build (docs/protocol.md, hello). The
+# timestamp honours SOURCE_DATE_EPOCH, so distro builds stay reproducible.
+set(SALVOR_BUILD_ID "${SALVOR_VERSION}")
+find_package(Git QUIET)
+if(GIT_FOUND)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --short=12 HEAD
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE _salvor_sha OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE _salvor_git ERROR_QUIET)
+  if(_salvor_git EQUAL 0 AND _salvor_sha)
+    string(APPEND SALVOR_BUILD_ID "+${_salvor_sha}")
+  endif()
+endif()
+string(TIMESTAMP _salvor_stamp "%Y%m%d%H%M%S" UTC)
+string(APPEND SALVOR_BUILD_ID ".${_salvor_stamp}")
+message(STATUS "Salvor build ${SALVOR_BUILD_ID}")
+
+# The engine is a helper the app starts, not a command for users' PATH. Windows and
+# the AppImage keep it beside the app.
+if(WIN32)
+  set(SALVOR_ENGINE_INSTALL_DIR "${CMAKE_INSTALL_BINDIR}")
+else()
+  set(SALVOR_ENGINE_INSTALL_DIR "${CMAKE_INSTALL_LIBEXECDIR}/salvor")
+endif()
+
 if(SALVOR_BUILD_ENGINE)
   add_subdirectory(engine)
 endif()

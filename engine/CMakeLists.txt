@@ -1,6 +1,6 @@
 # salvor-engine: the TestDisk/PhotoRec core, built without ncurses, plus Salvor's own
-# entry point. In M0 it only proves the core compiles and links as one program; the
-# broker, workers and JSON Lines protocol arrive in M1.
+# code: the JSON Lines protocol the GUI talks (docs/protocol.md) and drive facts the
+# core doesn't collect.
 
 set(TD_ROOT "${PROJECT_SOURCE_DIR}/third_party/testdisk")
 set(TD_SRC "${TD_ROOT}/src")
@@ -22,11 +22,34 @@ target_compile_definitions(testdisk_core PUBLIC HAVE_CONFIG_H)
 # Upstream's ~1,400 warnings would bury ours; they're upstream's to fix.
 target_compile_options(testdisk_core PRIVATE -w)
 
-add_executable(salvor-engine src/main.c)
-target_link_libraries(salvor-engine PRIVATE testdisk_core ${TD_LIBRARIES})
-target_compile_definitions(salvor-engine PRIVATE "SALVOR_VERSION=\"${SALVOR_VERSION}\"")
+# cJSON (MIT), vendored in third_party/cjson.
+add_library(cjson STATIC "${PROJECT_SOURCE_DIR}/third_party/cjson/cJSON.c")
+target_include_directories(cjson PUBLIC "${PROJECT_SOURCE_DIR}/third_party/cjson")
+if(UNIX)
+  target_link_libraries(cjson PUBLIC m)
+endif()
+
+if(WIN32)
+  set(_engine_platform src/platform_windows.c)
+else()
+  set(_engine_platform src/platform_linux.c)
+endif()
+add_executable(salvor-engine
+  src/main.c src/protocol.c src/serve.c src/sources.c ${_engine_platform})
+target_link_libraries(salvor-engine PRIVATE testdisk_core cjson ${TD_LIBRARIES})
+target_compile_definitions(salvor-engine PRIVATE
+  "SALVOR_VERSION=\"${SALVOR_VERSION}\"" "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")
 target_compile_options(salvor-engine PRIVATE -Wall -Wextra)
+install(TARGETS salvor-engine RUNTIME DESTINATION "${SALVOR_ENGINE_INSTALL_DIR}")
 
 add_test(NAME engine-version COMMAND salvor-engine --version)
 set_tests_properties(engine-version PROPERTIES PASS_REGULAR_EXPRESSION "TestDisk/PhotoRec core")
 add_test(NAME engine-list-disks COMMAND salvor-engine --list-disks)
+
+# Drives a real engine over the protocol, with disk images made on the fly.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME engine-protocol
+    COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_protocol.py"
+            "$<TARGET_FILE:salvor-engine>")
+endif()

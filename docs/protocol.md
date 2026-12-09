@@ -1,0 +1,185 @@
+# Engine protocol
+
+How the Salvor app talks to `salvor-engine`. Protocol version **1**.
+
+The app never runs as root or Administrator. Everything that needs raw disk access
+happens in the engine, which the app starts and, when the user asks for drive access,
+starts again with elevated rights (pkexec on Linux, UAC on Windows). The two talk
+over one channel in JSON Lines: one JSON object per line, UTF-8, ending in `\n`.
+
+## Starting the engine
+
+```
+salvor-engine serve [--log FILE]
+salvor-engine serve --pipe NAME --gui-pid PID --token TOKEN [--log FILE]   (Windows, elevated)
+```
+
+**Linux, and Windows without elevation.** The app starts the engine as a child
+process and the protocol runs over its stdin and stdout. The first thing the engine
+does is move the protocol to private file descriptors: fd 0 then reads nothing and
+fds 1 and 2 go to `--log FILE`, or are discarded. The TestDisk core prints in places,
+and none of that may reach the app as a protocol line.
+
+For drive access on Linux the app runs `pkexec <libexecdir>/salvor/salvor-engine serve`.
+An AppImage runs `pkexec "$APPIMAGE" --engine serve` instead: root can't read the
+user's FUSE mount of the AppImage, so root mounts its own copy, and the AppImage's
+`AppRun` starts the engine when its first argument is `--engine`. pkexec exits with
+126 when the user declines and 127 when they aren't authorised or no polkit agent is
+running; the app explains both and carries on with images only.
+
+**Windows, elevated.** `ShellExecuteEx` with the `runas` verb can't pass handles to
+the elevated process, so the app creates a named pipe (`\\.\pipe\salvor-<random>`,
+one instance, open only to the current user) and starts the engine with `--pipe`,
+`--gui-pid` (the app's process id) and `--token` (a random one-time value). Before
+saying anything, each side checks the other:
+
+- the engine checks that the pipe's server process is `--gui-pid`
+  (`GetNamedPipeServerProcessId`);
+- the app checks that the client is the process it started
+  (`GetNamedPipeClientProcessId` against the handle from `ShellExecuteEx`);
+- the engine accepts `hello` only with the token.
+
+## Messages
+
+A request from the app:
+
+```json
+{"id": 7, "method": "open_source", "params": {"path": "/dev/sdb"}}
+```
+
+`id` is any JSON value; the reply carries it back. `params` may be left out when a
+method takes none.
+
+A reply is either a result or an error:
+
+```json
+{"id": 7, "result": { ... }}
+{"id": 7, "error": {"code": "open_failed", "message": "Salvor couldn't open it. ..."}}
+```
+
+Error messages are plain sentences meant for the user. `code` is for the app to act on.
+
+| Code | Meaning |
+|---|---|
+| `bad_request` | The line isn't a JSON object, or has no `method`. `id` is `null` if it couldn't be read. |
+| `not_greeted` | A method other than `hello` came before a successful `hello`. |
+| `protocol_mismatch` | `hello` named another protocol version. |
+| `build_mismatch` | `hello` named another build. The app says "Salvor was updated while it was open. Restart Salvor." |
+| `bad_token` | `hello` carried a missing or wrong token (elevated Windows engine). |
+| `bad_params` | A required parameter is missing. |
+| `open_failed` | `open_source` couldn't open the drive or file. |
+| `unknown_method` | The engine doesn't know the method. |
+
+Events (progress, questions, messages) arrive with long jobs from milestone M2 on; they
+will carry `"event"` instead of `"id"`.
+
+## Methods
+
+### hello
+
+Must come first.
+
+| Param | |
+|---|---|
+| `protocol` | `1` |
+| `build_id` | The app's own build ID. It must equal the engine's exactly: both come from the same CMake configure, as `VERSION+gitsha.UTCtimestamp`. After an update, an old window could otherwise start a new engine. |
+| `token` | Only for the elevated Windows engine. |
+
+Result:
+
+```json
+{
+  "protocol": 1,
+  "build_id": "0.1.0+e4a85dcca094.20261209201333",
+  "version": "0.1.0",
+  "core": {"version": "7.3-WIP", "date": "August 2026"},
+  "libraries": {"ext2fs": "1.47.4", "ntfs": "libntfs-3g", "ewf": "none", "jpeg": "libjpeg-turbo-3.2.1", "zlib": "1.4"},
+  "os": "Linux, kernel 7.3.7-arch1-1 ...",
+  "compiler": "GCC 16.2",
+  "platform": "linux",
+  "admin": false
+}
+```
+
+`admin` says whether the engine can read drives: root on Linux, an elevated token on
+Windows.
+
+### list_sources
+
+No params. Result: `{"drives": [Source, ...], "volumes": [Source, ...]}`.
+
+`volumes` are Windows drive letters (`\\.\C:`); on Linux it is empty. An engine
+without admin rights usually finds no drives.
+
+### open_source
+
+| Param | |
+|---|---|
+| `path` | A drive (`/dev/sdb`, `\\.\PhysicalDrive1`), a volume (`\\.\D:`) or an image file. |
+
+Opens the source read-only, works out its partition table type the way TestDisk
+does, reads the table and closes it again. Result:
+
+```json
+{
+  "source": Source,
+  "geometry": {"cylinders": 121601, "heads": 255, "sectors": 63},
+  "hidden_sectors": {"hpa": false, "dco": false, "user_max": 0, "native_max": 0, "dco_max": 0},
+  "table": {"type": "intel", "name": "Intel", "detected": true},
+  "partitions": [Partition, ...],
+  "warnings": [{"code": "trim", "title": "...", "text": "..."}, ...],
+  "report": "Disk /dev/sdb - 1000 GB / 931 GiB - ...\n..."
+}
+```
+
+- `table.type` is one of `intel` (MBR), `gpt`, `none` (no table: the whole drive is
+  one filesystem), `mac`, `sun`, `xbox`, `humax` or `unknown`; `name` is TestDisk's own
+  name for it. `detected` is false when TestDisk found no table and assumed one.
+- `report` is what `testdisk /list` prints for the drive, for "Copy drive report".
+- Warning codes: `system_disk`, `lba28_limit`, `hidden_sectors`, `bitlocker`,
+  `read_only`, `trim`. Titles and texts are written for the user.
+
+### shutdown
+
+No params. The engine replies `{}` and exits. Closing the channel does the same.
+
+## Objects
+
+**Source**
+
+| Field | |
+|---|---|
+| `path` | As passed to `open_source`. |
+| `description` | TestDisk's one-line description. |
+| `model`, `serial`, `firmware` | Strings, or `null` when the drive doesn't say. |
+| `size` | Bytes. |
+| `sector_size` | Bytes per sector. |
+| `bus` | `sata`, `nvme`, `usb`, `sd`, `scsi`, `sas`, `virtio`, `raid`, `loop`, `nbd`, `image`, or empty when unknown. |
+| `removable`, `rotational`, `trim`, `read_only` | `true`, `false` or `null` (unknown). |
+| `system` | The computer is running from this drive. |
+| `image` | The source is a file. |
+| `volume` | A Windows drive letter rather than a whole drive (`open_source` only). |
+| `table` | As in `open_source` (`list_sources` only). |
+
+**Partition**
+
+| Field | |
+|---|---|
+| `index` | Number in the table (1 for sdb1); 0 for entries without one. |
+| `status` | `primary`, `bootable`, `logical`, `extended`, `extended_in_extended`, `deleted` or `unknown`. |
+| `start`, `end` | First and last sector. |
+| `size` | Bytes. |
+| `fs` | A stable key for the filesystem (`ntfs`, `fat32`, `ext4`, ...) or `unknown`. The app colours partitions by it. |
+| `fs_name` | TestDisk's name for the filesystem, for display. |
+| `label` | The filesystem's label, or `null`. |
+| `name` | The GPT partition name, or `null`. |
+| `type` | The partition type as the table records it, or `null`. |
+| `info` | TestDisk's extra detail, or `null`. |
+| `bitlocker` | The partition starts with a BitLocker header. |
+
+## Compatibility
+
+The protocol version goes up when a message changes in a way an older app can't read.
+Because the app and the engine must come from the same build, the version mostly
+protects against mismatched copies on the same machine; adding a field doesn't
+change it.

@@ -4,10 +4,10 @@
  * Copyright (C) 2026 Justin Marx
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * M0: proves the TestDisk/PhotoRec core links as one program, and gives two
- * debug commands. The broker, workers and JSON Lines protocol come in M1
- * (docs/protocol.md).
- *
+ *   salvor-engine serve [--log FILE]
+ *       answers the GUI's JSON Lines requests on stdin/stdout (docs/protocol.md)
+ *   salvor-engine serve --pipe NAME --gui-pid PID --token TOKEN [--log FILE]
+ *       the same over a named pipe: the elevated broker on Windows
  *   salvor-engine --version      versions of the engine, core and libraries
  *   salvor-engine --list-disks   one JSON object per line for each disk the
  *                                core can open read-only
@@ -16,6 +16,7 @@
 #include <config.h>
 #endif
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "types.h"
 #include "common.h"
@@ -29,6 +30,8 @@
 #include "ntfs_dir.h"
 #include "file_jpg.h"
 #include "file_gz.h"
+#include "protocol.h"
+#include "serve.h"
 
 /* PhotoRec's stop flag. Upstream defines it beside main() in phmain.c and
    testdisk.c, which the engine doesn't build. */
@@ -98,12 +101,59 @@ static int list_disks(void)
   return 0;
 }
 
+static int usage(const char *argv0)
+{
+  fprintf(stderr,
+      "usage: %s serve [--log FILE]\n"
+      "       %s serve --pipe NAME --gui-pid PID --token TOKEN [--log FILE]   (Windows)\n"
+      "       %s --version | --list-disks\n", argv0, argv0, argv0);
+  return 2;
+}
+
+static int run_serve(int argc, char **argv)
+{
+  proto_t p;
+  const char *log_path = NULL;
+  const char *pipe_name = NULL;
+  unsigned long gui_pid = 0;
+  int i;
+  memset(&p, 0, sizeof(p));
+  for(i = 2; i < argc; i++)
+  {
+    if(strcmp(argv[i], "--log") == 0 && i + 1 < argc)
+      log_path = argv[++i];
+    else if(strcmp(argv[i], "--pipe") == 0 && i + 1 < argc)
+      pipe_name = argv[++i];
+    else if(strcmp(argv[i], "--gui-pid") == 0 && i + 1 < argc)
+      gui_pid = strtoul(argv[++i], NULL, 10);
+    else if(strcmp(argv[i], "--token") == 0 && i + 1 < argc)
+      p.token = argv[++i];
+    else
+      return usage(argv[0]);
+  }
+  if(pipe_name != NULL)
+  {
+#ifdef _WIN32
+    if(gui_pid == 0 || p.token == NULL || proto_open_pipe(&p, pipe_name, gui_pid, log_path) < 0)
+      return 3;
+#else
+    (void)gui_pid;
+    return usage(argv[0]);
+#endif
+  }
+  else if(proto_open_stdio(&p, log_path) < 0)
+    return 3;
+  return serve(&p);
+}
+
 int main(int argc, char **argv)
 {
+  const char *argv0 = argc > 0 ? argv[0] : "salvor-engine";
+  if(argc >= 2 && strcmp(argv[1], "serve") == 0)
+    return run_serve(argc, argv);
   if(argc == 2 && strcmp(argv[1], "--version") == 0)
     return print_version();
   if(argc == 2 && strcmp(argv[1], "--list-disks") == 0)
     return list_disks();
-  fprintf(stderr, "usage: %s --version | --list-disks\n", argc > 0 ? argv[0] : "salvor-engine");
-  return 2;
+  return usage(argv0);
 }
