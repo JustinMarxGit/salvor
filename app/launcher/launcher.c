@@ -4,12 +4,12 @@
  * app-<version>\salvor.exe beside it and passes on its command line, so an update can
  * add a version folder while the old version is still running (docs/updates.md).
  *
- * A version the updater recorded as failed (updates/failedVersion in Salvor's
- * settings: salvor.ini beside this program for a portable copy, otherwise the
- * registry) is skipped while an older one is there. The launcher keeps no state of
- * its own, and it exits once Salvor has started; SALVOR_LAUNCHER_WAIT=1 makes it wait
- * and return Salvor's exit code instead (CI and the tests use that). While it waits,
- * stopping the launcher stops Salvor too.
+ * Versions the updater recorded as failed (updates/failedVersions in Salvor's
+ * settings, separated by spaces: salvor.ini beside this program for a portable copy,
+ * otherwise the registry) are skipped while another one is there. The launcher keeps
+ * no state of its own, and it exits once Salvor has started; SALVOR_LAUNCHER_WAIT=1
+ * makes it wait and return Salvor's exit code instead (CI and the tests use that).
+ * While it waits, stopping the launcher stops Salvor too.
  */
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
@@ -17,6 +17,7 @@
 #include <wchar.h>
 
 #define VERSION_MAX 64
+#define FAILED_MAX 1024
 
 /* ---- versions, ordered as semantic versioning orders them --------------------------- */
 
@@ -128,7 +129,7 @@ static int compare_versions(const version_t *a, const version_t *b)
 
 /* ---- what the updater recorded ------------------------------------------------------ */
 
-static void failed_version(const wchar_t *root, wchar_t *out, DWORD out_len)
+static void failed_versions(const wchar_t *root, wchar_t *out, DWORD out_len)
 {
   wchar_t ini[MAX_PATH + 16];
   DWORD size = out_len * sizeof(wchar_t);
@@ -138,12 +139,32 @@ static void failed_version(const wchar_t *root, wchar_t *out, DWORD out_len)
   ini[MAX_PATH + 15] = 0;
   if(GetFileAttributesW(ini) != INVALID_FILE_ATTRIBUTES)
   {
-    GetPrivateProfileStringW(L"updates", L"failedVersion", L"", out, out_len, ini);
+    GetPrivateProfileStringW(L"updates", L"failedVersions", L"", out, out_len, ini);
     return;
   }
-  if(RegGetValueW(HKEY_CURRENT_USER, L"Software\\Salvor\\Salvor\\updates", L"failedVersion",
+  if(RegGetValueW(HKEY_CURRENT_USER, L"Software\\Salvor\\Salvor\\updates", L"failedVersions",
         RRF_RT_REG_SZ, NULL, out, &size) != ERROR_SUCCESS)
     out[0] = 0;
+}
+
+/* Whether name is one of the versions in list, which are separated by spaces. */
+static int listed(const wchar_t *list, const wchar_t *name)
+{
+  const size_t n = wcslen(name);
+  const wchar_t *p = list;
+  while(*p != 0)
+  {
+    const wchar_t *end;
+    while(*p == L' ')
+      p++;
+    end = p;
+    while(*end != 0 && *end != L' ')
+      end++;
+    if(n > 0 && (size_t)(end - p) == n && wcsncmp(p, name, n) == 0)
+      return 1;
+    p = end;
+  }
+  return 0;
 }
 
 /* ---- the newest app-<version> folder ------------------------------------------------ */
@@ -170,7 +191,7 @@ static int find_newest(const wchar_t *root, const wchar_t *skip, wchar_t *best, 
     if(!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || wcslen(found.cFileName) < 5
         || _wcsnicmp(found.cFileName, L"app-", 4) != 0 || wcslen(name) >= VERSION_MAX)
       continue;
-    if(!parse_version(name, &v) || (skip != NULL && wcscmp(name, skip) == 0))
+    if(!parse_version(name, &v) || (skip != NULL && listed(skip, name)))
       continue;
     if(_snwprintf(program, MAX_PATH * 2, L"%ls\\%ls\\salvor.exe", root, found.cFileName) < 0)
       continue;
@@ -233,7 +254,7 @@ static int complain(const wchar_t *root)
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, int show)
 {
   wchar_t root[MAX_PATH];
-  wchar_t skip[VERSION_MAX];
+  wchar_t skip[FAILED_MAX];
   wchar_t folder[MAX_PATH];
   wchar_t old_launcher[MAX_PATH + 16];
   wchar_t *line;
@@ -269,7 +290,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
     DeleteFileW(old_launcher);
   }
 
-  failed_version(root, skip, VERSION_MAX);
+  failed_versions(root, skip, FAILED_MAX);
   if(!find_newest(root, skip[0] != 0 ? skip : NULL, folder, MAX_PATH)
       && !find_newest(root, NULL, folder, MAX_PATH))
     return complain(root);

@@ -46,6 +46,30 @@ QString keyFor(const char *name)
     return QStringLiteral("updates/") + QLatin1String(name);
 }
 
+// The versions that didn't start properly, oldest first: updates/failedVersions, separated
+// by spaces, which the Windows launcher reads too (app/launcher/launcher.c).
+constexpr int kFailedVersionsKept = 8;
+
+QStringList failedVersions(const QSettings &settings)
+{
+    return settings.value(keyFor("failedVersions")).toString().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+}
+
+void setFailed(QSettings &settings, const QString &version, bool failed)
+{
+    QStringList list = failedVersions(settings);
+    list.removeAll(version);
+    if (failed)
+        list.append(version);
+    while (list.size() > kFailedVersionsKept)
+        list.removeFirst();
+    if (list.isEmpty())
+        settings.remove(keyFor("failedVersions"));
+    else
+        settings.setValue(keyFor("failedVersions"), list.join(QLatin1Char(' ')));
+    settings.sync();
+}
+
 QString native(const QString &path)
 {
     return QDir::toNativeSeparators(path);
@@ -274,7 +298,7 @@ bool Updater::canDownload() const
 
 bool Updater::rolledBack() const
 {
-    return m_feed && m_settings->value(keyFor("failedVersion")).toString() == newVersion();
+    return m_feed && failedVersions(*m_settings).contains(newVersion());
 }
 
 bool Updater::attention() const
@@ -775,9 +799,9 @@ void Updater::handOverDone()
         return;
     m_handOverTimer->stop();
     m_watchTimer->stop();
-    QFile::remove(m_previous);
-    m_settings->remove(keyFor("failedVersion"));
-    m_settings->sync();
+    if (!m_previous.isEmpty())
+        QFile::remove(m_previous);
+    setFailed(*m_settings, newVersion(), false);
     AppLog::write(QStringLiteral("update: Salvor %1 started properly; %2 closes").arg(newVersion(), installedVersion()));
     if (m_newCopy)
         m_newCopy->disconnect(this);
@@ -804,8 +828,7 @@ void Updater::handOverFailed(const QString &why)
     }
     // The launcher skips this version from now on, even if its folder stays (an
     // installed copy can't remove it without administrator permission).
-    m_settings->setValue(keyFor("failedVersion"), newVersion());
-    m_settings->sync();
+    setFailed(*m_settings, newVersion(), true);
     if (!m_newFolder.isEmpty()) {
         QDir(m_newFolder).removeRecursively();
         m_newFolder.clear();
@@ -855,7 +878,7 @@ void Updater::tidyUp()
     const QDir root(m_setup.root);
     QFile::remove(root.filePath(QStringLiteral("salvor.exe.old")));
     // Kept: this version and the newest older one, in case this one has to be left.
-    const QString failed = m_settings->value(keyFor("failedVersion")).toString();
+    const QStringList failed = failedVersions(*m_settings);
     std::optional<Version> previous;
     QList<std::pair<Version, QString>> older;
     const QStringList folders = root.entryList({QStringLiteral("app-*")}, QDir::Dirs | QDir::NoDotAndDotDot);
@@ -863,9 +886,9 @@ void Updater::tidyUp()
         const auto version = Version::parse(name.mid(4));
         if (!version || *version == m_setup.installed)
             continue;
-        if (*version > m_setup.installed || name.mid(4) == failed) {
+        if (*version > m_setup.installed || failed.contains(name.mid(4))) {
             // A newer folder is one that didn't start properly, or is still arriving.
-            if (name.mid(4) == failed)
+            if (failed.contains(name.mid(4)))
                 QDir(root.filePath(name)).removeRecursively();
             continue;
         }
@@ -907,7 +930,7 @@ void Updater::pretend(const QString &state)
         setState(Ready);
     else if (state == QStringLiteral("installing"))
         setState(Installing);
-    else if (state == QStringLiteral("rolledback") && (m_settings->setValue(keyFor("failedVersion"), newVersion()), true))
+    else if (state == QStringLiteral("rolledback") && (setFailed(*m_settings, newVersion(), true), true))
         setState(Available, tr("Salvor %1 didn't start properly (%2), so this copy stays on %3. The log has the details.")
                                 .arg(newVersion(), tr("its window didn't open within 90 seconds"), installedVersion()), true);
     else if (state == QStringLiteral("failed"))

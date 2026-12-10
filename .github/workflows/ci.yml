@@ -158,12 +158,11 @@ jobs:
         run: cmake --build --preset ci
       - name: Test
         run: ctest --preset ci
-      # ctest showed nothing from the updater test on Windows, even when it failed; its
-      # own report, written to a file, says what ran.
+      # ctest shows nothing from the updater test on Windows, even when it fails; its own
+      # report, written to a file, says what failed.
       - name: The updater test's own report
-        if: always()
+        if: failure()
         run: |
-          objdump -p out/build/ci/app/tst_updater.exe | grep -i subsystem || true
           report="$(cygpath -m "$RUNNER_TEMP")/tst_updater.txt"
           status=0
           out/build/ci/app/tst_updater -o "$report,txt" || status=$?

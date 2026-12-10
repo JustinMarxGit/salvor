@@ -310,7 +310,7 @@ private slots:
             return ok;
         };
         // minisign 2 makes post-quantum (SLH-DSA) keys unless told -E; Salvor's keys are
-        // Ed25519, which every version makes and checks.
+        // Ed25519, which every version makes and checks. Signing follows the key's kind.
         QVERIFY(run({"-v"}));
         // "minisign 2.0.1": the major version is the number before the first dot.
         const QRegularExpressionMatch major = QRegularExpression(QStringLiteral(R"((\d+)\.)")).match(QString::fromLatin1(output));
@@ -321,7 +321,7 @@ private slots:
         const QByteArray message = R"({"format":1,"channel":"stable","version":"0.2.0"})";
         f.write(message);
         f.close();
-        QVERIFY2(run(QStringList{"-S"} + ed25519 + QStringList{"-s", sec, "-m", file, "-t", "salvor feed stable 0.2.0"}),
+        QVERIFY2(run({"-S", "-s", sec, "-m", file, "-t", "salvor feed stable 0.2.0"}),
                  output.constData());
 
         QFile pubFile(pub), sigFile(file + ".minisig");
@@ -664,8 +664,10 @@ private slots:
             QTRY_COMPARE_WITH_TIMEOUT(handedOver.count(), 1, 20000);
             QVERIFY(QFile::exists(fresh));
             QVERIFY(!QFile::exists(root + "/updates/unpacked-0.2.0"));
-            // Wait for it to close, so the folder can be removed afterwards.
-            QTRY_VERIFY_WITH_TIMEOUT(QFile::remove(fresh), 10000);
+            // Wait for it to close, so the folder can be removed afterwards. (QTRY_VERIFY
+            // checks its expression again after the wait, so it must hold after removing.)
+            const auto removed = [&fresh] { return QFile::remove(fresh) || !QFile::exists(fresh); };
+            QTRY_VERIFY_WITH_TIMEOUT(removed(), 10000);
         } else {
             QTRY_COMPARE_WITH_TIMEOUT(updater.state(), Updater::Available, 20000);
             QVERIFY(updater.rolledBack());
@@ -721,9 +723,11 @@ private slots:
 
         QCOMPARE(launch(), ranFrom("0.10.0-test.10"));
         QVERIFY(!QFile::exists(root + "/salvor.exe.old"));
-        // Portable copies keep the updater's settings in salvor.ini.
-        QVERIFY(writeFile(root + "/salvor.ini", "[updates]\r\nfailedVersion=0.10.0-test.10\r\n"));
+        // Portable copies keep the updater's settings in salvor.ini, as QSettings writes it.
+        QVERIFY(writeFile(root + "/salvor.ini", "[updates]\r\nfailedVersions=0.10.0-test.10\r\n"));
         QCOMPARE(launch(), ranFrom("0.10.0-test.9"));
+        QVERIFY(writeFile(root + "/salvor.ini", "[updates]\r\nfailedVersions=0.10.0-test.10 0.10.0-test.9\r\n"));
+        QCOMPARE(launch(), ranFrom("0.9.0"));
         // A release comes after its own test builds.
         QVERIFY(addVersion("0.10.0"));
         QCOMPARE(launch(), ranFrom("0.10.0"));

@@ -65,19 +65,16 @@ def compare_versions(a, b):
     return (len(pre_a) > len(pre_b)) - (len(pre_a) < len(pre_b))
 
 
-def minisign_major():
-    out = subprocess.run(["minisign", "-v"], capture_output=True, text=True, check=True).stdout
-    m = re.search(r"(\d+)\.", out)
-    return int(m.group(1)) if m else 0
-
-
 def sign(path, secret_key, comment):
-    """Signs path into path.minisig with an Ed25519 key, and returns the signature."""
-    # minisign 2 signs with post-quantum keys unless told -E; Salvor checks Ed25519.
-    ed25519 = ["-E"] if minisign_major() >= 2 else []
-    subprocess.run(["minisign", "-S", *ed25519, "-s", str(secret_key), "-m", str(path), "-t", comment],
+    """Signs path into path.minisig, and returns the signature."""
+    signature = Path(str(path) + ".minisig")
+    signature.unlink(missing_ok=True)
+    subprocess.run(["minisign", "-S", "-s", str(secret_key), "-m", str(path), "-t", comment],
                    check=True, stdin=subprocess.DEVNULL)
-    return Path(str(path) + ".minisig").read_text(encoding="utf-8")
+    # minisign 2 writes .minisig2 for a post-quantum key, which Salvor can't check.
+    if not signature.exists():
+        raise SystemExit("minisign made no .minisig: the secret key must be Ed25519 (minisign -G -E)")
+    return signature.read_text(encoding="utf-8")
 
 
 def sha256(path):

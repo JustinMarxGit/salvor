@@ -57,3 +57,7 @@ tags ending in `-test.N` are test builds.
   version's zip itself; an installed copy runs the new installer (Windows asks for
   permission). Either way the old version stays until the new one reports that it started
   properly, and the launcher skips a version that didn't.
+- Releases: pushing a version tag (`vX.Y.Z`, or `vX.Y.Z-test.N` for a test build) builds the
+  AppImage, the portable Windows zip and a Windows installer (Inno Setup), tries each one,
+  waits for approval, signs every file, publishes the release and updates the signed feed
+  (`docs/releasing.md`). The Test build workflow makes the same three files.

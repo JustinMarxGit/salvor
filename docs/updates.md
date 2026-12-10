@@ -90,9 +90,11 @@ Files and leaves the running one alone; then the same hand-over as above. A fail
 version's folder can't be removed without permission, so it stays, skipped by the
 launcher, until the next installer removes it.
 
-**Failed versions:** `updates/failedVersion` in Salvor's settings: `salvor.ini` for a
-portable copy, otherwise the registry, `HKEY_CURRENT_USER\Software\Salvor\Salvor\updates`.
-The launcher reads it from the same place.
+**Failed versions:** `updates/failedVersions` in Salvor's settings, the last eight,
+separated by spaces: `salvor.ini` for a portable copy, otherwise the registry,
+`HKEY_CURRENT_USER\Software\Salvor\Salvor\updates`. The launcher reads them from the same
+place and skips them all, so two failed updates in a row still leave the last good version
+running. A version that later starts properly is taken off the list.
 
 ### The health report
 
@@ -127,8 +129,9 @@ writes; `Updater.cpp` listens).
   the folder is on the drive open in Salvor, including through LUKS, LVM or RAID
   (`SameDrive.cpp` follows sysfs on Linux and volume extents on Windows).
 - **Signed in one place.** Feeds are signed only by the release workflow, in a protected
-  GitHub environment that holds the secret key (`docs/releasing.md`, with the release
-  workflow).
+  GitHub environment that holds the secret key and waits for approval
+  ([releasing.md](releasing.md)). The feeds are made by `tools/make_update_feed.py`; CI makes
+  one with a throwaway key on every push and checks it with Salvor's own feed reader.
 
 ## The feed
 
@@ -184,13 +187,19 @@ Run once, on your own computer, before the first tagged build. The secret key ne
 into the repository.
 
 ```sh
-minisign -G -E -p main.pub -s main.key        # the main key: its secret goes to the release workflow
-minisign -G -E -p backup.pub -s backup.key    # the backup: keep it offline (a USB stick in a drawer)
+minisign -G -E -W -p main.pub -s main.key     # the main key: its secret goes to the release workflow
+minisign -G -E -p backup.pub -s backup.key    # the backup: asks for a password; keep it offline
 ```
 
 `-E` asks for Ed25519 keys, which Salvor checks with libsodium. minisign 2.0 and newer
 otherwise make post-quantum SLH-DSA keys, which Salvor can't read yet; minisign 0.12 and
 older make Ed25519 keys anyway and don't know `-E`, so leave it out there.
+
+`-W` leaves the main key without a password, because the release workflow signs with it
+unattended. GitHub keeps it as a secret of the protected `release` environment; once it is
+there, delete `main.key` from your computer (`shred -u main.key`). The backup key keeps its
+password and stays offline, on a USB stick in a drawer: it is only needed if the main key
+is lost or leaked ([releasing.md](releasing.md)).
 
 Put the second line of each `.pub` file (it starts with `RW`) into
 `packaging/update-keys.txt`, main first.
@@ -199,7 +208,7 @@ Put the second line of each `.pub` file (it starts with `RW`) into
 
 In its settings (`salvor.ini` for a portable copy), under `updates/`: `channel`,
 `autoCheck`, `lastChecked`, `newestSeen/<channel>`, `dismissed` (the version *Later* was
-pressed for) and `failedVersion` (the version that didn't start).
+pressed for) and `failedVersions` (the versions that didn't start).
 
 ## Trying it without a release
 

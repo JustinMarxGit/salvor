@@ -88,8 +88,14 @@ yet. Both will be built from source in CI.
 
 Outside the MSYS2 shell the program needs its DLLs, plugins and QML modules beside it, plus
 [`packaging/windows/qt.conf`](../packaging/windows/qt.conf), which tells Qt where they are. The
-Test build workflow (`.github/workflows/test-build.yml`) shows the steps: `windeployqt6`, then
-the remaining MSYS2 DLLs found with `ldd`.
+packages workflow (`.github/workflows/packages.yml`) shows the steps: the launcher
+(`salvor-launcher.exe`, renamed `salvor.exe`) on top, the app in `app-<version>\`,
+`windeployqt6`, then the remaining MSYS2 DLLs found with `ldd`. The installer is built from
+that folder with Inno Setup ([`packaging/windows/salvor.iss`](../packaging/windows/salvor.iss)):
+
+```sh
+ISCC /DSalvorVersion=0.1.0 /DPayload=C:\path\to\Salvor-0.1.0-windows-x64 /Ooutput packaging\windows\salvor.iss
+```
 
 ## Optional libraries
 
