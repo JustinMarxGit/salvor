@@ -186,16 +186,30 @@ ApplicationWindow {
         }
     }
 
-    header: TopBar {
-        id: topBar
-        onHome: {
-            window.pendingTab = ""
-            window.view = "start"
+    header: ColumnLayout {
+        spacing: 0
+        TopBar {
+            id: topBar
+            Layout.fillWidth: true
+            onHome: {
+                window.pendingTab = ""
+                window.view = "start"
+            }
+            onChosen: feature => window.goToFeature(feature)
+            onActivity: activityDrawer.opened ? activityDrawer.close() : activityDrawer.open()
+            onSettings: settingsDialog.show()
+            onHelp: anchor => helpMenu.showAt(anchor)
         }
-        onChosen: feature => window.goToFeature(feature)
-        onActivity: activityDrawer.opened ? activityDrawer.close() : activityDrawer.open()
-        onSettings: settingsDialog.show()
-        onHelp: anchor => helpMenu.showAt(anchor)
+        UpdateBanner {
+            Layout.fillWidth: true
+        }
+    }
+
+    // The updater saves nothing onto the drive being recovered from.
+    Binding {
+        target: Updater
+        property: "sourcesInUse"
+        value: window.view === "source" && window.currentPath.length > 0 ? [window.currentPath] : []
     }
 
     footer: StatusBar {
@@ -271,8 +285,8 @@ ApplicationWindow {
     SettingsDialog { id: settingsDialog }
     ActivityDrawer {
         id: activityDrawer
-        y: topBar.height
-        height: window.height - topBar.height - window.footer.height
+        y: window.header.height
+        height: window.height - window.header.height - window.footer.height
     }
     HelpMenu {
         id: helpMenu

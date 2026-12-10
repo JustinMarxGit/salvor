@@ -1,7 +1,51 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # salvor: the window. Qt 6 + QML; talks to salvor-engine over JSON Lines.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Test)
 qt_standard_project_setup(REQUIRES 6.8)
+
+# libsodium checks the signatures on update feeds (src/updater/Minisign.cpp).
+find_path(SODIUM_INCLUDE_DIR sodium.h)
+find_library(SODIUM_LIBRARY NAMES sodium libsodium)
+if(NOT SODIUM_INCLUDE_DIR OR NOT SODIUM_LIBRARY)
+  message(FATAL_ERROR "The app needs libsodium, which checks update signatures: libsodium (Arch), "
+    "libsodium-dev (Debian, Ubuntu) or mingw-w64-ucrt-x86_64-libsodium (MSYS2).")
+endif()
+add_library(salvor_sodium UNKNOWN IMPORTED)
+set_target_properties(salvor_sodium PROPERTIES
+  IMPORTED_LOCATION "${SODIUM_LIBRARY}"
+  INTERFACE_INCLUDE_DIRECTORIES "${SODIUM_INCLUDE_DIR}")
+
+# The parts of the updater that decide what to trust, kept apart so tests can use them.
+add_library(salvor_updater_core STATIC
+  src/updater/Minisign.cpp src/updater/Minisign.h
+  src/updater/UpdateFeed.cpp src/updater/UpdateFeed.h
+  src/updater/Version.cpp src/updater/Version.h
+)
+target_include_directories(salvor_updater_core PUBLIC src/updater)
+target_link_libraries(salvor_updater_core PUBLIC Qt6::Core salvor_sodium)
+
+# Where updates come from (docs/updates.md). A fork that publishes its own releases
+# sets these and lists its own keys.
+set(SALVOR_UPDATE_FEED_URL "https://github.com/JustinMarxGit/salvor/releases/download/feeds/{channel}.json"
+  CACHE STRING "The signed update feeds; {channel} becomes stable or test")
+set(SALVOR_RELEASES_URL "https://github.com/JustinMarxGit/salvor/releases/download/"
+  CACHE STRING "Every update download must be <this>v<version>/<file>")
+set(SALVOR_UPDATE_KEYS "${PROJECT_SOURCE_DIR}/packaging/update-keys.txt"
+  CACHE FILEPATH "The minisign public keys that sign the update feeds")
+if(NOT SALVOR_UPDATER MATCHES "^(self|packaged|off)$")
+  message(FATAL_ERROR "SALVOR_UPDATER must be self, packaged or off, not '${SALVOR_UPDATER}'")
+endif()
+# The keys are compiled in: nothing at run time (a file, the environment) can add one.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SALVOR_UPDATE_KEYS}")
+file(STRINGS "${SALVOR_UPDATE_KEYS}" _update_keys REGEX "^RW[A-Za-z0-9+/]+=*$")
+set(SALVOR_UPDATE_KEY_LINES "")
+foreach(_key IN LISTS _update_keys)
+  string(APPEND SALVOR_UPDATE_KEY_LINES "    \"${_key}\",\n")
+endforeach()
+file(RELATIVE_PATH SALVOR_UPDATE_KEYS_FILE "${PROJECT_SOURCE_DIR}" "${SALVOR_UPDATE_KEYS}")
+configure_file(src/updater/UpdateKeys.h.in "${CMAKE_CURRENT_BINARY_DIR}/generated/UpdateKeys.h" @ONLY)
+list(LENGTH _update_keys _update_key_count)
+message(STATUS "Updater: ${SALVOR_UPDATER}, ${_update_key_count} key(s) from ${SALVOR_UPDATE_KEYS_FILE}")
 
 qt_add_executable(salvor WIN32
   src/main.cpp
@@ -11,6 +55,10 @@ qt_add_executable(salvor WIN32
   src/EngineClient.cpp src/EngineClient.h
   src/EngineConnection.cpp src/EngineConnection.h
   src/SearchIndex.cpp src/SearchIndex.h
+  src/updater/SameDrive.cpp src/updater/SameDrive.h
+  src/updater/UpdateHealth.cpp src/updater/UpdateHealth.h
+  src/updater/Updater.cpp src/updater/Updater.h
+  src/updater/UpdaterBuild.cpp
 )
 if(WIN32)
   # windres looks for the icon from the build folder, so the script gets its full path.
@@ -43,6 +91,7 @@ qt_add_qml_module(salvor
     qml/components/Tag.qml
     qml/components/Toast.qml
     qml/components/TopBar.qml
+    qml/components/UpdateBanner.qml
     qml/dialogs/ActivityDrawer.qml
     qml/dialogs/SettingsDialog.qml
     qml/pages/ComingTab.qml
@@ -62,8 +111,9 @@ qt_add_qml_module(salvor
 )
 
 # The generated QML type registrations include the headers by name.
-target_include_directories(salvor PRIVATE src)
-target_link_libraries(salvor PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+target_include_directories(salvor PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_link_libraries(salvor PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2
+  salvor_updater_core)
 
 # Where the installed app finds the engine, relative to its own folder.
 if(WIN32)
@@ -75,6 +125,12 @@ target_compile_definitions(salvor PRIVATE
   "SALVOR_VERSION=\"${SALVOR_VERSION}\""
   "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\""
   "SALVOR_ENGINE_RELATIVE_DIR=\"${_engine_rel}\"")
+string(TOUPPER "SALVOR_UPDATER_${SALVOR_UPDATER}" _updater_kind)
+set(_updater_defines
+  "SALVOR_UPDATE_FEED_URL=\"${SALVOR_UPDATE_FEED_URL}\""
+  "SALVOR_RELEASES_URL=\"${SALVOR_RELEASES_URL}\""
+  "${_updater_kind}")
+target_compile_definitions(salvor PRIVATE ${_updater_defines})
 if(TARGET salvor-engine)
   # Run from the build folder during development.
   target_compile_definitions(salvor PRIVATE "SALVOR_ENGINE_BUILD_PATH=\"$<TARGET_FILE:salvor-engine>\"")
@@ -95,3 +151,14 @@ if(UNIX AND NOT APPLE)
   install(FILES resources/icons/salvor.svg
     DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
 endif()
+
+# The updater's tests make up their own setup (keys, feed, install) and pass it in.
+qt_add_executable(tst_updater
+  "${PROJECT_SOURCE_DIR}/tests/app/tst_updater.cpp"
+  src/AppLog.cpp src/AppSettings.cpp
+  src/updater/SameDrive.cpp src/updater/UpdateHealth.cpp src/updater/Updater.cpp src/updater/UpdaterBuild.cpp
+)
+target_include_directories(tst_updater PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_compile_definitions(tst_updater PRIVATE ${_updater_defines} "SALVOR_VERSION=\"${SALVOR_VERSION}\"")
+target_link_libraries(tst_updater PRIVATE salvor_updater_core Qt6::Network Qt6::Qml Qt6::Test)
+add_test(NAME app-updater COMMAND tst_updater)

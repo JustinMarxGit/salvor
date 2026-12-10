@@ -44,3 +44,10 @@ tags ending in `-test.N` are test builds.
   and `log_set_handler` (every log line without a log file); see `docs/testdisk-fork.md`.
   `docs/ui-sites.yaml` now also lists the hook calls, and the check fails when a site marked
   hooked has no hook.
+- Updates, first part (`docs/updates.md`): once a day Salvor reads a signed feed for its
+  channel (Releases or Test builds) and shows a strip under the title bar when a newer version
+  is out. It downloads only when asked, checks the file against the size and SHA-256 in the
+  signed feed, and never saves it onto a drive being recovered. An AppImage then replaces
+  itself; if the new version doesn't report that it started properly, the old one is put
+  back. Settings → Updates shows the state, the channel and the daily check. Until the
+  signing keys are made, builds say they can't check for updates.

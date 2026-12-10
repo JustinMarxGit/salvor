@@ -45,7 +45,7 @@ jobs:
             ca-certificates git build-essential ninja-build python3-pip curl file \
             libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev \
             libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
-            libfontconfig1-dev libfreetype6-dev libvulkan-dev libdbus-1-3 \
+            libfontconfig1-dev libfreetype6-dev libvulkan-dev libdbus-1-3 libsodium-dev \
             libx11-xcb1 libxcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
             libxcb-xinerama0 libxcb-xkb1 libxcb-sync1 libxcb-xfixes0 libxcb-shm0 \
@@ -144,7 +144,7 @@ jobs:
           update: false
           install: git
           pacboy: >-
-            gcc:p cmake:p ninja:p zlib:p libjpeg-turbo:p libiconv:p
+            gcc:p cmake:p ninja:p zlib:p libjpeg-turbo:p libiconv:p libsodium:p
             qt6-base:p qt6-declarative:p qt6-tools:p
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

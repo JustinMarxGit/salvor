@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The app's own updater setup, from the build: the keys in packaging/update-keys.txt,
+// the feed and release addresses, and how this copy was installed. Tests leave this
+// file out and make their own setup.
+#include "Updater.h"
+
+#include "UpdateKeys.h"
+
+#include <QCoreApplication>
+#include <QFileInfo>
+
+UpdaterSetup UpdaterSetup::fromBuild()
+{
+    UpdaterSetup setup;
+    for (const char *line : kUpdateKeys) {
+        if (!line)
+            break;
+        if (const auto key = parseMinisignKey(QByteArray(line)))
+            setup.keys.append(*key);
+    }
+    setup.feedUrl = QStringLiteral(SALVOR_UPDATE_FEED_URL);
+    setup.releasesUrl = QStringLiteral(SALVOR_RELEASES_URL);
+    setup.installed = Version::parse(QStringLiteral(SALVOR_VERSION)).value_or(Version());
+#if defined(SALVOR_UPDATER_OFF)
+    setup.kind = QStringLiteral("off");
+#elif defined(SALVOR_UPDATER_PACKAGED)
+    setup.kind = QStringLiteral("package");
+#elif defined(Q_OS_WIN)
+    setup.kind = QStringLiteral("other");
+#else
+    // The AppImage runtime names the file it runs from; it counts only if this program
+    // is inside that AppImage's mount, not merely started from it.
+    const QString appImage = qEnvironmentVariable("APPIMAGE");
+    const QString appDir = qEnvironmentVariable("APPDIR");
+    if (!appImage.isEmpty() && !appDir.isEmpty() && QFileInfo(appImage).isFile()
+        && QCoreApplication::applicationFilePath().startsWith(appDir + QLatin1Char('/'))) {
+        setup.kind = QStringLiteral("appimage");
+        setup.appImage = QFileInfo(appImage).absoluteFilePath();
+    } else {
+        setup.kind = QStringLiteral("other");
+    }
+#endif
+    return setup;
+}
+
+Updater::Updater(QObject *parent) : Updater(UpdaterSetup::fromBuild(), parent)
+{
+    const QString pretendState = qEnvironmentVariable("SALVOR_DEV_UPDATE");
+    if (!pretendState.isEmpty())
+        pretend(pretendState);
+}

@@ -23,8 +23,11 @@ Install the tools and libraries. These are the packages CI uses.
 
 ```sh
 sudo pacman -S --needed base-devel git cmake ninja python python-yaml \
-  e2fsprogs ntfs-3g libjpeg-turbo zlib util-linux-libs qt6-base qt6-declarative
+  e2fsprogs ntfs-3g libjpeg-turbo zlib util-linux-libs qt6-base qt6-declarative libsodium
 ```
+
+libsodium checks the signatures on update feeds ([updates.md](updates.md)). With `minisign`
+installed as well, the updater tests also check signatures made by the real tool.
 
 The engine tests make small disk images and need `sfdisk`, `mkfs.vfat` and `mkfs.ext4`
 (`util-linux`, `dosfstools`, `e2fsprogs`); with `mkntfs` (`ntfsprogs`) they also test NTFS on
@@ -35,7 +38,7 @@ GPT. Tests whose tools are missing are skipped.
 ```sh
 sudo apt install build-essential git cmake ninja-build python3-yaml \
   libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev \
-  qt6-base-dev qt6-declarative-dev
+  qt6-base-dev qt6-declarative-dev libsodium-dev
 ```
 
 CMake must be 3.25 or newer, and Qt 6.8 or newer: Debian 13 and Ubuntu 25.04 have both. On
@@ -74,7 +77,7 @@ user, `--list-disks` lists nothing.
 Build natively with [MSYS2](https://www.msys2.org/). In the **MSYS2 UCRT64** shell:
 
 ```sh
-pacman -S --needed git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,zlib,libjpeg-turbo,libiconv,qt6-base,qt6-declarative}
+pacman -S --needed git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,zlib,libjpeg-turbo,libiconv,libsodium,qt6-base,qt6-declarative}
 cmake --preset ci
 cmake --build --preset ci
 ctest --preset ci
@@ -159,6 +162,7 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
 | `SALVOR_DEV_TAB` | The tab to show for the drive or image named on the command line, e.g. `partitions`. |
 | `SALVOR_DEV_PANEL` | `activity`, `help`, or `settings:<category>`, e.g. `settings:about`. |
 | `SALVOR_DEV_SEARCH` | Type this into the search box. |
+| `SALVOR_DEV_UPDATE` | Show an update state for a made-up version 9.9.0: `available`, `downloading`, `ready`, `installing`, `rolledback`, `failed` or `disabled`. Uses throwaway settings. |
 
 Point `XDG_CONFIG_HOME` and `XDG_DATA_HOME` at a scratch folder so the run doesn't add to your
 own recent images or log.

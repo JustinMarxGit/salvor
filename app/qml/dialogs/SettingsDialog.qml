@@ -366,19 +366,186 @@ Popup {
 
                     // Updates
                     ColumnLayout {
+                        id: updates
+                        readonly property bool busy: Updater.state === Updater.Checking || Updater.state === Updater.Downloading
+                                                     || Updater.state === Updater.Installing
+                        readonly property string lastChecked: Updater.lastChecked.getTime()
+                            ? Qt.formatDateTime(Updater.lastChecked, "d MMM yyyy, HH:mm") : ""
                         spacing: 8
+
                         Heading { text: qsTr("This copy") }
                         Mono { text: qsTr("Salvor %1 · build %2").arg(Desktop.version).arg(Desktop.buildId) }
                         Body {
-                            Layout.topMargin: 6
-                            text: qsTr("Salvor will check once a day for a new signed release and ask before installing it. Test builds are offered only if you choose them. Copies installed through a package manager are updated by it.")
+                            text: {
+                                switch (Updater.kind) {
+                                case "appimage":
+                                    return qsTr("An AppImage, %1. An update replaces this file, and the old one is put back if the new one doesn't start properly.").arg(Updater.location)
+                                case "portable":
+                                    return qsTr("A portable copy in %1. Updates are kept inside this folder.").arg(Updater.location)
+                                case "setup":
+                                    return qsTr("Installed for everyone on this computer, in %1. Updates run its installer, which asks for administrator permission.").arg(Updater.location)
+                                case "package":
+                                    return qsTr("Installed by your package manager, which keeps it up to date. Salvor tells you when a new version is out.")
+                                case "off":
+                                    return qsTr("Built without the updater.")
+                                }
+                                return qsTr("Salvor can't update this copy itself: it wasn't installed from one of Salvor's releases. It tells you when a new version is out.")
+                            }
+                        }
+
+                        Callout {
+                            visible: Updater.state === Updater.Disabled
+                            Layout.fillWidth: true
+                            Layout.topMargin: 10
+                            title: qsTr("This copy can't check for updates")
+                            text: Updater.problem + " " + qsTr("New versions are on GitHub.")
+                            SButton {
+                                text: qsTr("Open the releases page")
+                                onClicked: Qt.openUrlExternally(Updater.releasesPage)
+                            }
+                        }
+
+                        Heading {
+                            visible: Updater.state !== Updater.Disabled
+                            Layout.topMargin: 18
+                            text: qsTr("New versions")
+                        }
+                        RowLayout {
+                            visible: Updater.state !== Updater.Disabled
+                            Layout.fillWidth: true
+                            spacing: 10
+                            Led {
+                                Layout.alignment: Qt.AlignTop
+                                Layout.topMargin: 6
+                                color: {
+                                    switch (Updater.state) {
+                                    case Updater.UpToDate:
+                                        return Theme.ok
+                                    case Updater.Failed:
+                                        return Theme.warn
+                                    case Updater.Available:
+                                    case Updater.Downloading:
+                                    case Updater.Ready:
+                                    case Updater.Installing:
+                                        return Updater.alert ? Theme.warn : Theme.accent
+                                    }
+                                    return Theme.idle
+                                }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    Layout.fillWidth: true
+                                    font.family: Theme.sans
+                                    font.pixelSize: 14
+                                    color: Theme.text
+                                    wrapMode: Text.Wrap
+                                    text: {
+                                        const v = Updater.newVersion
+                                        switch (Updater.state) {
+                                        case Updater.Checking:
+                                            return qsTr("Checking…")
+                                        case Updater.UpToDate:
+                                            return qsTr("This is the newest version on its channel.")
+                                        case Updater.Available:
+                                            return Updater.rolledBack ? qsTr("Salvor %1 is out, but it didn't start properly on this computer.").arg(v)
+                                                                      : qsTr("Salvor %1 is out.").arg(v)
+                                        case Updater.Downloading:
+                                            return qsTr("Downloading Salvor %1… %2 %").arg(v).arg(Math.floor(Updater.progress * 100))
+                                        case Updater.Ready:
+                                            return qsTr("Salvor %1 is downloaded and checked.").arg(v)
+                                        case Updater.Installing:
+                                            return qsTr("Starting Salvor %1…").arg(v)
+                                        case Updater.Failed:
+                                            return qsTr("The last check didn't work.")
+                                        }
+                                        return qsTr("Not checked since Salvor started.")
+                                    }
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: text.length > 0
+                                    font.family: Theme.sans
+                                    font.pixelSize: 13
+                                    color: Theme.text2
+                                    wrapMode: Text.Wrap
+                                    text: Updater.problem.length > 0 ? Updater.problem
+                                        : (updates.lastChecked.length > 0 ? qsTr("Last checked %1.").arg(updates.lastChecked) : "")
+                                }
+                            }
+                        }
+                        Row {
+                            visible: Updater.state !== Updater.Disabled
+                            Layout.topMargin: 4
+                            spacing: 8
+                            SButton {
+                                text: qsTr("Check now")
+                                enabled: !updates.busy
+                                onClicked: Updater.check()
+                            }
+                            SButton {
+                                visible: Updater.state === Updater.Available && Updater.canDownload
+                                text: qsTr("Download")
+                                onClicked: Updater.download()
+                            }
+                            SButton {
+                                visible: Updater.state === Updater.Downloading
+                                text: qsTr("Cancel")
+                                onClicked: Updater.cancel()
+                            }
+                            SButton {
+                                visible: Updater.state === Updater.Ready
+                                text: qsTr("Restart now")
+                                onClicked: Updater.install()
+                            }
+                            SButton {
+                                visible: Updater.newVersion.length > 0 && Updater.notes.toString().length > 0
+                                kind: "quiet"
+                                text: Updater.canDownload || Updater.kind === "package" ? qsTr("What's new") : qsTr("Open the release page")
+                                onClicked: Qt.openUrlExternally(Updater.notes)
+                            }
+                        }
+
+                        Heading {
+                            visible: Updater.state !== Updater.Disabled
+                            Layout.topMargin: 18
+                            text: qsTr("Channel")
+                        }
+                        SChoice {
+                            visible: Updater.state !== Updater.Disabled
+                            enabled: Updater.state !== Updater.Installing
+                            options: [
+                                { value: "stable", label: qsTr("Releases") },
+                                { value: "test", label: qsTr("Test builds") }
+                            ]
+                            value: Updater.channel
+                            onPicked: value => Updater.channel = value
+                        }
+                        Body {
+                            visible: Updater.state !== Updater.Disabled
+                            text: qsTr("Test builds come before each release: new things sooner, and more bugs. Choose them to help try them out. Releases are always offered too, once they're newer than this copy.")
+                        }
+
+                        Heading {
+                            visible: Updater.state !== Updater.Disabled
+                            Layout.topMargin: 18
+                            text: qsTr("Checking")
+                        }
+                        SCheck {
+                            visible: Updater.state !== Updater.Disabled
+                            checked: Updater.autoCheck
+                            onToggled: Updater.autoCheck = checked
+                            text: qsTr("Check for a new version once a day")
+                            description: qsTr("Salvor downloads a small signed file from GitHub that names the newest version, and checks the signature before believing it. Nothing about you or your drives is sent. Nothing is downloaded or installed until you say so.")
                         }
                         Planned {
-                            Layout.topMargin: 10
+                            Layout.topMargin: 18
                             place: "Settings → Updates"
-                            milestone: "M1"
-                            summary: qsTr("Self-updating starts with the first public test build. Until then, download each new build from GitHub.")
+                            milestone: "M6"
+                            summary: qsTr("Going back to an older version on purpose, and installing from a file you downloaded yourself, checked against its signature.")
                         }
+                        Item { implicitHeight: 24 }
                     }
 
                     // About

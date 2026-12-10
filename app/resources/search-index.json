@@ -2039,9 +2039,9 @@
   {
    "id": "app.updates",
    "title": "Updates",
-   "place": "Settings → Updates",
+   "place": "Settings → Updates (and the banner under the title bar)",
    "milestone": "M1",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -2053,8 +2053,45 @@
     "check for updates",
     "test builds",
     "channel",
+    "new version",
+    "restart to update"
+   ]
+  },
+  {
+   "id": "app.updates-specific-version",
+   "title": "Install a specific version",
+   "place": "Settings → Updates",
+   "milestone": "M6",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "version history",
+    "downgrade",
+    "older version",
+    "roll back"
+   ]
+  },
+  {
+   "id": "app.updates-from-file",
+   "title": "Install an update from a file",
+   "place": "Settings → Updates",
+   "milestone": "M6",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
     "install from file",
-    "specific version"
+    "offline update",
+    "minisig"
    ]
   }
  ]

@@ -1,0 +1,6 @@
+# The minisign public keys Salvor trusts to sign its update feeds (docs/updates.md).
+# One per line: the second line of a minisign .pub file, the one starting with RW.
+# The first is the main key, used by the release workflow; the second is the offline
+# backup, kept for the day the main key has to be replaced.
+#
+# Until a key is here, builds can't check for updates and say so in Settings → Updates.

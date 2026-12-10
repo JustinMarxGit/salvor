@@ -1,0 +1,604 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Version order, minisign signatures, the signed update feed, and the Updater itself
+// against a release kept on disk (app/src/updater).
+//
+// Signatures are made two ways: here with libsodium in minisign's format, so the test
+// runs everywhere, and with the real minisign tool when it is on the PATH (CI installs
+// it), so the format is checked against the tool that signs releases.
+//
+// The hand-over tests install a "new AppImage" that is a script starting this program
+// again as --pretend <how>: it reports healthy, reports a problem, exits, or says
+// nothing, the way a new version could.
+#include "Minisign.h"
+#include "SameDrive.h"
+#include "UpdateFeed.h"
+#include "UpdateHealth.h"
+#include "Updater.h"
+#include "Version.h"
+
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+
+#include <sodium.h>
+
+namespace {
+
+const QString kReleases = QStringLiteral("https://github.com/JustinMarxGit/salvor/releases/download/");
+
+struct TestKey
+{
+    MinisignKey key;
+    QByteArray secret;  // libsodium's 64-byte secret key
+};
+
+TestKey makeKey()
+{
+    TestKey k;
+    k.key.publicKey.resize(crypto_sign_PUBLICKEYBYTES);
+    k.secret.resize(crypto_sign_SECRETKEYBYTES);
+    crypto_sign_keypair(reinterpret_cast<unsigned char *>(k.key.publicKey.data()),
+                        reinterpret_cast<unsigned char *>(k.secret.data()));
+    k.key.keyId.resize(8);
+    randombytes_buf(k.key.keyId.data(), 8);
+    return k;
+}
+
+QByteArray rawSign(const QByteArray &data, const QByteArray &secret)
+{
+    QByteArray sig(crypto_sign_BYTES, '\0');
+    crypto_sign_detached(reinterpret_cast<unsigned char *>(sig.data()), nullptr,
+                         reinterpret_cast<const unsigned char *>(data.constData()),
+                         static_cast<unsigned long long>(data.size()),
+                         reinterpret_cast<const unsigned char *>(secret.constData()));
+    return sig;
+}
+
+// A .minisig as minisign writes it; prehashed ("ED") unless legacy.
+QByteArray minisig(const QByteArray &message, const TestKey &k, const QByteArray &trusted, bool legacy = false)
+{
+    QByteArray signedData = message;
+    if (!legacy) {
+        signedData.resize(crypto_generichash_BYTES_MAX);
+        crypto_generichash(reinterpret_cast<unsigned char *>(signedData.data()), signedData.size(),
+                           reinterpret_cast<const unsigned char *>(message.constData()),
+                           static_cast<unsigned long long>(message.size()), nullptr, 0);
+    }
+    const QByteArray sig = rawSign(signedData, k.secret);
+    const QByteArray global = rawSign(sig + trusted, k.secret);
+    return "untrusted comment: signature from minisign secret key\n"
+           + (QByteArray(legacy ? "Ed" : "ED") + k.key.keyId + sig).toBase64() + "\n"
+           + "trusted comment: " + trusted + "\n" + global.toBase64() + "\n";
+}
+
+QJsonObject asset(const QString &name, const QString &url = QString())
+{
+    return QJsonObject{
+        {"name", name},
+        {"url", url.isEmpty() ? kReleases + QStringLiteral("v0.2.0/") + name : url},
+        {"size", 41943040},
+        {"sha256", QString(64, QLatin1Char('a'))},
+    };
+}
+
+QJsonObject feedJson(const QJsonObject &assets = {{"linux-x86_64-appimage", asset("Salvor-0.2.0-x86_64.AppImage")}})
+{
+    return QJsonObject{
+        {"format", 1},
+        {"channel", "stable"},
+        {"version", "0.2.0"},
+        {"date", "2026-12-20T10:00:00Z"},
+        {"notes", "https://github.com/JustinMarxGit/salvor/releases/tag/v0.2.0"},
+        {"assets", assets},
+    };
+}
+
+QByteArray envelope(const QByteArray &payload, const QByteArray &signature)
+{
+    return QJsonDocument(QJsonObject{{"feed", QString::fromUtf8(payload)},
+                                     {"minisig", QString::fromUtf8(signature)}}).toJson();
+}
+
+QByteArray signedFeed(const QJsonObject &feed, const TestKey &k)
+{
+    const QByteArray payload = QJsonDocument(feed).toJson(QJsonDocument::Compact);
+    return envelope(payload, minisig(payload, k, "salvor feed stable 0.2.0"));
+}
+
+bool writeFile(const QString &path, const QByteArray &content)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(content) == content.size();
+}
+
+QByteArray readFile(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+// Releases kept in a folder and read through file:// addresses, laid out the way
+// GitHub serves them: feeds/<channel>.json and releases/v<version>/<file>.
+struct FakeRelease
+{
+    // Beside the test program, not in /tmp, which may not allow running programs.
+    QTemporaryDir dir{QCoreApplication::applicationDirPath() + QStringLiteral("/updater-test-XXXXXX")};
+    TestKey key = makeKey();
+
+    QString releasesUrl() const { return QUrl::fromLocalFile(dir.path() + QStringLiteral("/releases/")).toString(); }
+    QString feedUrl() const
+    {
+        return QUrl::fromLocalFile(dir.path() + QStringLiteral("/feeds/")).toString() + QStringLiteral("{channel}.json");
+    }
+
+    // A release with one AppImage; the server holds `served` instead when it's given.
+    void publish(const QString &channel, const QString &version, const QByteArray &appImage,
+                 const QByteArray &served = QByteArray())
+    {
+        const QString name = QStringLiteral("Salvor-%1-x86_64.AppImage").arg(version);
+        const QString url = releasesUrl() + QStringLiteral("v%1/%2").arg(version, name);
+        QVERIFY(writeFile(dir.path() + QStringLiteral("/releases/v%1/%2").arg(version, name),
+                          served.isNull() ? appImage : served));
+        const QJsonObject asset{
+            {"name", name},
+            {"url", url},
+            {"size", appImage.size()},
+            {"sha256", QString::fromLatin1(QCryptographicHash::hash(appImage, QCryptographicHash::Sha256).toHex())},
+        };
+        const QJsonObject feed{
+            {"format", 1},
+            {"channel", channel},
+            {"version", version},
+            {"date", "2026-12-20T10:00:00Z"},
+            {"notes", "https://github.com/JustinMarxGit/salvor/releases/tag/v" + version},
+            {"assets", QJsonObject{{"linux-x86_64-appimage", asset}}},
+        };
+        const QByteArray payload = QJsonDocument(feed).toJson(QJsonDocument::Compact);
+        QVERIFY(writeFile(dir.path() + QStringLiteral("/feeds/%1.json").arg(channel),
+                          envelope(payload, minisig(payload, key, "salvor feed"))));
+    }
+
+    UpdaterSetup setup(const QString &installed, const QString &appImage = QString()) const
+    {
+        UpdaterSetup s;
+        s.keys = {key.key};
+        s.feedUrl = feedUrl();
+        s.releasesUrl = releasesUrl();
+        s.installed = Version::parse(installed).value_or(Version());
+        s.kind = appImage.isEmpty() ? QStringLiteral("other") : QStringLiteral("appimage");
+        s.appImage = appImage;
+        s.settingsFile = dir.path() + QStringLiteral("/settings.ini");
+        s.handOverSeconds = 8;
+        return s;
+    }
+};
+
+// How the engine names a whole drive: /dev/sdb, \\.\PhysicalDrive1.
+QString driveSource(const QString &drive)
+{
+#if defined(Q_OS_WIN)
+    return QStringLiteral("\\\\.\\") + drive;
+#else
+    return QStringLiteral("/dev/") + drive;
+#endif
+}
+
+// A "new AppImage" that starts this test program as the new version.
+QByteArray pretendAppImage(const QByteArray &how)
+{
+    return "#!/bin/sh\nexec '" + QFile::encodeName(QCoreApplication::applicationFilePath()) + "' --pretend " + how
+           + " \"$@\"\n";
+}
+
+} // namespace
+
+class UpdaterTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        QVERIFY(sodium_init() >= 0);
+        // Salvor's log goes to Qt's test folders, not the real one.
+        QStandardPaths::setTestModeEnabled(true);
+    }
+
+    void versionOrder()
+    {
+        const QStringList ascending = {
+            "0.0.1", "0.1.0-test.1", "0.1.0-test.2", "0.1.0-test.10", "0.1.0", "0.1.1-alpha",
+            "0.1.1-alpha.1", "0.1.1-alpha.beta", "0.1.1-beta", "0.1.1-beta.2", "0.1.1-beta.11",
+            "0.1.1-rc.1", "0.1.1", "0.10.0", "1.0.0", "v1.0.1",
+        };
+        for (qsizetype i = 0; i < ascending.size(); ++i) {
+            const auto a = Version::parse(ascending.at(i));
+            QVERIFY2(a, qPrintable(ascending.at(i)));
+            for (qsizetype j = 0; j < ascending.size(); ++j) {
+                const auto b = Version::parse(ascending.at(j));
+                QCOMPARE(a->compare(*b) < 0, i < j);
+                QCOMPARE(a->compare(*b) == 0, i == j);
+            }
+        }
+        QCOMPARE(Version::parse("v0.1.0-test.2+build.5")->toString(), QStringLiteral("0.1.0-test.2"));
+        QVERIFY(Version::parse("0.1.0-test.2")->isPrerelease());
+        QVERIFY(!Version::parse("0.1.0")->isPrerelease());
+        for (const char *bad : {"1.0", "01.0.0", "1.0.0-", "1.0.0-01", "1.0.0-test..1", "abc", "1.0.0 beta", ""})
+            QVERIFY2(!Version::parse(QString::fromLatin1(bad)), bad);
+    }
+
+    void minisignAccepts()
+    {
+        const TestKey k = makeKey();
+        const QByteArray message = "the feed";
+        for (bool legacy : {false, true}) {
+            const MinisignResult r = verifyMinisign(message, minisig(message, k, "trusted words", legacy), {k.key});
+            QVERIFY2(r.ok, qPrintable(r.error));
+            QCOMPARE(r.trustedComment, QStringLiteral("trusted words"));
+            QCOMPARE(r.keyId, k.key.keyId);
+        }
+        // The backup key is accepted as well as the main one.
+        const TestKey backup = makeKey();
+        QVERIFY(verifyMinisign(message, minisig(message, backup, "t"), {k.key, backup.key}).ok);
+        // Windows line ends.
+        QVERIFY(verifyMinisign(message, minisig(message, k, "t").replace("\n", "\r\n"), {k.key}).ok);
+    }
+
+    void minisignRefuses()
+    {
+        const TestKey k = makeKey();
+        const TestKey other = makeKey();
+        const QByteArray message = "the feed";
+        const QByteArray sig = minisig(message, k, "trusted words");
+        QVERIFY(!verifyMinisign("the feed!", sig, {k.key}).ok);
+        QVERIFY(verifyMinisign(message, sig, {other.key}).error.contains(QStringLiteral("doesn't trust")));
+        // Same key id, different key: the signature doesn't hold.
+        MinisignKey impostor = other.key;
+        impostor.keyId = k.key.keyId;
+        QVERIFY(!verifyMinisign(message, sig, {impostor}).ok);
+        QByteArray changedComment = sig;
+        changedComment.replace("trusted words", "trusted wordz");
+        QCOMPARE(verifyMinisign(message, changedComment, {k.key}).error,
+                 QStringLiteral("the signature's trusted comment was changed"));
+        QVERIFY(!verifyMinisign(message, "", {k.key}).ok);
+        QVERIFY(!verifyMinisign(message, sig.left(sig.size() / 2), {k.key}).ok);
+        QVERIFY(!verifyMinisign(message, sig, {}).ok);
+    }
+
+    void minisignTool()
+    {
+        const QString tool = QStandardPaths::findExecutable(QStringLiteral("minisign"));
+        if (tool.isEmpty())
+            QSKIP("minisign isn't installed");
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString pub = dir.filePath("key.pub");
+        const QString sec = dir.filePath("key.sec");
+        const QString file = dir.filePath("feed.json");
+        auto run = [&](const QStringList &args) {
+            QProcess p;
+            p.start(tool, args);
+            return p.waitForFinished(30000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+        };
+        QVERIFY(run({"-G", "-W", "-p", pub, "-s", sec}));
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        const QByteArray message = R"({"format":1,"channel":"stable","version":"0.2.0"})";
+        f.write(message);
+        f.close();
+        QVERIFY(run({"-S", "-s", sec, "-m", file, "-t", "salvor feed stable 0.2.0"}));
+
+        QFile pubFile(pub), sigFile(file + ".minisig");
+        QVERIFY(pubFile.open(QIODevice::ReadOnly) && sigFile.open(QIODevice::ReadOnly));
+        const auto key = parseMinisignKey(pubFile.readAll());
+        QVERIFY(key);
+        const QByteArray sig = sigFile.readAll();
+        const MinisignResult r = verifyMinisign(message, sig, {*key});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QCOMPARE(r.trustedComment, QStringLiteral("salvor feed stable 0.2.0"));
+        QVERIFY(!verifyMinisign(message + " ", sig, {*key}).ok);
+    }
+
+    void feedAccepted()
+    {
+        const TestKey k = makeKey();
+        QString error;
+        const auto feed = readUpdateFeed(signedFeed(feedJson(), k), "stable", {k.key}, kReleases, &error);
+        QVERIFY2(feed, qPrintable(error));
+        QCOMPARE(feed->version.toString(), QStringLiteral("0.2.0"));
+        QCOMPARE(feed->date, QDateTime(QDate(2026, 12, 20), QTime(10, 0), QTimeZone::UTC));
+        const UpdateAsset appimage = feed->assets.value("linux-x86_64-appimage");
+        QCOMPARE(appimage.name, QStringLiteral("Salvor-0.2.0-x86_64.AppImage"));
+        QCOMPARE(appimage.size, 41943040);
+        QCOMPARE(appimage.sha256, QByteArray(32, char(0xaa)));
+    }
+
+    void feedRefused_data()
+    {
+        QTest::addColumn<QJsonObject>("feed");
+        QTest::addColumn<QString>("channel");
+        QTest::newRow("other channel") << feedJson() << "test";
+        QJsonObject newer = feedJson();
+        newer["format"] = 2;
+        QTest::newRow("newer format") << newer << "stable";
+        QJsonObject badVersion = feedJson();
+        badVersion["version"] = "0.2";
+        QTest::newRow("bad version") << badVersion << "stable";
+        const QString name = "Salvor-0.2.0-x86_64.AppImage";
+        const auto withAsset = [](const QJsonObject &a) { return feedJson({{"linux-x86_64-appimage", a}}); };
+        QTest::newRow("other host") << withAsset(asset(name, "https://example.com/v0.2.0/" + name)) << "stable";
+        QTest::newRow("other repo") << withAsset(asset(name, "https://github.com/someone/salvor/releases/download/v0.2.0/" + name)) << "stable";
+        QTest::newRow("climbs out") << withAsset(asset(name, kReleases + "v0.2.0/../../../evil/" + name)) << "stable";
+        QTest::newRow("not a tag") << withAsset(asset(name, kReleases + "feeds/" + name)) << "stable";
+        QTest::newRow("name differs") << withAsset(asset(name, kReleases + "v0.2.0/Other.AppImage")) << "stable";
+        QTest::newRow("path in name") << withAsset(asset("../" + name)) << "stable";
+        QJsonObject badHash = asset(name);
+        badHash["sha256"] = "abc";
+        QTest::newRow("bad sha256") << withAsset(badHash) << "stable";
+        QJsonObject noSize = asset(name);
+        noSize["size"] = 0;
+        QTest::newRow("no size") << withAsset(noSize) << "stable";
+    }
+
+    void feedRefused()
+    {
+        QFETCH(QJsonObject, feed);
+        QFETCH(QString, channel);
+        const TestKey k = makeKey();
+        QString error;
+        QVERIFY(!readUpdateFeed(signedFeed(feed, k), channel, {k.key}, kReleases, &error));
+        QVERIFY(!error.isEmpty());
+    }
+
+    void feedSignatureChecked()
+    {
+        const TestKey k = makeKey();
+        const TestKey other = makeKey();
+        QString error;
+        QVERIFY(!readUpdateFeed(signedFeed(feedJson(), other), "stable", {k.key}, kReleases, &error));
+        QVERIFY(error.contains(QStringLiteral("signature")));
+        // Changed after signing: a newer version, say.
+        const QByteArray payload = QJsonDocument(feedJson()).toJson(QJsonDocument::Compact);
+        QByteArray changed = payload;
+        changed.replace("0.2.0", "9.9.9");
+        QVERIFY(!readUpdateFeed(envelope(changed, minisig(payload, k, "t")), "stable", {k.key}, kReleases, &error));
+        QVERIFY(!readUpdateFeed("not json", "stable", {k.key}, kReleases, &error));
+        QVERIFY(!readUpdateFeed("{}", "stable", {k.key}, kReleases, &error));
+    }
+
+    void updaterChannel()
+    {
+        FakeRelease release;
+        QVERIFY(release.dir.isValid());
+        QCOMPARE(Updater(release.setup("0.1.0-test.1")).channel(), QStringLiteral("test"));
+        Updater updater(release.setup("0.1.0"));
+        QCOMPARE(updater.channel(), QStringLiteral("stable"));
+        QCOMPARE(updater.state(), Updater::Idle);
+        updater.setChannel(QStringLiteral("nightly"));
+        QCOMPARE(updater.channel(), QStringLiteral("stable"));
+
+        UpdaterSetup keyless = release.setup("0.1.0");
+        keyless.keys.clear();
+        QCOMPARE(Updater(keyless).state(), Updater::Disabled);
+        UpdaterSetup off = release.setup("0.1.0");
+        off.kind = QStringLiteral("off");
+        QCOMPARE(Updater(off).state(), Updater::Disabled);
+    }
+
+    void updaterChecks()
+    {
+        FakeRelease release;
+        release.publish("stable", "0.1.0", "same");
+        Updater updater(release.setup("0.1.0"));
+        updater.check();
+        QTRY_COMPARE(updater.state(), Updater::UpToDate);
+        QVERIFY(updater.lastChecked().isValid());
+        QVERIFY(!updater.attention());
+
+        release.publish("stable", "0.3.0", "newer");
+        updater.check();
+        QTRY_COMPARE(updater.state(), Updater::Available);
+        QCOMPARE(updater.newVersion(), QStringLiteral("0.3.0"));
+        QCOMPARE(updater.notes(), QUrl("https://github.com/JustinMarxGit/salvor/releases/tag/v0.3.0"));
+        // Not an AppImage: it's pointed to, not downloaded.
+        QVERIFY(!updater.canDownload());
+        QVERIFY(updater.attention());
+        updater.dismiss();
+        QVERIFY(!updater.attention());
+
+        // An older feed after a newer one was seen: refused.
+        release.publish("stable", "0.2.0", "older");
+        updater.check();
+        QTRY_COMPARE(updater.state(), Updater::Failed);
+        QVERIFY2(updater.problem().contains(QStringLiteral("already seen 0.3.0")), qPrintable(updater.problem()));
+
+        // Signed by a key the app doesn't have.
+        FakeRelease other;
+        other.publish("stable", "0.4.0", "other");
+        QVERIFY(QFile::remove(release.dir.filePath("feeds/stable.json")));
+        QVERIFY(QFile::copy(other.dir.filePath("feeds/stable.json"), release.dir.filePath("feeds/stable.json")));
+        updater.check();
+        QTRY_COMPARE(updater.state(), Updater::Failed);
+        QVERIFY2(updater.problem().contains(QStringLiteral("signature")), qPrintable(updater.problem()));
+    }
+
+    void updaterDownloads()
+    {
+        FakeRelease release;
+        const QString appImage = release.dir.filePath("apps/Salvor.AppImage");
+        QVERIFY(writeFile(appImage, "old version"));
+        release.publish("stable", "0.2.0", "new version");
+        Updater updater(release.setup("0.1.0", appImage));
+        updater.check();
+        QTRY_COMPARE(updater.state(), Updater::Available);
+        QVERIFY(updater.canDownload());
+
+        // Never onto a drive being recovered from.
+        const QSet<QString> drives = SameDrive::drivesOfFolder(release.dir.path());
+        if (!drives.isEmpty()) {
+            updater.setSourcesInUse({driveSource(*drives.begin())});
+            updater.download();
+            QCOMPARE(updater.state(), Updater::Available);
+            QVERIFY2(updater.problem().contains(QStringLiteral("recovering from")), qPrintable(updater.problem()));
+            QVERIFY(updater.attention());
+            updater.setSourcesInUse({});
+        }
+
+        updater.download();
+        QTRY_COMPARE(updater.state(), Updater::Ready);
+        QCOMPARE(readFile(release.dir.filePath("apps/.Salvor-0.2.0-x86_64.AppImage")), QByteArray("new version"));
+        QVERIFY(!QFile::exists(release.dir.filePath("apps/.Salvor-0.2.0-x86_64.AppImage.part")));
+        QCOMPARE(updater.progress(), 1.0);
+        // Already there: a new check finds it.
+        Updater again(release.setup("0.1.0", appImage));
+        again.check();
+        QTRY_COMPARE(again.state(), Updater::Ready);
+    }
+
+    void updaterRefusesWrongFile_data()
+    {
+        QTest::addColumn<QByteArray>("served");
+        QTest::addColumn<QString>("why");
+        QTest::newRow("changed") << QByteArray("new versioN") << "isn't the one";
+        QTest::newRow("too big") << QByteArray("new version, and more") << "more than";
+        QTest::newRow("too small") << QByteArray("new") << "isn't the one";
+    }
+
+    void updaterRefusesWrongFile()
+    {
+        QFETCH(QByteArray, served);
+        QFETCH(QString, why);
+        FakeRelease release;
+        const QString appImage = release.dir.filePath("apps/Salvor.AppImage");
+        QVERIFY(writeFile(appImage, "old version"));
+        release.publish("stable", "0.2.0", "new version", served);
+        Updater updater(release.setup("0.1.0", appImage));
+        updater.check();
+        QTRY_COMPARE(updater.state(), Updater::Available);
+        updater.download();
+        QTRY_VERIFY(updater.state() != Updater::Downloading);
+        QCOMPARE(updater.state(), Updater::Available);
+        QVERIFY2(updater.problem().contains(why), qPrintable(updater.problem()));
+        QVERIFY(updater.attention());
+        QCOMPARE(QDir(release.dir.filePath("apps")).entryList(QDir::Files | QDir::Hidden), QStringList{"Salvor.AppImage"});
+    }
+
+    void updaterHandsOver()
+    {
+#if !defined(Q_OS_UNIX)
+        QSKIP("AppImages are Linux only");
+#else
+        FakeRelease release;
+        const QString appImage = release.dir.filePath("apps/Salvor.AppImage");
+        QVERIFY(writeFile(appImage, "old version"));
+        const QByteArray fresh = pretendAppImage("healthy");
+        release.publish("stable", "0.2.0", fresh);
+        Updater updater(release.setup("0.1.0", appImage));
+        QSignalSpy handedOver(&updater, &Updater::handedOver);
+        updater.check();
+        QTRY_COMPARE(updater.state(), Updater::Available);
+        updater.download();
+        QTRY_COMPARE(updater.state(), Updater::Ready);
+        updater.install();
+        QCOMPARE(updater.state(), Updater::Installing);
+        QTRY_COMPARE_WITH_TIMEOUT(handedOver.count(), 1, 15000);
+        QCOMPARE(readFile(appImage), fresh);
+        QVERIFY(QFileInfo(appImage).isExecutable());
+        QCOMPARE(QDir(release.dir.filePath("apps")).entryList(QDir::Files | QDir::Hidden), QStringList{"Salvor.AppImage"});
+#endif
+    }
+
+    void updaterRollsBack_data()
+    {
+        QTest::addColumn<QByteArray>("how");
+        QTest::newRow("reports a problem") << QByteArray("unhealthy");
+        QTest::newRow("exits") << QByteArray("exits");
+        QTest::newRow("says nothing") << QByteArray("silent");
+    }
+
+    void updaterRollsBack()
+    {
+#if !defined(Q_OS_UNIX)
+        QSKIP("AppImages are Linux only");
+#else
+        QFETCH(QByteArray, how);
+        FakeRelease release;
+        const QString appImage = release.dir.filePath("apps/Salvor.AppImage");
+        QVERIFY(writeFile(appImage, "old version"));
+        release.publish("stable", "0.2.0", pretendAppImage(how));
+        Updater updater(release.setup("0.1.0", appImage));
+        QSignalSpy handedOver(&updater, &Updater::handedOver);
+        updater.check();
+        QTRY_COMPARE(updater.state(), Updater::Available);
+        updater.download();
+        QTRY_COMPARE(updater.state(), Updater::Ready);
+        updater.install();
+        QTRY_COMPARE_WITH_TIMEOUT(updater.state(), Updater::Available, 15000);
+        QCOMPARE(handedOver.count(), 0);
+        QVERIFY(updater.rolledBack());
+        QVERIFY(updater.attention());
+        QVERIFY2(updater.problem().contains(QStringLiteral("didn't start properly")), qPrintable(updater.problem()));
+        QCOMPARE(readFile(appImage), QByteArray("old version"));
+        QCOMPARE(QDir(release.dir.filePath("apps")).entryList(QDir::Files | QDir::Hidden), QStringList{"Salvor.AppImage"});
+        // Not offered again on its own: the banner stays away once seen.
+        updater.dismiss();
+        QVERIFY(!updater.attention());
+#endif
+    }
+
+    void sameDrive()
+    {
+        // Image files aren't drives.
+        QVERIFY(SameDrive::drivesOfSource(QCoreApplication::applicationFilePath()).isEmpty());
+        QVERIFY(SameDrive::sourceUnder(QDir::homePath(), {QStringLiteral("card.img")}).isEmpty());
+        const QString folder = QCoreApplication::applicationDirPath();
+        const QSet<QString> drives = SameDrive::drivesOfFolder(folder);
+        if (drives.isEmpty())
+            QSKIP("the build folder isn't on a local drive here");
+        const QString drive = *drives.begin();
+        const QString source = driveSource(drive);
+        QCOMPARE(SameDrive::drivesOfSource(source), QSet<QString>{drive});
+        QCOMPARE(SameDrive::sourceUnder(folder + QStringLiteral("/not/made/yet"), {QStringLiteral("card.img"), source}), source);
+    }
+};
+
+// As a new version in the hand-over tests: tst_updater --pretend <how> --update-pipe <name>
+static int pretendNewVersion(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    QStandardPaths::setTestModeEnabled(true);
+    const QByteArray how = argv[2];
+    if (how == "exits")
+        return 1;
+    UpdateHealth health(QString::fromLocal8Bit(argv[4]), QStringLiteral("0.2.0"));
+    if (how == "healthy") {
+        health.windowShown();
+        health.engineReady();
+    } else if (how == "unhealthy") {
+        health.engineFailed(QStringLiteral("the engine isn't there"));
+    }
+    // "silent" waits to be stopped, as a new version that hangs would.
+    QTimer::singleShot(how == "healthy" ? 2000 : 60000, &app, &QCoreApplication::quit);
+    return app.exec();
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 5 && qstrcmp(argv[1], "--pretend") == 0)
+        return pretendNewVersion(argc, argv);
+    QCoreApplication app(argc, argv);
+    UpdaterTest test;
+    QTEST_SET_MAIN_SOURCE_PATH
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "tst_updater.moc"

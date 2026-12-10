@@ -19,11 +19,15 @@ constexpr int kRecentImages = 8;
 
 } // namespace
 
-AppSettings::AppSettings(QObject *parent) : QObject(parent)
+AppSettings::AppSettings(QObject *parent) : QObject(parent), m_settings(openSettings())
 {
-    m_settings = portableMode() ? std::make_unique<QSettings>(portableIni(), QSettings::IniFormat)
-                                : std::make_unique<QSettings>();
     AppLog::setDebug(debugLog());
+}
+
+std::unique_ptr<QSettings> AppSettings::openSettings()
+{
+    return portableMode() ? std::make_unique<QSettings>(portableIni(), QSettings::IniFormat)
+                          : std::make_unique<QSettings>();
 }
 
 bool AppSettings::portableMode()

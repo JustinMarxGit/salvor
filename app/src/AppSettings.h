@@ -29,6 +29,8 @@ public:
     // A salvor.ini beside the program makes this a portable copy: settings and logs
     // stay beside it, so a USB stick carries everything.
     static bool portableMode();
+    // The settings store: salvor.ini for a portable copy, otherwise the system's own.
+    static std::unique_ptr<QSettings> openSettings();
 
     QString theme() const;
     void setTheme(const QString &theme);

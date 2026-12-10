@@ -1201,11 +1201,30 @@ features:
 
 - id: app.updates
   title: Updates
-  place: Settings → Updates
+  place: Settings → Updates (and the banner under the title bar)
   milestone: M1
+  status: in-progress
+  terms: [update, check for updates, test builds, channel, new version, restart to update]
+  note: >-
+    Salvor's own (docs/updates.md). A daily check of a signed feed, Releases or Test
+    builds, download checked against the feed, and install with rollback: an AppImage
+    replaces itself; Windows copies come with the launcher and installer.
+
+- id: app.updates-specific-version
+  title: Install a specific version
+  place: Settings → Updates
+  milestone: M6
   status: planned
-  terms: [update, check for updates, test builds, channel, install from file, specific version]
-  note: Salvor's own. Check now, stable or test channel, version history, install from file.
+  terms: [version history, downgrade, older version, roll back]
+  note: Salvor's own. Going back on purpose, past the anti-rollback check, after a warning.
+
+- id: app.updates-from-file
+  title: Install an update from a file
+  place: Settings → Updates
+  milestone: M6
+  status: planned
+  terms: [install from file, offline update, minisig]
+  note: Salvor's own. For computers without internet; checked against the file's .minisig.
 
 not_applicable:
 

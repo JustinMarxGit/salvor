@@ -2,6 +2,9 @@
 // Salvor: data recovery built on TestDisk and PhotoRec.
 #include "AppLog.h"
 #include "Desktop.h"
+#include "EngineClient.h"
+#include "UpdateHealth.h"
+#include "Updater.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -33,10 +36,18 @@ int main(int argc, char *argv[])
     parser.addPositionalArgument(QStringLiteral("source"),
                                  QStringLiteral("A drive or image file to open, e.g. /dev/sdb or card.img."),
                                  QStringLiteral("[source]"));
+    // Given by the copy that installed this version: report back once it's running.
+    QCommandLineOption updatePipe(QStringLiteral("update-pipe"), QStringLiteral("Report to an updating copy."),
+                                  QStringLiteral("name"));
+    updatePipe.setFlags(QCommandLineOption::HiddenFromHelp);
+    parser.addOption(updatePipe);
     parser.process(app);
     AppLog::captureQtMessages();
     AppLog::write(QStringLiteral("Salvor %1 starting (build %2, Qt %3)")
                       .arg(QStringLiteral(SALVOR_VERSION), QStringLiteral(SALVOR_BUILD_ID), QLatin1String(qVersion())));
+    UpdateHealth *health = parser.isSet(updatePipe)
+                               ? new UpdateHealth(parser.value(updatePipe), QStringLiteral(SALVOR_VERSION), &app)
+                               : nullptr;
     if (!parser.positionalArguments().isEmpty()) {
         const QString source = parser.positionalArguments().constFirst();
         // Devices are passed through as given; files become absolute paths.
@@ -59,6 +70,24 @@ int main(int argc, char *argv[])
         QCoreApplication::exit(1);
     }, Qt::QueuedConnection);
     engine.loadFromModule("Salvor", "Main");
+
+    // The new version takes over: this copy closes.
+    QObject::connect(engine.singletonInstance<Updater *>("Salvor", "Updater"), &Updater::handedOver, &app,
+                     &QCoreApplication::quit, Qt::QueuedConnection);
+    // Healthy means the window has drawn and the engine has answered.
+    if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0)); window && health) {
+        QObject::connect(window, &QQuickWindow::frameSwapped, health, &UpdateHealth::windowShown,
+                         Qt::SingleShotConnection);
+        auto *client = engine.singletonInstance<EngineClient *>("Salvor", "Engine");
+        const auto engineState = [client, health] {
+            if (client->state() == EngineClient::Ready)
+                health->engineReady();
+            else if (client->state() == EngineClient::Failed)
+                health->engineFailed(client->problem());
+        };
+        QObject::connect(client, &EngineClient::stateChanged, health, engineState);
+        engineState();
+    }
 
     // Development aid: SALVOR_SCREENSHOT=file.png saves the window once it has
     // settled (SALVOR_SCREENSHOT_DELAY ms, default 3000), then quits.
