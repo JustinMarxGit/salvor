@@ -39,6 +39,10 @@ int proto_open_pipe(proto_t *p, const char *pipe_name, unsigned long gui_pid, co
 /* One line without its end of line, malloc'd; NULL at end of input. */
 char *proto_read_line(proto_t *p);
 
+/* A JSON string for text from a disk or from TestDisk, which may be in any
+   encoding: invalid UTF-8 becomes U+FFFD and trailing spaces go. NULL gives null. */
+cJSON *proto_text(const char *s);
+
 /* Each of these takes ownership of the cJSON passed in. */
 void proto_send(proto_t *p, cJSON *msg);
 void proto_reply(proto_t *p, const cJSON *id, cJSON *result);

@@ -35,7 +35,7 @@ else()
   set(_engine_platform src/platform_linux.c)
 endif()
 add_executable(salvor-engine
-  src/main.c src/protocol.c src/serve.c src/sources.c ${_engine_platform})
+  src/main.c src/hooks.c src/protocol.c src/serve.c src/sources.c ${_engine_platform})
 target_link_libraries(salvor-engine PRIVATE testdisk_core cjson ${TD_LIBRARIES})
 target_compile_definitions(salvor-engine PRIVATE
   "SALVOR_VERSION=\"${SALVOR_VERSION}\"" "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")

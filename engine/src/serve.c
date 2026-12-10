@@ -21,6 +21,7 @@
 #include "file_jpg.h"
 #include "file_gz.h"
 #include "protocol.h"
+#include "hooks.h"
 #include "platform.h"
 #include "sources.h"
 #include "serve.h"
@@ -123,6 +124,7 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
 int serve(proto_t *p)
 {
   char *line;
+  hooks_install(p);
   while(!p->quit && (line = proto_read_line(p)) != NULL)
   {
     cJSON *request = cJSON_Parse(line);
@@ -143,6 +145,7 @@ int serve(proto_t *p)
       proto_error(p, id, "bad_request", "A request needs a method.");
     else
       handle(p, id, method->valuestring, cJSON_IsObject(params) ? params : NULL);
+    hooks_flush();
     cJSON_Delete(request);
   }
   return 0;

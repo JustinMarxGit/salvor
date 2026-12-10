@@ -1,0 +1,118 @@
+/*
+ * salvor-engine — TestDisk's log lines, messages and questions, sent to the app as
+ * events (docs/protocol.md, "Events").
+ *
+ * Copyright (C) 2026 Justin Marx
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include "types.h"
+#include "common.h"
+#include "log.h"
+#include "ui_hooks.h"
+#include "protocol.h"
+#include "hooks.h"
+
+static proto_t *events_to = NULL;
+
+/* TestDisk often writes one line in several calls; a line goes out when it ends. */
+static char line[4096];
+static size_t line_len = 0;
+static unsigned int line_level = 0;
+
+static int severity(const unsigned int level)
+{
+  if(level & (LOG_LEVEL_ERROR | LOG_LEVEL_PERROR | LOG_LEVEL_CRITICAL))
+    return 3;
+  if(level & LOG_LEVEL_WARNING)
+    return 2;
+  if(level & (LOG_LEVEL_DEBUG | LOG_LEVEL_TRACE))
+    return 0;
+  return 1;
+}
+
+static const char *const level_names[] = { "debug", "info", "warning", "error" };
+
+static void send_event(const char *event, const char *key, const char *value, const char *text)
+{
+  cJSON *msg;
+  if(events_to == NULL || !events_to->greeted)
+    return;
+  msg = cJSON_CreateObject();
+  cJSON_AddStringToObject(msg, "event", event);
+  cJSON_AddStringToObject(msg, key, value);
+  cJSON_AddItemToObject(msg, "text", proto_text(text));
+  proto_send(events_to, msg);
+}
+
+void hooks_flush(void)
+{
+  if(line_len == 0)
+    return;
+  line[line_len] = '\0';
+  send_event("log", "level", level_names[severity(line_level)], line);
+  line_len = 0;
+  line_level = 0;
+}
+
+static void on_log(const unsigned int level, const char *format, va_list ap)
+{
+  char text[4096];
+  const char *s = text;
+  if(vsnprintf(text, sizeof(text), format, ap) < 0)
+    return;
+  /* A line takes the most serious level of its parts. */
+  if(line_len == 0 || severity(level) > severity(line_level))
+    line_level = level;
+  for(; *s != '\0'; s++)
+  {
+    if(*s == '\n')
+      hooks_flush();
+    else if(*s != '\r')
+    {
+      if(line_len == sizeof(line) - 1)
+        hooks_flush();
+      if(line_len == 0)
+        line_level = level;
+      line[line_len++] = *s;
+    }
+  }
+}
+
+static void on_message(const char *site, const char *text)
+{
+  char trimmed[4096];
+  size_t len;
+  snprintf(trimmed, sizeof(trimmed), "%s", text);
+  len = strlen(trimmed);
+  while(len > 0 && (trimmed[len - 1] == '\n' || trimmed[len - 1] == '\r'))
+    trimmed[--len] = '\0';
+  send_event("message", "site", site, trimmed);
+}
+
+/* Questions arrive in the app with the jobs that ask them (milestone M4 and on).
+   Until then nothing is confirmed on the user's behalf: the answer is No. */
+static int on_ask(const char *site, const char *question)
+{
+  log_warning("Salvor answered No to a question it can't show yet (%s): %s\n", site, question);
+  return 0;
+}
+
+static const struct ui_hooks engine_hooks = {
+  on_ask,   /* ask */
+  NULL,     /* progress: sent with the jobs that need it (M2) */
+  NULL,     /* stop_requested: likewise */
+  on_message
+};
+
+void hooks_install(proto_t *p)
+{
+  events_to = p;
+  ui_hooks_set(&engine_hooks);
+  log_set_handler(on_log);
+}

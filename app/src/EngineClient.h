@@ -60,6 +60,8 @@ signals:
     void sourceFailed(const QString &path, const QString &message);
     // Admin access was declined or couldn't be obtained; the plain engine carries on.
     void adminFailed(const QString &message);
+    // A message from TestDisk, for the Activity panel.
+    void engineMessage(const QString &text);
 
 private:
     QString enginePath() const;

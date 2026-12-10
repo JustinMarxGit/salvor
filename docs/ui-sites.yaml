@@ -1,8 +1,13 @@
-# Every call into TestDisk's ncurses UI in the files salvor-engine builds.
+# sites: every call into TestDisk's ncurses UI in the files salvor-engine builds.
 # Without ncurses these calls vanish or answer for the user, so each one needs a
 # hook (status: hooked) or a reason it doesn't (status: waived, reason: ...).
-# Keys are file:function:call#n. tools/check_feature_map.py keeps this complete;
-# --update-ui-sites adds new sites as todo and drops removed ones.
+# Keys are file:function:call#n. display_message isn't listed: where it is
+# defined without ncurses it hands every message to the hooks.
+#
+# hooks: every call of the hooks (src/ui_hooks.h in the fork), by site name.
+#
+# tools/check_feature_map.py keeps both complete; --update-ui-sites adds new sites
+# as todo, drops removed ones and rewrites hooks from the code.
 sites:
   adv.c:adv_menu_image_selected:ask_location#1:
     status: todo
@@ -18,22 +23,8 @@ sites:
     status: todo
   chgtypen.c:gpt_change_part_type:wgetch#1:
     status: todo
-  dimage.c:disk_image:ask_confirmation#1:
-    status: todo
   dimage.c:disk_image:check_enter_key_or_s#1:
-    status: todo
-  dimage.c:disk_image:display_message#1:
-    status: todo
-  dimage.c:disk_image:display_message#2:
-    status: todo
-  dimage.c:disk_image:display_message#3:
-    status: todo
-  dimage.c:disk_image:display_message#4:
-    status: todo
-  dimage.c:disk_image:display_message#5:
-    status: todo
-  dimage.c:disk_image:display_message#6:
-    status: todo
+    status: hooked
   dirn.c:copy_progress:check_enter_key_or_s#1:
     status: todo
   dirn.c:dir_aff_ncurses:ask_location#1:
@@ -82,35 +73,11 @@ sites:
     status: todo
   fat32.c:fat32_boot_sector:ask_confirmation#2:
     status: todo
-  fat32.c:fat32_boot_sector:display_message#1:
-    status: todo
-  fat32.c:fat32_boot_sector:display_message#2:
-    status: todo
   fat32.c:fat32_boot_sector:screen_buffer_display_ext#1:
     status: todo
   fat_adv.c:FAT_init_rootdir:ask_confirmation#1:
     status: todo
-  fat_adv.c:FAT_init_rootdir:display_message#1:
-    status: todo
-  fat_adv.c:FAT_init_rootdir:display_message#2:
-    status: todo
-  fat_adv.c:FAT_init_rootdir:display_message#3:
-    status: todo
-  fat_adv.c:FAT_init_rootdir:display_message#4:
-    status: todo
   fat_adv.c:ask_root_directory:wgetch#1:
-    status: todo
-  fat_adv.c:fat32_create_rootdir:display_message#1:
-    status: todo
-  fat_adv.c:fat32_create_rootdir:display_message#2:
-    status: todo
-  fat_adv.c:fat32_create_rootdir:display_message#3:
-    status: todo
-  fat_adv.c:fat32_create_rootdir:display_message#4:
-    status: todo
-  fat_adv.c:fat32_create_rootdir:display_message#5:
-    status: todo
-  fat_adv.c:fat32_create_rootdir:display_message#6:
     status: todo
   fat_adv.c:fat32_find_root_cluster:ask_confirmation#1:
     status: todo
@@ -122,19 +89,11 @@ sites:
     status: todo
   fat_adv.c:menu_write_fat_boot_sector:ask_confirmation#1:
     status: todo
-  fat_adv.c:menu_write_fat_boot_sector:display_message#1:
-    status: todo
   fat_adv.c:menu_write_fat_boot_sector:wmenuSelect#1:
     status: todo
   fat_adv.c:rebuild_FAT_BS:ask_number#1:
     status: todo
   fat_adv.c:rebuild_FAT_BS:ask_number#2:
-    status: todo
-  fat_adv.c:rebuild_FAT_BS:display_message#1:
-    status: todo
-  fat_adv.c:rebuild_FAT_BS:display_message#2:
-    status: todo
-  fat_adv.c:rebuild_FAT_BS:display_message#3:
     status: todo
   fat_adv.c:repair_FAT_table:ask_confirmation#1:
     status: todo
@@ -148,24 +107,6 @@ sites:
     status: todo
   fat_adv.c:repair_FAT_table:ask_confirmation#6:
     status: todo
-  fat_adv.c:repair_FAT_table:display_message#1:
-    status: todo
-  fat_adv.c:repair_FAT_table:display_message#2:
-    status: todo
-  fat_adv.c:repair_FAT_table:display_message#3:
-    status: todo
-  fat_adv.c:repair_FAT_table:display_message#4:
-    status: todo
-  fat_adv.c:repair_FAT_table:display_message#5:
-    status: todo
-  fat_adv.c:repair_FAT_table:display_message#6:
-    status: todo
-  fat_adv.c:repair_FAT_table:display_message#7:
-    status: todo
-  fat_adv.c:repair_FAT_table:display_message#8:
-    status: todo
-  fat_adv.c:repair_FAT_table:display_message#9:
-    status: todo
   fat_adv.c:select_fat_info:ask_number#1:
     status: todo
   fat_adv.c:select_fat_info:ask_number#2:
@@ -175,10 +116,6 @@ sites:
   fat_adv.c:select_fat_info:screen_buffer_display#1:
     status: todo
   fat_cluster.c:find_sectors_per_cluster:check_enter_key_or_s#1:
-    status: todo
-  fat_unformat.c:fat_unformat:display_message#1:
-    status: todo
-  fat_unformat.c:fat_unformat:display_message#2:
     status: todo
   fat_unformat.c:fat_unformat_aux:check_enter_key_or_s#1:
     status: todo
@@ -196,13 +133,7 @@ sites:
     status: todo
   godmode.c:ask_write_partition_table:ask_confirmation#1:
     status: todo
-  godmode.c:ask_write_partition_table:display_message#1:
-    status: todo
-  godmode.c:ask_write_partition_table:display_message#2:
-    status: todo
   godmode.c:interface_part_bad_ncurses:wgetch#1:
-    status: todo
-  godmode.c:interface_recovery:display_message#1:
     status: todo
   godmode.c:search_part:ask_confirmation#1:
     status: todo
@@ -212,29 +143,17 @@ sites:
     status: todo
   hiddenn.c:interface_check_hidden_ncurses:wmenuSelect_ext#1:
     status: todo
-  intrface.c:ask_structure_ncurses:display_message#1:
-    status: todo
-  intrface.c:ask_structure_ncurses:display_message#2:
-    status: todo
   intrface.c:ask_structure_ncurses:wgetch#1:
     status: todo
   nodisk.c:intrf_no_disk_ncurses:wgetch#1:
     status: todo
   nodisk.c:intrf_no_disk_ncurses:wmenuSelect_ext#1:
     status: todo
-  ntfs_adv.c:create_ntfs_boot_sector:display_message#1:
-    status: todo
   ntfs_adv.c:menu_write_ntfs_boot_sector_cli:ask_confirmation#1:
     status: todo
   ntfs_adv.c:menu_write_ntfs_boot_sector_ncurses:ask_confirmation#1:
     status: todo
   ntfs_adv.c:menu_write_ntfs_boot_sector_ncurses:wmenuSelect#1:
-    status: todo
-  ntfs_adv.c:ntfs_write_boot_sector:display_message#1:
-    status: todo
-  ntfs_adv.c:ntfs_write_boot_sector:display_message#2:
-    status: todo
-  ntfs_adv.c:read_mft_info:display_message#1:
     status: todo
   ntfs_adv.c:rebuild_NTFS_BS:ask_confirmation#1:
     status: todo
@@ -250,41 +169,9 @@ sites:
     status: todo
   ntfs_adv.c:rebuild_NTFS_BS:check_enter_key_or_s#1:
     status: todo
-  ntfs_adv.c:rebuild_NTFS_BS:display_message#1:
-    status: todo
   ntfs_fix.c:repair_MFT:ask_confirmation#1:
     status: todo
   ntfs_fix.c:repair_MFT:ask_confirmation#2:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#1:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#10:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#11:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#12:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#13:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#14:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#15:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#2:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#3:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#4:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#5:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#6:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#7:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#8:
-    status: todo
-  ntfs_fix.c:repair_MFT:display_message#9:
     status: todo
   ntfs_fix.c:repair_MFT:wmenuSelect_ext#1:
     status: todo
@@ -372,10 +259,6 @@ sites:
     status: todo
   phrecn.c:interface_cannot_create_file:wmenuSelect_ext#1:
     status: todo
-  phrecn.c:interface_file_select_ncurses:display_message#1:
-    status: todo
-  phrecn.c:interface_file_select_ncurses:display_message#2:
-    status: todo
   phrecn.c:interface_file_select_ncurses:wmenuSelect#1:
     status: todo
   phrecn.c:interface_options_photorec_ncurses:wmenuSelect_ext#1:
@@ -398,19 +281,11 @@ sites:
     status: todo
   ppartseln.c:menu_photorec:wmenuSelect#1:
     status: todo
-  tanalyse.c:interface_analyse_ncurses:display_message#1:
-    status: todo
   tanalyse.c:interface_analyse_ncurses:screen_buffer_display#1:
     status: todo
   tdelete.c:write_clean_table:ask_YN#1:
     status: todo
   tdelete.c:write_clean_table:ask_confirmation#1:
-    status: todo
-  tdelete.c:write_clean_table:display_message#1:
-    status: todo
-  tdelete.c:write_clean_table:display_message#2:
-    status: todo
-  tdelete.c:write_clean_table:display_message#3:
     status: todo
   tdiskop.c:menu_disk_ncurses:wmenuSelect_ext#1:
     status: todo
@@ -420,19 +295,11 @@ sites:
     status: todo
   texfat.c:exFAT_boot_sector:ask_confirmation#2:
     status: todo
-  texfat.c:exFAT_boot_sector:display_message#1:
-    status: todo
-  texfat.c:exFAT_boot_sector:display_message#2:
-    status: todo
   texfat.c:exFAT_boot_sector:screen_buffer_display_ext#1:
     status: todo
   thfs.c:HFS_HFSP_boot_sector:ask_confirmation#1:
     status: todo
   thfs.c:HFS_HFSP_boot_sector:ask_confirmation#2:
-    status: todo
-  thfs.c:HFS_HFSP_boot_sector:display_message#1:
-    status: todo
-  thfs.c:HFS_HFSP_boot_sector:display_message#2:
     status: todo
   thfs.c:HFS_HFSP_boot_sector:screen_buffer_display_ext#1:
     status: todo
@@ -444,19 +311,9 @@ sites:
     status: todo
   tmbrcode.c:write_MBR_code:ask_confirmation#1:
     status: todo
-  tmbrcode.c:write_MBR_code:display_message#1:
-    status: todo
-  tmbrcode.c:write_MBR_code:display_message#2:
-    status: todo
-  tmbrcode.c:write_MBR_code:display_message#3:
-    status: todo
   tntfs.c:ntfs_boot_sector:ask_confirmation#1:
     status: todo
   tntfs.c:ntfs_boot_sector:ask_confirmation#2:
-    status: todo
-  tntfs.c:ntfs_boot_sector:display_message#1:
-    status: todo
-  tntfs.c:ntfs_boot_sector:display_message#2:
     status: todo
   tntfs.c:ntfs_boot_sector:screen_buffer_display_ext#1:
     status: todo
@@ -466,3 +323,11 @@ sites:
     status: todo
   tpartwr.c:interface_write:screen_buffer_display_ext#2:
     status: todo
+hooks:
+  dimage.append:
+    ask: dimage.c:disk_image
+  dimage.copy:
+    progress: dimage.c:disk_image
+    stop_requested: dimage.c:disk_image
+  display_message:
+    message: intrfn.c:display_message

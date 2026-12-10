@@ -201,3 +201,80 @@ void proto_error(proto_t *p, const cJSON *id, const char *code, const char *mess
   cJSON_AddStringToObject(error, "message", message);
   proto_send(p, msg);
 }
+
+/* Labels, models and names come from disks in any encoding; the protocol is UTF-8.
+   Invalid bytes become U+FFFD and trailing spaces go. NULL stays null. */
+cJSON *proto_text(const char *s)
+{
+  size_t len, i, o = 0;
+  char *clean;
+  cJSON *item;
+  if(s == NULL)
+    return cJSON_CreateNull();
+  len = strlen(s);
+  while(len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t'))
+    len--;
+  clean = malloc(len * 3 + 1);
+  if(clean == NULL)
+    return cJSON_CreateNull();
+  for(i = 0; i < len;)
+  {
+    const unsigned char c = (unsigned char)s[i];
+    unsigned int need = 0;
+    unsigned char lo = 0x80, hi = 0xBF;
+    if(c < 0x80)
+    {
+      clean[o++] = (char)c;
+      i++;
+      continue;
+    }
+    if(c >= 0xC2 && c <= 0xDF)
+      need = 1;
+    else if(c >= 0xE0 && c <= 0xEF)
+    {
+      need = 2;
+      if(c == 0xE0)
+        lo = 0xA0;
+      else if(c == 0xED)
+        hi = 0x9F;
+    }
+    else if(c >= 0xF0 && c <= 0xF4)
+    {
+      need = 3;
+      if(c == 0xF0)
+        lo = 0x90;
+      else if(c == 0xF4)
+        hi = 0x8F;
+    }
+    if(need > 0 && i + need < len + 1)
+    {
+      unsigned int k;
+      int ok = 1;
+      for(k = 1; k <= need && ok; k++)
+      {
+        const unsigned char cc = (unsigned char)s[i + k];
+        if(i + k >= len)
+          ok = 0;
+        else if(k == 1)
+          ok = cc >= lo && cc <= hi;
+        else
+          ok = cc >= 0x80 && cc <= 0xBF;
+      }
+      if(ok)
+      {
+        memcpy(&clean[o], &s[i], need + 1);
+        o += need + 1;
+        i += need + 1;
+        continue;
+      }
+    }
+    clean[o++] = (char)0xEF;
+    clean[o++] = (char)0xBF;
+    clean[o++] = (char)0xBD;
+    i++;
+  }
+  clean[o] = '\0';
+  item = cJSON_CreateString(clean);
+  free(clean);
+  return item;
+}

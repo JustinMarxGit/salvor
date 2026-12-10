@@ -73,6 +73,7 @@ void EngineClient::restart()
     auto *engine = new EngineConnection(EngineConnection::Mode::Plain, enginePath(), this);
     m_engine = engine;
     connect(engine, &EngineConnection::connected, this, [this, engine] { hello(engine, false); });
+    connect(engine, &EngineConnection::message, this, &EngineClient::engineMessage);
     connect(engine, &EngineConnection::failed, this, [this, engine](int, const QString &message) {
         if (engine == m_engine)
             setState(Failed, message);
@@ -146,6 +147,7 @@ void EngineClient::grantAdmin()
     m_elevating = true;
     emit elevatingChanged();
     connect(elevated, &EngineConnection::connected, this, [this, elevated] { hello(elevated, true); });
+    connect(elevated, &EngineConnection::message, this, &EngineClient::engineMessage);
     connect(elevated, &EngineConnection::failed, this, [this, elevated](int, const QString &message) {
         if (elevated == m_engine) {
             setState(Failed, message);

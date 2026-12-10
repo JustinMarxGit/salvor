@@ -206,6 +206,27 @@ void EngineConnection::acceptElevated(QLocalSocket *socket)
 }
 #endif
 
+// Events (docs/protocol.md): TestDisk's log lines and messages. Warnings and errors
+// always reach the log; the rest only with Settings → Logging → Debug detail.
+void EngineConnection::handleEvent(const QJsonObject &event)
+{
+    const QString kind = event.value(QStringLiteral("event")).toString();
+    const QString text = event.value(QStringLiteral("text")).toString();
+    const QString who = m_mode == Mode::Elevated ? QStringLiteral("engine (admin)") : QStringLiteral("engine");
+    if (kind == QStringLiteral("log")) {
+        const QString level = event.value(QStringLiteral("level")).toString();
+        if (level == QStringLiteral("warning") || level == QStringLiteral("error"))
+            AppLog::write(QStringLiteral("%1 %2: %3").arg(who, level, text));
+        else
+            AppLog::debug(QStringLiteral("%1: %2").arg(who, text));
+    } else if (kind == QStringLiteral("message")) {
+        AppLog::write(QStringLiteral("%1 message: %2").arg(who, text));
+        emit message(text);
+    } else {
+        AppLog::debug(QStringLiteral("%1 sent an event Salvor doesn't know: %2").arg(who, kind));
+    }
+}
+
 void EngineConnection::attach(QIODevice *io)
 {
     m_io = io;
@@ -244,8 +265,12 @@ void EngineConnection::readLines()
             AppLog::write(QStringLiteral("the engine sent a line that isn't JSON"));
             continue;
         }
-        AppLog::debug(QStringLiteral("← %1").arg(QString::fromUtf8(line.left(2000))));
         const QJsonObject message = doc.object();
+        if (message.contains(QStringLiteral("event"))) {
+            handleEvent(message);
+            continue;
+        }
+        AppLog::debug(QStringLiteral("← %1").arg(QString::fromUtf8(line.left(2000))));
         const QJsonValue id = message.value(QStringLiteral("id"));
         if (id.isDouble()) {
             if (Callback callback = m_pending.take(id.toInteger()))

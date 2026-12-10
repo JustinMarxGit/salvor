@@ -36,3 +36,11 @@ tags ending in `-test.N` are test builds.
   6.8 (the base of the Linux AppImage) and Windows (MSYS2). It also runs the feature-map check,
   checks the search index, and compares `config.h` with TestDisk's own build.
 - Test builds: a Linux AppImage and a portable Windows folder, from the Test build workflow.
+- TestDisk's log lines and messages reach the app as events and go into Salvor's log
+  (warnings and errors always, the rest with Debug detail); messages also appear in
+  Activity. The engine answers every question TestDisk would ask with No until the app can
+  show them, so nothing is confirmed on the user's behalf.
+- TestDisk fork: `ui_hooks` (questions, progress, Stop and messages for other front ends)
+  and `log_set_handler` (every log line without a log file); see `docs/testdisk-fork.md`.
+  `docs/ui-sites.yaml` now also lists the hook calls, and the check fails when a site marked
+  hooked has no hook.

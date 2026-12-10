@@ -39,10 +39,13 @@ signals:
     void connected();
     // The engine couldn't start, the user declined, or it exited.
     void failed(int code, const QString &message);
+    // Something TestDisk would have shown in a window ("message" event).
+    void message(const QString &text);
 
 private:
     void attach(QIODevice *io);
     void readLines();
+    void handleEvent(const QJsonObject &event);
     void fail(int code, const QString &message);
     void startProcess(const QString &program, const QStringList &arguments);
 #ifdef Q_OS_WIN

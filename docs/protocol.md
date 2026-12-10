@@ -70,8 +70,27 @@ Error messages are plain sentences meant for the user. `code` is for the app to 
 | `open_failed` | `open_source` couldn't open the drive or file. |
 | `unknown_method` | The engine doesn't know the method. |
 
-Events (progress, questions, messages) arrive with long jobs from milestone M2 on; they
-will carry `"event"` instead of `"id"`.
+### Events
+
+The engine also sends lines with `"event"` instead of `"id"`: what TestDisk logs or would
+show in a window. They start after a successful `hello`, and an event caused by a request
+arrives before that request's reply.
+
+```json
+{"event": "log", "level": "info", "text": "Partition table type (auto): Intel"}
+{"event": "message", "site": "display_message", "text": "Can't create file!"}
+```
+
+- `log`: one complete line of TestDisk's log. `level` is `debug`, `info`, `warning` or
+  `error`. The app writes warnings and errors to its log always, the rest only with
+  Settings → Logging → **Debug detail**.
+- `message`: something TestDisk's text interface shows in a window. `site` names the place
+  in TestDisk that sent it. The app logs it and shows it in the Activity panel.
+
+Questions reach the app with the jobs that ask them (Partitions and Repair, milestones M4
+and M5). Until then the engine answers every question TestDisk would ask with No and logs
+a warning, so nothing is ever confirmed on the user's behalf. Progress and Stop arrive with
+the first long job (Deep scan, M2).
 
 ## Methods
 

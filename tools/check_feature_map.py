@@ -42,14 +42,22 @@ UI_SITES = ROOT / "docs" / "ui-sites.yaml"
 ENGINE_EXCLUDED = {"testdisk.c", "phmain.c", "partgptro.c"}
 FLAG_FILES = {"testdisk": "testdisk.c", "photorec": "phmain.c", "fidentify": "fidentify.c"}
 
-# Calls that ask the user something, show a menu, read a key or show a message.
+# Calls that ask the user something, show a menu or read a key. display_message isn't
+# one: where it is defined without ncurses it hands its text to the hooks (checked).
 UI_CALLS = (
     "ask_confirmation", "ask_YN", "ask_number", "ask_int_ncurses", "ask_string_ncurses",
     "ask_log_location", "ask_location", "get_string", "check_enter_key_or_s",
     "wmenuSelect", "wmenuSelect_ext", "wmenuSimple", "screen_buffer_display",
-    "screen_buffer_display_ext", "wgetch", "display_message",
+    "screen_buffer_display_ext", "wgetch",
 )
 UI_DEFINITION_FILES = {"intrfn.c", "intrf.c", "askloc.c"}  # where those live
+# The hooks a front end installs (src/ui_hooks.h in the fork). Each call names its
+# site, e.g. ui_ask("dimage.append", ...); ui_hooks.c itself only defines them.
+HOOKS_FILE = "ui_hooks.c"
+HOOK_CALL = re.compile(r'\bui_(ask|progress|stop_requested|message)\s*\(\s*("(?:\\.|[^"\\])*"|[^,)]*)')
+HOOK_SITE = re.compile(r"^[a-z0-9_]+(?:\.[a-z0-9_]+)*$")
+# A site marked hooked needs this hook in the same function (any hook for other calls).
+HOOK_FOR_CALL = {"ask_confirmation": "ask", "ask_YN": "ask", "check_enter_key_or_s": "stop_requested"}
 
 MENU_ARRAY = re.compile(r"struct\s+MenuItem\s+(\w+)\s*\[\s*\w*\s*\]\s*=\s*\{(.*?)\}\s*;", re.S)
 # {'K', "Name", "Description"}; either string may be NULL (filled in at run time, e.g.
@@ -157,10 +165,12 @@ def extract_formats():
     return formats
 
 
-def extract_ui_sites():
-    sites = {}
+def scan_ui_calls():
+    """Calls into the ncurses UI, as {"file:function:call#n": call}, and calls of the
+    hooks, as [(site, kind, file, function)], in the files salvor-engine builds."""
+    sites, hooks = {}, []
     for filename in engine_sources():
-        if filename in UI_DEFINITION_FILES:
+        if filename == HOOKS_FILE:
             continue
         function = "<file>"
         counts = {}
@@ -168,11 +178,34 @@ def extract_ui_sites():
             start = FUNCTION_START.match(line)
             if start and not line.startswith((" ", "\t", "#")):
                 function = start.group(1)
-            for call in UI_CALL.findall(line):
-                key = (function, call)
-                counts[key] = counts.get(key, 0) + 1
-                sites[f"{filename}:{function}:{call}#{counts[key]}"] = call
-    return sites
+            if filename not in UI_DEFINITION_FILES:
+                for call in UI_CALL.findall(line):
+                    key = (function, call)
+                    counts[key] = counts.get(key, 0) + 1
+                    sites[f"{filename}:{function}:{call}#{counts[key]}"] = call
+            for kind, site in HOOK_CALL.findall(line):
+                hooks.append((site, kind, filename, function))
+    return sites, hooks
+
+
+def extract_ui_sites():
+    return scan_ui_calls()[0]
+
+
+def hooks_by_site(hooks):
+    """{site: {kind: "file:function"}} for docs/ui-sites.yaml, and the problems found."""
+    listed, problems = {}, []
+    for site, kind, filename, function in hooks:
+        where = f"{filename}:{function}"
+        name = site[1:-1] if site.startswith('"') else None
+        if name is None or not HOOK_SITE.match(name):
+            problems.append(f"ui_{kind} in {where}: the site must be a string like \"dimage.append\"")
+            continue
+        if kind in listed.get(name, {}):
+            problems.append(f"hook site {name}: ui_{kind} is called in {listed[name][kind]} and {where}")
+            continue
+        listed.setdefault(name, {})[kind] = where
+    return {name: listed[name] for name in sorted(listed)}, problems
 
 
 # M2b: Rebuild fragmented files (framework + Matroska), right after M2.
@@ -285,7 +318,9 @@ def check():
                 problems.append(f"format {name}: unknown category {category}")
 
     # ---- UI sites --------------------------------------------------------------------
-    sites = extract_ui_sites()
+    sites, hook_calls = scan_ui_calls()
+    hooks, hook_problems = hooks_by_site(hook_calls)
+    problems += hook_problems
     listed = load_yaml(UI_SITES)
     if listed is None:
         problems.append(f"{UI_SITES.relative_to(ROOT)} is missing (run --update-ui-sites)")
@@ -301,6 +336,20 @@ def check():
             problems.append(f"UI site {site}: status must be todo, hooked or waived")
         if status == "waived" and not (entry or {}).get("reason"):
             problems.append(f"UI site {site}: waived without a reason")
+        if status == "hooked" and site in sites:
+            filename, function = site.split(":")[:2]
+            wanted = HOOK_FOR_CALL.get(sites[site])
+            kinds = {k for _, k, f, fn in hook_calls if (f, fn) == (filename, function)}
+            if not kinds or (wanted and wanted not in kinds):
+                problems.append(f"UI site {site} is marked hooked, but {filename}:{function} "
+                                f"has no ui_{wanted or '...'} call")
+    if (listed.get("hooks") or {}) != hooks:
+        problems.append(f"the hooks in {UI_SITES.relative_to(ROOT)} don't match the code "
+                        "(run --update-ui-sites)")
+    if not any(k == "message" and (f, fn) == ("intrfn.c", "display_message")
+               for _, k, f, fn in hook_calls):
+        problems.append("display_message (intrfn.c, without ncurses) no longer hands its "
+                        "text to ui_message")
 
     if problems:
         print(f"feature map: {len(problems)} problem(s)")
@@ -310,27 +359,37 @@ def check():
     todo = sum(1 for e in entries.values() if (e or {}).get("status") == "todo")
     print(f"feature map: {len(upstream)} upstream items mapped to "
           f"{len(fmap.get('features', []))} features; {len(formats)} formats categorised; "
-          f"{len(sites)} UI sites listed ({todo} still to hook)")
+          f"{len(sites)} UI sites listed ({todo} still to hook), {len(hooks)} hook sites")
     return 0
 
 
 def update_ui_sites():
-    sites = extract_ui_sites()
+    sites, hook_calls = scan_ui_calls()
+    hooks, problems = hooks_by_site(hook_calls)
+    for problem in problems:
+        print("  " + problem)
     listed = load_yaml(UI_SITES) or {}
     entries = listed.get("sites") or {}
     added = [s for s in sites if s not in entries]
     removed = [s for s in entries if s not in sites]
     merged = {site: entries.get(site) or {"status": "todo"} for site in sorted(sites)}
     header = (
-        "# Every call into TestDisk's ncurses UI in the files salvor-engine builds.\n"
+        "# sites: every call into TestDisk's ncurses UI in the files salvor-engine builds.\n"
         "# Without ncurses these calls vanish or answer for the user, so each one needs a\n"
         "# hook (status: hooked) or a reason it doesn't (status: waived, reason: ...).\n"
-        "# Keys are file:function:call#n. tools/check_feature_map.py keeps this complete;\n"
-        "# --update-ui-sites adds new sites as todo and drops removed ones.\n"
+        "# Keys are file:function:call#n. display_message isn't listed: where it is\n"
+        "# defined without ncurses it hands every message to the hooks.\n"
+        "#\n"
+        "# hooks: every call of the hooks (src/ui_hooks.h in the fork), by site name.\n"
+        "#\n"
+        "# tools/check_feature_map.py keeps both complete; --update-ui-sites adds new sites\n"
+        "# as todo, drops removed ones and rewrites hooks from the code.\n"
     )
-    body = yaml.safe_dump({"sites": merged}, sort_keys=False, width=100, allow_unicode=True)
+    body = yaml.safe_dump({"sites": merged, "hooks": hooks}, sort_keys=False, width=100,
+                          allow_unicode=True)
     UI_SITES.write_text(header + body, encoding="utf-8")
-    print(f"ui-sites: {len(merged)} sites ({len(added)} added, {len(removed)} removed)")
+    print(f"ui-sites: {len(merged)} sites ({len(added)} added, {len(removed)} removed), "
+          f"{len(hooks)} hook sites")
     return 0
 
 

@@ -48,11 +48,17 @@ class Engine:
         self.proc = subprocess.Popen([ENGINE, "serve"], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.next_id = 1
+        self.events = []  # events that arrived before each reply, oldest first
 
     def raw(self, line):
+        """Sends a line and returns the reply; events on the way go to self.events."""
         self.proc.stdin.write(line.encode() + b"\n")
         self.proc.stdin.flush()
-        return json.loads(self.proc.stdout.readline())
+        while True:
+            message = json.loads(self.proc.stdout.readline())
+            if "event" not in message:
+                return message
+            self.events.append(message)
 
     def call(self, method, **params):
         request = {"id": self.next_id, "method": method, "params": params}
@@ -183,6 +189,12 @@ class ImageTests(unittest.TestCase):
         self.assertEqual(ext["size"], 40960 * 512)
         self.assertEqual(result["warnings"], [])
         self.assertIn("Partition table type (auto): Intel", result["report"])
+        # TestDisk's own log lines arrive as events, one complete line each.
+        logs = [e for e in self.engine.events if e["event"] == "log"]
+        self.assertIn({"event": "log", "level": "info", "text": "Partition table type (auto): Intel"}, logs)
+        for event in logs:
+            self.assertIn(event["level"], ("debug", "info", "warning", "error"))
+            self.assertNotIn("\n", event["text"])
 
     @unittest.skipUnless(have("mkntfs"), "needs mkntfs")
     def test_gpt(self):

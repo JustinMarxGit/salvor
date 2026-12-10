@@ -60,7 +60,8 @@ To build from source, see [docs/building.md](docs/building.md).
 - **TestDisk and PhotoRec** © Christophe Grenier, [CGSecurity](https://www.cgsecurity.org/),
   GPL-2.0-or-later. Salvor builds them from a lightly patched copy in `third_party/testdisk`
   ([JustinMarxGit/testdisk](https://github.com/JustinMarxGit/testdisk), branch `salvor-hooks`).
-  The patches are offered back upstream.
+  The patches are written to be offered back upstream: see
+  [docs/testdisk-fork.md](docs/testdisk-fork.md).
 - **Salvor's app** is GPL-3.0-or-later (see `LICENSE`). **Salvor's engine code** is
   GPL-2.0-or-later (see `LICENSES/GPL-2.0-or-later.txt`), so it can go back upstream too.
 - Salvor is an independent project and is not affiliated with CGSecurity.

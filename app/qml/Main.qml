@@ -170,6 +170,9 @@ ApplicationWindow {
             window.openError = message
             activityDrawer.note(qsTr("Couldn't read %1: %2").arg(path).arg(message))
         }
+        function onEngineMessage(text) {
+            activityDrawer.note(text)
+        }
         function onAdminFailed(message) {
             sources.adminMessage = message
             activityDrawer.note(message)
