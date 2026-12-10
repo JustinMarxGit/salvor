@@ -3,4 +3,12 @@
 # The first is the main key, used by the release workflow; the second is the offline
 # backup, kept for the day the main key has to be replaced.
 #
-# Until a key is here, builds can't check for updates and say so in Settings → Updates.
+# Each build trusts the keys listed here when it was made, and nothing else: a build with
+# none can't check for updates and says so in Settings → Updates. CI checks every line
+# (tools/make_update_feed.py keys), because the build would skip a malformed one unnoticed.
+
+# main: key ID 19BFDCAFCF7D54EF, made 2026-12-10; its secret is the release environment's
+# MINISIGN_SECRET_KEY
+RWTvVH3Pr9y/GYXazRcyNcH19iNJGbdbvaK/NV0wO9a33s1MPOIfyEle
+# backup: key ID 0D55FAF064F1D6BB, made 2026-12-10; kept offline, with a password
+RWS71vFk8PpVDcdDPWpMxiF8AvLeXWAypktFKMy4kUFpq21ft/SQqRWe

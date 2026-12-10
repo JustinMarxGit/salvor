@@ -53,8 +53,7 @@ jobs:
             exit 1
           fi
           # Without keys the published copies couldn't check for updates, ever.
-          keys=$(grep -Ec '^RW[A-Za-z0-9+/]+=*$' packaging/update-keys.txt || true)
-          if [ "$keys" -lt 2 ]; then
+          if ! python3 -I tools/make_update_feed.py keys packaging/update-keys.txt --at-least 2; then
             echo "::error::packaging/update-keys.txt needs the main and the backup public key (docs/updates.md, Making the keys)."
             exit 1
           fi
@@ -148,6 +147,10 @@ jobs:
             fi
           fi
           ls -l dist feeds
+
+      - name: Check the signatures against the listed keys
+        # A secret that isn't the listed main key would sign feeds that no copy accepts.
+        run: python3 -I tools/make_update_feed.py check --keys packaging/update-keys.txt --files dist feeds/*.json
 
       - name: Publish the release
         run: |

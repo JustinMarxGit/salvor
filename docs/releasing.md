@@ -16,21 +16,31 @@ that every copy of Salvor checks. How copies then update is in [updates.md](upda
    put both public keys in [`packaging/update-keys.txt`](../packaging/update-keys.txt), main
    first, and commit. The release workflow refuses to run with fewer than two keys: copies
    built without keys could never update.
-2. **The `release` environment** (GitHub → the repository's Settings → Environments → New
+2. **Make the repository public** (Settings → General → Danger Zone → Change visibility).
+   Copies download updates without signing in to GitHub, which only works for a public
+   repository. On GitHub Free, environments and tag rulesets (the next two steps) can also
+   only be set up on a public repository, and Actions minutes are free there.
+3. **The `release` environment** (GitHub → the repository's Settings → Environments → New
    environment, named `release`):
    - *Required reviewers*: yourself. Each release then waits for you to press *Approve*
-     before anything is signed.
-   - *Deployment branches and tags*: *Selected branches and tags*, add the tag rule `v*`.
-     Only a version tag can reach the key.
-   - *Environment secrets*: `MINISIGN_SECRET_KEY`, holding the whole of `main.key` (both
-     lines). Then delete `main.key` from your computer.
-3. **Protect the tags** (Settings → Rules → Rulesets → New ruleset → New tag ruleset): target
+     before anything is signed. Leave *Prevent self-review* off, or you couldn't approve
+     the tags you push.
+   - *Deployment branches and tags*: *Selected branches and tags*, then add a rule with ref
+     type *Tag* and the pattern `v*`. Only a version tag can reach the key.
+   - *Environment secrets*: `MINISIGN_SECRET_KEY`, holding the whole of `main.key`. Set it
+     straight from the file, so the key isn't copied by hand, then delete the file:
+
+     ```sh
+     gh secret set MINISIGN_SECRET_KEY --env release --repo JustinMarxGit/salvor < main.key
+     shred -u main.key
+     ```
+
+     Each release checks that this key's signatures match the main key in
+     `packaging/update-keys.txt` before anything is published.
+4. **Protect the tags** (Settings → Rules → Rulesets → New ruleset → New tag ruleset): target
    `v*`; turn on *Restrict creations*, *Restrict updates* and *Restrict deletions*; add
    yourself (Repository admin) to the bypass list. Nobody else can then make or move a
    version tag.
-4. **Make the repository public** before the first test tag. Copies download updates without
-   signing in to GitHub, which only works for a public repository; Actions minutes are also
-   free there.
 
 ## Each release
 
@@ -48,8 +58,9 @@ that every copy of Salvor checks. How copies then update is in [updates.md](upda
    portable zip and the installer are built and tried (each starts and shows its window; the
    installer also installs and uninstalls). When they pass, the run waits for you:
    *Review deployments* → `release` → *Approve and deploy*.
-5. The publish job signs every file (`.minisig` beside each), makes the release `v<version>`
-   with them, and only then replaces the channel's feed on the `feeds` release.
+5. The publish job signs every file (`.minisig` beside each), checks every signature against
+   `packaging/update-keys.txt`, makes the release `v<version>` with the files, and only then
+   replaces the channel's feed on the `feeds` release.
 6. Check the release page (three files, three `.minisig`), and that Settings → Updates →
    *Check now* in an older copy offers the new version.
 
@@ -64,16 +75,22 @@ the files of a release that is already there.
   version doesn't start goes back to the old one by itself.
 - **The main key is lost.** Make a new main key, list it in `packaging/update-keys.txt`
   beside the backup, and release. Until copies have that build, sign its feed with the
-  backup key: put a copy of the backup's secret key with its password removed
-  (`minisign -C -s copy.key`) in `MINISIGN_SECRET_KEY` for that one release, then the new
-  main key.
+  backup key: copy `backup.key` to `copy.key`, remove the copy's password with
+  `minisign -C -W -s copy.key` (it asks for the password once; without `-W` it would only
+  change it), set `MINISIGN_SECRET_KEY` from `copy.key` for that one release and shred the
+  copy. After that release, set it to the new main key.
 - **The main key leaked.** As above, and leave the leaked key out of
   `packaging/update-keys.txt`. Copies trust it until they have updated, so release soon.
 
 ## What the workflow checks
 
 - The tag is `v` + `VERSION`, and `VERSION` is `X.Y.Z` or `X.Y.Z-test.N`.
-- `packaging/update-keys.txt` has two keys.
+- `packaging/update-keys.txt` has two keys, and every line in it that isn't a comment is an
+  Ed25519 minisign public key (`make_update_feed.py keys`; CI checks this on every push too).
+- Before anything is published, each feed and each file is signed by a key that
+  `packaging/update-keys.txt` lists, with the comment the feed tool gives it, and each file
+  has the size and SHA-256 its feed gives (`make_update_feed.py check`). A
+  `MINISIGN_SECRET_KEY` that isn't the main key stops the release here.
 - Each download starts and shows Salvor's window (packages.yml), the installer installs,
   starts Salvor from the Start menu's target and uninstalls cleanly, and the Windows
   launcher is linked without MSYS2's DLLs.

@@ -17,10 +17,21 @@ CI runs it with a throwaway key, so a feed it makes is checked by Salvor's own c
     make_update_feed.py newer 0.3.0-test.1 0.2.0
         Exits 0 if the first version is newer than the second, 1 if not.
 
+    make_update_feed.py keys packaging/update-keys.txt [--at-least 2]
+        Prints the ID of each key the file lists, main first. Fails if a line that isn't a
+        comment isn't an Ed25519 minisign public key (the build would skip it unnoticed),
+        or if there are fewer keys than --at-least.
+
+    make_update_feed.py check --keys packaging/update-keys.txt --files dist feeds/stable.json
+        Before anything is published: each feed and each file it names (in --files, with its
+        .minisig) must be signed by a listed key, with the comment make gives it, and each
+        file must have the size and SHA-256 the feed gives.
+
 Signing needs minisign and a secret key without a password (minisign -G -E -W), which
 the release workflow gets from its protected environment.
 """
 import argparse
+import base64
 import datetime
 import hashlib
 import json
@@ -37,6 +48,8 @@ VERSION = re.compile(
     r"(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?"
     r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$")
 FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+# The lines app/CMakeLists.txt compiles in as keys; it skips any other line.
+KEY_LINE = re.compile(r"^RW[A-Za-z0-9+/]+=*$")
 
 
 def parse_version(text):
@@ -146,6 +159,88 @@ def newer(args):
     sys.exit(0 if compare_versions(args.a, args.b) > 0 else 1)
 
 
+def key_id(raw):
+    """A key's or a signature's key ID, written as minisign writes it."""
+    return raw[2:10][::-1].hex().upper()
+
+
+def read_keys(path):
+    """The keys a keys file lists, {key ID: key line}, in the file's order (main first)."""
+    listed = {}
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        raw = b""
+        if KEY_LINE.match(line):
+            try:
+                raw = base64.b64decode(line, validate=True)
+            except ValueError:
+                pass
+        if len(raw) != 42 or raw[:2] != b"Ed":
+            raise SystemExit(f"{path}:{number} isn't an Ed25519 minisign public key "
+                             "(the line starting with RW in a .pub file made with minisign -G -E)")
+        listed[key_id(raw)] = line
+    return listed
+
+
+def keys(args):
+    listed = read_keys(args.file)
+    for number, kid in enumerate(listed):
+        print(f"{'main' if number == 0 else 'backup'} key {kid}")
+    if len(listed) < args.at_least:
+        raise SystemExit(f"{args.file} lists {len(listed)} key(s), not {args.at_least}: the main key and the "
+                         "backup (docs/updates.md, Making the keys)")
+
+
+def verify(path, listed, comment, name=None):
+    """Checks path.minisig as Salvor would, and returns the ID of the listed key that made it.
+    Errors call the file name, or path."""
+    name = name or str(path)
+    signature = Path(str(path) + ".minisig")
+    lines = signature.read_text(encoding="utf-8").splitlines() if signature.exists() else []
+    raw = b""
+    if len(lines) == 4:  # untrusted comment, signature, trusted comment, global signature
+        try:
+            raw = base64.b64decode(lines[1], validate=True)
+        except ValueError:
+            pass
+    if len(raw) != 74:
+        raise SystemExit(f"{name}: the signature is missing or isn't a minisign signature")
+    signer = key_id(raw)
+    if signer not in listed:
+        raise SystemExit(f"{name} is signed with key {signer}, which the keys file doesn't list. "
+                         "Is MINISIGN_SECRET_KEY the main key's secret?")
+    result = subprocess.run(["minisign", "-V", "-Q", "-P", listed[signer], "-x", str(signature), "-m", str(path)],
+                            capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if result.returncode != 0:
+        raise SystemExit(f"{name}: minisign refused the signature, so the file, the signature or its "
+                         "trusted comment changed after signing")
+    if result.stdout.strip() != comment:
+        raise SystemExit(f"{name}: the signed comment is {result.stdout.strip()!r}, not {comment!r}")
+    return signer
+
+
+def check(args):
+    listed = read_keys(args.keys)
+    if not listed:
+        raise SystemExit(f"{args.keys} lists no keys")
+    for feed_file in args.feeds:
+        envelope = json.loads(Path(feed_file).read_text(encoding="utf-8"))
+        feed = json.loads(envelope["feed"])
+        with tempfile.TemporaryDirectory() as tmp:
+            text = Path(tmp) / "feed.json"
+            text.write_text(envelope["feed"], encoding="utf-8", newline="")
+            Path(str(text) + ".minisig").write_text(envelope["minisig"], encoding="utf-8", newline="")
+            signer = verify(text, listed, f"salvor feed {feed['channel']} {feed['version']}", feed_file)
+        print(f"{feed_file}: {feed['channel']} {feed['version']}, signed with key {signer}")
+        for asset in feed["assets"].values():
+            path = Path(args.files) / asset["name"]
+            if not path.is_file() or path.stat().st_size != asset["size"] or sha256(path) != asset["sha256"]:
+                raise SystemExit(f"{path} is missing, or isn't the file {feed_file} names (size or SHA-256)")
+            signer = verify(path, listed, f"salvor {feed['version']} {asset['name']}")
+            print(f"  {asset['name']}: signed with key {signer}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -166,6 +261,15 @@ def main():
     n.add_argument("a")
     n.add_argument("b")
     n.set_defaults(run=newer)
+    k = commands.add_parser("keys", help="print the IDs of the keys a keys file lists")
+    k.add_argument("file")
+    k.add_argument("--at-least", type=int, default=0)
+    k.set_defaults(run=keys)
+    c = commands.add_parser("check", help="check feeds and their files against a keys file")
+    c.add_argument("--keys", required=True)
+    c.add_argument("--files", required=True, help="the folder holding the files the feeds name")
+    c.add_argument("feeds", nargs="+")
+    c.set_defaults(run=check)
     args = parser.parse_args()
     args.run(args)
 

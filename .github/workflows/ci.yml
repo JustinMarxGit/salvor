@@ -54,6 +54,10 @@ jobs:
       - name: Test
         run: ctest --preset ci
 
+      # The build skips a line it can't read as a key, so a damaged key would go unnoticed.
+      - name: Every key in packaging/update-keys.txt can be read
+        run: python3 -I tools/make_update_feed.py keys packaging/update-keys.txt --at-least 2
+
       - name: A feed made as the release workflow makes one passes Salvor's checks
         run: |
           work="$RUNNER_TEMP/feed"
@@ -70,9 +74,15 @@ jobs:
             --asset windows-x64-portable="$release/Salvor-0.2.0-windows-x64-portable.zip" \
             --asset windows-x64-setup="$release/Salvor-0.2.0-windows-x64-setup.exe" \
             --out "$work/feeds/stable.json"
-          for file in "$release"/*.AppImage "$release"/*.zip "$release"/*.exe; do
-            minisign -V -p "$work/key.pub" -m "$file"
-          done
+          # The release workflow's own check, before it publishes anything.
+          sed -n 2p "$work/key.pub" > "$work/keys.txt"
+          python3 -I tools/make_update_feed.py check --keys "$work/keys.txt" --files "$release" "$work/feeds/stable.json"
+          # ...which must refuse a feed signed with a key the real keys file doesn't list.
+          if python3 -I tools/make_update_feed.py check --keys packaging/update-keys.txt --files "$release" \
+               "$work/feeds/stable.json" > /dev/null 2>&1; then
+            echo "::error::The check passed a feed signed with a key that isn't listed."
+            exit 1
+          fi
           SALVOR_TEST_FEED="$work/feeds/stable.json" SALVOR_TEST_FEED_KEY="$work/key.pub" \
             SALVOR_TEST_FEED_RELEASES="file://$work/releases/" \
             out/build/ci/app/tst_updater feedFromReleaseTool

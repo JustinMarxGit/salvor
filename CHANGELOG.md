@@ -49,8 +49,9 @@ tags ending in `-test.N` are test builds.
   is out. It downloads only when asked, checks the file against the size and SHA-256 in the
   signed feed, and never saves it onto a drive being recovered. An AppImage then replaces
   itself; if the new version doesn't report that it started properly, the old one is put
-  back. Settings → Updates shows the state, the channel and the daily check. Until the
-  signing keys are made, builds say they can't check for updates.
+  back. Settings → Updates shows the state, the channel and the daily check. Feeds are
+  checked against the keys in `packaging/update-keys.txt`: the main key (ID
+  `19BFDCAFCF7D54EF`) and an offline backup (`0D55FAF064F1D6BB`).
 - Updates, Windows: a Windows copy is now a launcher, `salvor.exe`, with the app in an
   `app-<version>\` folder beside it, so an update adds the new version's folder while the old
   one runs, and shortcuts and pinned icons keep working. A portable copy unpacks the new
@@ -59,5 +60,6 @@ tags ending in `-test.N` are test builds.
   properly, and the launcher skips a version that didn't.
 - Releases: pushing a version tag (`vX.Y.Z`, or `vX.Y.Z-test.N` for a test build) builds the
   AppImage, the portable Windows zip and a Windows installer (Inno Setup), tries each one,
-  waits for approval, signs every file, publishes the release and updates the signed feed
-  (`docs/releasing.md`). The Test build workflow makes the same three files.
+  waits for approval, signs every file, checks each signature against the listed keys,
+  publishes the release and updates the signed feed (`docs/releasing.md`). The Test build
+  workflow makes the same three files.
