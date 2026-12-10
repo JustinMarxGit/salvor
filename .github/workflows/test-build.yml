@@ -1,8 +1,9 @@
 # Downloadable test builds, kept as workflow artifacts for 14 days:
 #
 #   Salvor-<version>-x86_64.AppImage     Linux, any distro with glibc 2.35 or newer
-#   Salvor-<version>-windows-x64         Windows 10/11 portable folder (settings and
-#                                        the log stay beside salvor.exe)
+#   Salvor-<version>-windows-x64         Windows 10/11 portable folder: salvor.exe starts
+#                                        the app in app-<version>\; settings and the log
+#                                        stay in the folder
 #
 # Start it from the Actions tab: Test build → Run workflow, and choose which builds
 # (Windows minutes cost double on a private repo). Signed releases with
@@ -158,41 +159,52 @@ jobs:
           cmake --build build
 
       - name: Make the portable folder
+        # The launcher on top as salvor.exe, the app in app-<version>\ beside it, so an
+        # update can add a version folder while this one runs (docs/updates.md).
         run: |
-          version="$(cat VERSION)-$(git rev-parse --short=7 HEAD)"
-          dist="Salvor-$version-windows-x64"
-          mkdir -p "$dist"
-          cp build/app/salvor.exe build/engine/salvor-engine.exe "$dist/"
+          version="$(cat VERSION)"
+          dist="Salvor-$version-$(git rev-parse --short=7 HEAD)-windows-x64"
+          app="$dist/app-$version"
+          mkdir -p "$app"
+          cp build/app/salvor-launcher.exe "$dist/salvor.exe"
+          cp build/app/salvor.exe build/engine/salvor-engine.exe "$app/"
           deploy=$(command -v windeployqt6 || command -v windeployqt-qt6 || command -v windeployqt)
           "$deploy" --release --qmldir app/qml --no-translations --no-system-d3d-compiler \
-            --no-opengl-sw "$dist/salvor.exe"
+            --no-opengl-sw "$app/salvor.exe"
           # windeployqt copies Qt's own DLLs; everything else they and the engine load
-          # (ICU, zlib, libjpeg, the MinGW runtime...) comes from MSYS2.
+          # (ICU, zlib, libjpeg, the MinGW runtime...) comes from MSYS2. The launcher is
+          # linked statically and needs none.
           added=1
           while [ "$added" = 1 ]; do
             added=0
-            for file in $(find "$dist" \( -name '*.exe' -o -name '*.dll' \)); do
+            for file in $(find "$app" \( -name '*.exe' -o -name '*.dll' \)); do
               for dll in $(ldd "$file" | awk '{print $3}' | grep -i '^/ucrt64/bin/' || true); do
-                if [ ! -e "$dist/$(basename "$dll")" ]; then
-                  cp "$dll" "$dist/"
+                if [ ! -e "$app/$(basename "$dll")" ]; then
+                  cp "$dll" "$app/"
                   added=1
                 fi
               done
             done
           done
+          if ldd "$dist/salvor.exe" | grep -i '/ucrt64/'; then
+            echo "The launcher needs MSYS2's DLLs; it should be linked statically." >&2
+            exit 1
+          fi
           # Without it Qt looks for the QML modules where MSYS2 keeps them, not in qml\.
-          cp packaging/windows/qt.conf "$dist/"
+          cp packaging/windows/qt.conf "$app/"
           cp LICENSE "$dist/LICENSE.txt"
           echo "DIST=$dist" >> "$GITHUB_ENV"
+          echo "APP=$app" >> "$GITHUB_ENV"
 
-      - name: Check the engine and the window start
+      - name: Check the engine and the window start, through the launcher
         run: |
-          "$DIST/salvor-engine.exe" --version
+          "$APP/salvor-engine.exe" --version
           mkdir -p screenshots
           # Fails if a DLL or QML module is missing: the window then never appears.
           # A Windows program sends Qt's messages to the debugger, not to the console;
           # QT_FORCE_STDERR_LOGGING shows them here, and the log is printed as well.
-          export QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1
+          # SALVOR_LAUNCHER_WAIT makes the launcher wait for Salvor and pass on its exit code.
+          export QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1 SALVOR_LAUNCHER_WAIT=1
           export SALVOR_SCREENSHOT="$(cygpath -w "$PWD/screenshots/windows.png")"
           status=0
           timeout 120 "$DIST/salvor.exe" || status=$?

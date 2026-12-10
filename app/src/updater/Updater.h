@@ -34,6 +34,7 @@ struct UpdaterSetup
     // off when the build has no updater.
     QString kind;
     QString appImage;       // kind appimage: the file to replace
+    QString root;           // kinds portable and setup: the launcher's folder
     QString settingsFile;   // empty: the app's own settings
     int handOverSeconds = 90;
 
@@ -140,6 +141,10 @@ private:
     bool alreadyDownloaded() const;
     QString refusedBecauseOfSource(const QString &folder) const;
     void installAppImage();
+    void installPortable();
+    void installSetup();
+    void startNewCopy(const QString &program);
+    void tidyUp();
     void newCopyConnected();
     void newCopySaid(const QByteArray &line);
     void handOverFailed(const QString &why);
@@ -164,5 +169,6 @@ private:
     QTimer *m_handOverTimer = nullptr;
     QTimer *m_watchTimer = nullptr;
     qint64 m_newPid = 0;
-    QString m_previous;
+    QString m_previous;   // appimage: the old file, kept until the new one is healthy
+    QString m_newFolder;  // portable: the new app-<version> folder, removed if it isn't
 };

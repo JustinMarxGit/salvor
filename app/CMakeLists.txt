@@ -64,7 +64,15 @@ if(WIN32)
   # windres looks for the icon from the build folder, so the script gets its full path.
   set(SALVOR_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/salvor.ico")
   configure_file(salvor.rc.in "${CMAKE_CURRENT_BINARY_DIR}/salvor.rc" @ONLY)
-  target_sources(salvor PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/salvor.rc")
+  target_sources(salvor PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/salvor.rc" src/WindowsShell.cpp src/WindowsShell.h)
+  target_link_libraries(salvor PRIVATE shell32 ole32)
+
+  # The launcher a Windows copy starts from (docs/updates.md). Packaging names it
+  # salvor.exe, above the app-<version> folders. Plain C and static, so it needs no DLLs.
+  add_executable(salvor-launcher WIN32 launcher/launcher.c "${CMAKE_CURRENT_BINARY_DIR}/salvor.rc")
+  target_compile_definitions(salvor-launcher PRIVATE UNICODE _UNICODE)
+  target_link_libraries(salvor-launcher PRIVATE advapi32 user32)
+  target_link_options(salvor-launcher PRIVATE -static)
 endif()
 
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -161,4 +169,10 @@ qt_add_executable(tst_updater
 target_include_directories(tst_updater PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(tst_updater PRIVATE ${_updater_defines} "SALVOR_VERSION=\"${SALVOR_VERSION}\"")
 target_link_libraries(tst_updater PRIVATE salvor_updater_core Qt6::Network Qt6::Qml Qt6::Test)
+if(WIN32)
+  target_link_libraries(tst_updater PRIVATE shell32)
+  # The launcher test starts the launcher in front of copies of the test program.
+  target_compile_definitions(tst_updater PRIVATE "SALVOR_LAUNCHER_PATH=\"$<TARGET_FILE:salvor-launcher>\"")
+  add_dependencies(tst_updater salvor-launcher)
+endif()
 add_test(NAME app-updater COMMAND tst_updater)

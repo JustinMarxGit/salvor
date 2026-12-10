@@ -37,7 +37,7 @@ namespace AppLog {
 QString folder()
 {
     if (AppSettings::portableMode())
-        return QCoreApplication::applicationDirPath() + QStringLiteral("/logs");
+        return AppSettings::installRoot() + QStringLiteral("/logs");
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/logs");
 }
 

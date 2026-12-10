@@ -51,3 +51,9 @@ tags ending in `-test.N` are test builds.
   itself; if the new version doesn't report that it started properly, the old one is put
   back. Settings → Updates shows the state, the channel and the daily check. Until the
   signing keys are made, builds say they can't check for updates.
+- Updates, Windows: a Windows copy is now a launcher, `salvor.exe`, with the app in an
+  `app-<version>\` folder beside it, so an update adds the new version's folder while the old
+  one runs, and shortcuts and pinned icons keep working. A portable copy unpacks the new
+  version's zip itself; an installed copy runs the new installer (Windows asks for
+  permission). Either way the old version stays until the new one reports that it started
+  properly, and the launcher skips a version that didn't.

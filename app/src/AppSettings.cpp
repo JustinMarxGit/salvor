@@ -4,13 +4,14 @@
 #include "AppLog.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 
 namespace {
 
 QString portableIni()
 {
-    return QCoreApplication::applicationDirPath() + QStringLiteral("/salvor.ini");
+    return AppSettings::installRoot() + QStringLiteral("/salvor.ini");
 }
 
 const QStringList kThemes{QStringLiteral("system"), QStringLiteral("light"), QStringLiteral("dark")};
@@ -33,6 +34,25 @@ std::unique_ptr<QSettings> AppSettings::openSettings()
 bool AppSettings::portableMode()
 {
     return QFile::exists(portableIni());
+}
+
+bool AppSettings::underLauncher()
+{
+#if defined(Q_OS_WIN)
+    QDir dir(QCoreApplication::applicationDirPath());
+    return dir.dirName().startsWith(QLatin1String("app-")) && dir.cdUp()
+           && QFile::exists(dir.filePath(QStringLiteral("salvor.exe")));
+#else
+    return false;
+#endif
+}
+
+QString AppSettings::installRoot()
+{
+    QDir dir(QCoreApplication::applicationDirPath());
+    if (underLauncher())
+        dir.cdUp();
+    return dir.absolutePath();
 }
 
 QString AppSettings::theme() const

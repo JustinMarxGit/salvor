@@ -27,8 +27,8 @@ themselves. This page says how that works and why it can be trusted. The code is
 | Copy | How Salvor knows | Update |
 |---|---|---|
 | AppImage | the AppImage runtime sets `APPIMAGE`, and Salvor runs inside its mount | replaces the AppImage file; rollback below |
-| Windows portable | `app-<version>\` folders beside the launcher, and a `salvor.ini` | coming with the launcher (next part of M1) |
-| Windows installed | `app-<version>\` folders beside the launcher, and the uninstaller | coming with the installer (next part of M1) |
+| Windows portable | `app-<version>\` folders beside the launcher, and a `salvor.ini` | unpacks the new version's folder beside the old one; Windows below |
+| Windows installed | `app-<version>\` folders beside the launcher, and the uninstaller | runs the new installer, which adds the new version's folder; Windows below |
 | Package manager | built with `-DSALVOR_UPDATER=packaged` | Salvor only tells the user; the package manager updates it |
 | Anything else | (a build folder, an unzipped test build) | Salvor tells the user and links the release page |
 
@@ -48,6 +48,52 @@ arriving as `….part`), so it lands on the drive it will run from. *Restart now
 Nothing that points into the old AppImage's mount (`APPDIR`) is passed to the new one: that
 mount goes away when the old copy closes.
 
+### Windows
+
+A Windows copy is a folder with a small launcher, `salvor.exe`, and one folder per
+version beside it:
+
+```
+Salvor\
+  salvor.exe          the launcher (app/launcher/launcher.c)
+  app-0.1.0\          Salvor 0.1.0: salvor.exe, salvor-engine.exe, Qt's files
+  app-0.2.0\          Salvor 0.2.0, added by an update
+  salvor.ini          portable copies only: settings, kept beside the program
+```
+
+The launcher starts the newest `app-<version>\salvor.exe` and passes its command line on.
+Shortcuts, the Start menu and a pinned taskbar icon all point at the launcher, so they
+keep working when an update adds a folder; Salvor's windows tell the taskbar so
+(`app/src/WindowsShell.cpp`). The launcher skips the version recorded as failed (below)
+while an older one is there.
+
+**Portable** (the zip): the update is the new version's zip, downloaded into `updates\` in
+the Salvor folder. *Restart now*:
+
+1. checks the zip's size and SHA-256 again;
+2. unpacks it with Windows' own `tar.exe` and moves its `app-<version>\` into the Salvor
+   folder. If the release has a different launcher, the running one is renamed to
+   `salvor.exe.old` (Windows allows that; the next launch deletes it) and the new one
+   takes its place;
+3. starts the new version with `--update-pipe <pipe>` and waits up to 90 seconds, as for
+   the AppImage;
+4. when it reports **healthy**, closes. The old version's folder stays until a later
+   start tidies up: the folder of the version before this one is kept, older ones go;
+5. if it reports a problem, closes, or says nothing in time, stops it, removes its folder
+   and records it as failed.
+
+**Installed** (the setup program): the update is the new installer, downloaded into the
+user's own app data (`%LOCALAPPDATA%\Salvor\Salvor\updates`). *Restart now* holds the file
+open so it can't be changed, checks it again, and runs it with `/SILENT`; Windows asks
+for administrator permission. The installer adds the new `app-<version>\` under Program
+Files and leaves the running one alone; then the same hand-over as above. A failed
+version's folder can't be removed without permission, so it stays, skipped by the
+launcher, until the next installer removes it.
+
+**Failed versions:** `updates/failedVersion` in Salvor's settings: `salvor.ini` for a
+portable copy, otherwise the registry, `HKEY_CURRENT_USER\Software\Salvor\Salvor\updates`.
+The launcher reads it from the same place.
+
 ### The health report
 
 A version started by an update connects to the socket (a named pipe on Windows) at once and
@@ -59,7 +105,8 @@ writes one line at a time:
 | `healthy` | its window has drawn a frame and its engine has answered the handshake |
 | `unhealthy <why>` | something it needs didn't work (for now: the engine) |
 
-The Windows launcher will listen for the same lines (`app/src/updater/UpdateHealth.cpp`).
+The pipe is made so only the same user can connect (`app/src/updater/UpdateHealth.cpp`
+writes; `Updater.cpp` listens).
 
 ## Why it can be trusted
 
@@ -137,9 +184,13 @@ Run once, on your own computer, before the first tagged build. The secret key ne
 into the repository.
 
 ```sh
-minisign -G -p main.pub -s main.key        # the main key: its secret goes to the release workflow
-minisign -G -p backup.pub -s backup.key    # the backup: keep it offline (a USB stick in a drawer)
+minisign -G -E -p main.pub -s main.key        # the main key: its secret goes to the release workflow
+minisign -G -E -p backup.pub -s backup.key    # the backup: keep it offline (a USB stick in a drawer)
 ```
+
+`-E` asks for Ed25519 keys, which Salvor checks with libsodium. minisign 2.0 and newer
+otherwise make post-quantum SLH-DSA keys, which Salvor can't read yet; minisign 0.12 and
+older make Ed25519 keys anyway and don't know `-E`, so leave it out there.
 
 Put the second line of each `.pub` file (it starts with `RW`) into
 `packaging/update-keys.txt`, main first.

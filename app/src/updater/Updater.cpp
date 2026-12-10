@@ -17,10 +17,15 @@
 #include <QNetworkRequest>
 #include <QProcess>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTimer>
 
-#if defined(Q_OS_UNIX)
+#if defined(Q_OS_WIN)
+#include <QWinEventNotifier>
+#include <qt_windows.h>
+#include <shellapi.h>
+#else
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
@@ -33,6 +38,8 @@ constexpr int kFirstCheckDelayMs = 15 * 1000;
 constexpr int kRecheckMs = 60 * 60 * 1000;
 constexpr qint64 kCheckEverySecs = 24 * 60 * 60;
 constexpr int kTransferTimeoutMs = 60 * 1000;
+// Long enough for the previous version to have closed after handing over.
+constexpr int kTidyUpDelayMs = 60 * 1000;
 
 QString keyFor(const char *name)
 {
@@ -43,6 +50,68 @@ QString native(const QString &path)
 {
     return QDir::toNativeSeparators(path);
 }
+
+QByteArray sha256Of(const QString &path)
+{
+    QFile file(path);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    return file.open(QIODevice::ReadOnly) && hash.addData(&file) ? hash.result() : QByteArray();
+}
+
+void stopProcess(qint64 pid)
+{
+#if defined(Q_OS_WIN)
+    if (HANDLE process = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, DWORD(pid))) {
+        TerminateProcess(process, 1);
+        // So its files can be removed.
+        WaitForSingleObject(process, 5000);
+        CloseHandle(process);
+    }
+#else
+    ::kill(pid_t(pid), SIGTERM);
+#endif
+}
+
+bool processGone(qint64 pid)
+{
+#if defined(Q_OS_WIN)
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, DWORD(pid));
+    if (!process)
+        return true;
+    DWORD code = 0;
+    const bool gone = GetExitCodeProcess(process, &code) && code != STILL_ACTIVE;
+    CloseHandle(process);
+    return gone;
+#else
+    return ::kill(pid_t(pid), 0) != 0 && errno == ESRCH;
+#endif
+}
+
+#if defined(Q_OS_WIN)
+// tar.exe has come with Windows since 10 version 1803, and it reads zip files.
+QString systemTar()
+{
+    wchar_t folder[MAX_PATH];
+    const UINT length = GetSystemDirectoryW(folder, MAX_PATH);
+    return QString::fromWCharArray(folder, int(length)) + QStringLiteral("\\tar.exe");
+}
+
+// app-<version> in an unpacked portable zip: at its top, or one folder down.
+QString findAppFolder(const QString &unpacked, const QString &version)
+{
+    const QString name = QStringLiteral("app-") + version;
+    const QDir top(unpacked);
+    if (QFile::exists(top.filePath(name + QStringLiteral("/salvor.exe"))))
+        return top.filePath(name);
+    const QStringList folders = top.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &folder : folders) {
+        const QString candidate = top.filePath(folder + QLatin1Char('/') + name);
+        if (QFile::exists(candidate + QStringLiteral("/salvor.exe")))
+            return candidate;
+    }
+    return {};
+}
+#endif
 
 #if defined(Q_OS_UNIX)
 // rename(2): atomic, and it replaces the target. QFile::rename does neither.
@@ -97,10 +166,8 @@ Updater::Updater(const UpdaterSetup &setup, QObject *parent)
         handOverFailed(tr("its window didn't open within %1 seconds").arg(m_setup.handOverSeconds));
     });
     connect(m_watchTimer, &QTimer::timeout, this, [this] {
-#if defined(Q_OS_UNIX)
-        if (m_newPid > 0 && ::kill(pid_t(m_newPid), 0) != 0 && errno == ESRCH)
+        if (m_newPid > 0 && processGone(m_newPid))
             handOverFailed(tr("it closed before its window opened"));
-#endif
     });
 
     if (m_setup.kind == QStringLiteral("off")) {
@@ -114,6 +181,7 @@ Updater::Updater(const UpdaterSetup &setup, QObject *parent)
         return;
     }
     QTimer::singleShot(kFirstCheckDelayMs, this, &Updater::maybeCheck);
+    QTimer::singleShot(kTidyUpDelayMs, this, &Updater::tidyUp);
     auto *timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &Updater::maybeCheck);
     timer->start(kRecheckMs);
@@ -174,6 +242,8 @@ QString Updater::location() const
 {
     if (m_setup.kind == QStringLiteral("appimage"))
         return m_setup.appImage;
+    if (!m_setup.root.isEmpty())
+        return native(m_setup.root);
     return native(QCoreApplication::applicationDirPath());
 }
 
@@ -190,6 +260,10 @@ QString Updater::assetKind() const
 {
     if (m_setup.kind == QStringLiteral("appimage"))
         return QStringLiteral("linux-x86_64-appimage");
+    if (m_setup.kind == QStringLiteral("portable"))
+        return QStringLiteral("windows-x64-portable");
+    if (m_setup.kind == QStringLiteral("setup"))
+        return QStringLiteral("windows-x64-setup");
     return QString();
 }
 
@@ -313,11 +387,14 @@ void Updater::feedArrived(QNetworkReply *reply)
     setState(alreadyDownloaded() ? Ready : Available);
 }
 
-// Beside the AppImage, so the new version lands where it will run from.
+// Beside the AppImage, or inside the portable folder, so the new version lands on the
+// drive it will run from. An installer goes to the user's own app data.
 QString Updater::downloadFolder() const
 {
     if (m_setup.kind == QStringLiteral("appimage"))
         return QFileInfo(m_setup.appImage).absolutePath();
+    if (m_setup.kind == QStringLiteral("portable"))
+        return QDir(m_setup.root).filePath(QStringLiteral("updates"));
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/updates");
 }
 
@@ -472,13 +549,14 @@ void Updater::install()
         setState(Ready, refused, true);
         return;
     }
-#if defined(Q_OS_UNIX)
-    if (m_setup.kind == QStringLiteral("appimage")) {
+    if (m_setup.kind == QStringLiteral("appimage"))
         installAppImage();
-        return;
-    }
-#endif
-    setState(Ready, tr("This copy of Salvor can't install updates itself. Get the new version from its release page."), true);
+    else if (m_setup.kind == QStringLiteral("portable"))
+        installPortable();
+    else if (m_setup.kind == QStringLiteral("setup"))
+        installSetup();
+    else
+        setState(Ready, tr("This copy of Salvor can't install updates itself. Get the new version from its release page."), true);
 }
 
 // The new AppImage takes the old one's name, so menus and shortcuts keep working; the
@@ -506,8 +584,130 @@ void Updater::installAppImage()
     }
     AppLog::write(QStringLiteral("update: %1 replaced by %2; the old one is kept as %3 until the new one starts")
                       .arg(current, newVersion(), m_previous));
-    setState(Installing);
+    startNewCopy(current);
+#endif
+}
 
+// The new app-<version> folder goes beside this one; the launcher starts the newest.
+void Updater::installPortable()
+{
+#if defined(Q_OS_WIN)
+    const QString version = newVersion();
+    const QDir root(m_setup.root);
+    const QString unpacked = root.filePath(QStringLiteral("updates/unpacked-") + version);
+    QDir(unpacked).removeRecursively();
+    if (!QDir().mkpath(unpacked)) {
+        setState(Ready, tr("Salvor can't write to %1, so it can't install the update.").arg(native(unpacked)), true);
+        return;
+    }
+    setState(Installing);
+    auto *tar = new QProcess(this);
+    tar->setProgram(systemTar());
+    tar->setArguments({QStringLiteral("-xf"), native(downloadedPath()), QStringLiteral("-C"), native(unpacked)});
+    const auto failed = [this, tar, unpacked](const QString &why) {
+        tar->deleteLater();
+        QDir(unpacked).removeRecursively();
+        setState(Ready, tr("Salvor couldn't unpack the update: %1.").arg(why), true);
+    };
+    connect(tar, &QProcess::errorOccurred, this, [tar, failed](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            failed(tar->errorString());
+    });
+    connect(tar, &QProcess::finished, this, [this, tar, unpacked, version, root, failed](int code, QProcess::ExitStatus status) {
+        if (status != QProcess::NormalExit || code != 0) {
+            failed(QString::fromLocal8Bit(tar->readAllStandardError()).trimmed());
+            return;
+        }
+        tar->deleteLater();
+        const QString found = findAppFolder(unpacked, version);
+        const QString target = root.filePath(QStringLiteral("app-") + version);
+        QDir(target).removeRecursively();
+        if (found.isEmpty() || !QDir().rename(found, target)) {
+            QDir(unpacked).removeRecursively();
+            setState(Ready, tr("The update's files aren't laid out as expected, or %1 couldn't be made.").arg(native(target)), true);
+            return;
+        }
+        // A newer launcher, if the release has one: the running one can be renamed aside.
+        const QString launcher = root.filePath(QStringLiteral("salvor.exe"));
+        const QString newLauncher = QFileInfo(found).dir().filePath(QStringLiteral("salvor.exe"));
+        if (QFile::exists(newLauncher) && sha256Of(newLauncher) != sha256Of(launcher)) {
+            const QString old = launcher + QStringLiteral(".old");
+            QFile::remove(old);
+            if (QFile::rename(launcher, old) && !QFile::rename(newLauncher, launcher))
+                QFile::rename(old, launcher);
+        }
+        QDir(unpacked).removeRecursively();
+        m_newFolder = target;
+        AppLog::write(QStringLiteral("update: unpacked %1 into %2").arg(version, native(target)));
+        startNewCopy(target + QStringLiteral("/salvor.exe"));
+    });
+    tar->start();
+#endif
+}
+
+// The installer needs administrator permission, so Windows asks. It adds the new
+// app-<version> folder beside this one; then this copy starts it, as the user.
+void Updater::installSetup()
+{
+#if defined(Q_OS_WIN)
+    const QString path = native(downloadedPath());
+    // Held open so nothing can change the file from this check until the installer is
+    // done with it.
+    const HANDLE lock = CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (lock == INVALID_HANDLE_VALUE) {
+        setState(Ready, tr("Salvor couldn't open the downloaded installer: %1.").arg(qt_error_string(int(GetLastError()))), true);
+        return;
+    }
+    if (!alreadyDownloaded()) {
+        CloseHandle(lock);
+        QFile::remove(downloadedPath());
+        setState(Available, tr("The downloaded file changed after it was checked, so Salvor deleted it. Download it again."), true);
+        return;
+    }
+    SHELLEXECUTEINFOW info = {};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpVerb = L"runas";
+    info.lpFile = reinterpret_cast<LPCWSTR>(path.utf16());
+    info.lpParameters = L"/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /SP-";
+    info.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&info) || !info.hProcess) {
+        const DWORD error = GetLastError();
+        CloseHandle(lock);
+        setState(Ready, error == ERROR_CANCELLED
+                            ? tr("Installing the update needs administrator permission, and it wasn't given.")
+                            : tr("The installer couldn't be started: %1.").arg(qt_error_string(int(error))), true);
+        return;
+    }
+    AppLog::write(QStringLiteral("update: running the installer %1").arg(path));
+    setState(Installing);
+    auto *done = new QWinEventNotifier(info.hProcess, this);
+    connect(done, &QWinEventNotifier::activated, this, [this, done, lock](HANDLE process) {
+        done->setEnabled(false);
+        done->deleteLater();
+        DWORD code = 1;
+        GetExitCodeProcess(process, &code);
+        CloseHandle(process);
+        CloseHandle(lock);
+        const QString program = QDir(m_setup.root).filePath(QStringLiteral("app-%1/salvor.exe").arg(newVersion()));
+        if (code != 0) {
+            setState(Ready, tr("The installer stopped before it finished (code %1).").arg(code), true);
+            return;
+        }
+        if (!QFile::exists(program)) {
+            setState(Ready, tr("The installer finished, but %1 isn't there.").arg(native(program)), true);
+            return;
+        }
+        startNewCopy(program);
+    });
+#endif
+}
+
+// Starts the new version with --update-pipe and waits for it to report.
+void Updater::startNewCopy(const QString &program)
+{
+    setState(Installing);
     m_server = new QLocalServer(this);
     m_server->setSocketOptions(QLocalServer::UserAccessOption);
     connect(m_server, &QLocalServer::newConnection, this, &Updater::newCopyConnected);
@@ -517,9 +717,11 @@ void Updater::installAppImage()
         return;
     }
     QProcess process;
-    process.setProgram(current);
+    process.setProgram(program);
     process.setArguments({QStringLiteral("--update-pipe"), m_server->fullServerName()});
+#if defined(Q_OS_UNIX)
     process.setProcessEnvironment(newCopyEnvironment());
+#endif
     if (!process.startDetached(&m_newPid)) {
         m_newPid = 0;
         handOverFailed(tr("it couldn't be started: %1").arg(process.errorString()));
@@ -528,7 +730,6 @@ void Updater::installAppImage()
     AppLog::write(QStringLiteral("update: started Salvor %1 (process %2)").arg(newVersion()).arg(m_newPid));
     m_handOverTimer->start(m_setup.handOverSeconds * 1000);
     m_watchTimer->start(1000);
-#endif
 }
 
 void Updater::newCopyConnected()
@@ -585,10 +786,8 @@ void Updater::handOverFailed(const QString &why)
         return;
     m_handOverTimer->stop();
     m_watchTimer->stop();
-#if defined(Q_OS_UNIX)
     if (m_newPid > 0)
-        ::kill(pid_t(m_newPid), SIGTERM);
-#endif
+        stopProcess(m_newPid);
     m_newPid = 0;
     if (m_newCopy)
         m_newCopy->disconnect(this);
@@ -597,10 +796,17 @@ void Updater::handOverFailed(const QString &why)
         m_server->deleteLater();
         m_server = nullptr;
     }
+    // The launcher skips this version from now on, even if its folder stays (an
+    // installed copy can't remove it without administrator permission).
     m_settings->setValue(keyFor("failedVersion"), newVersion());
+    m_settings->sync();
+    if (!m_newFolder.isEmpty()) {
+        QDir(m_newFolder).removeRecursively();
+        m_newFolder.clear();
+    }
 #if defined(Q_OS_UNIX)
     QString moveWhy;
-    if (!moveOver(m_previous, m_setup.appImage, &moveWhy)) {
+    if (m_setup.kind == QStringLiteral("appimage") && !moveOver(m_previous, m_setup.appImage, &moveWhy)) {
         setState(Available, tr("Salvor %1 didn't start properly (%2), and the old version couldn't be put back (%3). "
                                "It is kept as %4: rename it to %5.")
                                 .arg(newVersion(), why, moveWhy, m_previous, QFileInfo(m_setup.appImage).fileName()), true);
@@ -609,6 +815,64 @@ void Updater::handOverFailed(const QString &why)
 #endif
     setState(Available, tr("Salvor %1 didn't start properly (%2), so this copy stays on %3. The log has the details.")
                             .arg(newVersion(), why, installedVersion()), true);
+}
+
+// Leftovers: downloads of versions not newer than this one, the launcher an update
+// replaced, and portable version folders older than the one before this.
+void Updater::tidyUp()
+{
+    if (m_state == Downloading || m_state == Ready || m_state == Installing)
+        return;
+    const QDir downloads(downloadFolder());
+    if (m_setup.kind == QStringLiteral("appimage")) {
+        static const QRegularExpression ours(QStringLiteral(R"(^\.Salvor-.*\.AppImage(\.part)?$)"));
+        const QStringList hidden = downloads.entryList(QDir::Files | QDir::Hidden);
+        for (const QString &name : hidden) {
+            if (ours.match(name).hasMatch() && downloads.filePath(name) != m_setup.appImage)
+                QFile::remove(downloads.filePath(name));
+        }
+        return;
+    }
+    if (m_setup.kind != QStringLiteral("portable") && m_setup.kind != QStringLiteral("setup"))
+        return;
+    // Salvor's own folder: everything in it is a download or an unpacked one.
+    const QStringList entries = downloads.entryList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &name : entries) {
+        const QFileInfo info(downloads.filePath(name));
+        if (info.isDir())
+            QDir(info.filePath()).removeRecursively();
+        else
+            QFile::remove(info.filePath());
+    }
+    if (m_setup.kind != QStringLiteral("portable"))
+        return;
+    const QDir root(m_setup.root);
+    QFile::remove(root.filePath(QStringLiteral("salvor.exe.old")));
+    // Kept: this version and the newest older one, in case this one has to be left.
+    const QString failed = m_settings->value(keyFor("failedVersion")).toString();
+    std::optional<Version> previous;
+    QList<std::pair<Version, QString>> older;
+    const QStringList folders = root.entryList({QStringLiteral("app-*")}, QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &name : folders) {
+        const auto version = Version::parse(name.mid(4));
+        if (!version || *version == m_setup.installed)
+            continue;
+        if (*version > m_setup.installed || name.mid(4) == failed) {
+            // A newer folder is one that didn't start properly, or is still arriving.
+            if (name.mid(4) == failed)
+                QDir(root.filePath(name)).removeRecursively();
+            continue;
+        }
+        older.append({*version, name});
+        if (!previous || *version > *previous)
+            previous = *version;
+    }
+    for (const auto &[version, name] : older) {
+        if (version != *previous) {
+            AppLog::write(QStringLiteral("update: removing %1").arg(native(root.filePath(name))));
+            QDir(root.filePath(name)).removeRecursively();
+        }
+    }
 }
 
 // Screenshot aid: SALVOR_DEV_UPDATE=available, downloading, ready, installing,

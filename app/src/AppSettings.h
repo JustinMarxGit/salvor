@@ -29,6 +29,11 @@ public:
     // A salvor.ini beside the program makes this a portable copy: settings and logs
     // stay beside it, so a USB stick carries everything.
     static bool portableMode();
+    // The folder the user sees: for a Windows copy with the launcher, the one holding
+    // salvor.exe and the app-<version> folders; otherwise the program's own folder.
+    static QString installRoot();
+    // This program runs from app-<version> under the Windows launcher.
+    static bool underLauncher();
     // The settings store: salvor.ini for a portable copy, otherwise the system's own.
     static std::unique_ptr<QSettings> openSettings();
 

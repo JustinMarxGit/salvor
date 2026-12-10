@@ -4,9 +4,11 @@
 // file out and make their own setup.
 #include "Updater.h"
 
+#include "AppSettings.h"
 #include "UpdateKeys.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFileInfo>
 
 UpdaterSetup UpdaterSetup::fromBuild()
@@ -26,7 +28,15 @@ UpdaterSetup UpdaterSetup::fromBuild()
 #elif defined(SALVOR_UPDATER_PACKAGED)
     setup.kind = QStringLiteral("package");
 #elif defined(Q_OS_WIN)
-    setup.kind = QStringLiteral("other");
+    // Under the launcher: installed if Inno Setup's uninstaller is beside it, otherwise
+    // a portable copy. Anything else (a build folder) can't update itself.
+    if (AppSettings::underLauncher()) {
+        setup.root = AppSettings::installRoot();
+        setup.kind = QFile::exists(QDir(setup.root).filePath(QStringLiteral("unins000.exe"))) ? QStringLiteral("setup")
+                                                                                             : QStringLiteral("portable");
+    } else {
+        setup.kind = QStringLiteral("other");
+    }
 #else
     // The AppImage runtime names the file it runs from; it counts only if this program
     // is inside that AppImage's mount, not merely started from it.

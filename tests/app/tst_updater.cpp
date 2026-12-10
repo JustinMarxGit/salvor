@@ -6,9 +6,12 @@
 // runs everywhere, and with the real minisign tool when it is on the PATH (CI installs
 // it), so the format is checked against the tool that signs releases.
 //
-// The hand-over tests install a "new AppImage" that is a script starting this program
-// again as --pretend <how>: it reports healthy, reports a problem, exits, or says
-// nothing, the way a new version could.
+// The hand-over tests install a "new version" that is this program again: a script
+// that starts it (AppImage), or a copy of it in a zip (Windows portable). Started with
+// --update-pipe and SALVOR_TEST_PRETEND=<how>, it reports healthy, reports a problem,
+// exits, or says nothing, the way a new version could. The launcher test puts copies
+// in app-<version> folders; started with --launched-as <file>, a copy writes down
+// where it ran from and what it was given.
 #include "Minisign.h"
 #include "SameDrive.h"
 #include "UpdateFeed.h"
@@ -144,15 +147,21 @@ struct FakeRelease
     void publish(const QString &channel, const QString &version, const QByteArray &appImage,
                  const QByteArray &served = QByteArray())
     {
-        const QString name = QStringLiteral("Salvor-%1-x86_64.AppImage").arg(version);
+        publish(channel, version, QStringLiteral("linux-x86_64-appimage"),
+                QStringLiteral("Salvor-%1-x86_64.AppImage").arg(version), appImage, served);
+    }
+
+    void publish(const QString &channel, const QString &version, const QString &kind, const QString &name,
+                 const QByteArray &content, const QByteArray &served = QByteArray())
+    {
         const QString url = releasesUrl() + QStringLiteral("v%1/%2").arg(version, name);
         QVERIFY(writeFile(dir.path() + QStringLiteral("/releases/v%1/%2").arg(version, name),
-                          served.isNull() ? appImage : served));
+                          served.isNull() ? content : served));
         const QJsonObject asset{
             {"name", name},
             {"url", url},
-            {"size", appImage.size()},
-            {"sha256", QString::fromLatin1(QCryptographicHash::hash(appImage, QCryptographicHash::Sha256).toHex())},
+            {"size", content.size()},
+            {"sha256", QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex())},
         };
         const QJsonObject feed{
             {"format", 1},
@@ -160,7 +169,7 @@ struct FakeRelease
             {"version", version},
             {"date", "2026-12-20T10:00:00Z"},
             {"notes", "https://github.com/JustinMarxGit/salvor/releases/tag/v" + version},
-            {"assets", QJsonObject{{"linux-x86_64-appimage", asset}}},
+            {"assets", QJsonObject{{kind, asset}}},
         };
         const QByteArray payload = QJsonDocument(feed).toJson(QJsonDocument::Compact);
         QVERIFY(writeFile(dir.path() + QStringLiteral("/feeds/%1.json").arg(channel),
@@ -193,11 +202,17 @@ QString driveSource(const QString &drive)
 }
 
 // A "new AppImage" that starts this test program as the new version.
-QByteArray pretendAppImage(const QByteArray &how)
+QByteArray pretendAppImage()
 {
-    return "#!/bin/sh\nexec '" + QFile::encodeName(QCoreApplication::applicationFilePath()) + "' --pretend " + how
-           + " \"$@\"\n";
+    return "#!/bin/sh\nexec '" + QFile::encodeName(QCoreApplication::applicationFilePath()) + "' \"$@\"\n";
 }
+
+// How the next new version started will behave.
+struct Pretend
+{
+    explicit Pretend(const QByteArray &how) { qputenv("SALVOR_TEST_PRETEND", how); }
+    ~Pretend() { qunsetenv("SALVOR_TEST_PRETEND"); }
+};
 
 } // namespace
 
@@ -284,21 +299,31 @@ private slots:
         const QString pub = dir.filePath("key.pub");
         const QString sec = dir.filePath("key.sec");
         const QString file = dir.filePath("feed.json");
+        QByteArray output;
         auto run = [&](const QStringList &args) {
             QProcess p;
+            p.setProcessChannelMode(QProcess::MergedChannels);
             p.start(tool, args);
-            return p.waitForFinished(30000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+            const bool ok = p.waitForFinished(30000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+            output = p.readAll();
+            return ok;
         };
-        QVERIFY(run({"-G", "-W", "-p", pub, "-s", sec}));
+        // minisign 2 makes post-quantum (SLH-DSA) keys unless told -E; Salvor's keys are
+        // Ed25519, which every version makes and checks.
+        QVERIFY(run({"-v"}));
+        const QStringList ed25519 = output.split(' ').value(1).toInt() >= 2 ? QStringList{"-E"} : QStringList{};
+        QVERIFY2(run(QStringList{"-G"} + ed25519 + QStringList{"-W", "-p", pub, "-s", sec}), output.constData());
         QFile f(file);
         QVERIFY(f.open(QIODevice::WriteOnly));
         const QByteArray message = R"({"format":1,"channel":"stable","version":"0.2.0"})";
         f.write(message);
         f.close();
-        QVERIFY(run({"-S", "-s", sec, "-m", file, "-t", "salvor feed stable 0.2.0"}));
+        QVERIFY2(run(QStringList{"-S"} + ed25519 + QStringList{"-s", sec, "-m", file, "-t", "salvor feed stable 0.2.0"}),
+                 output.constData());
 
         QFile pubFile(pub), sigFile(file + ".minisig");
-        QVERIFY(pubFile.open(QIODevice::ReadOnly) && sigFile.open(QIODevice::ReadOnly));
+        QVERIFY2(pubFile.open(QIODevice::ReadOnly) && sigFile.open(QIODevice::ReadOnly),
+                 qPrintable(QDir(dir.path()).entryList(QDir::Files).join(QLatin1Char(' '))));
         const auto key = parseMinisignKey(pubFile.readAll());
         QVERIFY(key);
         const QByteArray sig = sigFile.readAll();
@@ -442,9 +467,10 @@ private slots:
         QTRY_COMPARE(updater.state(), Updater::Available);
         QVERIFY(updater.canDownload());
 
-        // Never onto a drive being recovered from.
+        // Never onto a drive being recovered from. (In a container the drive itself
+        // isn't there to name, so this part needs a real computer.)
         const QSet<QString> drives = SameDrive::drivesOfFolder(release.dir.path());
-        if (!drives.isEmpty()) {
+        if (!drives.isEmpty() && !SameDrive::drivesOfSource(driveSource(*drives.begin())).isEmpty()) {
             updater.setSourcesInUse({driveSource(*drives.begin())});
             updater.download();
             QCOMPARE(updater.state(), Updater::Available);
@@ -500,8 +526,9 @@ private slots:
         FakeRelease release;
         const QString appImage = release.dir.filePath("apps/Salvor.AppImage");
         QVERIFY(writeFile(appImage, "old version"));
-        const QByteArray fresh = pretendAppImage("healthy");
+        const QByteArray fresh = pretendAppImage();
         release.publish("stable", "0.2.0", fresh);
+        const Pretend pretend("healthy");
         Updater updater(release.setup("0.1.0", appImage));
         QSignalSpy handedOver(&updater, &Updater::handedOver);
         updater.check();
@@ -534,7 +561,8 @@ private slots:
         FakeRelease release;
         const QString appImage = release.dir.filePath("apps/Salvor.AppImage");
         QVERIFY(writeFile(appImage, "old version"));
-        release.publish("stable", "0.2.0", pretendAppImage(how));
+        release.publish("stable", "0.2.0", pretendAppImage());
+        const Pretend pretend(how);
         Updater updater(release.setup("0.1.0", appImage));
         QSignalSpy handedOver(&updater, &Updater::handedOver);
         updater.check();
@@ -555,6 +583,128 @@ private slots:
 #endif
     }
 
+    void updaterPortable_data()
+    {
+        QTest::addColumn<QByteArray>("how");
+        QTest::newRow("starts") << QByteArray("healthy");
+        QTest::newRow("reports a problem") << QByteArray("unhealthy");
+        QTest::newRow("exits") << QByteArray("exits");
+    }
+
+    // A portable Windows copy: the launcher, app-<version> folders and salvor.ini.
+    void updaterPortable()
+    {
+#if !defined(Q_OS_WIN)
+        QSKIP("portable copies with the launcher are for Windows");
+#else
+        QFETCH(QByteArray, how);
+        FakeRelease release;
+        const QString root = release.dir.filePath("Salvor");
+        QVERIFY(writeFile(root + "/salvor.exe", "the launcher"));
+        QVERIFY(writeFile(root + "/app-0.1.0/salvor.exe", "old version"));
+        QVERIFY(writeFile(root + "/salvor.ini", ""));
+        // The release's zip, as the release workflow makes it, with this program as the
+        // new version.
+        const QString top = release.dir.filePath("zip/Salvor-0.2.0-windows-x64");
+        QVERIFY(writeFile(top + "/salvor.exe", "the launcher"));
+        QVERIFY(QDir().mkpath(top + "/app-0.2.0"));
+        QVERIFY(QFile::copy(QCoreApplication::applicationFilePath(), top + "/app-0.2.0/salvor.exe"));
+        const QString zip = release.dir.filePath("portable.zip");
+        QProcess tar;
+        tar.start(qEnvironmentVariable("SystemRoot") + "\\System32\\tar.exe",
+                  {"-a", "-c", "-f", QDir::toNativeSeparators(zip), "-C",
+                   QDir::toNativeSeparators(release.dir.filePath("zip")), "Salvor-0.2.0-windows-x64"});
+        QVERIFY(tar.waitForFinished(60000) && tar.exitCode() == 0);
+        release.publish("stable", "0.2.0", "windows-x64-portable", "Salvor-0.2.0-windows-x64-portable.zip", readFile(zip));
+
+        UpdaterSetup setup = release.setup("0.1.0");
+        setup.kind = QStringLiteral("portable");
+        setup.root = root;
+        const Pretend pretend(how);
+        Updater updater(setup);
+        QSignalSpy handedOver(&updater, &Updater::handedOver);
+        updater.check();
+        QTRY_COMPARE(updater.state(), Updater::Available);
+        QVERIFY(updater.canDownload());
+        updater.download();
+        QTRY_COMPARE(updater.state(), Updater::Ready);
+        QVERIFY(QFile::exists(root + "/updates/Salvor-0.2.0-windows-x64-portable.zip"));
+        updater.install();
+        const QString fresh = root + "/app-0.2.0/salvor.exe";
+        if (how == "healthy") {
+            QTRY_COMPARE_WITH_TIMEOUT(handedOver.count(), 1, 20000);
+            QVERIFY(QFile::exists(fresh));
+            QVERIFY(!QFile::exists(root + "/updates/unpacked-0.2.0"));
+            // Wait for it to close, so the folder can be removed afterwards.
+            QTRY_VERIFY_WITH_TIMEOUT(QFile::remove(fresh), 10000);
+        } else {
+            QTRY_COMPARE_WITH_TIMEOUT(updater.state(), Updater::Available, 20000);
+            QVERIFY(updater.rolledBack());
+            QVERIFY2(updater.problem().contains(QStringLiteral("didn't start properly")), qPrintable(updater.problem()));
+            QVERIFY(!QFile::exists(fresh));
+        }
+        QCOMPARE(readFile(root + "/app-0.1.0/salvor.exe"), QByteArray("old version"));
+        QCOMPARE(readFile(root + "/salvor.exe"), QByteArray("the launcher"));
+#endif
+    }
+
+    // The Windows launcher starts the newest app-<version> folder that has a program,
+    // passes its command line on, and skips the version that didn't start properly.
+    void launcher()
+    {
+#if !defined(Q_OS_WIN)
+        QSKIP("the launcher is for Windows");
+#else
+        const QTemporaryDir dir(QCoreApplication::applicationDirPath() + QStringLiteral("/launcher-test-XXXXXX"));
+        const QString root = dir.filePath("Salvor");
+        QVERIFY(QDir().mkpath(root));
+        QVERIFY(QFile::copy(QStringLiteral(SALVOR_LAUNCHER_PATH), root + "/salvor.exe"));
+        const auto addVersion = [&root](const QString &version) {
+            QDir().mkpath(root + "/app-" + version);
+            return QFile::copy(QCoreApplication::applicationFilePath(), root + "/app-" + version + "/salvor.exe");
+        };
+        for (const char *version : {"0.2.0", "0.9.0", "0.10.0-test.9", "0.10.0-test.10"})
+            QVERIFY(addVersion(QString::fromLatin1(version)));
+        // Not versions it can start: no program, a name that isn't a version, a file.
+        QVERIFY(QDir().mkpath(root + "/app-1.0.0"));
+        QVERIFY(writeFile(root + "/app-junk/salvor.exe", "not a program"));
+        QVERIFY(writeFile(root + "/app-2.0.0", "a file"));
+        QVERIFY(writeFile(root + "/salvor.exe.old", "a replaced launcher"));
+
+        const QString report = dir.filePath("report.txt");
+        const auto launch = [&root, &report]() -> QStringList {
+            QFile::remove(report);
+            QProcess launcher;
+            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            env.insert(QStringLiteral("SALVOR_LAUNCHER_WAIT"), QStringLiteral("1"));
+            launcher.setProcessEnvironment(env);
+            launcher.start(root + "/salvor.exe", {"--launched-as", report, "two words", "plain"});
+            if (!launcher.waitForFinished(30000) || launcher.exitStatus() != QProcess::NormalExit)
+                return {QStringLiteral("the launcher didn't finish")};
+            // The program's own exit code comes back through the launcher.
+            if (launcher.exitCode() != 7)
+                return {QStringLiteral("exit code %1").arg(launcher.exitCode())};
+            return QString::fromUtf8(readFile(report)).split(QLatin1Char('\n'));
+        };
+        const auto ranFrom = [&root](const QString &version) {
+            return QStringList{QFileInfo(root + "/app-" + version + "/salvor.exe").canonicalFilePath(), "two words", "plain"};
+        };
+
+        QCOMPARE(launch(), ranFrom("0.10.0-test.10"));
+        QVERIFY(!QFile::exists(root + "/salvor.exe.old"));
+        // Portable copies keep the updater's settings in salvor.ini.
+        QVERIFY(writeFile(root + "/salvor.ini", "[updates]\r\nfailedVersion=0.10.0-test.10\r\n"));
+        QCOMPARE(launch(), ranFrom("0.10.0-test.9"));
+        // A release comes after its own test builds.
+        QVERIFY(addVersion("0.10.0"));
+        QCOMPARE(launch(), ranFrom("0.10.0"));
+        // The failed version is still started when it's the only one left.
+        for (const char *version : {"0.2.0", "0.9.0", "0.10.0-test.9", "0.10.0"})
+            QVERIFY(QDir(root + "/app-" + QString::fromLatin1(version)).removeRecursively());
+        QCOMPARE(launch(), ranFrom("0.10.0-test.10"));
+#endif
+    }
+
     void sameDrive()
     {
         // Image files aren't drives.
@@ -566,20 +716,23 @@ private slots:
             QSKIP("the build folder isn't on a local drive here");
         const QString drive = *drives.begin();
         const QString source = driveSource(drive);
+        if (SameDrive::drivesOfSource(source).isEmpty())
+            QSKIP("the drive isn't there to name (a container, say)");
         QCOMPARE(SameDrive::drivesOfSource(source), QSet<QString>{drive});
         QCOMPARE(SameDrive::sourceUnder(folder + QStringLiteral("/not/made/yet"), {QStringLiteral("card.img"), source}), source);
     }
 };
 
-// As a new version in the hand-over tests: tst_updater --pretend <how> --update-pipe <name>
+// As a new version in the hand-over tests: tst_updater --update-pipe <name>, with
+// SALVOR_TEST_PRETEND=<how>.
 static int pretendNewVersion(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     QStandardPaths::setTestModeEnabled(true);
-    const QByteArray how = argv[2];
+    const QByteArray how = qgetenv("SALVOR_TEST_PRETEND");
     if (how == "exits")
         return 1;
-    UpdateHealth health(QString::fromLocal8Bit(argv[4]), QStringLiteral("0.2.0"));
+    UpdateHealth health(QString::fromLocal8Bit(argv[2]), QStringLiteral("0.2.0"));
     if (how == "healthy") {
         health.windowShown();
         health.engineReady();
@@ -591,10 +744,22 @@ static int pretendNewVersion(int argc, char **argv)
     return app.exec();
 }
 
+// As a version the launcher starts: tst_updater --launched-as <file> <arguments...>.
+static int reportLaunch(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    const QStringList arguments = QCoreApplication::arguments();
+    QStringList lines{QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath()};
+    lines += arguments.mid(3);
+    return writeFile(arguments.at(2), lines.join(QLatin1Char('\n')).toUtf8()) ? 7 : 1;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc == 5 && qstrcmp(argv[1], "--pretend") == 0)
+    if (argc == 3 && qstrcmp(argv[1], "--update-pipe") == 0 && qEnvironmentVariableIsSet("SALVOR_TEST_PRETEND"))
         return pretendNewVersion(argc, argv);
+    if (argc >= 3 && qstrcmp(argv[1], "--launched-as") == 0)
+        return reportLaunch(argc, argv);
     QCoreApplication app(argc, argv);
     UpdaterTest test;
     QTEST_SET_MAIN_SOURCE_PATH

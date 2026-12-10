@@ -5,6 +5,9 @@
 #include "EngineClient.h"
 #include "UpdateHealth.h"
 #include "Updater.h"
+#if defined(Q_OS_WIN)
+#include "WindowsShell.h"
+#endif
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -21,6 +24,9 @@ int main(int argc, char *argv[])
     // QML's compiled-code cache would be written to disk next to the user's
     // profile; Salvor writes nothing it doesn't have to.
     qputenv("QML_DISABLE_DISK_CACHE", "1");
+#if defined(Q_OS_WIN)
+    WindowsShell::setAppId();
+#endif
 
     QGuiApplication app(argc, argv);
     QGuiApplication::setOrganizationName(QStringLiteral("Salvor"));
@@ -71,6 +77,9 @@ int main(int argc, char *argv[])
     }, Qt::QueuedConnection);
     engine.loadFromModule("Salvor", "Main");
 
+#if defined(Q_OS_WIN)
+    WindowsShell::setRelaunch(qobject_cast<QWindow *>(engine.rootObjects().value(0)));
+#endif
     // The new version takes over: this copy closes.
     QObject::connect(engine.singletonInstance<Updater *>("Salvor", "Updater"), &Updater::handedOver, &app,
                      &QCoreApplication::quit, Qt::QueuedConnection);
