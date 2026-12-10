@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -311,7 +312,9 @@ private slots:
         // minisign 2 makes post-quantum (SLH-DSA) keys unless told -E; Salvor's keys are
         // Ed25519, which every version makes and checks.
         QVERIFY(run({"-v"}));
-        const QStringList ed25519 = output.split(' ').value(1).toInt() >= 2 ? QStringList{"-E"} : QStringList{};
+        // "minisign 2.0.1": the major version is the number before the first dot.
+        const QRegularExpressionMatch major = QRegularExpression(QStringLiteral(R"((\d+)\.)")).match(QString::fromLatin1(output));
+        const QStringList ed25519 = major.captured(1).toInt() >= 2 ? QStringList{"-E"} : QStringList{};
         QVERIFY2(run(QStringList{"-G"} + ed25519 + QStringList{"-W", "-p", pub, "-s", sec}), output.constData());
         QFile f(file);
         QVERIFY(f.open(QIODevice::WriteOnly));
@@ -331,6 +334,32 @@ private slots:
         QVERIFY2(r.ok, qPrintable(r.error));
         QCOMPARE(r.trustedComment, QStringLiteral("salvor feed stable 0.2.0"));
         QVERIFY(!verifyMinisign(message + " ", sig, {*key}).ok);
+    }
+
+    // A feed made by tools/make_update_feed.py, as the release workflow makes one. CI
+    // makes it with a throwaway key and sets SALVOR_TEST_FEED (the feed),
+    // SALVOR_TEST_FEED_KEY (the .pub file) and SALVOR_TEST_FEED_RELEASES (the file://
+    // address its assets were given under).
+    void feedFromReleaseTool()
+    {
+        const QString path = qEnvironmentVariable("SALVOR_TEST_FEED");
+        if (path.isEmpty())
+            QSKIP("SALVOR_TEST_FEED isn't set (CI sets it)");
+        const auto key = parseMinisignKey(readFile(qEnvironmentVariable("SALVOR_TEST_FEED_KEY")));
+        QVERIFY(key);
+        const QString releases = qEnvironmentVariable("SALVOR_TEST_FEED_RELEASES");
+        const QString channel = QFileInfo(path).completeBaseName();
+        QString error;
+        const auto feed = readUpdateFeed(readFile(path), channel, {*key}, releases, &error);
+        QVERIFY2(feed, qPrintable(error));
+        QCOMPARE(feed->channel, channel);
+        QVERIFY(feed->date.isValid());
+        QVERIFY(!feed->assets.isEmpty());
+        for (auto it = feed->assets.cbegin(); it != feed->assets.cend(); ++it) {
+            const QByteArray content = readFile(it.value().url.toLocalFile());
+            QCOMPARE(content.size(), it.value().size);
+            QCOMPARE(QCryptographicHash::hash(content, QCryptographicHash::Sha256), it.value().sha256);
+        }
     }
 
     void feedAccepted()

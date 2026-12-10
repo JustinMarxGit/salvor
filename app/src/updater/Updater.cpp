@@ -665,12 +665,17 @@ void Updater::installSetup()
         setState(Available, tr("The downloaded file changed after it was checked, so Salvor deleted it. Download it again."), true);
         return;
     }
+    // Silent, and never closing a running Salvor: it may be in the middle of a recovery.
+    // The installer's own log goes beside Salvor's.
+    const QString parameters = QStringLiteral("/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /SP- "
+                                              "/NOCLOSEAPPLICATIONS /NORESTARTAPPLICATIONS /LOG=\"%1\"")
+                                   .arg(native(QDir(AppLog::folder()).filePath(QStringLiteral("installer.log"))));
     SHELLEXECUTEINFOW info = {};
     info.cbSize = sizeof(info);
     info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
     info.lpVerb = L"runas";
     info.lpFile = reinterpret_cast<LPCWSTR>(path.utf16());
-    info.lpParameters = L"/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /SP-";
+    info.lpParameters = reinterpret_cast<LPCWSTR>(parameters.utf16());
     info.nShow = SW_SHOWNORMAL;
     if (!ShellExecuteExW(&info) || !info.hProcess) {
         const DWORD error = GetLastError();
@@ -692,7 +697,8 @@ void Updater::installSetup()
         CloseHandle(lock);
         const QString program = QDir(m_setup.root).filePath(QStringLiteral("app-%1/salvor.exe").arg(newVersion()));
         if (code != 0) {
-            setState(Ready, tr("The installer stopped before it finished (code %1).").arg(code), true);
+            setState(Ready, tr("The installer stopped before it finished (code %1). Its log is %2.")
+                                .arg(code).arg(native(QDir(AppLog::folder()).filePath(QStringLiteral("installer.log")))), true);
             return;
         }
         if (!QFile::exists(program)) {

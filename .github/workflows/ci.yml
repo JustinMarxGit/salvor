@@ -54,6 +54,29 @@ jobs:
       - name: Test
         run: ctest --preset ci
 
+      - name: A feed made as the release workflow makes one passes Salvor's checks
+        run: |
+          work="$RUNNER_TEMP/feed"
+          release="$work/releases/v0.2.0"
+          mkdir -p "$release"
+          head -c 100000 /dev/urandom > "$release/Salvor-0.2.0-x86_64.AppImage"
+          head -c 60000 /dev/urandom > "$release/Salvor-0.2.0-windows-x64-portable.zip"
+          head -c 50000 /dev/urandom > "$release/Salvor-0.2.0-windows-x64-setup.exe"
+          # A throwaway key, made the way docs/updates.md says to make the real one.
+          minisign -G -E -W -p "$work/key.pub" -s "$work/key.sec"
+          python3 -I tools/make_update_feed.py make --channel stable --version 0.2.0 \
+            --secret-key "$work/key.sec" --releases-url "file://$work/releases/" --sign-assets \
+            --asset linux-x86_64-appimage="$release/Salvor-0.2.0-x86_64.AppImage" \
+            --asset windows-x64-portable="$release/Salvor-0.2.0-windows-x64-portable.zip" \
+            --asset windows-x64-setup="$release/Salvor-0.2.0-windows-x64-setup.exe" \
+            --out "$work/feeds/stable.json"
+          for file in "$release"/*.AppImage "$release"/*.zip "$release"/*.exe; do
+            minisign -V -p "$work/key.pub" -m "$file"
+          done
+          SALVOR_TEST_FEED="$work/feeds/stable.json" SALVOR_TEST_FEED_KEY="$work/key.pub" \
+            SALVOR_TEST_FEED_RELEASES="file://$work/releases/" \
+            out/build/ci/app/tst_updater feedFromReleaseTool
+
       - name: Every TestDisk feature has a place (feature map)
         run: python3 -I tools/check_feature_map.py
       - name: Search index matches the feature map
@@ -135,3 +158,14 @@ jobs:
         run: cmake --build --preset ci
       - name: Test
         run: ctest --preset ci
+      # ctest showed nothing from the updater test on Windows, even when it failed; its
+      # own report, written to a file, says what ran.
+      - name: The updater test's own report
+        if: always()
+        run: |
+          objdump -p out/build/ci/app/tst_updater.exe | grep -i subsystem || true
+          report="$(cygpath -m "$RUNNER_TEMP")/tst_updater.txt"
+          status=0
+          out/build/ci/app/tst_updater -o "$report,txt" || status=$?
+          cat "$(cygpath -u "$report")" || echo "(no report written)"
+          echo "tst_updater exit status: $status"
