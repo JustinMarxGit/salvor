@@ -19,6 +19,8 @@
 #include "hooks.h"
 
 static proto_t *events_to = NULL;
+/* A job's own copy of the log (photorec.log beside what a deep scan saves). */
+static FILE *log_copy = NULL;
 
 /* TestDisk often writes one line in several calls; a line goes out when it ends. */
 static char line[4096];
@@ -55,6 +57,11 @@ void hooks_flush(void)
   if(line_len == 0)
     return;
   line[line_len] = '\0';
+  if(log_copy != NULL)
+  {
+    fputs(line, log_copy);
+    fputc('\n', log_copy);
+  }
   send_event("log", "level", level_names[severity(line_level)], line);
   line_len = 0;
   line_level = 0;
@@ -103,10 +110,10 @@ static int on_ask(const char *site, const char *question)
   return 0;
 }
 
-static const struct ui_hooks engine_hooks = {
+static struct ui_hooks engine_hooks = {
   on_ask,   /* ask */
-  NULL,     /* progress: sent with the jobs that need it (M2) */
-  NULL,     /* stop_requested: likewise */
+  NULL,     /* progress: set by the job that reports it (hooks_set_progress) */
+  NULL,     /* stop_requested: jobs stop through need_to_stop */
   on_message
 };
 
@@ -115,4 +122,17 @@ void hooks_install(proto_t *p)
   events_to = p;
   ui_hooks_set(&engine_hooks);
   log_set_handler(on_log);
+}
+
+void hooks_set_progress(void (*progress)(const char *site, uint64_t done, uint64_t total))
+{
+  engine_hooks.progress = progress;
+}
+
+void hooks_copy_log(FILE *f)
+{
+  hooks_flush();
+  if(log_copy != NULL)
+    fflush(log_copy);
+  log_copy = f;
 }

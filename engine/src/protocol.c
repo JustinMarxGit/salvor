@@ -15,6 +15,11 @@
 #include <unistd.h>
 #endif
 #include "protocol.h"
+#include "child.h"
+
+/* Jobs' events arrive on their own threads (jobs.c), so lines go out under a lock.
+   It is made when the protocol opens, before any thread starts. */
+static salvor_mutex_t *send_lock = NULL;
 
 /* Requests are small; anything this long is a broken peer, not a request. */
 #define PROTO_MAX_LINE (16u * 1024u * 1024u)
@@ -61,6 +66,12 @@ static int redirect_std(const char *log_path)
   return 0;
 }
 
+static void make_send_lock(void)
+{
+  if(send_lock == NULL)
+    send_lock = mutex_new();
+}
+
 static int keep_private(int fd)
 {
 #ifdef _WIN32
@@ -80,6 +91,7 @@ int proto_open_stdio(proto_t *p, const char *log_path)
     return -1;
   if(redirect_std(log_path) < 0)
     return -1;
+  make_send_lock();
   p->in = fdopen(in_fd, "rb");
   p->out = fdopen(out_fd, "wb");
   return (p->in != NULL && p->out != NULL) ? 0 : -1;
@@ -121,11 +133,109 @@ int proto_open_pipe(proto_t *p, const char *pipe_name, unsigned long gui_pid, co
   out_fd = _dup(in_fd);
   if(out_fd < 0 || redirect_std(log_path) < 0)
     return -1;
+  make_send_lock();
   p->in = fdopen(in_fd, "rb");
   p->out = fdopen(out_fd, "wb");
   return (p->in != NULL && p->out != NULL) ? 0 : -1;
 }
 #endif
+
+int proto_open_worker(proto_t *p, int *control)
+{
+  const int in_fd = td_dup(0);
+  const int out_fd = td_dup(1);
+  const int null_fd = td_open(DEV_NULL, O_RDWR);
+  if(in_fd < 0 || out_fd < 0 || null_fd < 0 || keep_private(in_fd) < 0 || keep_private(out_fd) < 0)
+    return -1;
+  fflush(stdout);
+  if(td_dup2(null_fd, 0) < 0 || td_dup2(2, 1) < 0)
+    return -1;
+  td_close(null_fd);
+  make_send_lock();
+  p->in = NULL;
+  p->out = fdopen(out_fd, "wb");
+  *control = in_fd;
+  return p->out != NULL ? 0 : -1;
+}
+
+struct line_reader
+{
+  int fd;
+  size_t start;
+  size_t end;
+  char buf[4096];
+};
+
+line_reader_t *line_reader_new(int fd)
+{
+  line_reader_t *r = calloc(1, sizeof(*r));
+  if(r != NULL)
+    r->fd = fd;
+  return r;
+}
+
+void line_reader_free(line_reader_t *r)
+{
+  if(r == NULL)
+    return;
+  td_close(r->fd);
+  free(r);
+}
+
+char *line_reader_next(line_reader_t *r)
+{
+  size_t len = 0;
+  size_t cap = 1024;
+  char *line = malloc(cap);
+  if(line == NULL)
+    return NULL;
+  for(;;)
+  {
+    char c;
+    if(r->start == r->end)
+    {
+#ifdef _WIN32
+      const int n = _read(r->fd, r->buf, sizeof(r->buf));
+#else
+      ssize_t n;
+      do
+        n = read(r->fd, r->buf, sizeof(r->buf));
+      while(n < 0 && errno == EINTR);
+#endif
+      if(n <= 0)
+      {
+        /* The end of the input; a last line without its end of line still counts. */
+        if(len == 0)
+        {
+          free(line);
+          return NULL;
+        }
+        break;
+      }
+      r->start = 0;
+      r->end = (size_t)n;
+    }
+    c = r->buf[r->start++];
+    if(c == '\n')
+      break;
+    if(len + 1 >= cap)
+    {
+      char *bigger = cap < PROTO_MAX_LINE ? realloc(line, cap * 2) : NULL;
+      if(bigger == NULL)
+      {
+        free(line);
+        return NULL;
+      }
+      line = bigger;
+      cap *= 2;
+    }
+    line[len++] = c;
+  }
+  if(len > 0 && line[len - 1] == '\r')
+    len--;
+  line[len] = '\0';
+  return line;
+}
 
 char *proto_read_line(proto_t *p)
 {
@@ -173,9 +283,13 @@ void proto_send(proto_t *p, cJSON *msg)
   cJSON_Delete(msg);
   if(text == NULL)
     return;
+  if(send_lock != NULL)
+    mutex_lock(send_lock);
   fputs(text, p->out);
   fputc('\n', p->out);
   fflush(p->out);
+  if(send_lock != NULL)
+    mutex_unlock(send_lock);
   cJSON_free(text);
 }
 

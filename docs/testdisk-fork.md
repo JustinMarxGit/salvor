@@ -10,6 +10,8 @@ behave exactly as before unless a front end turns the new code on.
 |---|---|---|
 | ui_hooks | Questions, progress, Stop and messages for front ends other than ncurses | Not yet |
 | log_set_handler | Every log line to a front end, without a log file or the stderr redirect | Not yet |
+| PhotoRec progress | Each PhotoRec pass reports its progress through `ui_progress` | Not yet |
+| photorec() result | `photorec()` returns how the recovery ended instead of always 0 | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 partition search without the text interface, and fixes found on the way.
@@ -45,7 +47,7 @@ Converting a site, from `dimage.c`:
 ```
 
 Where ncurses draws inline (a progress bar, a key check), the ncurses code stays and the
-hooks go in an `#else` branch beside it.
+hook call goes beside it. Without hooks `ui_progress` does nothing, so it needs no `#ifdef`.
 
 **The audit.** [`ui-sites.yaml`](ui-sites.yaml) lists every call into the ncurses
 interface in the files salvor-engine builds (`sites`), and every hook call by site name
@@ -59,6 +61,27 @@ interface in the files salvor-engine builds (`sites`), and every hook call by si
 
 After converting sites, run `python3 -I tools/check_feature_map.py --update-ui-sites`, then
 set each remaining site's status by hand.
+
+## PhotoRec progress and result
+
+Built without ncurses, PhotoRec's passes report nothing while they run. Each pass now
+calls `ui_progress` once a second, beside its ncurses progress bar, with how far it is
+into the partition (bytes from its start) and the partition's size:
+
+| Site | Pass |
+|---|---|
+| `photorec.blocksize` | Finding the block size (`phbs.c`) |
+| `photorec.search` | The main search, and keeping partly recovered files (`psearchn.c`) |
+| `photorec.bruteforce` | Brute force for fragmented files (`phbf.c`) |
+| `photorec.unformat` | FAT unformat (`fat_unformat.c`) |
+
+salvor-engine reads the rest (files saved, counts per format) from the `ph_param` it
+passed in. Stop keeps working the way PhotoRec's signal handler does it: the front end
+sets `need_to_stop`, which every pass checks.
+
+`photorec()` used to return 0 whatever happened, and without ncurses the end screen that
+says why it ended isn't shown. It now returns the `pstatus_t` its last pass ended with:
+`PSTATUS_OK`, `PSTATUS_STOP`, `PSTATUS_ENOSPC` or `PSTATUS_EACCES`.
 
 ## log_set_handler
 

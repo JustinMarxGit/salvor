@@ -68,6 +68,8 @@ Error messages are plain sentences meant for the user. `code` is for the app to 
 | `bad_token` | `hello` carried a missing or wrong token (elevated Windows engine). |
 | `bad_params` | A required parameter is missing. |
 | `open_failed` | `open_source` couldn't open the drive or file. |
+| `job_failed` | A job's worker process couldn't be started. |
+| `unknown_job` | `job_stop` named a job that isn't running. |
 | `unknown_method` | The engine doesn't know the method. |
 
 ### Events
@@ -89,8 +91,65 @@ arrives before that request's reply.
 
 Questions reach the app with the jobs that ask them (Partitions and Repair, milestones M4
 and M5). Until then the engine answers every question TestDisk would ask with No and logs
-a warning, so nothing is ever confirmed on the user's behalf. Progress and Stop arrive with
-the first long job (Deep scan, M2).
+a warning, so nothing is ever confirmed on the user's behalf. Long jobs send their own
+events, below.
+
+## Jobs
+
+A long job (a deep scan) runs in a worker process of its own: the engine starts itself
+again as `salvor-engine job <kind>`, hands the worker the request's params on its stdin
+and passes on everything the worker reports. A crash in the TestDisk core then ends that
+job, never the engine, and the engine keeps answering requests while jobs run.
+
+- The worker has its own process group (Linux: its own session), so signals meant for
+  the app or the engine never reach it, and upstream's own `kill(0, sig)` never reaches
+  them.
+- On Linux, when the engine runs through pkexec, the worker opens the source as root and
+  then switches to the user who asked (`PKEXEC_UID`, with their groups) before it writes
+  anything: recovered files belong to the user, and a folder only they can reach works.
+- It reads its control lines without C stdio: a thread waiting in stdio holds the
+  stream's lock, and the core's `log_flush()` with no log file is `fflush(NULL)`, which
+  takes every stream's lock.
+
+The method that starts a job replies `{"job": n}`; the job's events follow the reply,
+each with `"job": n`. `log` and `message` events come from the job too. A job ends with
+exactly one `job_finished`, even when its process crashes.
+
+```json
+{"event": "job_progress", "job": 1, "phase": "main", "pass": 1, "done": 1291386880,
+ "total": 2147483648, "files": 4, "elapsed": 2, "eta": 1, "types": {"jpg": 3, "png": 1}}
+{"event": "job_finished", "job": 1, "result": "completed", "files": 4, "bytes": 17500,
+ "types": {"jpg": 3, "png": 1}, "destination": "/home/me/Recovered", "first_folder": 1,
+ "last_folder": 1, "elapsed": 2, "session_saved": false}
+```
+
+**job_progress** arrives about once a second while a pass runs.
+
+| Field | |
+|---|---|
+| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files) or `unformat` (FAT unformat). |
+| `pass` | PhotoRec's pass number: 0 finds the block size, 1 is the main search. |
+| `done`, `total` | Bytes into the partition, and its size. In `bruteforce` the position moves back and forth. |
+| `files` | Files saved so far (in `blocksize`: file headers seen, nothing is saved). |
+| `elapsed` | Seconds since the scan started. |
+| `eta` | Seconds the pass may still take; left out when it can't be told. |
+| `types` | Files saved so far by PhotoRec's format extension (`riff` for a WAV or AVI). |
+
+**job_finished**
+
+| Field | |
+|---|---|
+| `result` | `completed`, `stopped`, `no_space` (the destination filled up), `cannot_write` (a file couldn't be created there) or `failed` (the job couldn't run, or its process ended unexpectedly). |
+| `message` | A sentence for the user; with `failed`, `no_space` and `cannot_write`. |
+| `files`, `bytes` | What the scan saved, counted in the folders afterwards. |
+| `types` | Files saved by their actual extension: PhotoRec renames some (a zip that is a docx). |
+| `destination`, `first_folder`, `last_folder` | The files are in `recup_dir.<first>` to `recup_dir.<last>` in the destination. A second scan into the same folder starts at the next free number. |
+| `elapsed` | Seconds. |
+| `session_saved` | A stopped scan left PhotoRec's session (`photorec.ses`) in the destination, to carry on from later. |
+
+The engine stops every running job when it exits (after `shutdown`, or when the app
+closes the channel) and waits for each to finish. A worker whose engine has gone stops
+as well. Either way a scan saves its session first.
 
 ## Methods
 
@@ -158,9 +217,53 @@ does, reads the table and closes it again. Result:
 - Warning codes: `system_disk`, `lba28_limit`, `hidden_sectors`, `bitlocker`,
   `read_only`, `trim`. Titles and texts are written for the user.
 
+### list_formats
+
+No params. Every file format PhotoRec can recover, in PhotoRec's own order:
+
+```json
+{"formats": [{"index": 0, "extension": "1cd", "description": "1C:Enterprise", "default": true}, ...]}
+```
+
+`default` says whether PhotoRec searches for it unless told otherwise. Formats are named
+by `index` (several share an extension: `fat`, `sit`, `dump`, `drw`); the app finds a
+format's categories in `docs/format-categories.yaml` by its extension and description.
+
+### deep_scan
+
+Starts a deep scan (PhotoRec) as a job. It only reads the source.
+
+| Param | |
+|---|---|
+| `path` | The drive or image, as for `open_source`. |
+| `partition` | `{"start": sector, "size": bytes}` of a partition from `open_source`, or `null` for the whole drive. |
+| `destination` | An existing folder. The files go into `recup_dir.N` folders in it, beside `photorec.log`, and `report.xml` (DFXML) goes into the first. The app never offers a folder on the drive being scanned. |
+| `space` | `free` (only space the filesystem doesn't use: FAT, exFAT, NTFS and ext2/3/4) or `whole` (default). |
+| `filesystem` | `ext` for ext2/3/4, which skips their indirect blocks, or `other` (default). |
+| `paranoid` | `0` keeps files without checking them, `1` checks them (default), `2` also tries brute force on fragmented files. |
+| `keep_corrupted` | Also keep files that fail the checks. Default false. |
+| `lowmem` | Use less memory, for very large filesystems. Default false. |
+| `expert` | PhotoRec's expert mode. Default false. |
+| `formats` | Indexes from `list_formats` to search for; left out, PhotoRec's defaults. |
+
+The engine checks the params before starting anything and answers `bad_params` with a
+message when they won't do. Result: `{"job": n}`. PhotoRec's own settings file
+(`~/.photorec.cfg`) is never read: as root it would be root's.
+
+### job_stop
+
+| Param | |
+|---|---|
+| `job` | The job's number. |
+
+Asks the job to stop and replies `{}` at once; the job then ends with `job_finished`. A
+deep scan finishes the block it is on and saves its session. `unknown_job` when no such
+job is running.
+
 ### shutdown
 
-No params. The engine replies `{}` and exits. Closing the channel does the same.
+No params. The engine replies `{}`, stops any running jobs, waits for them and exits.
+Closing the channel does the same.
 
 ## Objects
 

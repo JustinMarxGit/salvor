@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""Deep scan through a real salvor-engine (docs/protocol.md, "Deep scan").
+
+    python3 -I tests/engine/test_deepscan.py path/to/salvor-engine
+
+The images are made here, in Python, so these tests run on Windows too: files of
+formats whose length PhotoRec reads from the file itself (PNG, BMP, ZIP, WAV), placed
+at sector boundaries in an image with no partition table. Recovered files must match
+the originals byte for byte, and the image must be unchanged. The FAT test, which
+checks "free space only", needs mkfs.vfat and is skipped without it.
+"""
+import hashlib
+import io
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import wave
+import zipfile
+import zlib
+
+ENGINE = None
+MIB = 1024 * 1024
+GIB = 1024 * MIB
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(MIB), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+# ---- files PhotoRec recovers exactly ------------------------------------------------------
+
+def png(width, height, seed):
+    rows = b"".join(b"\x00" + bytes((x * seed + y * 7 + seed * 13) & 255 for x in range(width * 3))
+                    for y in range(height))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+def bmp(width, height, seed):
+    row = (width * 3 + 3) // 4 * 4
+    pixels = b"".join(bytes((x * seed + y) & 255 for x in range(width * 3)) + bytes(row - width * 3)
+                      for y in range(height))
+    return (b"BM" + struct.pack("<IHHI", 54 + len(pixels), 0, 0, 54)
+            + struct.pack("<IiiHHIIiiII", 40, width, height, 1, 24, 0, len(pixels), 2835, 2835, 0, 0) + pixels)
+
+
+def zip_file(seed):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("notes.txt", f"salvor test {seed}\n" * 50)
+        z.writestr("data.bin", bytes((i * seed) & 255 for i in range(3000)))
+    return buffer.getvalue()
+
+
+def wav_file(seed):
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(bytes((i * seed) & 255 for i in range(16000)))
+    return buffer.getvalue()
+
+
+SAMPLES = {
+    "photo.png": png(16, 16, 1),
+    "chart.png": png(40, 12, 3),
+    "scan.bmp": bmp(20, 10, 5),
+    "notes.zip": zip_file(7),
+    "voice.wav": wav_file(9),
+}
+
+
+def raw_image(path, size, files, spacing=MIB):
+    """An image with no partition table: files[i] at (i + 1) * spacing, zeros elsewhere."""
+    with open(path, "wb") as f:
+        f.truncate(size)
+        for i, data in enumerate(files):
+            f.seek((i + 1) * spacing)
+            f.write(data)
+
+
+class Engine:
+    def __init__(self):
+        self.proc = subprocess.Popen([ENGINE, "serve"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.next_id = 1
+        self.events = []
+        self.call("hello", protocol=1)
+
+    def send(self, method, **params):
+        request = {"id": self.next_id, "method": method, "params": params}
+        self.next_id += 1
+        self.proc.stdin.write(json.dumps(request).encode() + b"\n")
+        self.proc.stdin.flush()
+        return request["id"]
+
+    def read(self):
+        line = self.proc.stdout.readline()
+        if not line:
+            raise EOFError("the engine closed its output")
+        return json.loads(line)
+
+    def call(self, method, **params):
+        """Sends a request and returns its reply; events on the way go to self.events."""
+        request_id = self.send(method, **params)
+        while True:
+            message = self.read()
+            if "event" in message:
+                self.events.append(message)
+            elif message.get("id") == request_id:
+                return message
+
+    def until_finished(self, job, on_event=None, timeout=120):
+        """Events of a job until its job_finished, which is returned."""
+        deadline = time.monotonic() + timeout
+        for event in [e for e in self.events if e.get("job") == job]:
+            if on_event:
+                on_event(event)
+            if event["event"] == "job_finished":
+                return event
+        while time.monotonic() < deadline:
+            message = self.read()
+            if "event" not in message:
+                continue
+            self.events.append(message)
+            if message.get("job") != job:
+                continue
+            if on_event:
+                on_event(message)
+            if message["event"] == "job_finished":
+                return message
+        raise TimeoutError("the job didn't finish")
+
+    def close(self):
+        if self.proc.poll() is None:
+            try:
+                self.call("shutdown")
+            except (BrokenPipeError, EOFError, OSError):
+                pass
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+        self.proc.wait(timeout=60)
+        self.proc.stdout.close()
+
+
+class DeepScanTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-deepscan-")
+        cls.small = os.path.join(cls.dir, "small.img")
+        raw_image(cls.small, 8 * MIB, list(SAMPLES.values()))
+        # Big enough that a scan runs for a while: sparse where the system allows.
+        cls.big = os.path.join(cls.dir, "big.img")
+        raw_image(cls.big, 4 * GIB, list(SAMPLES.values()))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.engine = Engine()
+        self.out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+
+    def tearDown(self):
+        self.engine.close()
+
+    def scan(self, image, **params):
+        settings = {"path": image, "destination": self.out, "partition": None,
+                    "space": "whole", "filesystem": "other", "paranoid": 1}
+        settings.update(params)
+        reply = self.engine.call("deep_scan", **settings)
+        self.assertIn("result", reply, reply)
+        return reply["result"]["job"]
+
+    def recovered(self, finished):
+        """SHA-256 of every file the scan saved, by name."""
+        found = {}
+        for n in range(finished["first_folder"], finished["last_folder"] + 1):
+            folder = os.path.join(self.out, f"recup_dir.{n}")
+            for name in os.listdir(folder):
+                if name != "report.xml":
+                    found[name] = file_sha256(os.path.join(folder, name))
+        return found
+
+    def test_list_formats(self):
+        formats = self.engine.call("list_formats")["result"]["formats"]
+        self.assertGreater(len(formats), 300)
+        self.assertEqual([f["index"] for f in formats], list(range(len(formats))))
+        extensions = {f["extension"] for f in formats}
+        self.assertTrue({"jpg", "png", "zip", "pdf", "mkv"} <= extensions)
+        for f in formats:
+            self.assertIsInstance(f["description"], str)
+            self.assertIsInstance(f["default"], bool)
+
+    def test_bad_requests_are_refused_before_anything_starts(self):
+        missing = os.path.join(self.dir, "no-such-folder")
+        cases = [
+            {"path": self.small},
+            {"path": self.small, "destination": missing},
+            {"path": self.small, "destination": self.out, "paranoid": 5},
+            {"path": self.small, "destination": self.out, "space": "most"},
+            {"path": self.small, "destination": self.out, "partition": {"start": 1}},
+            {"path": self.small, "destination": self.out, "formats": []},
+            {"path": self.small, "destination": self.out, "formats": [100000]},
+        ]
+        for params in cases:
+            with self.subTest(params=params):
+                reply = self.engine.call("deep_scan", **params)
+                self.assertEqual(reply["error"]["code"], "bad_params", reply)
+        self.assertEqual(os.listdir(self.out), [])
+
+    def test_stopping_a_job_that_isnt_running(self):
+        self.assertEqual(self.engine.call("job_stop", job=99)["error"]["code"], "unknown_job")
+
+    def test_recovers_every_file(self):
+        before = file_sha256(self.small)
+        job = self.scan(self.small)
+        finished = self.engine.until_finished(job)
+        self.assertEqual(finished["result"], "completed", finished)
+        self.assertEqual(file_sha256(self.small), before, "the scan changed the image")
+        found = self.recovered(finished)
+        self.assertEqual(sorted(found.values()), sorted(sha256(d) for d in SAMPLES.values()))
+        self.assertEqual(finished["files"], len(SAMPLES))
+        self.assertEqual(finished["bytes"], sum(len(d) for d in SAMPLES.values()))
+        self.assertEqual(finished["types"], {"png": 2, "bmp": 1, "zip": 1, "wav": 1})
+        self.assertFalse(finished["session_saved"])
+        # PhotoRec's report and log go beside the files; no session is left behind.
+        self.assertTrue(os.path.exists(os.path.join(self.out, "recup_dir.1", "report.xml")))
+        self.assertTrue(os.path.exists(os.path.join(self.out, "photorec.log")))
+        self.assertFalse(os.path.exists(os.path.join(self.out, "photorec.ses")))
+        # Every event of the job carries its number; it finishes once.
+        ours = [e for e in self.engine.events if e.get("job") == job]
+        self.assertEqual([e["event"] for e in ours].count("job_finished"), 1)
+        self.assertTrue(all(e["event"] in ("log", "message", "job_progress", "job_finished") for e in ours))
+
+    def test_a_second_scan_into_the_same_folder_goes_into_new_folders(self):
+        first = self.engine.until_finished(self.scan(self.small))
+        second = self.engine.until_finished(self.scan(self.small))
+        self.assertEqual((first["first_folder"], second["first_folder"]), (1, 2))
+        self.assertEqual(second["files"], len(SAMPLES))
+
+    def test_only_the_chosen_formats(self):
+        formats = self.engine.call("list_formats")["result"]["formats"]
+        png_formats = [f["index"] for f in formats if f["extension"] == "png"]
+        finished = self.engine.until_finished(self.scan(self.small, formats=png_formats))
+        self.assertEqual(finished["result"], "completed", finished)
+        self.assertEqual(finished["types"], {"png": 2})
+
+    def test_progress_then_stop(self):
+        progress = []
+
+        def stop_at_first_progress(event):
+            if event["event"] == "job_progress" and not progress:
+                progress.append(event)
+                self.engine.send("job_stop", job=job)
+
+        job = self.scan(self.big)
+        finished = self.engine.until_finished(job, stop_at_first_progress)
+        if not progress:
+            self.skipTest("this computer scanned 4 GiB before the first progress report")
+        event = progress[0]
+        self.assertIn(event["phase"], ("blocksize", "main"))
+        self.assertEqual(event["total"], 4 * GIB)
+        self.assertTrue(0 < event["done"] <= event["total"], event)
+        for key in ("pass", "files", "elapsed"):
+            self.assertIsInstance(event[key], (int, float))
+        self.assertIsInstance(event["types"], dict)
+        self.assertEqual(finished["result"], "stopped", finished)
+        # A stopped scan keeps PhotoRec's session, to carry on from later.
+        self.assertTrue(finished["session_saved"])
+        self.assertTrue(os.path.exists(os.path.join(self.out, "photorec.ses")))
+
+    def test_the_engine_stops_its_jobs_when_the_app_goes(self):
+        job = self.scan(self.big)
+        self.engine.proc.stdin.close()
+        finished = self.engine.until_finished(job)
+        self.assertEqual(finished["result"], "stopped", finished)
+        self.assertEqual(self.engine.proc.wait(timeout=60), 0)
+
+
+@unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
+class FreeSpaceTests(unittest.TestCase):
+    """PhotoRec reads a FAT filesystem's free clusters and searches only those."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-freespace-")
+        cls.image = os.path.join(cls.dir, "card.img")
+        with open(cls.image, "wb") as f:
+            f.truncate(32 * MIB)
+        subprocess.run(["mkfs.vfat", "-F", "16", "-s", "4", "-n", "CARD", cls.image],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with open(cls.image, "r+b") as f:
+            boot = f.read(512)
+            sector, per_cluster, reserved, fats, root_entries = struct.unpack_from("<HBHBH", boot, 11)
+            fat_size = struct.unpack_from("<H", boot, 22)[0]
+            root = (reserved + fats * fat_size) * sector
+            data = root + root_entries * 32
+            cluster = per_cluster * sector
+            # One file in free clusters (as if deleted), one where only used space is:
+            # over the root folder, which isn't free space.
+            cls.free_file = png(24, 24, 11)
+            cls.used_file = png(8, 8, 13)
+            f.seek(data + 40 * cluster)
+            f.write(cls.free_file)
+            f.seek(root)
+            f.write(cls.used_file)
+        cls.size = os.path.getsize(cls.image)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.engine = Engine()
+        self.out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+
+    def tearDown(self):
+        self.engine.close()
+
+    def found(self, space):
+        before = file_sha256(self.image)
+        reply = self.engine.call("deep_scan", path=self.image, destination=self.out,
+                                 partition={"start": 0, "size": self.size}, space=space,
+                                 filesystem="other", paranoid=1)
+        finished = self.engine.until_finished(reply["result"]["job"])
+        self.assertEqual(finished["result"], "completed", finished)
+        self.assertEqual(file_sha256(self.image), before, "the scan changed the image")
+        folder = os.path.join(self.out, "recup_dir.1")
+        return {file_sha256(os.path.join(folder, n)) for n in os.listdir(folder) if n.endswith(".png")}
+
+    def test_free_space_only(self):
+        self.assertEqual(self.found("free"), {sha256(self.free_file)})
+
+    def test_whole_partition(self):
+        self.assertEqual(self.found("whole"), {sha256(self.free_file), sha256(self.used_file)})
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit("usage: test_deepscan.py path/to/salvor-engine")
+    ENGINE = os.path.abspath(sys.argv.pop(1))
+    unittest.main(verbosity=2)

@@ -118,7 +118,8 @@ sites:
   fat_cluster.c:find_sectors_per_cluster:check_enter_key_or_s#1:
     status: todo
   fat_unformat.c:fat_unformat_aux:check_enter_key_or_s#1:
-    status: todo
+    status: waived
+    reason: Key check beside the ncurses progress. Progress goes through ui_progress (photorec.unformat); Stop sets need_to_stop, checked just below.
   geometryn.c:change_geometry_ncurses:get_string#1:
     status: todo
   geometryn.c:change_geometry_ncurses:get_string#2:
@@ -256,7 +257,8 @@ sites:
   pfree_whole.c:ask_mode_ext2:wmenuSelect_ext#7:
     status: todo
   phnc.c:photorec_progressbar:check_enter_key_or_s#1:
-    status: todo
+    status: waived
+    reason: The ncurses progress bar. Every pass reports through ui_progress (photorec.*) beside it, and Stop sets need_to_stop, which every pass checks.
   phrecn.c:interface_cannot_create_file:wmenuSelect_ext#1:
     status: todo
   phrecn.c:interface_file_select_ncurses:wmenuSelect#1:
@@ -266,15 +268,18 @@ sites:
   phrecn.c:photorec:ask_confirmation#1:
     status: todo
   phrecn.c:photorec:ask_confirmation#2:
-    status: todo
+    status: waived
+    reason: Asked when photorec.ses can't be saved after a stop. In Salvor Stop means stop; the failure is logged as an error.
   phrecn.c:photorec:ask_confirmation#3:
-    status: todo
+    status: waived
+    reason: "Asks whether to really quit after a stop. Salvor stops through need_to_stop, which skips the question."
   phrecn.c:photorec:ask_confirmation#4:
     status: todo
   phrecn.c:photorec:ask_location#1:
     status: todo
   phrecn.c:recovery_finished:wgetch#1:
-    status: todo
+    status: waived
+    reason: The end screen. photorec() returns how the recovery ended, and the engine reports it (job_finished).
   ppartseln.c:menu_photorec:ask_location#1:
     status: todo
   ppartseln.c:menu_photorec:ask_location#2:
@@ -331,3 +336,11 @@ hooks:
     stop_requested: dimage.c:disk_image
   display_message:
     message: intrfn.c:display_message
+  photorec.blocksize:
+    progress: phbs.c:photorec_find_blocksize
+  photorec.bruteforce:
+    progress: phbf.c:photorec_bf_frag
+  photorec.search:
+    progress: psearchn.c:photorec_aux
+  photorec.unformat:
+    progress: fat_unformat.c:fat_unformat_aux

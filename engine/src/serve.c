@@ -7,6 +7,7 @@
 #ifdef HAVE_CONFIG_H
 #include <config.h>
 #endif
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,8 @@
 #include "hooks.h"
 #include "platform.h"
 #include "sources.h"
+#include "deepscan.h"
+#include "jobs.h"
 #include "serve.h"
 
 static cJSON *hello_result(void)
@@ -112,6 +115,24 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
     else
       proto_error(p, id, "open_failed", error);
   }
+  else if(strcmp(method, "list_formats") == 0)
+    proto_reply(p, id, formats_list());
+  else if(strcmp(method, "deep_scan") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || deep_scan_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "deep_scan needs params.");
+    else
+      jobs_start(p, id, "deep-scan", params);
+  }
+  else if(strcmp(method, "job_stop") == 0)
+  {
+    const cJSON *job = cJSON_GetObjectItemCaseSensitive(params, "job");
+    if(!cJSON_IsNumber(job) || jobs_stop(job->valueint) < 0)
+      proto_error(p, id, "unknown_job", "No job with that number is running.");
+    else
+      proto_reply(p, id, NULL);
+  }
   else if(strcmp(method, "shutdown") == 0)
   {
     proto_reply(p, id, NULL);
@@ -124,6 +145,10 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
 int serve(proto_t *p)
 {
   char *line;
+#ifndef _WIN32
+  /* A write to a worker or an app that has gone must fail, not end the engine. */
+  signal(SIGPIPE, SIG_IGN);
+#endif
   hooks_install(p);
   while(!p->quit && (line = proto_read_line(p)) != NULL)
   {
@@ -148,5 +173,8 @@ int serve(proto_t *p)
     hooks_flush();
     cJSON_Delete(request);
   }
+  /* The app has gone or asked the engine to exit: running jobs stop, save what
+     they can (a deep scan its session), and only then does the engine exit. */
+  jobs_shutdown();
   return 0;
 }

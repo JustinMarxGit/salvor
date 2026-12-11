@@ -36,14 +36,31 @@ int proto_open_stdio(proto_t *p, const char *log_path);
 int proto_open_pipe(proto_t *p, const char *pipe_name, unsigned long gui_pid, const char *log_path);
 #endif
 
+/* A worker's side of the pipes its broker started it with (child.h): events go
+   out on p (stdout); what the broker sends comes in on *control (stdin), read with
+   a line_reader. Stray output from the core goes to stderr, which is the broker's
+   log; fd 0 then reads nothing. */
+int proto_open_worker(proto_t *p, int *control);
+
 /* One line without its end of line, malloc'd; NULL at end of input. */
 char *proto_read_line(proto_t *p);
+
+/* Lines from a pipe, read without C stdio. A thread waiting in stdio holds its
+   stream's lock, and fflush(NULL), which the core calls (log_flush() with no log
+   file), takes every stream's lock: it would wait for that thread forever. */
+typedef struct line_reader line_reader_t;
+line_reader_t *line_reader_new(int fd);
+/* One line without its end of line, malloc'd; NULL at the end. */
+char *line_reader_next(line_reader_t *r);
+/* Closes the fd too. */
+void line_reader_free(line_reader_t *r);
 
 /* A JSON string for text from a disk or from TestDisk, which may be in any
    encoding: invalid UTF-8 becomes U+FFFD and trailing spaces go. NULL gives null. */
 cJSON *proto_text(const char *s);
 
-/* Each of these takes ownership of the cJSON passed in. */
+/* Each of these takes ownership of the cJSON passed in. Any thread may send: each
+   message goes out whole, as one line. */
 void proto_send(proto_t *p, cJSON *msg);
 void proto_reply(proto_t *p, const cJSON *id, cJSON *result);
 void proto_error(proto_t *p, const cJSON *id, const char *code, const char *message);

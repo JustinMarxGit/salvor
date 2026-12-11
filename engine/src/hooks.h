@@ -17,4 +17,11 @@ void hooks_install(proto_t *p);
 /* Sends the start of a log line that hasn't ended yet. */
 void hooks_flush(void);
 
+/* A job's progress (ui_progress sites, e.g. photorec.search); NULL for none.
+   Needs "types.h" (uint64_t) first. */
+void hooks_set_progress(void (*progress)(const char *site, uint64_t done, uint64_t total));
+
+/* Also writes every log line to f, until called again (NULL stops). */
+void hooks_copy_log(FILE *f);
+
 #endif

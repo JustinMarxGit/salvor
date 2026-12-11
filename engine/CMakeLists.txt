@@ -30,13 +30,16 @@ if(UNIX)
 endif()
 
 if(WIN32)
-  set(_engine_platform src/platform_windows.c)
+  set(_engine_platform src/platform_windows.c src/child_windows.c)
 else()
-  set(_engine_platform src/platform_linux.c)
+  set(_engine_platform src/platform_linux.c src/child_linux.c)
+  find_package(Threads REQUIRED)
+  set(_engine_threads Threads::Threads)
 endif()
 add_executable(salvor-engine
-  src/main.c src/hooks.c src/protocol.c src/serve.c src/sources.c ${_engine_platform})
-target_link_libraries(salvor-engine PRIVATE testdisk_core cjson ${TD_LIBRARIES})
+  src/main.c src/deepscan.c src/hooks.c src/jobs.c src/protocol.c src/serve.c src/sources.c
+  ${_engine_platform})
+target_link_libraries(salvor-engine PRIVATE testdisk_core cjson ${TD_LIBRARIES} ${_engine_threads})
 target_compile_definitions(salvor-engine PRIVATE
   "SALVOR_VERSION=\"${SALVOR_VERSION}\"" "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")
 target_compile_options(salvor-engine PRIVATE -Wall -Wextra)
@@ -51,5 +54,9 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   add_test(NAME engine-protocol
     COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_protocol.py"
+            "$<TARGET_FILE:salvor-engine>")
+  # Deep scans of images made in the test, in worker processes, with Stop.
+  add_test(NAME engine-deepscan
+    COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_deepscan.py"
             "$<TARGET_FILE:salvor-engine>")
 endif()
