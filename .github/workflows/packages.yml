@@ -400,3 +400,34 @@ jobs:
             | "dist/$FILE" --engine serve > reply.txt
           cat reply.txt
           grep -q '"build_mismatch"' reply.txt
+
+      # A deep scan runs in a worker: the engine starts itself again from inside the
+      # AppImage, which has to find the AppImage's libraries too.
+      - name: A deep scan runs through the AppImage's engine
+        env:
+          FILE: ${{ needs.appimage.outputs.file }}
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          # A 16×16 PNG, put 1 MiB into an otherwise empty image.
+          PNG: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAA10lEQVR42mPg5eMXEBQSFhEVE5eQlJKWkZWTV1BUUlZRVVPX0NTS1tHV0zcwNDI2MTUzt7C0srZhIFqlrZ29g6OTMwPRKl1c3dw9PL0YiFbp7ePr5x8QyEC0yqDgkNCw8AgGolVGRkXHxMbFMxCtMiExKTklNY2BaJXpGZlZ2Tm5DESrzMsvKCwqLmEgWmVpWXlFZVU1A9Eqa2rr6hsamxiIVtnc0trW3tHJQLTKru6e3r7+CQxEq5w4afKUqdOmMxCtcsbMWbPnzJ3HQLTK+QsWLlq8ZCkAQ98LEHRL7XIAAAAASUVORK5CYII=
+        run: |
+          echo "$PNG" | base64 -d > photo.png
+          truncate -s 8M card.img
+          dd if=photo.png of=card.img bs=1M seek=1 conv=notrunc status=none
+          mkdir out
+          mkfifo requests
+          "dist/$FILE" --engine serve < requests > events.txt &
+          engine=$!
+          # Held open while the scan runs: the engine stops its jobs when its input ends.
+          exec 3> requests
+          echo '{"id":1,"method":"hello","params":{"protocol":1}}' >&3
+          echo "{\"id\":2,\"method\":\"deep_scan\",\"params\":{\"path\":\"$PWD/card.img\",\"destination\":\"$PWD/out\"}}" >&3
+          for i in $(seq 60); do
+            grep -q '"job_finished"' events.txt && break
+            sleep 1
+          done
+          echo '{"id":3,"method":"shutdown"}' >&3
+          exec 3>&-
+          wait "$engine"
+          grep '"job_finished"' events.txt
+          grep -q '"result":"completed"' events.txt
+          echo "$(sha256sum < photo.png | cut -d' ' -f1)  out/recup_dir.1/f0002048.png" | sha256sum -c -
