@@ -19,6 +19,15 @@ message(STATUS "TestDisk core: ${_td_count} source files from Makefile.am")
 add_library(testdisk_core OBJECT ${TD_CORE_SOURCES})
 target_include_directories(testdisk_core PUBLIC "${TD_CONFIG_DIR}" "${TD_SRC}")
 target_compile_definitions(testdisk_core PUBLIC HAVE_CONFIG_H)
+# 64-bit file offsets where off_t is 32 bits by default (mingw-w64, even on 64-bit
+# Windows): otherwise an image over 2 GiB fails fstat() and doesn't open, and reads
+# past 2 GiB fail. Upstream's configure does the same (AC_SYS_LARGEFILE). Set for every
+# file, ours included, so all of them agree on off_t and struct stat.
+include(CheckTypeSize)
+check_type_size("off_t" TD_SIZEOF_OFF_T)
+if(TD_SIZEOF_OFF_T EQUAL 4)
+  target_compile_definitions(testdisk_core PUBLIC _FILE_OFFSET_BITS=64)
+endif()
 # Upstream's ~1,400 warnings would bury ours; they're upstream's to fix.
 target_compile_options(testdisk_core PRIVATE -w)
 

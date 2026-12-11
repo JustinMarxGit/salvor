@@ -88,12 +88,46 @@ SAMPLES = {
 }
 
 
+def make_sparse(f):
+    """Marks a file sparse on Windows, as Linux files are without asking: unwritten
+    parts then take no room, and NTFS doesn't fill gigabytes of zeros before a write
+    far into the file."""
+    if os.name != "nt":
+        return
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    FSCTL_SET_SPARSE = 0x000900C4
+    returned = wintypes.DWORD()
+    ctypes.windll.kernel32.DeviceIoControl(wintypes.HANDLE(msvcrt.get_osfhandle(f.fileno())), FSCTL_SET_SPARSE,
+                                           None, 0, None, 0, ctypes.byref(returned), None)
+
+
 def raw_image(path, size, files, spacing=MIB):
     """An image with no partition table: files[i] at (i + 1) * spacing, zeros elsewhere."""
     with open(path, "wb") as f:
+        make_sparse(f)
         f.truncate(size)
         for i, data in enumerate(files):
             f.seek((i + 1) * spacing)
+            f.write(data)
+
+
+def mbr_image(path, size, part_start, part_size, files):
+    """An MBR with one Linux partition (0x83) from part_start, sizes in bytes; files[i]
+    at (i + 1) MiB into the partition."""
+    with open(path, "wb") as f:
+        make_sparse(f)
+        f.truncate(size)
+        # Status, CHS start (past CHS: 1023/254/63), type, CHS end, first sector, sectors.
+        entry = struct.pack("<B3sB3sII", 0, b"\xfe\xff\xff", 0x83, b"\xfe\xff\xff",
+                            part_start // 512, part_size // 512)
+        f.seek(446)
+        f.write(entry)
+        f.seek(510)
+        f.write(b"\x55\xaa")
+        for i, data in enumerate(files):
+            f.seek(part_start + (i + 1) * MIB)
             f.write(data)
 
 
@@ -277,6 +311,8 @@ class DeepScanTests(unittest.TestCase):
         job = self.scan(self.big)
         finished = self.engine.until_finished(job, stop_at_first_progress)
         if not progress:
+            # Too fast to stop is fine; a scan that didn't run is not.
+            self.assertEqual(finished["result"], "completed", finished)
             self.skipTest("this computer scanned 4 GiB before the first progress report")
         event = progress[0]
         self.assertIn(event["phase"], ("blocksize", "main"))
@@ -299,6 +335,40 @@ class DeepScanTests(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
+class LargeImageTests(unittest.TestCase):
+    """Offsets past 2 and 4 GiB: with 32-bit file offsets (mingw's default) the image
+    wouldn't open, or reads that far would fail."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="salvor-large-")
+        self.out = os.path.join(self.dir, "out")
+        os.mkdir(self.out)
+        self.engine = Engine()
+
+    def tearDown(self):
+        self.engine.close()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_a_partition_past_4_gib(self):
+        image = os.path.join(self.dir, "far.img")
+        start = 4 * GIB + 64 * MIB
+        data = png(24, 20, 7)
+        mbr_image(image, start + 64 * MIB, start, 32 * MIB, [data])
+        before = file_sha256(image)
+        opened = self.engine.call("open_source", path=image)
+        self.assertIn("result", opened, opened)
+        part = next(p for p in opened["result"]["partitions"] if p["start"] == start // 512)
+        reply = self.engine.call("deep_scan", path=image, destination=self.out,
+                                 partition={"start": part["start"], "size": part["size"]})
+        self.assertIn("result", reply, reply)
+        finished = self.engine.until_finished(reply["result"]["job"])
+        self.assertEqual(finished["result"], "completed", finished)
+        folder = os.path.join(self.out, "recup_dir.1")
+        found = [file_sha256(os.path.join(folder, n)) for n in os.listdir(folder) if n != "report.xml"]
+        self.assertEqual(found, [hashlib.sha256(data).hexdigest()])
+        self.assertEqual(file_sha256(image), before)
+
+
 class FreeSpaceTests(unittest.TestCase):
     """PhotoRec reads a FAT filesystem's free clusters and searches only those."""
 
