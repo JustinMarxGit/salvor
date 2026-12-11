@@ -12,6 +12,7 @@ Rectangle {
     property string adminMessage: ""
     signal open(string path)
     signal openImage()
+    signal refresh()
     color: Theme.panel
 
     ScrollView {
@@ -218,7 +219,7 @@ Rectangle {
                 visible: Engine.state === Engine.Ready
                 text: qsTr("Refresh drive list")
                 font.pixelSize: 12
-                onClicked: Engine.refreshSources()
+                onClicked: panel.refresh()
             }
 
             Item { implicitHeight: 18 }

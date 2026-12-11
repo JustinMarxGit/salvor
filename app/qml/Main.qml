@@ -50,6 +50,8 @@ ApplicationWindow {
     property string openError: ""
     property string tab: "overview"
     property string highlight: ""
+    // Set while a refresh the user asked for runs, so its result can be announced.
+    property bool refreshing: false
 
     // A drive or image named on the command line, opened once the engine is up.
     property string startupPath: Desktop.startupPath
@@ -136,6 +138,15 @@ ApplicationWindow {
         Engine.grantAdmin()
     }
 
+    // Refresh drive list (and F5). The list often looks the same afterwards, so the
+    // result is said in a toast.
+    function refreshDrives() {
+        if (Engine.state !== Engine.Ready)
+            return
+        refreshing = true
+        Engine.refreshSources()
+    }
+
     function listedSource(path) {
         for (const d of Engine.drives) {
             if (d.path === path)
@@ -177,7 +188,22 @@ ApplicationWindow {
             sources.adminMessage = message
             activityDrawer.note(message)
         }
+        function onSourcesChanged() {
+            if (!window.refreshing || Engine.listing)
+                return
+            window.refreshing = false
+            const count = Engine.drives.length
+            if (count === 0 && !Engine.admin)
+                toast.show(qsTr("Drive list refreshed. Drives appear once Salvor has admin access."))
+            else if (count === 0)
+                toast.show(qsTr("Drive list refreshed: no drives found"))
+            else
+                toast.show(count === 1 ? qsTr("Drive list refreshed: 1 drive")
+                                       : qsTr("Drive list refreshed: %1 drives").arg(count))
+        }
         function onStateChanged() {
+            // A refresh that was running ended with the engine it ran on.
+            window.refreshing = false
             if (Engine.state === Engine.Ready)
                 activityDrawer.note(Engine.admin ? qsTr("Engine running, with admin access") : qsTr("Engine running, images only"))
             else if (Engine.state === Engine.Failed)
@@ -227,6 +253,7 @@ ApplicationWindow {
             currentPath: window.view === "source" ? window.currentPath : ""
             onOpen: path => window.openSource(path)
             onOpenImage: imageDialog.open()
+            onRefresh: window.refreshDrives()
         }
         Rectangle {
             Layout.fillHeight: true
@@ -304,6 +331,6 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "F5"
-        onActivated: Engine.refreshSources()
+        onActivated: window.refreshDrives()
     }
 }

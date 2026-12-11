@@ -15,6 +15,9 @@ tags ending in `-test.N` are test builds.
 - When the engine can't start, Salvor says why. What the engine (or pkexec) writes to its
   error output now goes to the log, and its first line into the message, instead of the
   same "no polkit authentication agent" text for every failure.
+- Refresh drive list (and F5) says what it found. Without admin access the list stays
+  empty, so Refresh looked as if it did nothing; a short message now gives the number of
+  drives, or says that drives appear once Salvor has admin access.
 
 ## 0.1.0-test.2 (2026-12-11)
 
