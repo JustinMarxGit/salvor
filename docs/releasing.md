@@ -65,10 +65,21 @@ that every copy of Salvor checks. How copies then update is in [updates.md](upda
    *Check now* in an older copy offers the new version.
 
 A run that failed part-way can be re-run from the Actions page: the publish job replaces
-the files of a release that is already there.
+the files of a release that is already there. A re-run uses the workflow files of the
+tagged commit, so if the fix is in those files, move the tag instead (below).
 
 ## When something goes wrong
 
+- **The run failed before publishing** (the version has no release page, and the feeds
+  are unchanged). Fix it on `main`, then move the tag to the fixed commit, which starts a
+  new run:
+
+  ```sh
+  git tag -fa v0.2.0-test.1 -m "Salvor 0.2.0-test.1" && git push -f origin v0.2.0-test.1
+  ```
+
+  Only while the version has no release page: once copies may have seen it, publish a
+  newer version instead.
 - **A bad version went out.** Publish a fixed one with a higher version (`0.2.1`, or
   `0.2.0-test.2`). Don't delete the bad release's tag and reuse its version: copies that saw
   it refuse any feed older than it, so only a newer version reaches them. A copy whose new
@@ -91,6 +102,8 @@ the files of a release that is already there.
   `packaging/update-keys.txt` lists, with the comment the feed tool gives it, and each file
   has the size and SHA-256 its feed gives (`make_update_feed.py check`). A
   `MINISIGN_SECRET_KEY` that isn't the main key stops the release here.
+- Before the run waits for approval, the three files, downloaded as the publish job
+  downloads them, arrive whole and under their own names (packages.yml's last job).
 - Each download starts and shows Salvor's window (packages.yml), the installer installs,
   starts Salvor from the Start menu's target and uninstalls cleanly, and the Windows
   launcher is linked without MSYS2's DLLs.
