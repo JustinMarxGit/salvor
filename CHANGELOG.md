@@ -7,6 +7,14 @@ tags ending in `-test.N` are test builds.
 
 - Linux menus list Salvor once: its desktop file named two main categories (System and
   Utility), which some menus show as two entries. It now says System and Filesystem.
+- Grant admin access works from the AppImage. After the password was accepted, the AppImage
+  started a second copy of the engine that looked for its libraries on the computer rather
+  than inside the AppImage; on Arch one of them (libntfs-3g) wasn't there, so the engine
+  never started. The AppImage now holds one engine, and every build starts it, the way
+  Grant admin access does, on a clean Arch image.
+- When the engine can't start, Salvor says why. What the engine (or pkexec) writes to its
+  error output now goes to the log, and its first line into the message, instead of the
+  same "no polkit authentication agent" text for every failure.
 
 ## 0.1.0-test.2 (2026-12-11)
 

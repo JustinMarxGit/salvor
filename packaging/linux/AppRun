@@ -4,10 +4,13 @@
 # "--engine ARGS" starts salvor-engine instead of the window. The app needs it for
 # admin access: it runs  pkexec "$APPIMAGE" --engine serve,  because root can't read
 # the user's FUSE mount of this AppImage and so can't start the engine inside it.
+#
+# The engine is usr/bin/salvor-engine, beside the app: the copy linuxdeploy pointed at
+# the AppImage's own libraries (packages.yml).
 HERE=$(dirname "$(readlink -f "$0")")
 if [ "$1" = "--engine" ]; then
     shift
-    exec "$HERE/usr/libexec/salvor/salvor-engine" "$@"
+    exec "$HERE/usr/bin/salvor-engine" "$@"
 fi
 # Only Qt's X11 display plugin is bundled so far. Qt falls back to it by itself on
 # Wayland, unless the desktop sets QT_QPA_PLATFORM=wayland without a fallback.

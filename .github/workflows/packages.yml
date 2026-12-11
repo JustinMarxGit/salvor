@@ -110,9 +110,15 @@ jobs:
           export QML_SOURCES_PATHS="$PWD/app/qml"
           export LDAI_OUTPUT="$APPIMAGE_FILE"
           export OUTPUT="$APPIMAGE_FILE"
+          # linuxdeploy points the executables it is given at the AppImage's own libraries,
+          # after copying them into usr/bin. The engine goes there first, so the AppImage
+          # holds one engine, the one it can run: a copy left in usr/libexec would look for
+          # its libraries on the user's system and fail where they are missing.
+          mv AppDir/usr/libexec/salvor/salvor-engine AppDir/usr/bin/salvor-engine
+          rmdir AppDir/usr/libexec/salvor AppDir/usr/libexec
           linuxdeploy-x86_64.AppImage --appdir AppDir \
             --executable AppDir/usr/bin/salvor \
-            --executable AppDir/usr/libexec/salvor/salvor-engine \
+            --executable AppDir/usr/bin/salvor-engine \
             --desktop-file AppDir/usr/share/applications/salvor.desktop \
             --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/salvor.png \
             --custom-apprun packaging/linux/AppRun \
@@ -363,3 +369,34 @@ jobs:
           for file in $FILES; do
             case "$file" in *.zip) unzip -tq "dist/$file" ;; esac
           done
+
+  # The build container has the engine's libraries installed, so it can't show whether the
+  # AppImage brings its own; Arch's base image has none of them, like many desktops. The
+  # engine starts here the way Grant admin access starts it: through the AppImage, with
+  # --engine (pkexec "$APPIMAGE" --engine serve, as root).
+  appimage-elsewhere:
+    name: The AppImage's engine on another distro
+    needs: appimage
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.appimage.outputs.file }}
+          skip-decompress: true
+          path: dist
+
+      - name: The engine starts through the AppImage, and answers
+        env:
+          FILE: ${{ needs.appimage.outputs.file }}
+          # No FUSE in a container: the AppImage unpacks itself instead.
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          chmod +x "dist/$FILE"
+          "dist/$FILE" --engine --version
+          # A hello naming another build is refused by name, so the protocol works this way too.
+          echo '{"id":1,"method":"hello","params":{"protocol":1,"build_id":"another"}}' \
+            | "dist/$FILE" --engine serve > reply.txt
+          cat reply.txt
+          grep -q '"build_mismatch"' reply.txt

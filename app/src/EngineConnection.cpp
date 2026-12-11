@@ -91,7 +91,7 @@ void EngineConnection::start()
 void EngineConnection::startProcess(const QString &program, const QStringList &arguments)
 {
     m_process = new QProcess(this);
-    m_process->setStandardErrorFile(QProcess::nullDevice());
+    connect(m_process, &QProcess::readyReadStandardError, this, [this] { readErrors(false); });
 #ifdef Q_OS_WIN
     m_process->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
         args->flags |= CREATE_NO_WINDOW;
@@ -103,20 +103,65 @@ void EngineConnection::startProcess(const QString &program, const QStringList &a
             fail(-1, tr("Salvor's engine couldn't start: %1").arg(m_process->errorString()));
     });
     connect(m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        readErrors(true);
         if (m_stopping)
             return;
+        AppLog::write(status == QProcess::CrashExit ? QStringLiteral("engine process crashed")
+                                                    : QStringLiteral("engine process ended, exit code %1").arg(code));
         if (m_mode == Mode::Elevated && code == 126)
             fail(126, tr("Admin access was declined."));
-        else if (m_mode == Mode::Elevated && code == 127)
-            fail(127, tr("Salvor didn't get admin access. If no password prompt appeared, no polkit "
-                         "authentication agent is running on this desktop: start one, or run Salvor as root."));
         else if (status == QProcess::CrashExit)
             fail(code, tr("Salvor's engine stopped unexpectedly."));
         else
-            fail(code, tr("Salvor's engine exited (code %1).").arg(code));
+            fail(code, exitProblem(code));
     });
     AppLog::write(QStringLiteral("starting engine: %1 %2").arg(program, arguments.join(u' ')));
     m_process->start(program, arguments);
+}
+
+void EngineConnection::readErrors(bool finished)
+{
+    constexpr int kLinesKept = 50;
+    constexpr qsizetype kLongestLine = 4096;
+    if (!m_process)
+        return;
+    m_errorBuffer += m_process->readAllStandardError();
+    for (;;) {
+        qsizetype end = m_errorBuffer.indexOf('\n');
+        if (end < 0 && (finished || m_errorBuffer.size() > kLongestLine))
+            end = m_errorBuffer.size();
+        if (end < 0 || m_errorBuffer.isEmpty())
+            break;
+        const QString line = QString::fromUtf8(m_errorBuffer.left(end)).trimmed();
+        m_errorBuffer.remove(0, end + 1);
+        if (line.isEmpty())
+            continue;
+        if (++m_errorCount <= kLinesKept) {
+            m_errors.append(line);
+            AppLog::write(QStringLiteral("engine stderr: %1").arg(line));
+        } else if (m_errorCount == kLinesKept + 1) {
+            AppLog::write(QStringLiteral("engine stderr: more lines, not logged"));
+        }
+    }
+}
+
+// Why the engine's process ended, in words. pkexec exits with 127 when it got no
+// authorisation, and so does a program that couldn't start at all (a library missing,
+// say): what was written to stderr tells them apart.
+QString EngineConnection::exitProblem(int code) const
+{
+    const QString errors = m_errors.join(u'\n');
+    if (m_mode == Mode::Elevated && code == 127) {
+        if (errors.isEmpty() || errors.contains(QLatin1String("authentication agent"), Qt::CaseInsensitive))
+            return tr("Salvor didn't get admin access. If no password prompt appeared, no polkit "
+                      "authentication agent is running on this desktop: start one, or run Salvor as root.");
+        if (errors.contains(QLatin1String("Not authorized"), Qt::CaseInsensitive))
+            return tr("Admin access was refused: this account may not run programs as root.");
+        return tr("Salvor's engine couldn't start with admin rights: %1").arg(m_errors.constFirst());
+    }
+    if (!m_errors.isEmpty())
+        return tr("Salvor's engine exited (code %1): %2").arg(code).arg(m_errors.constFirst());
+    return tr("Salvor's engine exited (code %1).").arg(code);
 }
 
 #ifdef Q_OS_WIN

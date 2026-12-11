@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <functional>
 
 class QIODevice;
@@ -45,6 +46,8 @@ signals:
 private:
     void attach(QIODevice *io);
     void readLines();
+    void readErrors(bool finished);
+    QString exitProblem(int code) const;
     void handleEvent(const QJsonObject &event);
     void fail(int code, const QString &message);
     void startProcess(const QString &program, const QStringList &arguments);
@@ -66,6 +69,11 @@ private:
     QLocalSocket *m_early = nullptr;
 #endif
     QByteArray m_buffer;
+    // What the process wrote to stderr: pkexec's own errors, and the reason a program
+    // couldn't start at all, are only there. The first lines go to the log too.
+    QByteArray m_errorBuffer;
+    QStringList m_errors;
+    int m_errorCount = 0;
     QHash<qint64, Callback> m_pending;
     qint64 m_nextId = 1;
     bool m_failed = false;
