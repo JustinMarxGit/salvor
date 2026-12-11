@@ -3,6 +3,11 @@
 Every notable change is listed here. Versions follow semantic versioning and are tagged `vX.Y.Z`;
 tags ending in `-test.N` are test builds.
 
+## Unreleased
+
+- Linux menus list Salvor once: its desktop file named two main categories (System and
+  Utility), which some menus show as two entries. It now says System and Filesystem.
+
 ## 0.1.0-test.2 (2026-12-11)
 
 - A second test build, for trying the updater: a copy on 0.1.0-test.1 offers this

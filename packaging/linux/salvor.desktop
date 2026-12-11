@@ -6,6 +6,6 @@ Comment=Recover lost partitions and deleted files (TestDisk and PhotoRec)
 Exec=salvor
 Icon=salvor
 Terminal=false
-Categories=System;Utility;Filesystem;
+Categories=System;Filesystem;
 Keywords=recovery;undelete;partition;testdisk;photorec;disk;
 StartupWMClass=salvor
