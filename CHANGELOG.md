@@ -3,6 +3,11 @@
 Every notable change is listed here. Versions follow semantic versioning and are tagged `vX.Y.Z`;
 tags ending in `-test.N` are test builds.
 
+## 0.1.0-test.2 (2026-12-11)
+
+- A second test build, for trying the updater: a copy on 0.1.0-test.1 offers this
+  version, downloads and checks it, and restarts into it. Nothing else changed.
+
 ## 0.1.0-test.1 (2026-12-11)
 
 - Project set up: repository, licences, and the TestDisk fork as a submodule
