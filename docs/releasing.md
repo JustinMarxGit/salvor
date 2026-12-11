@@ -109,3 +109,7 @@ tagged commit, so if the fix is in those files, move the tag instead (below).
   launcher is linked without MSYS2's DLLs.
 - A release doesn't move test-build copies back: the test feed only takes a release that is
   newer than the test build it names.
+- A channel never goes back. When two releases wait for approval at once and the newer one
+  is approved first, the older one stops before publishing anything, because the channel's
+  feed already names a newer version. Approve them oldest first. (This check arrived after
+  v0.1.0-test.2 was tagged, so that run doesn't have it.)

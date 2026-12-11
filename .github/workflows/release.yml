@@ -115,6 +115,21 @@ jobs:
           done
           test "$(ls dist | wc -l)" = 3 || { echo "::error::dist holds other files besides the three"; exit 1; }
 
+      - name: The channel doesn't go back
+        # Two releases approved out of order mustn't move a channel's feed back to the
+        # older one: copies on the newer version would refuse it, but new ones would start
+        # from it. The same version again (a re-run) is fine.
+        run: |
+          current=""
+          if gh release download feeds --pattern "$CHANNEL.json" --dir "$RUNNER_TEMP/channel"; then
+            current="$(python3 -I tools/make_update_feed.py version "$RUNNER_TEMP/channel/$CHANNEL.json")"
+          fi
+          if [ -n "$current" ] && python3 -I tools/make_update_feed.py newer "$current" "$VERSION"; then
+            echo "::error::The $CHANNEL channel already offers $current, which is newer than $VERSION. Nothing was published."
+            exit 1
+          fi
+          echo "The $CHANNEL channel offers ${current:-nothing yet}; $VERSION takes its place."
+
       - name: Sign the files and the feed
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}

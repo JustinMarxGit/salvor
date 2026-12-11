@@ -5,8 +5,8 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
-- Linux menus list Salvor once: its desktop file named two main categories (System and
-  Utility), which some menus show as two entries. It now says System and Filesystem.
+## 0.1.0-test.3 (2026-12-11)
+
 - Grant admin access works from the AppImage. After the password was accepted, the AppImage
   started a second copy of the engine that looked for its libraries on the computer rather
   than inside the AppImage; on Arch one of them (libntfs-3g) wasn't there, so the engine
@@ -18,6 +18,10 @@ tags ending in `-test.N` are test builds.
 - Refresh drive list (and F5) says what it found. Without admin access the list stays
   empty, so Refresh looked as if it did nothing; a short message now gives the number of
   drives, or says that drives appear once Salvor has admin access.
+- Linux menus list Salvor once: its desktop file named two main categories (System and
+  Utility), which some menus show as two entries. It now says System and Filesystem.
+- Releases: a channel's feed never goes back to an older version. If two releases wait for
+  approval and the newer one is approved first, the older one stops before publishing.
 
 ## 0.1.0-test.2 (2026-12-11)
 
