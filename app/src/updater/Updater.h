@@ -74,6 +74,8 @@ class Updater : public QObject
     Q_PROPERTY(QUrl releasesPage READ releasesPage CONSTANT)
     // Drives being recovered from: nothing is downloaded or installed onto them.
     Q_PROPERTY(QStringList sourcesInUse READ sourcesInUse WRITE setSourcesInUse NOTIFY sourcesInUseChanged)
+    // A scan is running: installing restarts Salvor, which would end it, so install waits.
+    Q_PROPERTY(bool jobRunning READ jobRunning WRITE setJobRunning NOTIFY sourcesInUseChanged)
 
 public:
     enum State {
@@ -113,6 +115,8 @@ public:
     QUrl releasesPage() const;
     QStringList sourcesInUse() const { return m_sourcesInUse; }
     void setSourcesInUse(const QStringList &sources);
+    bool jobRunning() const { return m_jobRunning; }
+    void setJobRunning(bool running);
 
     Q_INVOKABLE void check();
     Q_INVOKABLE void download();
@@ -162,6 +166,7 @@ private:
     std::optional<UpdateFeed> m_feed;
     double m_progress = 0;
     QStringList m_sourcesInUse;
+    bool m_jobRunning = false;
 
     // While a new AppImage starts.
     QLocalServer *m_server = nullptr;

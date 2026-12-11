@@ -1,0 +1,390 @@
+pragma ComponentBehavior: Bound
+// Deep scan → File types: PhotoRec's formats in Salvor's categories, with All, None
+// and PhotoRec's own defaults, and a filter that finds a format by its extension or
+// description. A format can sit in several categories (riff is AVI, WAV and CDR);
+// choosing it in one chooses it everywhere.
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Salvor
+
+ColumnLayout {
+    id: picker
+    // Engine.formats and Engine.formatCategories.
+    property var formats: []
+    property var categories: []
+    // Chosen formats by index: { 12: true, ... }.
+    property var chosen: ({})
+    // Categories shown open, by id.
+    property var open: ({})
+    property string filter: ""
+    spacing: 10
+
+    readonly property int count: Object.keys(chosen).length
+    readonly property bool defaults: {
+        const c = chosen
+        return formats.length > 0 && formats.every(f => (c[f.index] === true) === f.default)
+    }
+    // The formats of each category, by id.
+    readonly property var byCategory: {
+        const map = {}
+        for (const cat of categories)
+            map[cat.id] = []
+        for (const f of formats) {
+            for (const id of f.categories) {
+                if (map[id] === undefined)
+                    map[id] = []
+                map[id].push(f)
+            }
+        }
+        return map
+    }
+    readonly property var matches: {
+        const words = filter.trim().toLowerCase().split(/\s+/).filter(w => w.length > 0)
+        if (words.length === 0)
+            return []
+        return formats.filter(f => {
+            const text = (f.extension + " " + f.description).toLowerCase()
+            return words.every(w => text.indexOf(w) >= 0)
+        })
+    }
+
+    // Chosen indexes, in PhotoRec's order, for deep_scan.
+    function chosenIndexes() {
+        return formats.filter(f => chosen[f.index] === true).map(f => f.index)
+    }
+    function useDefaults() {
+        const c = {}
+        for (const f of formats) {
+            if (f.default)
+                c[f.index] = true
+        }
+        chosen = c
+    }
+    function setAll(on) {
+        const c = {}
+        if (on) {
+            for (const f of formats)
+                c[f.index] = true
+        }
+        chosen = c
+    }
+    function setSome(list, on) {
+        const c = Object.assign({}, chosen)
+        for (const f of list) {
+            if (on)
+                c[f.index] = true
+            else
+                delete c[f.index]
+        }
+        chosen = c
+    }
+    function chosenIn(list) {
+        const c = chosen
+        return list.reduce((n, f) => n + (c[f.index] === true ? 1 : 0), 0)
+    }
+    function toggleOpen(id) {
+        const o = Object.assign({}, open)
+        o[id] = !o[id]
+        open = o
+    }
+
+    onFormatsChanged: {
+        if (formats.length > 0 && count === 0)
+            useDefaults()
+    }
+
+    // One format: its checkbox, extension and description.
+    component FormatBox: AbstractButton {
+        id: box
+        HandCursor {}
+        property var format: ({})
+        readonly property bool on: picker.chosen[format.index] === true
+        Layout.fillWidth: true
+        hoverEnabled: true
+        padding: 4
+        leftPadding: 6
+        rightPadding: 6
+        Accessible.role: Accessible.CheckBox
+        Accessible.name: format.extension + ", " + format.description
+        Accessible.checked: on
+        onClicked: picker.setSome([format], !on)
+        background: Rectangle {
+            radius: 3
+            color: box.hovered ? Theme.hover : "transparent"
+            border.width: box.visualFocus ? 2 : 0
+            border.color: Theme.focus
+        }
+        contentItem: RowLayout {
+            spacing: 8
+            Rectangle {
+                implicitWidth: 14
+                implicitHeight: 14
+                radius: 3
+                color: box.on ? Theme.text : Theme.field
+                border.width: 1
+                border.color: Theme.buttonLine
+                Glyph {
+                    anchors.centerIn: parent
+                    visible: box.on
+                    name: "check"
+                    size: 10
+                    color: Theme.surface
+                }
+            }
+            Text {
+                Layout.preferredWidth: 52
+                text: box.format.extension
+                font.family: Theme.mono
+                font.pixelSize: 12
+                color: Theme.text
+                elide: Text.ElideRight
+            }
+            Text {
+                Layout.fillWidth: true
+                text: box.format.description || qsTr("(no description)")
+                font.family: Theme.sans
+                font.pixelSize: 12
+                color: Theme.text2
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    // ---- summary and the quick choices ------------------------------------------------
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        Text {
+            Layout.fillWidth: true
+            text: picker.formats.length === 0 ? qsTr("Asking PhotoRec for its file types…")
+                : picker.defaults ? qsTr("PhotoRec's usual choice: %1 of %2 types").arg(picker.count).arg(picker.formats.length)
+                : qsTr("%1 of %2 types chosen").arg(picker.count).arg(picker.formats.length)
+            font.family: Theme.sans
+            font.pixelSize: 13
+            color: picker.count === 0 && picker.formats.length > 0 ? Theme.danger : Theme.text2
+            wrapMode: Text.Wrap
+        }
+        SButton {
+            kind: "quiet"
+            text: qsTr("All")
+            enabled: picker.formats.length > 0
+            onClicked: picker.setAll(true)
+        }
+        SButton {
+            kind: "quiet"
+            text: qsTr("None")
+            enabled: picker.formats.length > 0
+            onClicked: picker.setAll(false)
+        }
+        SButton {
+            kind: "quiet"
+            text: qsTr("PhotoRec's usual")
+            enabled: picker.formats.length > 0 && !picker.defaults
+            onClicked: picker.useDefaults()
+        }
+    }
+
+    TextField {
+        id: filterField
+        Layout.fillWidth: true
+        Layout.maximumWidth: 420
+        placeholderText: qsTr("Find a type, e.g. “mkv” or “canon”")
+        font.family: Theme.sans
+        font.pixelSize: 13
+        color: Theme.text
+        leftPadding: 10
+        onTextChanged: picker.filter = text
+        Accessible.name: qsTr("Find a file type")
+        background: Rectangle {
+            radius: 4
+            color: Theme.field
+            border.width: filterField.activeFocus ? 2 : 1
+            border.color: filterField.activeFocus ? Theme.focus : Theme.inputLine
+        }
+    }
+
+    // ---- found by the filter ---------------------------------------------------------------
+    Rectangle {
+        Layout.fillWidth: true
+        visible: picker.filter.trim().length > 0
+        implicitHeight: found.implicitHeight + 16
+        radius: 4
+        color: Theme.field
+        border.width: 1
+        border.color: Theme.line
+
+        GridLayout {
+            id: found
+            x: 8
+            y: 8
+            width: parent.width - 16
+            columns: Math.max(1, Math.floor(width / 300))
+            columnSpacing: 8
+            rowSpacing: 0
+            Text {
+                visible: picker.matches.length === 0
+                text: qsTr("No file type matches “%1”.").arg(picker.filter.trim())
+                font.family: Theme.sans
+                font.pixelSize: 13
+                color: Theme.text2
+            }
+            Repeater {
+                model: picker.matches
+                delegate: FormatBox {
+                    required property var modelData
+                    format: modelData
+                }
+            }
+        }
+    }
+
+    // ---- by category ---------------------------------------------------------------------
+    Rectangle {
+        Layout.fillWidth: true
+        visible: picker.filter.trim().length === 0 && picker.formats.length > 0
+        implicitHeight: rows.implicitHeight + 2
+        radius: 4
+        color: Theme.field
+        border.width: 1
+        border.color: Theme.line
+        clip: true
+
+        ColumnLayout {
+            id: rows
+            x: 1
+            y: 1
+            width: parent.width - 2
+            spacing: 0
+
+            Repeater {
+                model: picker.categories.filter(c => (picker.byCategory[c.id] || []).length > 0)
+                delegate: ColumnLayout {
+                    id: category
+                    required property var modelData
+                    required property int index
+                    readonly property var list: picker.byCategory[modelData.id] || []
+                    readonly property int on: picker.chosenIn(list)
+                    readonly property bool isOpen: picker.open[modelData.id] === true
+                    Layout.fillWidth: true
+                    spacing: 0
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        visible: category.index > 0
+                        color: Theme.lineSoft
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 12
+                        Layout.rightMargin: 6
+                        Layout.topMargin: 4
+                        Layout.bottomMargin: 4
+                        spacing: 8
+
+                        CheckBox {
+                            id: whole
+                            HandCursor {}
+                            padding: 0
+                            tristate: true
+                            checkState: category.on === 0 ? Qt.Unchecked
+                                : category.on === category.list.length ? Qt.Checked : Qt.PartiallyChecked
+                            nextCheckState: function() {
+                                return checkState === Qt.Checked ? Qt.Unchecked : Qt.Checked
+                            }
+                            onClicked: picker.setSome(category.list, checkState === Qt.Checked)
+                            Accessible.name: category.modelData.title
+                            indicator: Rectangle {
+                                implicitWidth: 16
+                                implicitHeight: 16
+                                y: (whole.height - height) / 2
+                                radius: 3
+                                color: whole.checkState !== Qt.Unchecked ? Theme.text : Theme.field
+                                border.width: whole.visualFocus ? 2 : 1
+                                border.color: whole.visualFocus ? Theme.focus : Theme.buttonLine
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    visible: whole.checkState === Qt.Checked
+                                    name: "check"
+                                    size: 12
+                                    color: Theme.surface
+                                }
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    visible: whole.checkState === Qt.PartiallyChecked
+                                    width: 8
+                                    height: 2
+                                    color: Theme.surface
+                                }
+                            }
+                            contentItem: Text {
+                                leftPadding: whole.indicator.width + 10
+                                text: category.modelData.title
+                                font.family: Theme.sans
+                                font.pixelSize: 14
+                                color: Theme.text
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                        Text {
+                            text: qsTr("%1 of %2").arg(category.on).arg(category.list.length)
+                            font.family: Theme.mono
+                            font.pixelSize: 12
+                            color: Theme.text3
+                        }
+                        AbstractButton {
+                            id: expand
+                            HandCursor {}
+                            implicitWidth: 30
+                            implicitHeight: 28
+                            hoverEnabled: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: category.isOpen ? qsTr("Hide the %1 types").arg(category.modelData.title)
+                                                             : qsTr("Show the %1 types").arg(category.modelData.title)
+                            onClicked: picker.toggleOpen(category.modelData.id)
+                            background: Rectangle {
+                                radius: 3
+                                color: expand.hovered ? Theme.hover : "transparent"
+                                border.width: expand.visualFocus ? 2 : 0
+                                border.color: Theme.focus
+                            }
+                            contentItem: Item {
+                                Glyph {
+                                    anchors.centerIn: parent
+                                    name: "chevron"
+                                    size: 14
+                                    color: Theme.text2
+                                    rotation: category.isOpen ? 90 : 0
+                                }
+                            }
+                        }
+                    }
+
+                    Loader {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 34
+                        Layout.rightMargin: 10
+                        Layout.bottomMargin: 8
+                        active: category.isOpen
+                        visible: active
+                        sourceComponent: GridLayout {
+                            columns: Math.max(1, Math.floor(width / 300))
+                            columnSpacing: 8
+                            rowSpacing: 0
+                            Repeater {
+                                model: category.list
+                                delegate: FormatBox {
+                                    required property var modelData
+                                    format: modelData
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

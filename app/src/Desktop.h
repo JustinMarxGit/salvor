@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QUrl>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 class Desktop : public QObject
@@ -34,6 +35,13 @@ public:
     Q_INVOKABLE QString fileName(const QString &path) const;
     Q_INVOKABLE void openLog() const;
     Q_INVOKABLE void openLogFolder() const;
+    Q_INVOKABLE void openFolder(const QString &folder) const;
+    Q_INVOKABLE QString homeFolder() const;
+    Q_INVOKABLE QUrl fileUrl(const QString &path) const;
+    // Whether recovered files can go into a folder: exists, sameDrive (on the drive
+    // being recovered from: safety rule 3), free and total bytes, volume (its name),
+    // and problem, a sentence when the folder won't do.
+    Q_INVOKABLE QVariantMap folderInfo(const QString &folder, const QString &source) const;
     // Development aid for screenshots: SALVOR_DEV_<NAME> from the environment.
     Q_INVOKABLE QString devOption(const QString &name) const;
 };

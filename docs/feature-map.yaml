@@ -429,7 +429,9 @@ features:
   title: Start a deep scan
   place: Deep scan → Start
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan
+  test: tests/engine/test_deepscan.py
   terms: [PhotoRec, Search, carve, file recovery]
   up: [menu:ppartseln.c:menuMain:S, cmd:search]
 
@@ -437,10 +439,15 @@ features:
   title: Choose what to scan
   place: Deep scan → Scan
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (partition)
+  test: tests/engine/test_deepscan.py
   terms: [partition, whole disk]
   up: [manual:photorec:partition-list:select]
-  note: A partition from the map, or the whole disk.
+  note: >-
+    A partition from the map or the list on the tab, or the whole drive. The engine
+    picks the partition by its start and size; a filesystem found at the very start
+    of a drive with no table wins over TestDisk's "whole disk" entry there.
 
 - id: deep-scan.region
   title: Scan a region you mark out
@@ -458,7 +465,9 @@ features:
   title: Filesystem is ext2/3/4, or another one
   place: Deep scan → Options → Filesystem
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (filesystem)
+  test: tests/engine/test_deepscan.py
   terms: [ext2/ext3, Other, mode_ext2, skip indirect block]
   up: [menu:pfree_whole.c:menuMode:E, menu:pfree_whole.c:menuMode:O,
        menu:phrecn.c:menuOptions:S, cmd:mode_ext2]
@@ -471,7 +480,9 @@ features:
   title: Free space only, or the whole partition
   place: Deep scan → Scan
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (space)
+  test: tests/engine/test_deepscan.py
   terms: [Free, Whole, unallocated]
   up: [menu:pfree_whole.c:menuexFAT:F, menu:pfree_whole.c:menuexFAT:W,
        menu:pfree_whole.c:menuFAT12:F, menu:pfree_whole.c:menuFAT12:W,
@@ -486,14 +497,18 @@ features:
   title: Choose file types
   place: Deep scan → File types
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: list_formats, deep_scan (formats)
+  test: tests/engine/test_deepscan.py
   terms: [File Opt, fileopt, everything, enable, disable, formats]
   up: [menu:ppartseln.c:menuMain:F, cmd:fileopt, cmd:everything, cmd:enable,
        cmd:disable, manual:photorec:file-types:toggle, manual:photorec:file-types:all-or-none]
   note: >-
-    All formats in Salvor's categories (docs/format-categories.yaml), with search,
-    presets, All, None and Defaults. Formats are keyed by name, not extension: upstream
-    has duplicate extensions (fat, sit, dump, drw).
+    All formats in Salvor's categories (docs/format-categories.yaml, turned into
+    app/resources/format-categories.json by tools/make_format_categories.py), with a
+    filter, All, None and PhotoRec's defaults. The engine names formats by index;
+    the app finds each one's categories by extension and description, as upstream
+    has duplicate extensions (fat, sit, dump, drw). Presets come later.
 
 - id: deep-scan.file-types-default
   title: Save file types as the default
@@ -519,7 +534,9 @@ features:
   title: Check recovered files (Paranoid)
   place: Deep scan → Options → Paranoid
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (paranoid)
+  test: tests/engine/test_deepscan.py
   terms: [Paranoid, brute force, fragmented, Check JPG files]
   up: [menu:phrecn.c:menuOptions:P, cmd:paranoid, cmd:paranoid_no, cmd:paranoid_bf]
   note: No, Yes, or Yes + brute force for fragmented files.
@@ -528,7 +545,8 @@ features:
   title: Keep partly recovered files
   place: Deep scan → Options
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (keep_corrupted)
   terms: [Keep corrupted files, keep_corrupted_file, broken]
   up: [menu:phrecn.c:menuOptions:K, cmd:keep_corrupted_file, cmd:keep_corrupted_file_no]
   note: PhotoRec names these files with a b prefix.
@@ -537,7 +555,8 @@ features:
   title: Low memory mode
   place: Deep scan → Options
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (lowmem)
   terms: [Low memory, lowmem]
   up: [menu:phrecn.c:menuOptions:L, cmd:lowmem]
 
@@ -592,32 +611,43 @@ features:
   title: Where to save recovered files
   place: Deep scan → Destination
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (destination)
+  test: tests/engine/test_deepscan.py
   terms: [/d, recup_dir, destination, output folder]
   up: [flag:photorec:d, manual:photorec:destination:folder]
   note: >-
-    Blocked on the source disk, with a free-space check. PhotoRec's layout is kept:
-    recup_dir.N, 500 files per folder, f<sector>.ext.
+    Blocked on the drive being scanned (SameDrive), with its free space shown; the
+    engine checks it can write there before it starts. PhotoRec's layout is kept:
+    recup_dir.N, 500 files per folder, f<sector>.ext. Windows: ASCII paths only
+    for now (TestDisk opens files through the code-page functions).
 
 - id: deep-scan.progress
   title: Scan progress
   place: Deep scan (while running) and Activity
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: job_progress
+  test: tests/engine/test_deepscan.py
   terms: [sector map, ETA, logjson, files found]
   up: [flag:photorec:logjson, manual:photorec:search:progress]
   note: >-
-    Pass, sector X of Y, files found, elapsed, ETA, live counts per type, sector map,
-    newest files. Fed by PhotoRec's JSON log.
+    Pass, sector X of Y, files found, elapsed, ETA and live counts per type, from
+    ui_progress hooks in PhotoRec's passes (docs/testdisk-fork.md). Still to come:
+    the sector map and newest files.
 
 - id: deep-scan.stop
   title: Stop a scan
   place: Deep scan → Stop
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: job_stop
+  test: tests/engine/test_deepscan.py
   terms: [Stop, abort]
   up: [manual:photorec:search:stop]
-  note: Asks whether to keep progress to resume later.
+  note: >-
+    Stop finishes the block PhotoRec is on and saves its session (photorec.ses);
+    carrying on from it is deep-scan.resume.
 
 - id: deep-scan.resume
   title: Resume an interrupted scan
@@ -638,12 +668,16 @@ features:
   title: Scan summary and report
   place: Deep scan → Summary
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: job_finished
+  test: tests/engine/test_deepscan.py
   terms: [report.xml, DFXML, photorec.log, recovery completed]
   up: [manual:photorec:end:summary, manual:photorec:files:report.xml]
   note: >-
-    Why it ended, files per type. Destination full → choose another folder and carry on.
-    Windows "can't create file" → antivirus hint (phrecn.c messages).
+    Why it ended, files and bytes per type, the recup_dir folders, report.xml (DFXML)
+    and photorec.log beside them. Windows "can't create file" → antivirus hint
+    (phrecn.c messages). Still to come: destination full → choose another folder and
+    carry on.
 
 - id: deep-scan.trim-check
   title: Check whether deleted data was already erased (TRIM)

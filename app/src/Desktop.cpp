@@ -2,6 +2,7 @@
 #include "Desktop.h"
 
 #include "AppLog.h"
+#include "updater/SameDrive.h"
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -9,6 +10,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QStorageInfo>
+
+#include <algorithm>
 
 namespace {
 QString g_startupPath;
@@ -79,4 +83,57 @@ QString Desktop::devOption(const QString &name) const
 void Desktop::openLogFolder() const
 {
     QDesktopServices::openUrl(QUrl::fromLocalFile(AppLog::folder()));
+}
+
+void Desktop::openFolder(const QString &folder) const
+{
+    QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+}
+
+QString Desktop::homeFolder() const
+{
+    return QDir::toNativeSeparators(QDir::homePath());
+}
+
+QUrl Desktop::fileUrl(const QString &path) const
+{
+    return QUrl::fromLocalFile(path);
+}
+
+QVariantMap Desktop::folderInfo(const QString &folder, const QString &source) const
+{
+    QVariantMap info;
+    const QFileInfo file(folder);
+    const bool exists = !folder.isEmpty() && file.isDir();
+    info.insert(QStringLiteral("exists"), exists);
+    if (!exists) {
+        info.insert(QStringLiteral("problem"), tr("This folder doesn't exist."));
+        return info;
+    }
+    const QString path = file.absoluteFilePath();
+    const bool sameDrive = !source.isEmpty() && !SameDrive::sourceUnder(path, {source}).isEmpty();
+    info.insert(QStringLiteral("sameDrive"), sameDrive);
+    const QStorageInfo storage(path);
+    if (storage.isValid()) {
+        info.insert(QStringLiteral("free"), double(storage.bytesAvailable()));
+        info.insert(QStringLiteral("total"), double(storage.bytesTotal()));
+        info.insert(QStringLiteral("volume"), storage.displayName());
+    }
+    QString problem;
+    if (sameDrive)
+        problem = tr("This folder is on the drive you're recovering from. Saving there could overwrite the "
+                     "files you want back: choose a folder on another drive.");
+    else if (storage.isValid() && storage.isReadOnly())
+        problem = tr("This folder is on a drive that can't be written to.");
+    else if (!file.isWritable())
+        problem = tr("You can't save files in this folder.");
+#ifdef Q_OS_WIN
+    // TestDisk opens files through Windows' older, code-page file functions.
+    else if (std::any_of(path.cbegin(), path.cend(), [](QChar c) { return c.unicode() > 0x7e; }))
+        problem = tr("Salvor can't yet save to a folder whose path has letters outside A to Z (such as é "
+                     "or ü). Choose or create a folder such as C:\\Recovered.");
+#endif
+    if (!problem.isEmpty())
+        info.insert(QStringLiteral("problem"), problem);
+    return info;
 }

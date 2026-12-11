@@ -58,6 +58,12 @@ ApplicationWindow {
 
     Component.onCompleted: {
         view = AppSettings.startScreen === "drives" || startupPath.length > 0 ? "pick" : "start"
+        // SALVOR_DEV_SIZE=1280x1600 for a screenshot of a long page.
+        const size = Desktop.devOption("size").split("x")
+        if (size.length === 2) {
+            width = Number(size[0])
+            height = Number(size[1])
+        }
         // Screenshot aids (SALVOR_DEV_TAB, SALVOR_DEV_PANEL, SALVOR_DEV_SEARCH).
         if (Desktop.devOption("tab").length > 0)
             pendingTab = Desktop.devOption("tab")
@@ -184,6 +190,27 @@ ApplicationWindow {
         function onEngineMessage(text) {
             activityDrawer.note(text)
         }
+        function onJobEnded(job) {
+            const f = job.finished || {}
+            const name = Desktop.fileName(job.path) || job.path
+            let text
+            switch (f.result) {
+            case "completed":
+                text = f.files === 1 ? qsTr("Deep scan of %1 finished: 1 file recovered").arg(name)
+                                     : qsTr("Deep scan of %1 finished: %2 files recovered").arg(name).arg(f.files || 0)
+                break
+            case "stopped":
+                text = qsTr("Deep scan of %1 stopped: %2 files recovered").arg(name).arg(f.files || 0)
+                break
+            default:
+                text = qsTr("Deep scan of %1 ended: %2").arg(name).arg(f.message || f.result || "")
+            }
+            activityDrawer.note(text)
+            toast.show(text)
+        }
+        function onJobRefused(path, message) {
+            activityDrawer.note(qsTr("Deep scan of %1 didn't start: %2").arg(Desktop.fileName(path) || path).arg(message))
+        }
         function onAdminFailed(message) {
             sources.adminMessage = message
             activityDrawer.note(message)
@@ -231,15 +258,96 @@ ApplicationWindow {
         }
     }
 
-    // The updater saves nothing onto the drive being recovered from.
+    // The updater saves nothing onto the drive being recovered from, nor onto one a scan
+    // is reading, and installs nothing while a scan runs.
     Binding {
         target: Updater
         property: "sourcesInUse"
-        value: window.view === "source" && window.currentPath.length > 0 ? [window.currentPath] : []
+        value: {
+            const paths = window.view === "source" && window.currentPath.length > 0 ? [window.currentPath] : []
+            for (const job of Engine.jobs) {
+                if (job.state !== "finished" && paths.indexOf(job.path) < 0)
+                    paths.push(job.path)
+            }
+            return paths
+        }
+    }
+    Binding {
+        target: Updater
+        property: "jobRunning"
+        value: Engine.jobRunning
     }
 
     footer: StatusBar {
         onGrantAdmin: window.grantAdmin()
+        onShowJob: path => {
+            if (path === window.currentPath && window.view === "source") {
+                window.tab = "deep-scan"
+            } else {
+                window.pendingTab = "deep-scan"
+                window.openSource(path)
+            }
+        }
+    }
+
+    // Closing while a scan runs: the engine stops it (PhotoRec notes where), so ask.
+    property bool closeAnyway: false
+    onClosing: close => {
+        if (Engine.jobRunning && !window.closeAnyway) {
+            close.accepted = false
+            quitDialog.open()
+        }
+    }
+
+    Dialog {
+        id: quitDialog
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("A deep scan is running")
+        padding: 20
+        width: Math.min(460, window.width - 40)
+        background: Rectangle {
+            radius: 6
+            color: Theme.surface
+            border.width: 1
+            border.color: Theme.line
+        }
+        header: Text {
+            leftPadding: 20
+            topPadding: 18
+            text: quitDialog.title
+            font.family: Theme.sans
+            font.pixelSize: 16
+            font.weight: Font.DemiBold
+            color: Theme.text
+        }
+        contentItem: Text {
+            text: qsTr("Closing Salvor stops it. The files it found so far stay in the folder.")
+            font.family: Theme.sans
+            font.pixelSize: 14
+            color: Theme.text2
+            wrapMode: Text.Wrap
+        }
+        footer: Row {
+            leftPadding: 20
+            rightPadding: 20
+            bottomPadding: 18
+            spacing: 10
+            layoutDirection: Qt.RightToLeft
+            SButton {
+                text: qsTr("Stop the scan and close")
+                onClicked: {
+                    window.closeAnyway = true
+                    quitDialog.close()
+                    window.close()
+                }
+            }
+            SButton {
+                kind: "quiet"
+                text: qsTr("Keep scanning")
+                onClicked: quitDialog.close()
+            }
+        }
     }
 
     RowLayout {

@@ -55,6 +55,7 @@ qt_add_executable(salvor WIN32
   src/Desktop.cpp src/Desktop.h
   src/EngineClient.cpp src/EngineClient.h
   src/EngineConnection.cpp src/EngineConnection.h
+  src/FormatCatalog.cpp src/FormatCatalog.h
   src/SearchIndex.cpp src/SearchIndex.h
   src/updater/SameDrive.cpp src/updater/SameDrive.h
   src/updater/UpdateHealth.cpp src/updater/UpdateHealth.h
@@ -105,6 +106,8 @@ qt_add_qml_module(salvor
     qml/dialogs/ActivityDrawer.qml
     qml/dialogs/SettingsDialog.qml
     qml/pages/ComingTab.qml
+    qml/pages/DeepScanTab.qml
+    qml/pages/DeepScanTypes.qml
     qml/pages/OverviewTab.qml
     qml/pages/PickSourcePage.qml
     qml/pages/SourcePage.qml
@@ -117,6 +120,7 @@ qt_add_qml_module(salvor
     resources/fonts/IBMPlexMono-Medium.ttf
     resources/fonts/IBMPlexMono-SemiBold.ttf
     resources/icons/salvor-256.png
+    resources/format-categories.json
     resources/search-index.json
 )
 
@@ -191,3 +195,14 @@ target_include_directories(tst_buttonkeys PRIVATE src)
 target_link_libraries(tst_buttonkeys PRIVATE Qt6::Quick Qt6::Qml Qt6::Test)
 add_test(NAME app-buttonkeys COMMAND tst_buttonkeys)
 set_tests_properties(app-buttonkeys PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# File types by category: every format the engine lists finds its categories.
+qt_add_executable(tst_formats "${PROJECT_SOURCE_DIR}/tests/app/tst_formats.cpp" src/FormatCatalog.cpp src/FormatCatalog.h)
+target_include_directories(tst_formats PRIVATE src)
+target_compile_definitions(tst_formats PRIVATE
+  "SALVOR_FORMAT_CATALOG=\"${CMAKE_CURRENT_SOURCE_DIR}/resources/format-categories.json\"")
+if(TARGET salvor-engine)
+  target_compile_definitions(tst_formats PRIVATE "SALVOR_ENGINE_PATH=\"$<TARGET_FILE:salvor-engine>\"")
+endif()
+target_link_libraries(tst_formats PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME app-formats COMMAND tst_formats)

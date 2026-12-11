@@ -228,9 +228,19 @@ Rectangle {
                 onCopied: page.copied()
             }
 
+            DeepScanTab {
+                Layout.fillWidth: true
+                visible: page.tab === "deep-scan" && page.result !== null
+                path: page.path
+                result: page.result
+                selectedIndex: page.selectedIndex
+                highlight: page.highlight
+                onSelect: index => page.selectedIndex = index
+            }
+
             ComingTab {
                 Layout.fillWidth: true
-                visible: page.tab !== "overview"
+                visible: page.tab !== "overview" && page.tab !== "deep-scan"
                 tab: Theme.tab(page.tab)
                 highlight: page.highlight
             }

@@ -66,6 +66,17 @@ QString AppSettings::theme() const
     return kThemes.contains(value) ? value : QStringLiteral("system");
 }
 
+QString AppSettings::recoveryFolder() const
+{
+    return m_settings->value(QStringLiteral("DeepScan/folder")).toString();
+}
+
+void AppSettings::setRecoveryFolder(const QString &folder)
+{
+    if (folder != recoveryFolder())
+        set(QStringLiteral("DeepScan/folder"), folder);
+}
+
 void AppSettings::setTheme(const QString &theme)
 {
     if (kThemes.contains(theme))

@@ -334,7 +334,6 @@ class DeepScanTests(unittest.TestCase):
         self.assertEqual(self.engine.proc.wait(timeout=60), 0)
 
 
-@unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
 class LargeImageTests(unittest.TestCase):
     """Offsets past 2 and 4 GiB: with 32-bit file offsets (mingw's default) the image
     wouldn't open, or reads that far would fail."""
@@ -369,6 +368,7 @@ class LargeImageTests(unittest.TestCase):
         self.assertEqual(file_sha256(image), before)
 
 
+@unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
 class FreeSpaceTests(unittest.TestCase):
     """PhotoRec reads a FAT filesystem's free clusters and searches only those."""
 

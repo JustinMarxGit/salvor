@@ -42,6 +42,8 @@ signals:
     void failed(int code, const QString &message);
     // Something TestDisk would have shown in a window ("message" event).
     void message(const QString &text);
+    // job_progress or job_finished (docs/protocol.md, "Jobs").
+    void jobEvent(const QJsonObject &event);
 
 private:
     void attach(QIODevice *io);

@@ -91,6 +91,8 @@ jobs:
         run: python3 -I tools/check_feature_map.py
       - name: Search index matches the feature map
         run: python3 -I tools/make_search_index.py --check
+      - name: File type categories match PhotoRec's formats
+        run: python3 -I tools/make_format_categories.py --check
 
       - name: config.h matches TestDisk's own autotools build
         run: |

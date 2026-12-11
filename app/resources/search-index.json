@@ -644,7 +644,7 @@
    "title": "Start a deep scan",
    "place": "Deep scan → Start",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -663,7 +663,7 @@
    "title": "Choose what to scan",
    "place": "Deep scan → Scan",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -698,7 +698,7 @@
    "title": "Filesystem is ext2/3/4, or another one",
    "place": "Deep scan → Options → Filesystem",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -717,7 +717,7 @@
    "title": "Free space only, or the whole partition",
    "place": "Deep scan → Scan",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -735,7 +735,7 @@
    "title": "Choose file types",
    "place": "Deep scan → File types",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -792,7 +792,7 @@
    "title": "Check recovered files (Paranoid)",
    "place": "Deep scan → Options → Paranoid",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -811,7 +811,7 @@
    "title": "Keep partly recovered files",
    "place": "Deep scan → Options",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -829,7 +829,7 @@
    "title": "Low memory mode",
    "place": "Deep scan → Options",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -918,7 +918,7 @@
    "title": "Where to save recovered files",
    "place": "Deep scan → Destination",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -937,7 +937,7 @@
    "title": "Scan progress",
    "place": "Deep scan (while running) and Activity",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -956,7 +956,7 @@
    "title": "Stop a scan",
    "place": "Deep scan → Stop",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -991,7 +991,7 @@
    "title": "Scan summary and report",
    "place": "Deep scan → Summary",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [

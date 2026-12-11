@@ -569,10 +569,22 @@ void Updater::downloadFinished(QNetworkReply *reply, const std::shared_ptr<Downl
     setState(Ready);
 }
 
+void Updater::setJobRunning(bool running)
+{
+    if (running == m_jobRunning)
+        return;
+    m_jobRunning = running;
+    emit sourcesInUseChanged();
+}
+
 void Updater::install()
 {
     if (m_state != Ready)
         return;
+    if (m_jobRunning) {
+        setState(Ready, tr("A deep scan is running. Install the update when it has finished: installing restarts Salvor."), true);
+        return;
+    }
     // Checked again: the file sat in a folder others could write to.
     if (!alreadyDownloaded()) {
         QFile::remove(downloadedPath());

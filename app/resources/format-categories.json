@@ -1,0 +1,2901 @@
+{
+ "categories": [
+  {
+   "id": "photos",
+   "title": "Photos & camera RAW"
+  },
+  {
+   "id": "video",
+   "title": "Video"
+  },
+  {
+   "id": "audio",
+   "title": "Audio & music"
+  },
+  {
+   "id": "documents",
+   "title": "Documents & e-books"
+  },
+  {
+   "id": "email",
+   "title": "Email, contacts & messages"
+  },
+  {
+   "id": "archives",
+   "title": "Archives, backups & disk images"
+  },
+  {
+   "id": "databases",
+   "title": "Databases & accounting"
+  },
+  {
+   "id": "design",
+   "title": "Design, 3D & CAD"
+  },
+  {
+   "id": "code",
+   "title": "Code"
+  },
+  {
+   "id": "system",
+   "title": "System, browser & program files"
+  },
+  {
+   "id": "security",
+   "title": "Passwords, keys & encrypted files"
+  },
+  {
+   "id": "games",
+   "title": "Games"
+  },
+  {
+   "id": "science",
+   "title": "Science, medical & devices"
+  },
+  {
+   "id": "filesystem",
+   "title": "Filesystem structures"
+  },
+  {
+   "id": "custom",
+   "title": "Your own signatures"
+  },
+  {
+   "id": "other",
+   "title": "Other"
+  }
+ ],
+ "formats": [
+  {
+   "name": "sig",
+   "extension": "custom",
+   "description": "Own custom signatures",
+   "categories": [
+    "custom"
+   ]
+  },
+  {
+   "name": "1cd",
+   "extension": "1cd",
+   "description": "Russian Finance 1C:Enterprise 8",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "3dm",
+   "extension": "3dm",
+   "description": "Rhino / openNURBS",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "3ds",
+   "extension": "3ds",
+   "description": "3d Studio",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "7z",
+   "extension": "7z",
+   "description": "7zip archive file",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "DB",
+   "extension": "DB",
+   "description": "",
+   "categories": [
+    "other"
+   ]
+  },
+  {
+   "name": "a",
+   "extension": "a",
+   "description": "Unix Archive/Debian package",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "abr",
+   "extension": "abr",
+   "description": "Adobe Brush",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "acb",
+   "extension": "acb",
+   "description": "Adobe Color Book",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "accdb",
+   "extension": "accdb",
+   "description": "Access Data Base",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "ace",
+   "extension": "ace",
+   "description": "ACE archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "addressbook",
+   "extension": "ab",
+   "description": "MAC Address Book",
+   "categories": [
+    "email"
+   ]
+  },
+  {
+   "name": "ado",
+   "extension": "ado",
+   "description": "Adobe Duotone Options",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "afdesign",
+   "extension": "afdesign",
+   "description": "afdesign",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "ahn",
+   "extension": "ahn",
+   "description": "Ahnenblatt",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "aif",
+   "extension": "aif",
+   "description": "Audio Interchange File Format",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "all",
+   "extension": "all",
+   "description": "Cubase Song file: .all",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "als",
+   "extension": "als",
+   "description": "Ableton Live Sets",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "amd",
+   "extension": "amd",
+   "description": "AlphaCAM (amd/amt/atd/att)",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "amr",
+   "extension": "amr",
+   "description": "Adaptive Multi-Rate",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "apa",
+   "extension": "apa",
+   "description": "APA Style Helper",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "ape",
+   "extension": "ape",
+   "description": "Monkey's Audio compressed format",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "apple",
+   "extension": "apple",
+   "description": "AppleSingle/AppleDouble",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "ari",
+   "extension": "ari",
+   "description": "ARRI Raw Video",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "arj",
+   "extension": "arj",
+   "description": "ARJ archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "aseprite",
+   "extension": "aseprite",
+   "description": "LibreSprite/Aseprite .ase/.aseprite Files.",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "asf",
+   "extension": "asf",
+   "description": "ASF, WMA, WMV: Advanced Streaming Format used for Audio/Video",
+   "categories": [
+    "video",
+    "audio"
+   ]
+  },
+  {
+   "name": "asl",
+   "extension": "asl",
+   "description": "Adobe Layer Style",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "asm",
+   "extension": "asm",
+   "description": "Pro/ENGINEER Assembly",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "atd",
+   "extension": "atd",
+   "description": "Agelong Tree Database/Abs0luteDatabase",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "au",
+   "extension": "au",
+   "description": "Sun/NeXT audio data",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "axp",
+   "extension": "axp",
+   "description": "Pinnacle Studio",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "axx",
+   "extension": "axx",
+   "description": "AxCrypt",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "bac",
+   "extension": "bac",
+   "description": "Bacula backup",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "bdm",
+   "extension": "bdm",
+   "description": "AVHCD index",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "berkeley",
+   "extension": "db",
+   "description": "Berkeley DB (Little Endian)",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "bfa",
+   "extension": "bfa",
+   "description": "Blowfish Advanced CS",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "bim",
+   "extension": "bim",
+   "description": "Broadcast Interface Module",
+   "categories": [
+    "other"
+   ]
+  },
+  {
+   "name": "bin",
+   "extension": "bin",
+   "description": "DINO",
+   "categories": [
+    "other"
+   ]
+  },
+  {
+   "name": "binvox",
+   "extension": "binvox",
+   "description": "Binvox Voxel File",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "bkf",
+   "extension": "bkf",
+   "description": "MS Backup file",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "blend",
+   "extension": "blend",
+   "description": "blender",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "bmp",
+   "extension": "bmp",
+   "description": "BMP bitmap image",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "bpg",
+   "extension": "bpg",
+   "description": "Better Portable Graphics image",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "bvr",
+   "extension": "bvr",
+   "description": "Blue Iris DVR",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "bz2",
+   "extension": "bz2",
+   "description": "bzip2 compressed data",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "c4d",
+   "extension": "c4d",
+   "description": "Cinema 4d",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "cab",
+   "extension": "cab",
+   "description": "Microsoft Cabinet archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "caf",
+   "extension": "caf",
+   "description": "Core Audio Format",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "cam",
+   "extension": "cam",
+   "description": "Casio QV Digital Camera Image",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "catdrawing",
+   "extension": "catdrawing",
+   "description": "CATIA",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "cdt",
+   "extension": "cdt",
+   "description": "cdl/cdt/cdd Concept Draw",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "che",
+   "extension": "che",
+   "description": "Compucon EOS Design File",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "chm",
+   "extension": "chm",
+   "description": "MS Windows HtmlHelp Data",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "class",
+   "extension": "class",
+   "description": "Java Class",
+   "categories": [
+    "code"
+   ]
+  },
+  {
+   "name": "clip",
+   "extension": "clip",
+   "description": "Clip Studio Paint",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "cm",
+   "extension": "comicdoc",
+   "description": "Comic Life",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "compress",
+   "extension": "cp_",
+   "description": "MS compress file (SZDD)",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "cow",
+   "extension": "cow",
+   "description": "Qemu Image",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "cpi",
+   "extension": "cpi",
+   "description": "AVCHD Clip Information",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "crw",
+   "extension": "crw",
+   "description": "Canon Raw picture",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "csh",
+   "extension": "csh",
+   "description": "Adobe Custom shapes",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "ctg",
+   "extension": "ctg",
+   "description": "Canon catalog",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "cwk",
+   "extension": "cwk",
+   "description": "AppleWorks",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "d2s",
+   "extension": "d2s",
+   "description": "Diablo II",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "dad",
+   "extension": "dad",
+   "description": "Micae DVR",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "dar",
+   "extension": "dar",
+   "description": "dar archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "dat",
+   "extension": "dat",
+   "description": "IE History, Glavna Knjiga account data",
+   "categories": [
+    "system",
+    "databases"
+   ]
+  },
+  {
+   "name": "dbf",
+   "extension": "dbf",
+   "description": "DBase 3, prone to false positive",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "dbn",
+   "extension": "dbn",
+   "description": "DriftBox",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "dcm",
+   "extension": "dcm",
+   "description": "Digital Imaging and Communications in Medicine (DICOM)",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "ddf",
+   "extension": "ddf",
+   "description": "Didson Data File",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "dex",
+   "extension": "dex",
+   "description": "Dalvik",
+   "categories": [
+    "code"
+   ]
+  },
+  {
+   "name": "dim",
+   "extension": "diskimage",
+   "description": "SunPCI Disk Image",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "dir",
+   "extension": "fat",
+   "description": "FAT subdirectory",
+   "categories": [
+    "filesystem"
+   ]
+  },
+  {
+   "name": "djv",
+   "extension": "djv",
+   "description": "DjVu",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "dmp",
+   "extension": "dmp",
+   "description": "Oracle Dump (export)",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "drw",
+   "extension": "drw",
+   "description": "Pro/ENGINEER Drawing",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "drw2",
+   "extension": "drw",
+   "description": "Designer DRW file",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "doc",
+   "extension": "doc",
+   "description": "Microsoft Office Document (doc/xls/ppt/vsd/...), 3ds Max, MetaStock, Wilcom ES",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "dovecot",
+   "extension": "dovecot",
+   "description": "dovecot encrypted files",
+   "categories": [
+    "email",
+    "security"
+   ]
+  },
+  {
+   "name": "dpx",
+   "extension": "dpx",
+   "description": "Cineon image file/SMTPE DPX",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "ds2",
+   "extension": "ds2",
+   "description": "Digital Speech Standard v2",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "ds_store",
+   "extension": "DS_Store",
+   "description": "Apple Desktop Services Store",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "dsc",
+   "extension": "dsc",
+   "description": "Nikon dsc",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "dss",
+   "extension": "dss",
+   "description": "Digital Speech Standard",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "dst",
+   "extension": "dst",
+   "description": "Tajima",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "dta",
+   "extension": "dta",
+   "description": "SPSS",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "dump",
+   "extension": "dump",
+   "description": "Dump/Restore archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "dv",
+   "extension": "dv",
+   "description": "DIF Digital Video",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "dvi",
+   "extension": "dvi",
+   "description": "TeX DVI",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "dvr",
+   "extension": "dvr",
+   "description": "RT60",
+   "categories": [
+    "other"
+   ]
+  },
+  {
+   "name": "dwg",
+   "extension": "dwg",
+   "description": "AutoCAD",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "dxf",
+   "extension": "dxf",
+   "description": "Drawing Interchange File",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "e01",
+   "extension": "e01",
+   "description": "Encase",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "ecryptfs",
+   "extension": "eCryptfs",
+   "description": "Encrypted file by eCryptfs",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "edb",
+   "extension": "edb",
+   "description": "Exchange Database",
+   "categories": [
+    "email"
+   ]
+  },
+  {
+   "name": "elf",
+   "extension": "elf",
+   "description": "Executable and Linking Format",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "emf",
+   "extension": "emf",
+   "description": "Windows Enhanced MetaFile",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "ess",
+   "extension": "ess",
+   "description": "Skyrim Savegame",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "evt",
+   "extension": "evt",
+   "description": "Windows Event Log",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "evtx",
+   "extension": "evtx",
+   "description": "Microsoft Event Log",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "exe",
+   "extension": "exe",
+   "description": "MS Windows executable",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "exr",
+   "extension": "exr",
+   "description": "OpenEXR",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "exs",
+   "extension": "exs",
+   "description": "Apple Logic",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "ext2_sb",
+   "extension": "ext",
+   "description": "ext2/ext3/ext4 Superblock",
+   "categories": [
+    "filesystem"
+   ]
+  },
+  {
+   "name": "ext2_fs",
+   "extension": "ext2",
+   "description": "ext2/ext3/ext4 Filesystem",
+   "categories": [
+    "filesystem"
+   ]
+  },
+  {
+   "name": "fat",
+   "extension": "fat",
+   "description": "FAT",
+   "categories": [
+    "filesystem"
+   ]
+  },
+  {
+   "name": "fbf",
+   "extension": "fbf",
+   "description": "SymBackup",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "fbk",
+   "extension": "fbk",
+   "description": "Microsoft Dynamics NAV (MS Navision)",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "fbx",
+   "extension": "fbx",
+   "description": "Kaydara 3D file",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "fcp",
+   "extension": "fcp",
+   "description": "Final Cut Pro",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "fcs",
+   "extension": "fcs",
+   "description": "Flow Cytometry Standard 3.0",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "fdb",
+   "extension": "fdb",
+   "description": "Microsoft Dynamics NAV (MS Navision)",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "fds",
+   "extension": "fds",
+   "description": "fwNES Disk Image (with header)",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "fh10",
+   "extension": "fh10",
+   "description": "Macromedia Freehand 10",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "fh5",
+   "extension": "fh5",
+   "description": "Macromedia Freehand 5",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "filevault",
+   "extension": "sparseimage",
+   "description": "Filevault",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "fits",
+   "extension": "fits",
+   "description": "Flexible Image Transport System",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "fit",
+   "extension": "fit",
+   "description": "Flexible & Interoperable Data Transfer / Garmin track file",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "flac",
+   "extension": "flac",
+   "description": "FLAC audio",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "flp",
+   "extension": "flp",
+   "description": "Fruity Loop",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "flv",
+   "extension": "flv",
+   "description": "Macromedia",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "fm",
+   "extension": "fm",
+   "description": "Football Manager",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "fob",
+   "extension": "fob",
+   "description": "Microsoft Dynamics NAV (MS Navision)",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "fos",
+   "extension": "fos",
+   "description": "Fallout 4 Savegame",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "fp5",
+   "extension": "fp5",
+   "description": "File Maker Pro",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "fp7",
+   "extension": "fp7",
+   "description": "File Maker Pro",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "freeway",
+   "extension": "freeway",
+   "description": "Freeway 5 Pro",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "frm",
+   "extension": "frm",
+   "description": "Pro/ENGINEER Drawing Form",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "fs",
+   "extension": "fs",
+   "description": "Zope",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "fwd",
+   "extension": "fwd",
+   "description": "FRWD Sports Computer",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "fxp",
+   "extension": "fxp",
+   "description": "FX Preset files",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "gam",
+   "extension": "gam",
+   "description": "Games Factory",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "gct",
+   "extension": "gct",
+   "description": "XFI Electronic Fuel Injection Systems",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "gho",
+   "extension": "gho",
+   "description": "Ghost",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "gi",
+   "extension": "gi",
+   "description": "Roxio Creator",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "gif",
+   "extension": "gif",
+   "description": "Graphic Interchange Format",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "gm6",
+   "extension": "gm*",
+   "description": "Game Maker (4.3 - 8.1)",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "gp2",
+   "extension": "gp2",
+   "description": "Gobe Productive Document",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "gp5",
+   "extension": "gp5",
+   "description": "Guitar Pro 4 & 5",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "gpg",
+   "extension": "gpg",
+   "description": "OpenPGP/GPG (Partial support)",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "gpx",
+   "extension": "gpx",
+   "description": "Guitar Pro 6",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "gsm",
+   "extension": "gsm",
+   "description": "Group Speciale Mobile GSM 06.10",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "gz",
+   "extension": "gz",
+   "description": "gzip compressed data",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "hdf",
+   "extension": "hdf",
+   "description": "Hierarchical Data Format 4",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "hdf5",
+   "extension": "h5",
+   "description": "Hierarchical Data Format 5",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "hdr",
+   "extension": "hdr",
+   "description": "InstallShield",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "hds",
+   "extension": "hds",
+   "description": "Parallels disk image",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "hfsp",
+   "extension": "hfsp",
+   "description": "HFS+/HFSX",
+   "categories": [
+    "filesystem"
+   ]
+  },
+  {
+   "name": "hm",
+   "extension": "hm",
+   "description": "HyperMesh, structural analysis software",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "hr9",
+   "extension": "hr9",
+   "description": "Heredis - Genealogy",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "http",
+   "extension": "http",
+   "description": "HTTP Cache",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "ibd",
+   "extension": "ibd",
+   "description": "InnoDB database file",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "icc",
+   "extension": "icc",
+   "description": "Color profiles",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "icns",
+   "extension": "icns",
+   "description": "Apple Icon Image",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "ico",
+   "extension": "ico",
+   "description": "Windows Icon",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "idx",
+   "extension": "idx",
+   "description": "RT60",
+   "categories": [
+    "other"
+   ]
+  },
+  {
+   "name": "ifo",
+   "extension": "ifo",
+   "description": "DVD Video manager or title set",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "imb",
+   "extension": "imb",
+   "description": "Incredimail",
+   "categories": [
+    "email"
+   ]
+  },
+  {
+   "name": "indd",
+   "extension": "indd",
+   "description": "InDesign File",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "info",
+   "extension": "info",
+   "description": "ZoomBrowser Thumbnail info",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "iso",
+   "extension": "iso",
+   "description": "ISO",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "it",
+   "extension": "it",
+   "description": "Impulse Tracker",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "itunes",
+   "extension": "itu",
+   "description": "iTunes",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "jks",
+   "extension": "jks",
+   "description": "Java Keystore",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "journal",
+   "extension": "journal",
+   "description": "Systemd journal",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "jpg",
+   "extension": "jpg",
+   "description": "JPG picture",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "jsonlz4",
+   "extension": "jsonlz4",
+   "description": "Mozilla bookmarks",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "kdb",
+   "extension": "kdb",
+   "description": "KeePassX",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "kdbx",
+   "extension": "kdbx",
+   "description": "KeePassX",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "key",
+   "extension": "key",
+   "description": "Synology AES key",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "ldf",
+   "extension": "ldf",
+   "description": "Microsoft SQL Server Log Data File",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "lit",
+   "extension": "lit",
+   "description": "Microsoft ITOL/ITLS",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "logic",
+   "extension": "logic",
+   "description": "Apple Logic Studio",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "lnk",
+   "extension": "lnk",
+   "description": "MS Windows Link",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "lso",
+   "extension": "lso",
+   "description": "Logic Platinum File",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "luks",
+   "extension": "luks",
+   "description": "LUKS encrypted file",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "lxo",
+   "extension": "lxo",
+   "description": "lxo/lwo 3d model",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "lz",
+   "extension": "lz",
+   "description": "lzip compressed file",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "lzh",
+   "extension": "lzh",
+   "description": "lzh/LArc archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "lzo",
+   "extension": "lzo",
+   "description": "lzo archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "m2ts",
+   "extension": "m2ts",
+   "description": "Blu-ray MPEG-2",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "mat",
+   "extension": "mat",
+   "description": "Matlab",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "max",
+   "extension": "max",
+   "description": "PaperPort",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "maxis",
+   "extension": "maxis",
+   "description": "Maxis games (ie. The Sims)",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "mb",
+   "extension": "mb",
+   "description": "Maya",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "mcd",
+   "extension": "mcd",
+   "description": "VectorWorks",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "mdb",
+   "extension": "mdb",
+   "description": "Access Data Base",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "mdf",
+   "extension": "mdf",
+   "description": "Microsoft SQL Server Master Database File",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "mdp",
+   "extension": "mdp",
+   "description": "MediBang Paint Pro",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "mfa",
+   "extension": "mfa",
+   "description": "The Games Factory Multimedia Fusion Files",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "mfg",
+   "extension": "mfg",
+   "description": "Pro/ENGINEER Manufacturing",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "mft",
+   "extension": "mft",
+   "description": "NTFS MFT record",
+   "categories": [
+    "filesystem"
+   ]
+  },
+  {
+   "name": "mid",
+   "extension": "mid",
+   "description": "MIDI Musical Instrument Digital Interface",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "mig",
+   "extension": "mig",
+   "description": "Windows Migration Backup",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "mk5",
+   "extension": "mk5",
+   "description": "Custom CAD-CAM",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "mkv",
+   "extension": "mkv",
+   "description": "Matroska",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "mlv",
+   "extension": "mlv",
+   "description": "Magic Lantern Video",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "mobi",
+   "extension": "mobi",
+   "description": "Mobi e-book",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "mov_mdat",
+   "extension": "mov/mdat",
+   "description": "Recover mdat atom as a separate file",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "mov",
+   "extension": "mov",
+   "description": "mov/mp4/3gp/3g2/jp2",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "mp3",
+   "extension": "mp3",
+   "description": "MP3 audio (MPEG ADTS, layer III, v1)",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "mpg",
+   "extension": "mpg",
+   "description": "Moving Picture Experts Group video",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "mpl",
+   "extension": "mpl",
+   "description": "AVHCD playlist",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "mrw",
+   "extension": "mrw",
+   "description": "Minolta Raw picture",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "msa",
+   "extension": "msa",
+   "description": "Mensura",
+   "categories": [
+    "other"
+   ]
+  },
+  {
+   "name": "mus",
+   "extension": "mus",
+   "description": "Finale Music Score",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "mxf",
+   "extension": "mxf",
+   "description": "Material Exchange Format",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "myo",
+   "extension": "myo",
+   "description": "Mind Your Own Business",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "mysql",
+   "extension": "MYI",
+   "description": "MySQL (myi/frm)",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "nd2",
+   "extension": "nd2",
+   "description": "NIS-Elements",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "nds",
+   "extension": "nds",
+   "description": "Nintendo DS Game ROM Image",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "nes",
+   "extension": "nes",
+   "description": "iNES/iNES 2.0 ROM image",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "njx",
+   "extension": "njx",
+   "description": "NJStar Document",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "nk2",
+   "extension": "nk2",
+   "description": "Outlook Nickfile",
+   "categories": [
+    "email"
+   ]
+  },
+  {
+   "name": "nsf",
+   "extension": "nsf",
+   "description": "Lotus Notes",
+   "categories": [
+    "email"
+   ]
+  },
+  {
+   "name": "oci",
+   "extension": "oci",
+   "description": "OpenCanvas Image",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "ogg",
+   "extension": "ogg",
+   "description": "OGG audio",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "one",
+   "extension": "one",
+   "description": "Microsoft OneNote",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "orf",
+   "extension": "orf",
+   "description": "Olympus Raw Format picture",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "pa",
+   "extension": "pa",
+   "description": "PowerArchiver",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "paf",
+   "extension": "paf",
+   "description": "Personal Ancestral File",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "pap",
+   "extension": "pap",
+   "description": "Papyrus word file",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "par2",
+   "extension": "par2",
+   "description": "parchive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "pcap",
+   "extension": "pcap",
+   "description": "tcpdump capture file",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "pcb",
+   "extension": "pcb",
+   "description": "PCB Wizard",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "pct",
+   "extension": "pct",
+   "description": "Macintosh Picture",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "pcx",
+   "extension": "pcx",
+   "description": "PCX bitmap image",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "pdb",
+   "extension": "pdb",
+   "description": "Protein Data Bank data",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "pdf",
+   "extension": "pdf",
+   "description": "Portable Document Format, Adobe Illustrator",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "pds",
+   "extension": "pds",
+   "description": "Reson - Sonar Data",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "pf",
+   "extension": "pf",
+   "description": "Windows prefetch file",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "pfx",
+   "extension": "pfx",
+   "description": "PKCS#12 keys",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "pgdump",
+   "extension": "dump",
+   "description": "Postgresql Binary Dump",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "plist",
+   "extension": "plist",
+   "description": "Apple binary property list",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "plr",
+   "extension": "plr",
+   "description": "Terraria Player File",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "plt",
+   "extension": "plt",
+   "description": "Gerber Graphix Advantage",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "png",
+   "extension": "png",
+   "description": "Portable/JPEG/Multiple-Image Network Graphics",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "pnm",
+   "extension": "pnm",
+   "description": "Netpbm (PBM/PGM/PPM)",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "prc",
+   "extension": "prc",
+   "description": "PalmOS application",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "prd",
+   "extension": "prd",
+   "description": "Paessler PRTG",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "prt",
+   "extension": "prt",
+   "description": "Pro/ENGINEER Model",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "ps",
+   "extension": "ps",
+   "description": "PostScript or Encapsulated PostScript document",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "psb",
+   "extension": "psb",
+   "description": "Adobe Photoshop Image",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "psd",
+   "extension": "psd",
+   "description": "Adobe Photoshop Image",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "psf",
+   "extension": "psf",
+   "description": "Print Shop",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "psp",
+   "extension": "psp",
+   "description": "Paint Shop Pro Image File",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "pst",
+   "extension": "pst",
+   "description": "Outlook (pst/wab/dbx)",
+   "categories": [
+    "email"
+   ]
+  },
+  {
+   "name": "ptb",
+   "extension": "ptb",
+   "description": "PowerTab",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "ptf",
+   "extension": "ptf",
+   "description": "Pro Tools session File",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "pyc",
+   "extension": "pyc",
+   "description": "Python Compiled Script",
+   "categories": [
+    "code"
+   ]
+  },
+  {
+   "name": "pzf",
+   "extension": "pzf",
+   "description": "GraphPrism 4",
+   "categories": [
+    "other"
+   ]
+  },
+  {
+   "name": "pzh",
+   "extension": "pzh",
+   "description": "Presto",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "qbb",
+   "extension": "qbb",
+   "description": "Quickbooks (qbb/qbw)",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "qdf",
+   "extension": "qdf",
+   "description": "Quicken",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "qkt",
+   "extension": "qkt",
+   "description": "Apple QuickTake 100",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "qxd",
+   "extension": "qxd",
+   "description": "QuarkXpress Document",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "r3d",
+   "extension": "r3d",
+   "description": "RED r3d camera",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "ra",
+   "extension": "ra",
+   "description": "Real Audio",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "raf",
+   "extension": "raf",
+   "description": "Raw Fujifilm picture",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "rar",
+   "extension": "rar",
+   "description": "Rar archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "raw",
+   "extension": "raw",
+   "description": "Contax picture RAW",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "rdc",
+   "extension": "rdc",
+   "description": "Rollei picture",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "reg",
+   "extension": "reg",
+   "description": "Windows Registry",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "res",
+   "extension": "res",
+   "description": "Microsoft Visual Studio Resource file",
+   "categories": [
+    "code"
+   ]
+  },
+  {
+   "name": "rfp",
+   "extension": "rfp",
+   "description": "RoboForm",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "riff",
+   "extension": "riff",
+   "description": "RIFF audio/video: wav, cdr, avi",
+   "categories": [
+    "video",
+    "audio",
+    "design"
+   ]
+  },
+  {
+   "name": "rvl",
+   "extension": "rvl",
+   "description": "Revelation password",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "rm",
+   "extension": "rm",
+   "description": "Real Audio",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "rns",
+   "extension": "rns",
+   "description": "Reason Audio File",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "rpm",
+   "extension": "rpm",
+   "description": "RPM package",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "rw2",
+   "extension": "rw2",
+   "description": "Panasonic/Leica RAW",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "rx2",
+   "extension": "rx2",
+   "description": "Zotope RX 2, Audio Repair Software file",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "save",
+   "extension": "save",
+   "description": "Assassin's Creed II",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "sdsk",
+   "extension": "sdsk",
+   "description": "SafeHouse virtual disk",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "sdw",
+   "extension": "sdw",
+   "description": "Microsoft Jet DB / Sage Simply Accounting database",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "ses",
+   "extension": "ses",
+   "description": "Cool Edit/Adobe Audition session",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "sgcta",
+   "extension": "sgcta",
+   "description": "Ciel",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "shn",
+   "extension": "shn",
+   "description": "Shorten audio file",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "shp",
+   "extension": "shp",
+   "description": "ESRI Shapefile",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "sib",
+   "extension": "sib",
+   "description": "Sibelius",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "sit",
+   "extension": "sit",
+   "description": "Mikron image",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "skd",
+   "extension": "skd",
+   "description": "AutoSketch drawing",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "skp",
+   "extension": "skp",
+   "description": "SketchUp",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "snag",
+   "extension": "snag",
+   "description": "Snagit",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "snz",
+   "extension": "snz",
+   "description": "Olfaction SeeNez odorama",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "sp3",
+   "extension": "sp3",
+   "description": "Sisporto SP3/SPM",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "spe",
+   "extension": "spe",
+   "description": "WinSpec bitmap image",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "spf",
+   "extension": "spf",
+   "description": "ShadowProtect",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "spss",
+   "extension": "sav",
+   "description": "SPSS (Statistical Package for the Social Sciences) saved data",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "sqlite",
+   "extension": "sqlite",
+   "description": "SQLite",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "sqm",
+   "extension": "sqm",
+   "description": "Windows Live Messenger Log File",
+   "categories": [
+    "email"
+   ]
+  },
+  {
+   "name": "steuer2014",
+   "extension": "steuer2014",
+   "description": "Steuer 2014/...",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "stl",
+   "extension": "stl",
+   "description": "Stereolithography CAD (Binary format)",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "studio",
+   "extension": "studio",
+   "description": "Silhouette Cameo cutting machine",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "stuffit",
+   "extension": "sit",
+   "description": "StuffIt Archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "swf",
+   "extension": "swf",
+   "description": "Macromedia Flash (Compiled)",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "tar",
+   "extension": "tar",
+   "description": "tar archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "tax",
+   "extension": "tax",
+   "description": "Turbo Tax",
+   "categories": [
+    "databases"
+   ]
+  },
+  {
+   "name": "tg",
+   "extension": "tg",
+   "description": "Tux Guitar 1.2",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "tib",
+   "extension": "tib",
+   "description": "Acronis True Image",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "tiff",
+   "extension": "tif",
+   "description": "Tag Image File Format and some raw file formats (pef/nef/dcr/sr2/cr2)",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "tivo",
+   "extension": "TiVo",
+   "description": "TiVo video record",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "torrent",
+   "extension": "torrent",
+   "description": "Torrent",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "tph",
+   "extension": "tph",
+   "description": "Pro/ENGINEER ToolPath",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "tpl",
+   "extension": "tpl",
+   "description": "Adobe Tool Preset",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "ts",
+   "extension": "ts",
+   "description": "MPEG transport stream (TS)",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "ttf",
+   "extension": "ttf",
+   "description": "TrueType Font",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "fasttxt",
+   "extension": "tx?",
+   "description": "Text files with header: rtf,xml,xhtml,mbox/imm,pm,ram,reg,sh,slk,stp,jad,url",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "txt",
+   "extension": "txt",
+   "description": "Other text files: txt,html,asp,bat,C,jsp,perl,php,py/emlx... scripts",
+   "categories": [
+    "documents",
+    "code"
+   ]
+  },
+  {
+   "name": "tz",
+   "extension": "tz",
+   "description": "Timezone info",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "v2i",
+   "extension": "v2i",
+   "description": "v2i backup",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "vault",
+   "extension": "vault",
+   "description": "McAfee Anti-Theft/FileVault",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "vdi",
+   "extension": "vdi",
+   "description": "Virtual desktop infrastructure 1.1",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "vdj",
+   "extension": "vdj",
+   "description": "VirtualDJ",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "veg",
+   "extension": "veg",
+   "description": "Sony Vegas",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "vfb",
+   "extension": "vfb",
+   "description": "FontLab",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "vib",
+   "extension": "vib",
+   "description": "Veeam Incremental Backup",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "vmdk",
+   "extension": "vmdk",
+   "description": "VMWare",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "vmg",
+   "extension": "vmg",
+   "description": "Nokia Text Message",
+   "categories": [
+    "email"
+   ]
+  },
+  {
+   "name": "wad",
+   "extension": "wad",
+   "description": "Doom",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "wallet",
+   "extension": "wallet",
+   "description": "Armory and multibit wallets",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "wdp",
+   "extension": "wdp",
+   "description": "JPEG XR",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "wee",
+   "extension": "wee",
+   "description": "weecast",
+   "categories": [
+    "other"
+   ]
+  },
+  {
+   "name": "wim",
+   "extension": "wim",
+   "description": "Windows imaging (WIM) image",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "win",
+   "extension": "win",
+   "description": "Opera preferences",
+   "categories": [
+    "system"
+   ]
+  },
+  {
+   "name": "wks",
+   "extension": "wks",
+   "description": "Lotus 1-2-3",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "wld",
+   "extension": "wld",
+   "description": "Terraria world",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "wmf",
+   "extension": "wmf",
+   "description": "Microsoft Windows Metafile",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "wnk",
+   "extension": "wnk",
+   "description": "Wink",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "woff",
+   "extension": "woff",
+   "description": "Web Open Font Format",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "wpb",
+   "extension": "wpb",
+   "description": "OpenCanvas",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "wpd",
+   "extension": "wpd",
+   "description": "Corel Documents",
+   "categories": [
+    "documents"
+   ]
+  },
+  {
+   "name": "wtv",
+   "extension": "wtv",
+   "description": "Windows Media Center TV",
+   "categories": [
+    "video"
+   ]
+  },
+  {
+   "name": "wv",
+   "extension": "wv",
+   "description": "WavPack, Hybrid Lossless Wavefile Compressor",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "x3f",
+   "extension": "x3f",
+   "description": "Sigma/Foveon X3 raw picture",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "x3i",
+   "extension": "x3i",
+   "description": "Sigma/Foveon X3 raw picture",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "x4a",
+   "extension": "x4a",
+   "description": "Yamaha-YSFC",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "xar",
+   "extension": "xar",
+   "description": "xar archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "xcf",
+   "extension": "xcf",
+   "description": "Gimp XCF File",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "xfi",
+   "extension": "xfi",
+   "description": "XFI Electronic Fuel Injection Systems",
+   "categories": [
+    "science"
+   ]
+  },
+  {
+   "name": "xfs",
+   "extension": "xfs",
+   "description": "xfs structure",
+   "categories": [
+    "filesystem"
+   ]
+  },
+  {
+   "name": "xm",
+   "extension": "xm",
+   "description": "FastTrackerII Extended Module",
+   "categories": [
+    "audio"
+   ]
+  },
+  {
+   "name": "xml",
+   "extension": "xml",
+   "description": "Symantec encrypted xml files",
+   "categories": [
+    "security"
+   ]
+  },
+  {
+   "name": "xsv",
+   "extension": "xsv",
+   "description": "XBOX GTA San Andreas Save File",
+   "categories": [
+    "games"
+   ]
+  },
+  {
+   "name": "xpt",
+   "extension": "xpt",
+   "description": "Mozilla XPCOM Type Library",
+   "categories": [
+    "code"
+   ]
+  },
+  {
+   "name": "xv",
+   "extension": "xv",
+   "description": "XV thumbnail image",
+   "categories": [
+    "photos"
+   ]
+  },
+  {
+   "name": "xz",
+   "extension": "xz",
+   "description": "xz Archive",
+   "categories": [
+    "archives"
+   ]
+  },
+  {
+   "name": "z2d",
+   "extension": "z2d",
+   "description": "ZeroCad",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "zcode",
+   "extension": "zcode",
+   "description": "Zortrax 3D printing",
+   "categories": [
+    "design"
+   ]
+  },
+  {
+   "name": "zip",
+   "extension": "zip",
+   "description": "zip archive including OpenOffice and MSOffice 2007",
+   "categories": [
+    "archives",
+    "documents"
+   ]
+  },
+  {
+   "name": "zpr",
+   "extension": "zpr",
+   "description": "ZBrush",
+   "categories": [
+    "design"
+   ]
+  }
+ ]
+}

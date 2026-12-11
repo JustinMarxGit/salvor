@@ -7,8 +7,19 @@ import Salvor
 Rectangle {
     id: status
     signal grantAdmin()
+    // A running scan was clicked: show its drive.
+    signal showJob(string path)
     implicitHeight: 30
     color: Theme.panel
+
+    // The first scan still going, for the line at the left.
+    readonly property var runningJob: {
+        for (const job of Engine.jobs) {
+            if (job.state !== "finished")
+                return job
+        }
+        return null
+    }
 
     Rectangle {
         anchors.left: parent.left
@@ -30,6 +41,45 @@ Rectangle {
         anchors.rightMargin: 16
         spacing: 20
 
+        AbstractButton {
+            id: scanLine
+            HandCursor {}
+            visible: status.runningJob !== null
+            hoverEnabled: true
+            Accessible.role: Accessible.Button
+            Accessible.name: scanText.text
+            onClicked: status.showJob(status.runningJob.path)
+            contentItem: Row {
+                spacing: 6
+                Led {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 7
+                    height: 7
+                    glow: false
+                    color: Theme.warn
+                }
+                StatusText {
+                    id: scanText
+                    font.underline: scanLine.hovered
+                    text: {
+                        const job = status.runningJob
+                        if (!job)
+                            return ""
+                        const p = job.progress || {}
+                        const percent = p.total > 0 ? Math.floor(p.done / p.total * 100) + "%" : "…"
+                        const name = Desktop.fileName(job.path) || job.path
+                        return job.state === "stopping" ? qsTr("Stopping deep scan · %1").arg(name)
+                                                        : qsTr("Deep scan · %1 · %2").arg(name).arg(percent)
+                    }
+                }
+            }
+            background: Rectangle {
+                color: "transparent"
+                border.width: scanLine.visualFocus ? 2 : 0
+                border.color: Theme.focus
+                radius: 3
+            }
+        }
         Row {
             spacing: 6
             Led {

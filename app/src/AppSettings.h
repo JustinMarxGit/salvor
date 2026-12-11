@@ -20,6 +20,8 @@ class AppSettings : public QObject
     Q_PROPERTY(bool expertMode READ expertMode WRITE setExpertMode NOTIFY changed)
     Q_PROPERTY(bool debugLog READ debugLog WRITE setDebugLog NOTIFY changed)
     Q_PROPERTY(QStringList recentImages READ recentImages NOTIFY changed)
+    // The folder the last deep scan saved into, offered for the next.
+    Q_PROPERTY(QString recoveryFolder READ recoveryFolder WRITE setRecoveryFolder NOTIFY changed)
     Q_PROPERTY(bool portable READ portable CONSTANT)
     Q_PROPERTY(QString logFile READ logFile CONSTANT)
 
@@ -50,6 +52,8 @@ public:
     bool debugLog() const;
     void setDebugLog(bool on);
     QStringList recentImages() const;
+    QString recoveryFolder() const;
+    void setRecoveryFolder(const QString &folder);
     Q_INVOKABLE void addRecentImage(const QString &path);
     Q_INVOKABLE void forgetRecentImage(const QString &path);
     bool portable() const { return portableMode(); }

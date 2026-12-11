@@ -3,8 +3,10 @@
 
 #include "AppLog.h"
 #include "EngineConnection.h"
+#include "FormatCatalog.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -12,6 +14,7 @@
 
 EngineClient::EngineClient(QObject *parent) : QObject(parent)
 {
+    m_formatCategories = FormatCatalog::categories(FormatCatalog::builtIn());
     restart();
 }
 
@@ -60,6 +63,7 @@ void EngineClient::setState(State state, const QString &problem)
 
 void EngineClient::restart()
 {
+    endJobs(tr("The scan stopped when Salvor's engine restarted."));
     if (m_engine) {
         m_engine->stop();
         m_engine->deleteLater();
@@ -74,9 +78,12 @@ void EngineClient::restart()
     m_engine = engine;
     connect(engine, &EngineConnection::connected, this, [this, engine] { hello(engine, false); });
     connect(engine, &EngineConnection::message, this, &EngineClient::engineMessage);
+    watchJobs(engine);
     connect(engine, &EngineConnection::failed, this, [this, engine](int, const QString &message) {
-        if (engine == m_engine)
-            setState(Failed, message);
+        if (engine != m_engine)
+            return;
+        endJobs(tr("Salvor's engine stopped, and the scan with it."));
+        setState(Failed, message);
     });
     engine->start();
 }
@@ -118,7 +125,9 @@ void EngineClient::hello(EngineConnection *connection, bool elevated)
                 emit adminFailed(tr("The engine started, but without admin rights."));
                 return;
             }
-            // Swap in the elevated engine; the plain one leaves.
+            // Swap in the elevated engine; the plain one leaves, with any job it ran
+            // (none should: grantAdmin and startDeepScan wait for each other).
+            endJobs(tr("The scan stopped when Salvor switched to admin access."));
             if (m_engine) {
                 m_engine->stop();
                 m_engine->deleteLater();
@@ -135,6 +144,7 @@ void EngineClient::hello(EngineConnection *connection, bool elevated)
                                m_admin ? QStringLiteral("yes") : QStringLiteral("no")));
         setState(Ready);
         refreshSources();
+        loadFormats();
     });
 }
 
@@ -142,14 +152,22 @@ void EngineClient::grantAdmin()
 {
     if (m_admin || m_elevating || m_state != Ready)
         return;
+    if (jobRunning()) {
+        // The admin engine replaces this one, which would stop the scan.
+        emit adminFailed(tr("Wait for the deep scan to finish, or stop it: switching to admin access restarts "
+                            "Salvor's engine, and the scan with it."));
+        return;
+    }
     auto *elevated = new EngineConnection(EngineConnection::Mode::Elevated, enginePath(), this);
     m_elevated = elevated;
     m_elevating = true;
     emit elevatingChanged();
     connect(elevated, &EngineConnection::connected, this, [this, elevated] { hello(elevated, true); });
     connect(elevated, &EngineConnection::message, this, &EngineClient::engineMessage);
+    watchJobs(elevated);
     connect(elevated, &EngineConnection::failed, this, [this, elevated](int, const QString &message) {
         if (elevated == m_engine) {
+            endJobs(tr("Salvor's engine stopped, and the scan with it."));
             setState(Failed, message);
             return;
         }
@@ -195,4 +213,188 @@ void EngineClient::openSource(const QString &path)
         else
             emit sourceOpened(path, reply.value(QStringLiteral("result")).toObject().toVariantMap());
     });
+}
+
+// ---- jobs ---------------------------------------------------------------------------
+
+void EngineClient::loadFormats()
+{
+    if (!m_formats.isEmpty() || m_loadingFormats || !m_engine || m_state != Ready)
+        return;
+    m_loadingFormats = true;
+    m_engine->request(QStringLiteral("list_formats"), {}, [this](const QJsonObject &reply) {
+        m_loadingFormats = false;
+        const QJsonArray formats = reply.value(QStringLiteral("result")).toObject().value(QStringLiteral("formats")).toArray();
+        if (formats.isEmpty()) {
+            AppLog::write(QStringLiteral("the engine listed no file formats: %1")
+                              .arg(reply.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString()));
+            return;
+        }
+        m_formats = FormatCatalog::annotate(formats, FormatCatalog::builtIn());
+        emit formatsChanged();
+    });
+}
+
+void EngineClient::watchJobs(EngineConnection *engine)
+{
+    connect(engine, &EngineConnection::jobEvent, this, [this, engine](const QJsonObject &event) {
+        jobEvent(engine, event);
+    });
+}
+
+EngineClient::Job *EngineClient::job(int id)
+{
+    for (Job &job : m_jobs) {
+        if (job.id == id)
+            return &job;
+    }
+    return nullptr;
+}
+
+QVariantMap EngineClient::jobMap(const Job &job)
+{
+    return QVariantMap{{QStringLiteral("id"), job.id},
+                       {QStringLiteral("job"), job.engineJob},
+                       {QStringLiteral("path"), job.path},
+                       {QStringLiteral("params"), job.params},
+                       {QStringLiteral("state"), job.state},
+                       {QStringLiteral("progress"), job.progress},
+                       {QStringLiteral("phases"), job.phases},
+                       {QStringLiteral("finished"), job.finished},
+                       {QStringLiteral("started"), job.started}};
+}
+
+void EngineClient::jobsUpdated()
+{
+    m_jobList.clear();
+    for (const Job &job : std::as_const(m_jobs))
+        m_jobList << jobMap(job);
+    emit jobsChanged();
+}
+
+QVariantList EngineClient::jobs() const
+{
+    return m_jobList;
+}
+
+bool EngineClient::jobRunning() const
+{
+    for (const Job &job : m_jobs) {
+        if (job.state != QStringLiteral("finished"))
+            return true;
+    }
+    return false;
+}
+
+void EngineClient::startDeepScan(const QVariantMap &params)
+{
+    const QString path = params.value(QStringLiteral("path")).toString();
+    if (!m_engine || m_state != Ready) {
+        emit jobRefused(path, m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem);
+        return;
+    }
+    if (m_elevating) {
+        emit jobRefused(path, tr("Salvor is asking for admin access. Start the scan once that's done."));
+        return;
+    }
+    Job job;
+    job.id = ++m_lastJob;
+    job.engine = m_engine;
+    job.path = path;
+    job.params = params;
+    job.state = QStringLiteral("starting");
+    job.started = QDateTime::currentMSecsSinceEpoch();
+    m_jobs.append(job);
+    jobsUpdated();
+    AppLog::write(QStringLiteral("deep scan of %1 into %2").arg(path, params.value(QStringLiteral("destination")).toString()));
+
+    const int id = job.id;
+    EngineConnection *engine = m_engine;
+    engine->request(QStringLiteral("deep_scan"), QJsonObject::fromVariantMap(params),
+                    [this, id, engine](const QJsonObject &reply) {
+        Job *started = this->job(id);
+        if (!started)
+            return;
+        const QJsonObject error = reply.value(QStringLiteral("error")).toObject();
+        if (!error.isEmpty()) {
+            const QString path = started->path;
+            m_jobs.removeIf([id](const Job &j) { return j.id == id; });
+            jobsUpdated();
+            emit jobRefused(path, error.value(QStringLiteral("message")).toString());
+            return;
+        }
+        started->engineJob = reply.value(QStringLiteral("result")).toObject().value(QStringLiteral("job")).toInt();
+        if (started->state == QStringLiteral("starting"))
+            started->state = QStringLiteral("running");
+        else if (started->stopWanted)
+            engine->request(QStringLiteral("job_stop"), QJsonObject{{"job", started->engineJob}}, nullptr);
+        jobsUpdated();
+    });
+}
+
+void EngineClient::stopJob(int id)
+{
+    Job *job = this->job(id);
+    if (!job || (job->state != QStringLiteral("starting") && job->state != QStringLiteral("running")))
+        return;
+    // A job the engine hasn't numbered yet is stopped as soon as it is.
+    if (job->state == QStringLiteral("starting"))
+        job->stopWanted = true;
+    else if (job->engine)
+        job->engine->request(QStringLiteral("job_stop"), QJsonObject{{"job", job->engineJob}}, nullptr);
+    job->state = QStringLiteral("stopping");
+    jobsUpdated();
+}
+
+void EngineClient::forgetJob(int id)
+{
+    if (m_jobs.removeIf([id](const Job &j) { return j.id == id && j.state == QStringLiteral("finished"); }) > 0)
+        jobsUpdated();
+}
+
+void EngineClient::jobEvent(EngineConnection *engine, const QJsonObject &event)
+{
+    const int number = event.value(QStringLiteral("job")).toInt();
+    const QString kind = event.value(QStringLiteral("event")).toString();
+    for (Job &job : m_jobs) {
+        if (job.engine != engine || job.engineJob != number || job.state == QStringLiteral("finished"))
+            continue;
+        if (kind == QStringLiteral("job_progress")) {
+            job.progress = event.toVariantMap();
+            const QString phase = event.value(QStringLiteral("phase")).toString();
+            if (!phase.isEmpty() && (job.phases.isEmpty() || job.phases.constLast() != phase))
+                job.phases << phase;
+            jobsUpdated();
+        } else {
+            finishJob(job, event.toVariantMap());
+        }
+        return;
+    }
+}
+
+void EngineClient::finishJob(Job &job, const QVariantMap &finished)
+{
+    job.state = QStringLiteral("finished");
+    job.finished = finished;
+    const QVariantMap ended = jobMap(job);
+    jobsUpdated();
+    emit jobEnded(ended);
+}
+
+void EngineClient::endJobs(const QString &message)
+{
+    QList<QVariantMap> ended;
+    for (Job &job : m_jobs) {
+        if (job.state == QStringLiteral("finished"))
+            continue;
+        job.state = QStringLiteral("finished");
+        job.finished = QVariantMap{{QStringLiteral("result"), QStringLiteral("failed")},
+                                   {QStringLiteral("message"), message}};
+        ended << jobMap(job);
+    }
+    if (ended.isEmpty())
+        return;
+    jobsUpdated();
+    for (const QVariantMap &job : std::as_const(ended))
+        emit jobEnded(job);
 }

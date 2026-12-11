@@ -267,6 +267,14 @@ void EngineConnection::handleEvent(const QJsonObject &event)
     } else if (kind == QStringLiteral("message")) {
         AppLog::write(QStringLiteral("%1 message: %2").arg(who, text));
         emit message(text);
+    } else if (kind == QStringLiteral("job_progress")) {
+        emit jobEvent(event);
+    } else if (kind == QStringLiteral("job_finished")) {
+        AppLog::write(QStringLiteral("%1 job %2 finished: %3 %4")
+                          .arg(who, QString::number(event.value(QStringLiteral("job")).toInt()),
+                               event.value(QStringLiteral("result")).toString(),
+                               event.value(QStringLiteral("message")).toString()).trimmed());
+        emit jobEvent(event);
     } else {
         AppLog::debug(QStringLiteral("%1 sent an event Salvor doesn't know: %2").arg(who, kind));
     }

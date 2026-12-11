@@ -1,0 +1,1106 @@
+pragma ComponentBehavior: Bound
+// Deep scan (PhotoRec): what to scan, which file types and where the files go; then
+// the scan's progress, and what it found. The scan runs in the engine as a job, so it
+// carries on while you look at other drives or tabs.
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import Salvor
+
+ColumnLayout {
+    id: deepScan
+    property string path: ""
+    // The open_source reply.
+    property var result: null
+    // The partition chosen on the map (its number in the table), or -1 for none.
+    property int selectedIndex: -1
+    // A feature chosen in search.
+    property string highlight: ""
+    signal select(int index)
+    spacing: 18
+
+    readonly property var source: result ? result.source : null
+    readonly property int sectorSize: source && source.sector_size ? source.sector_size : 512
+
+    // ---- the job for this drive ----------------------------------------------------------
+    readonly property var job: {
+        const jobs = Engine.jobs
+        for (let i = jobs.length - 1; i >= 0; i--) {
+            if (jobs[i].path === path)
+                return jobs[i]
+        }
+        return null
+    }
+    readonly property string view: job === null ? "setup" : (job.state === "finished" ? "finished" : "running")
+    property string refusal: ""
+
+    Connections {
+        target: Engine
+        function onJobRefused(path, message) {
+            if (path === deepScan.path)
+                deepScan.refusal = message
+        }
+    }
+    onPathChanged: refusal = ""
+
+    // ---- what to scan --------------------------------------------------------------------
+    readonly property var parts: result
+        ? result.partitions.filter(p => p.status !== "extended" && p.status !== "extended_in_extended" && p.status !== "deleted")
+        : []
+    readonly property var part: {
+        for (const p of parts) {
+            if (p.index === selectedIndex)
+                return p
+        }
+        return null
+    }
+    readonly property var freeFilesystems: ["fat12", "fat16", "fat32", "exfat", "ntfs", "ext2", "ext3", "ext4"]
+    readonly property bool freeAllowed: part !== null && freeFilesystems.indexOf(part.fs) >= 0
+    property string space: "free"
+    readonly property string spaceUsed: freeAllowed ? space : "whole"
+    // Empty: from the partition's filesystem.
+    property string fsChoice: ""
+    readonly property string filesystem: fsChoice.length > 0 ? fsChoice
+        : (part !== null && /^ext[234]$/.test(part.fs) ? "ext" : "other")
+    property int paranoid: 1
+    property bool keepCorrupted: false
+    property bool lowmem: false
+    readonly property real scanSize: part !== null ? part.size : (source ? source.size : 0)
+
+    onPartChanged: fsChoice = ""
+
+    // Screenshot aids: SALVOR_DEV_DEEPSCAN_FOLDER sets the folder, and
+    // SALVOR_DEV_DEEPSCAN_START=1 starts the scan as soon as it can.
+    property bool devStarted: false
+    Component.onCompleted: {
+        if (Desktop.devOption("deepscan_folder").length > 0)
+            folder = Desktop.devOption("deepscan_folder")
+    }
+    onBlockerChanged: {
+        if (Desktop.devOption("deepscan_start") === "1" && !devStarted && blocker.length === 0 && view === "setup" && result !== null) {
+            devStarted = true
+            start()
+        }
+    }
+
+    // ---- where the files go ----------------------------------------------------------------
+    property string folder: AppSettings.recoveryFolder
+    // Bumped to look at the folder again (free space changes).
+    property int folderLook: 0
+    readonly property var folderInfo: folderLook >= 0 && folder.length > 0 ? Desktop.folderInfo(folder, path) : null
+    readonly property string folderProblem: folderInfo && folderInfo.problem ? folderInfo.problem : ""
+
+    readonly property string blocker: {
+        if (Engine.state !== Engine.Ready)
+            return qsTr("Salvor's engine isn't running.")
+        if (Engine.formats.length === 0)
+            return qsTr("Waiting for PhotoRec's list of file types.")
+        if (types.count === 0)
+            return qsTr("Choose at least one file type.")
+        if (folder.length === 0)
+            return qsTr("Choose a folder for the recovered files.")
+        if (folderProblem.length > 0)
+            return folderProblem
+        return ""
+    }
+
+    function partName(p) {
+        const name = Theme.partitionName(deepScan.path, p.index)
+        return name.length > 0 ? name : qsTr("Partition")
+    }
+    function partText(p) {
+        const bits = [p.fs_name || p.fs]
+        if (p.label)
+            bits.push(p.label)
+        bits.push(Theme.bytes(p.size))
+        return bits.join(" · ")
+    }
+    // What a job scanned, in a few words.
+    function scopeText(params) {
+        if (!params || !params.partition)
+            return qsTr("Whole drive")
+        for (const p of deepScan.parts) {
+            if (p.start === params.partition.start)
+                return partName(p) + " · " + (p.fs_name || p.fs)
+        }
+        return qsTr("Partition at sector %1").arg(Theme.grouped(params.partition.start))
+    }
+
+    function start() {
+        refusal = ""
+        folderLook++
+        if (blocker.length > 0)
+            return
+        AppSettings.recoveryFolder = folder
+        Engine.startDeepScan({
+            path: deepScan.path,
+            partition: part !== null ? { start: part.start, size: part.size } : null,
+            destination: folder,
+            space: spaceUsed,
+            filesystem: filesystem,
+            paranoid: paranoid,
+            keep_corrupted: keepCorrupted,
+            lowmem: lowmem,
+            formats: types.chosenIndexes()
+        })
+    }
+
+    // 18 min 04 s, 1 h 05 min, 42 s.
+    function duration(seconds) {
+        const s = Math.max(0, Math.round(seconds))
+        if (s < 60)
+            return qsTr("%1 s").arg(s)
+        const m = Math.floor(s / 60)
+        if (m < 60)
+            return qsTr("%1 min %2 s").arg(m).arg(String(s % 60).padStart(2, "0"))
+        return qsTr("%1 h %2 min").arg(Math.floor(m / 60)).arg(String(m % 60).padStart(2, "0"))
+    }
+    function timeLeft(seconds) {
+        if (seconds === undefined || seconds === null)
+            return "–"
+        if (seconds < 60)
+            return qsTr("under a minute")
+        const m = Math.ceil(seconds / 60)
+        if (m < 90)
+            return qsTr("about %1 min").arg(m)
+        return qsTr("about %1 h %2 min").arg(Math.floor(m / 60)).arg(String(m % 60).padStart(2, "0"))
+    }
+    // What PhotoRec's extension stands for, from its list of formats. PhotoRec renames
+    // some files once it knows more (riff becomes wav or avi; a zip may be a docx).
+    readonly property var renamed: ({
+        wav: qsTr("WAV audio"), avi: qsTr("AVI video"), cdr: qsTr("CorelDRAW drawing"),
+        docx: qsTr("Word document"), xlsx: qsTr("Excel workbook"), pptx: qsTr("PowerPoint presentation"),
+        odt: qsTr("OpenDocument text"), ods: qsTr("OpenDocument spreadsheet"), odp: qsTr("OpenDocument presentation"),
+        odg: qsTr("OpenDocument drawing"), epub: qsTr("EPUB e-book"), jar: qsTr("Java archive"),
+        apk: qsTr("Android app"), xpi: qsTr("Firefox add-on"), kmz: qsTr("Google Earth file"),
+        tif: qsTr("TIFF image"), nef: qsTr("Nikon RAW photo"), cr2: qsTr("Canon RAW photo"),
+        arw: qsTr("Sony RAW photo"), dng: qsTr("DNG RAW photo"), pef: qsTr("Pentax RAW photo"),
+        mp4: qsTr("MP4 video"), m4a: qsTr("MPEG-4 audio"), "3gp": qsTr("3GP video"), mkv: qsTr("Matroska video"),
+        webm: qsTr("WebM video"), html: qsTr("Web page"), xml: qsTr("XML file"), json: qsTr("JSON file")
+    })
+    function describe(extension) {
+        if (renamed[extension] !== undefined)
+            return renamed[extension]
+        for (const f of Engine.formats) {
+            if (f.extension === extension)
+                return f.description
+        }
+        return ""
+    }
+    function typeRows(types) {
+        if (!types)
+            return []
+        return Object.keys(types).map(k => ({ extension: k, count: types[k] }))
+            .sort((a, b) => b.count - a.count || a.extension.localeCompare(b.extension))
+    }
+
+    // Which section a feature from search lives in.
+    readonly property string marked: {
+        switch (highlight) {
+        case "deep-scan.scope": case "deep-scan.free-or-whole": return "scope"
+        case "deep-scan.ext-mode": return "filesystem"
+        case "deep-scan.file-types": return "types"
+        case "deep-scan.paranoid": case "deep-scan.keep-corrupted": case "deep-scan.low-memory": return "options"
+        case "deep-scan.destination": return "destination"
+        case "deep-scan.start": return "start"
+        default: return ""
+        }
+    }
+
+    // ---- pieces -----------------------------------------------------------------------------
+    component Heading: Text {
+        font.family: Theme.sans
+        font.pixelSize: 15
+        font.weight: Font.DemiBold
+        color: Theme.text
+        Accessible.role: Accessible.Heading
+    }
+    component Note: Text {
+        Layout.fillWidth: true
+        font.family: Theme.sans
+        font.pixelSize: 13
+        color: Theme.text2
+        wrapMode: Text.Wrap
+    }
+    // A section of the setup, with an accent bar when search brought you to it.
+    component Section: ColumnLayout {
+        id: section
+        property string name: ""
+        property string title: ""
+        default property alias content: body.data
+        Layout.fillWidth: true
+        spacing: 8
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Rectangle {
+                visible: deepScan.marked === section.name
+                implicitWidth: 3
+                implicitHeight: 14
+                color: Theme.accent
+            }
+            SectionLabel { text: section.title }
+        }
+        ColumnLayout {
+            id: body
+            Layout.fillWidth: true
+            spacing: 8
+        }
+    }
+    // One stat: a small caps label and a value.
+    component Stat: ColumnLayout {
+        id: stat
+        property string label: ""
+        property string value: ""
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        spacing: 2
+        SectionLabel {
+            text: stat.label
+            font.letterSpacing: 0.6
+        }
+        Text {
+            Layout.fillWidth: true
+            text: stat.value
+            font.family: Theme.mono
+            font.pixelSize: 15
+            color: Theme.text
+            elide: Text.ElideRight
+        }
+    }
+    // A row to choose: a round indicator, a title and a line of detail.
+    component Option: AbstractButton {
+        id: option
+        HandCursor {}
+        property bool current: false
+        property string detail: ""
+        Layout.fillWidth: true
+        hoverEnabled: true
+        padding: 8
+        leftPadding: 12
+        rightPadding: 12
+        Accessible.role: Accessible.RadioButton
+        Accessible.name: text + ", " + detail
+        Accessible.checked: current
+        background: Rectangle {
+            radius: 4
+            color: option.current ? Theme.selected : (option.hovered ? Theme.hover : Theme.field)
+            border.width: option.visualFocus ? 2 : 1
+            border.color: option.visualFocus ? Theme.focus : (option.current ? Theme.buttonLine : Theme.line)
+        }
+        contentItem: RowLayout {
+            spacing: 10
+            Rectangle {
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: 14
+                implicitHeight: 14
+                radius: 7
+                color: Theme.field
+                border.width: 1
+                border.color: option.current ? Theme.text : Theme.buttonLine
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 6
+                    height: 6
+                    radius: 3
+                    color: Theme.text
+                    visible: option.current
+                }
+            }
+            Text {
+                text: option.text
+                font.family: Theme.mono
+                font.pixelSize: 13
+                font.weight: Font.Medium
+                color: Theme.text
+            }
+            Text {
+                Layout.fillWidth: true
+                text: option.detail
+                font.family: Theme.sans
+                font.pixelSize: 13
+                color: Theme.text2
+                elide: Text.ElideRight
+            }
+        }
+    }
+    // Files by type: PhotoRec's extension, what it is, how many.
+    component TypeTable: Rectangle {
+        id: table
+        property var rows: []
+        property string countTitle: qsTr("Files")
+        Layout.fillWidth: true
+        implicitHeight: tableRows.implicitHeight + 2
+        radius: 4
+        color: Theme.field
+        border.width: 1
+        border.color: Theme.line
+        clip: true
+        readonly property int total: rows.reduce((n, r) => n + r.count, 0)
+
+        ColumnLayout {
+            id: tableRows
+            x: 1
+            y: 1
+            width: table.width - 2
+            spacing: 0
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 32
+                color: Theme.tableHead
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 10
+                    SectionLabel { Layout.preferredWidth: 60; text: qsTr("Type"); font.letterSpacing: 0.6 }
+                    SectionLabel { Layout.fillWidth: true; text: qsTr("What it is"); font.letterSpacing: 0.6 }
+                    SectionLabel { text: table.countTitle; font.letterSpacing: 0.6 }
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                Layout.margins: 12
+                visible: table.rows.length === 0
+                text: qsTr("Nothing yet.")
+                font.family: Theme.sans
+                font.pixelSize: 13
+                color: Theme.text2
+            }
+            Repeater {
+                model: table.rows.slice(0, 40)
+                delegate: Rectangle {
+                    id: typeRow
+                    required property var modelData
+                    Layout.fillWidth: true
+                    implicitHeight: 30
+                    color: "transparent"
+                    Rectangle {
+                        anchors.top: parent.top
+                        width: parent.width
+                        height: 1
+                        color: Theme.lineSoft
+                    }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 10
+                        Text {
+                            Layout.preferredWidth: 60
+                            text: typeRow.modelData.extension
+                            font.family: Theme.mono
+                            font.pixelSize: 13
+                            color: Theme.text
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: deepScan.describe(typeRow.modelData.extension)
+                            font.family: Theme.sans
+                            font.pixelSize: 13
+                            color: Theme.text2
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            text: Theme.grouped(typeRow.modelData.count)
+                            font.family: Theme.mono
+                            font.pixelSize: 13
+                            color: Theme.text
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 32
+                visible: table.rows.length > 0
+                color: "transparent"
+                Rectangle {
+                    anchors.top: parent.top
+                    width: parent.width
+                    height: 1
+                    color: Theme.line
+                }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    Text {
+                        Layout.fillWidth: true
+                        text: table.rows.length > 40 ? qsTr("Total (%1 types)").arg(table.rows.length) : qsTr("Total")
+                        font.family: Theme.sans
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        color: Theme.text
+                    }
+                    Text {
+                        text: Theme.grouped(table.total)
+                        font.family: Theme.mono
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        color: Theme.text
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- title ------------------------------------------------------------------------------
+    RowLayout {
+        spacing: 10
+        Text {
+            text: qsTr("Deep scan")
+            font.family: Theme.sans
+            font.pixelSize: 18
+            font.weight: Font.DemiBold
+            color: Theme.text
+            Accessible.role: Accessible.Heading
+        }
+        Tag { text: "PhotoRec" }
+    }
+
+    // =========================================================================================
+    // Setup
+    // =========================================================================================
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.maximumWidth: 900
+        visible: deepScan.view === "setup"
+        spacing: 22
+
+        Note {
+            Layout.topMargin: -12
+            Layout.maximumWidth: 720
+            text: qsTr("Reads every sector and recovers files by what's inside them, even after a format or when the filesystem is damaged. It only reads the drive. The files get new names (the sector each started at) and go into numbered folders in a folder you choose, on another drive.")
+        }
+
+        Section {
+            name: "scope"
+            title: qsTr("What to scan")
+            Repeater {
+                model: deepScan.parts
+                delegate: Option {
+                    required property var modelData
+                    text: deepScan.partName(modelData)
+                    detail: deepScan.partText(modelData)
+                    current: deepScan.part !== null && deepScan.part.index === modelData.index && deepScan.part.start === modelData.start
+                    onClicked: deepScan.select(modelData.index)
+                }
+            }
+            Option {
+                text: qsTr("Whole drive")
+                detail: (deepScan.source ? Theme.bytes(deepScan.source.size) + " · " : "")
+                        + qsTr("every sector, partitions and the gaps between them")
+                current: deepScan.part === null
+                onClicked: deepScan.select(-1)
+            }
+            Note {
+                visible: deepScan.parts.length > 0
+                text: qsTr("You can also pick a partition on the map above.")
+                font.pixelSize: 12
+                color: Theme.text3
+            }
+
+            RowLayout {
+                Layout.topMargin: 6
+                visible: deepScan.part !== null
+                spacing: 14
+                Text {
+                    text: qsTr("Space")
+                    font.family: Theme.sans
+                    font.pixelSize: 14
+                    color: Theme.text
+                }
+                SChoice {
+                    enabled: deepScan.freeAllowed
+                    opacity: enabled ? 1 : 0.5
+                    options: [{ value: "free", label: qsTr("Free space only") },
+                              { value: "whole", label: qsTr("Whole partition") }]
+                    value: deepScan.spaceUsed
+                    onPicked: value => deepScan.space = value
+                }
+            }
+            Note {
+                visible: deepScan.part !== null
+                text: !deepScan.freeAllowed
+                    ? qsTr("Free space only needs a filesystem Salvor can read (FAT, exFAT, NTFS or ext2/3/4), so the whole partition is scanned.")
+                    : deepScan.spaceUsed === "free"
+                        ? qsTr("Only the space the filesystem says is unused: where deleted files were. Faster, and it doesn't bring back files that are still there.")
+                        : qsTr("Every sector of the partition, used or not: for a partition that was formatted or whose filesystem is damaged.")
+            }
+        }
+
+        Section {
+            name: "filesystem"
+            title: qsTr("Filesystem")
+            RowLayout {
+                spacing: 14
+                SChoice {
+                    options: [{ value: "ext", label: "ext2 / ext3 / ext4" }, { value: "other", label: qsTr("Any other") }]
+                    value: deepScan.filesystem
+                    onPicked: value => deepScan.fsChoice = value
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: deepScan.fsChoice.length > 0 ? ""
+                        : deepScan.part !== null ? qsTr("Chosen from the partition's filesystem") : qsTr("For a whole drive, usually Any other")
+                    font.family: Theme.sans
+                    font.pixelSize: 12
+                    color: Theme.text3
+                }
+            }
+            Note {
+                text: qsTr("For ext2/3/4, PhotoRec skips the blocks the filesystem keeps for its own bookkeeping, so files come back in one piece more often.")
+            }
+        }
+
+        Section {
+            name: "types"
+            title: qsTr("File types")
+            DeepScanTypes {
+                id: types
+                Layout.fillWidth: true
+                formats: Engine.formats
+                categories: Engine.formatCategories
+            }
+        }
+
+        Section {
+            name: "options"
+            title: qsTr("Checks")
+            SChoice {
+                options: [{ value: "1", label: qsTr("Check files") },
+                          { value: "2", label: qsTr("Check, and rebuild fragments") },
+                          { value: "0", label: qsTr("Don't check") }]
+                value: String(deepScan.paranoid)
+                onPicked: value => deepScan.paranoid = Number(value)
+            }
+            Note {
+                text: deepScan.paranoid === 1 ? qsTr("Each file is checked as it's found, and files that are clearly broken are left out. PhotoRec calls this Paranoid.")
+                    : deepScan.paranoid === 2 ? qsTr("Also tries to put fragmented files (mostly photos) back together, a block at a time. Much slower; PhotoRec calls this brute force.")
+                    : qsTr("Every file found is kept, broken or not. Faster, with more files that won't open.")
+            }
+            SCheck {
+                Layout.topMargin: 4
+                text: qsTr("Keep partly recovered files")
+                description: qsTr("Files that fail the checks are kept too, with names starting with b. Worth it when part of a file is better than none.")
+                checked: deepScan.keepCorrupted
+                onToggled: deepScan.keepCorrupted = checked
+            }
+            RowLayout {
+                visible: AppSettings.expertMode
+                spacing: 10
+                SCheck {
+                    text: qsTr("Use less memory")
+                    description: qsTr("For very large drives on a computer short of memory. Slower.")
+                    checked: deepScan.lowmem
+                    onToggled: deepScan.lowmem = checked
+                }
+                Tag {
+                    Layout.alignment: Qt.AlignTop
+                    text: qsTr("Expert")
+                }
+            }
+        }
+
+        Section {
+            name: "destination"
+            title: qsTr("Save recovered files to")
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    radius: 4
+                    color: Theme.field
+                    border.width: 1
+                    border.color: deepScan.folderProblem.length > 0 ? Theme.warn : Theme.inputLine
+                    Text {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        verticalAlignment: Text.AlignVCenter
+                        text: deepScan.folder.length > 0 ? deepScan.folder : qsTr("No folder chosen")
+                        font.family: deepScan.folder.length > 0 ? Theme.mono : Theme.sans
+                        font.pixelSize: 13
+                        color: deepScan.folder.length > 0 ? Theme.text : Theme.text3
+                        elide: Text.ElideMiddle
+                    }
+                }
+                SButton {
+                    text: qsTr("Choose folder…")
+                    onClicked: folderDialog.open()
+                }
+            }
+            RowLayout {
+                visible: deepScan.folderInfo !== null
+                spacing: 8
+                Led {
+                    Layout.alignment: Qt.AlignVCenter
+                    color: deepScan.folderProblem.length > 0 ? Theme.warn : Theme.ok
+                    glow: false
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: {
+                        const info = deepScan.folderInfo
+                        if (!info)
+                            return ""
+                        if (deepScan.folderProblem.length > 0)
+                            return deepScan.folderProblem
+                        const name = info.volume ? info.volume + " · " : ""
+                        return name + qsTr("%1 free").arg(Theme.bytes(info.free))
+                    }
+                    font.family: Theme.sans
+                    font.pixelSize: 13
+                    color: deepScan.folderProblem.length > 0 ? Theme.text : Theme.text2
+                    wrapMode: Text.Wrap
+                }
+            }
+            Note {
+                visible: deepScan.folderInfo !== null && deepScan.folderProblem.length === 0 && deepScan.folderInfo.free < deepScan.scanSize
+                text: qsTr("There's less room there than the %1 being scanned. If the folder fills up, the scan stops and keeps what it found.").arg(Theme.bytes(deepScan.scanSize))
+            }
+            Note {
+                text: qsTr("Salvor makes recup_dir.1, recup_dir.2 and so on inside it, 500 files to a folder, with PhotoRec's log and report beside them.")
+                font.pixelSize: 12
+                color: Theme.text3
+            }
+        }
+
+        Callout {
+            Layout.fillWidth: true
+            visible: deepScan.refusal.length > 0
+            tone: "warn"
+            title: qsTr("The scan didn't start")
+            text: deepScan.refusal
+        }
+
+        RowLayout {
+            spacing: 14
+            Rectangle {
+                visible: deepScan.marked === "start"
+                implicitWidth: 3
+                implicitHeight: 30
+                color: Theme.accent
+            }
+            SButton {
+                text: qsTr("Start deep scan")
+                font.pixelSize: 14
+                font.weight: Font.Medium
+                enabled: deepScan.blocker.length === 0
+                onClicked: deepScan.start()
+            }
+            Text {
+                Layout.fillWidth: true
+                text: deepScan.blocker.length > 0 ? deepScan.blocker
+                    : qsTr("Scans %1 of %2. It keeps running while you look at other drives.")
+                        .arg(Theme.bytes(deepScan.scanSize)).arg(deepScan.part !== null ? deepScan.partName(deepScan.part) : qsTr("the whole drive"))
+                font.family: Theme.sans
+                font.pixelSize: 13
+                color: Theme.text2
+                wrapMode: Text.Wrap
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: 10
+            spacing: 10
+            visible: coming.features.length > 0
+            SectionLabel { text: qsTr("Coming to this tab") }
+            ComingTab {
+                id: coming
+                Layout.fillWidth: true
+                intro: false
+                onlyPlanned: true
+                tab: Theme.tab("deep-scan")
+                highlight: deepScan.highlight
+            }
+        }
+    }
+
+    FolderDialog {
+        id: folderDialog
+        title: qsTr("Where should the recovered files go?")
+        currentFolder: Desktop.fileUrl(deepScan.folder.length > 0 ? deepScan.folder : Desktop.homeFolder())
+        onAccepted: {
+            deepScan.folder = Desktop.localPath(selectedFolder)
+            deepScan.folderLook++
+        }
+    }
+
+    // =========================================================================================
+    // Running
+    // =========================================================================================
+    GridLayout {
+        id: runningView
+        Layout.fillWidth: true
+        visible: deepScan.view === "running"
+        columns: deepScan.width > 1000 ? 2 : 1
+        columnSpacing: 28
+        rowSpacing: 24
+
+        ColumnLayout {
+            id: running
+            Layout.alignment: Qt.AlignTop
+            Layout.fillWidth: true
+            spacing: 14
+            readonly property var progress: deepScan.job && deepScan.job.progress ? deepScan.job.progress : ({})
+            readonly property var params: deepScan.job ? deepScan.job.params : ({})
+            readonly property real percent: progress.total > 0 ? Math.min(100, progress.done / progress.total * 100) : 0
+            readonly property string phase: progress.phase || ""
+
+            Note {
+                Layout.topMargin: -8
+                text: {
+                    const p = running.params
+                    const bits = [deepScan.scopeText(p)]
+                    bits.push(p.space === "free" ? qsTr("free space only") : (p.partition ? qsTr("whole partition") : ""))
+                    bits.push(p.formats ? qsTr("%1 file types").arg(p.formats.length) : "")
+                    bits.push(p.paranoid === 2 ? qsTr("checks and brute force") : (p.paranoid === 1 ? qsTr("checks on") : qsTr("no checks")))
+                    return bits.filter(b => b.length > 0).join(" · ")
+                }
+            }
+
+            // The passes, in order.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Repeater {
+                    model: [
+                        { id: "blocksize", title: qsTr("Block size"), wanted: true },
+                        { id: "main", title: qsTr("Main pass"), wanted: true },
+                        { id: "bruteforce", title: qsTr("Brute force"), wanted: running.params.paranoid === 2 },
+                        { id: "keep_corrupted", title: qsTr("Partly recovered"), wanted: running.params.keep_corrupted === true }
+                    ]
+                    delegate: Rectangle {
+                        id: step
+                        required property var modelData
+                        required property int index
+                        readonly property bool current: running.phase === modelData.id
+                        readonly property bool seen: deepScan.job !== null && deepScan.job.phases.indexOf(modelData.id) >= 0
+                        readonly property string label: current ? (deepScan.job.state === "stopping" ? qsTr("Stopping…") : qsTr("Running"))
+                            : seen ? qsTr("Done")
+                            : !modelData.wanted ? qsTr("Off")
+                            : modelData.id === "blocksize" && running.phase.length > 0 ? qsTr("Not needed")
+                            : qsTr("Waiting")
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        implicitHeight: stepText.implicitHeight + 16
+                        radius: 4
+                        color: current ? Theme.warnWash : "transparent"
+                        border.width: 1
+                        border.color: current ? Theme.warn : Theme.line
+                        ColumnLayout {
+                            id: stepText
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 2
+                            SectionLabel {
+                                Layout.fillWidth: true
+                                text: (step.index + 1) + " · " + step.modelData.title
+                                color: step.current ? Theme.text : Theme.text3
+                                elide: Text.ElideRight
+                            }
+                            RowLayout {
+                                spacing: 6
+                                Led {
+                                    visible: step.current || step.seen
+                                    color: step.current ? Theme.warn : Theme.ok
+                                    glow: false
+                                    implicitWidth: 7
+                                    implicitHeight: 7
+                                }
+                                Text {
+                                    text: step.label
+                                    font.family: Theme.sans
+                                    font.pixelSize: 13
+                                    color: step.current || step.seen ? Theme.text : Theme.text2
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.topMargin: 4
+                spacing: 16
+                Text {
+                    text: deepScan.job && deepScan.job.state === "starting" ? "–" : Math.floor(running.percent) + "%"
+                    font.family: Theme.mono
+                    font.pixelSize: 44
+                    font.weight: Font.Medium
+                    color: Theme.text
+                }
+                Text {
+                    Layout.alignment: Qt.AlignBottom
+                    Layout.bottomMargin: 6
+                    Layout.fillWidth: true
+                    text: running.progress.total > 0
+                        ? qsTr("sector %1 of %2").arg(Theme.grouped(running.progress.done / deepScan.sectorSize))
+                              .arg(Theme.grouped(running.progress.total / deepScan.sectorSize))
+                        : (deepScan.job && deepScan.job.state === "starting" ? qsTr("Starting PhotoRec…") : qsTr("Opening the drive…"))
+                    font.family: Theme.mono
+                    font.pixelSize: 13
+                    color: Theme.text2
+                    elide: Text.ElideRight
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 8
+                radius: 2
+                color: Theme.hover
+                Accessible.role: Accessible.ProgressBar
+                Accessible.name: qsTr("Scan progress")
+                Accessible.description: Math.floor(running.percent) + "%"
+                Rectangle {
+                    width: parent.width * running.percent / 100
+                    height: parent.height
+                    radius: 2
+                    color: Theme.accent
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                spacing: 12
+                Stat { label: qsTr("Elapsed"); value: running.progress.elapsed !== undefined ? deepScan.duration(running.progress.elapsed) : "–" }
+                Stat { label: qsTr("Time left"); value: running.phase === "bruteforce" ? qsTr("can't tell") : deepScan.timeLeft(running.progress.eta) }
+                Stat {
+                    label: running.phase === "blocksize" ? qsTr("Headers seen") : qsTr("Files found")
+                    value: running.progress.files !== undefined ? Theme.grouped(running.progress.files) : "–"
+                }
+            }
+            Note {
+                visible: running.phase === "blocksize"
+                text: qsTr("First PhotoRec reads the start of the scan to learn the filesystem's block size. It saves nothing in this pass; the main pass starts again from the beginning.")
+            }
+            Note {
+                visible: running.phase === "bruteforce"
+                text: qsTr("Brute force tries the blocks after each damaged file one at a time, so the position moves back and forth.")
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                implicitHeight: saving.implicitHeight + 22
+                radius: 4
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.line
+                RowLayout {
+                    id: saving
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    spacing: 12
+                    Text {
+                        text: qsTr("Saving to")
+                        font.family: Theme.sans
+                        font.pixelSize: 13
+                        color: Theme.text2
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: running.params.destination || ""
+                        font.family: Theme.mono
+                        font.pixelSize: 13
+                        color: Theme.text
+                        elide: Text.ElideMiddle
+                    }
+                    SButton {
+                        text: qsTr("Open folder")
+                        onClicked: Desktop.openFolder(running.params.destination)
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.topMargin: 4
+                spacing: 14
+                SButton {
+                    text: deepScan.job && deepScan.job.state === "stopping" ? qsTr("Stopping…") : qsTr("Stop scan")
+                    font.pixelSize: 14
+                    enabled: deepScan.job !== null && (deepScan.job.state === "running" || deepScan.job.state === "starting")
+                    onClicked: Engine.stopJob(deepScan.job.id)
+                }
+                Note {
+                    text: deepScan.job && deepScan.job.state === "stopping"
+                        ? qsTr("PhotoRec is finishing the block it's on and noting where it stopped.")
+                        : qsTr("The files found so far stay in the folder.")
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.alignment: Qt.AlignTop
+            Layout.fillWidth: runningView.columns === 1
+            Layout.preferredWidth: 340
+            spacing: 10
+            Heading { text: qsTr("Found so far") }
+            TypeTable { rows: deepScan.typeRows(running.progress.types) }
+            Note {
+                text: qsTr("By PhotoRec's own type names: riff is a WAV, AVI or CDR file, for example. Files keep a name made from the sector they started at.")
+                font.pixelSize: 12
+                color: Theme.text3
+            }
+        }
+    }
+
+    // =========================================================================================
+    // Finished
+    // =========================================================================================
+    GridLayout {
+        id: finishedView
+        Layout.fillWidth: true
+        visible: deepScan.view === "finished"
+        columns: deepScan.width > 1000 ? 2 : 1
+        columnSpacing: 28
+        rowSpacing: 24
+
+        readonly property var done: deepScan.job && deepScan.job.finished ? deepScan.job.finished : ({})
+        readonly property string outcome: done.result || ""
+        readonly property int files: done.files || 0
+
+        ColumnLayout {
+            Layout.alignment: Qt.AlignTop
+            Layout.fillWidth: true
+            spacing: 16
+
+            Callout {
+                Layout.fillWidth: true
+                tone: finishedView.outcome === "completed" ? "ok" : (finishedView.outcome === "stopped" ? "info" : "warn")
+                title: {
+                    switch (finishedView.outcome) {
+                    case "completed":
+                        return finishedView.files === 0 ? qsTr("Scan finished: no files found")
+                            : finishedView.files === 1 ? qsTr("Scan finished: 1 file recovered")
+                            : qsTr("Scan finished: %1 files recovered").arg(Theme.grouped(finishedView.files))
+                    case "stopped": return qsTr("Scan stopped")
+                    case "no_space": return qsTr("The folder filled up")
+                    case "cannot_write": return qsTr("Salvor couldn't save files there")
+                    default: return qsTr("The scan didn't finish")
+                    }
+                }
+                text: {
+                    const d = finishedView.done
+                    if (d.message)
+                        return d.message
+                    if (finishedView.outcome === "stopped")
+                        return finishedView.files === 1 ? qsTr("The file it found is in the folder.")
+                            : qsTr("The %1 files it found are in the folder.").arg(Theme.grouped(finishedView.files))
+                    if (finishedView.files === 0)
+                        return qsTr("PhotoRec read everything it was asked to and found no files of the chosen types. Try the whole partition or the whole drive, or more file types.")
+                    return qsTr("Open the folder to see them. Photos and documents are easiest to sort by type or date.")
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: finishedView.done.files !== undefined
+                spacing: 12
+                Stat { label: qsTr("Files"); value: Theme.grouped(finishedView.files) }
+                Stat { label: qsTr("Size"); value: Theme.bytes(finishedView.done.bytes || 0) }
+                Stat { label: qsTr("Time"); value: deepScan.duration(finishedView.done.elapsed || 0) }
+                Stat {
+                    label: qsTr("Folders")
+                    value: {
+                        const d = finishedView.done
+                        if (!d.first_folder)
+                            return "–"
+                        return d.first_folder === d.last_folder ? "recup_dir." + d.first_folder
+                            : "recup_dir." + d.first_folder + " – " + d.last_folder
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                visible: (finishedView.done.destination || "").length > 0
+                implicitHeight: folderRow.implicitHeight + 22
+                radius: 4
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.line
+                RowLayout {
+                    id: folderRow
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    spacing: 12
+                    Text {
+                        text: qsTr("Saved in")
+                        font.family: Theme.sans
+                        font.pixelSize: 13
+                        color: Theme.text2
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: finishedView.done.destination || ""
+                        font.family: Theme.mono
+                        font.pixelSize: 13
+                        color: Theme.text
+                        elide: Text.ElideMiddle
+                    }
+                    SButton {
+                        text: qsTr("Open folder")
+                        onClicked: Desktop.openFolder(finishedView.done.destination)
+                    }
+                }
+            }
+
+            Note {
+                visible: finishedView.done.session_saved === true
+                text: qsTr("PhotoRec noted where it stopped (photorec.ses in that folder). Carrying on from there comes to Salvor in a later test build; a new scan starts from the beginning.")
+            }
+
+            RowLayout {
+                spacing: 10
+                SButton {
+                    text: qsTr("New scan")
+                    onClicked: {
+                        deepScan.refusal = ""
+                        Engine.forgetJob(deepScan.job.id)
+                    }
+                }
+                Text {
+                    text: qsTr("Report and log: report.xml and photorec.log, beside the files.")
+                    visible: finishedView.files > 0
+                    font.family: Theme.sans
+                    font.pixelSize: 12
+                    color: Theme.text3
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.alignment: Qt.AlignTop
+            Layout.fillWidth: finishedView.columns === 1
+            Layout.preferredWidth: 340
+            spacing: 10
+            visible: finishedView.files > 0
+            Heading { text: qsTr("Recovered") }
+            TypeTable { rows: deepScan.typeRows(finishedView.done.types) }
+            Note {
+                text: qsTr("By each file's extension. Names are the sector each file started at, the PhotoRec way.")
+                font.pixelSize: 12
+                color: Theme.text3
+            }
+        }
+    }
+}

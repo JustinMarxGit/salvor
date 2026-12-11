@@ -12,9 +12,14 @@ ColumnLayout {
     property var tab: ({})
     // A feature id chosen in search; its row is marked.
     property string highlight: ""
+    // The tab's name, what it does and the "not in this test build" note; a tab that is
+    // partly built shows only the list.
+    property bool intro: true
+    // Only what isn't built yet.
+    property bool onlyPlanned: false
     spacing: 12
 
-    readonly property var allFeatures: tab.place ? SearchIndex.inPlace(tab.place) : []
+    readonly property var allFeatures: tab.place ? SearchIndex.inPlace(tab.place).filter(f => !onlyPlanned || !f.available) : []
     // Expert-only items show with Expert mode on, as their controls will; the one that
     // search brought you to shows either way.
     readonly property var features: allFeatures.filter(f => !f.expert || AppSettings.expertMode || f.id === highlight)
@@ -31,6 +36,7 @@ ColumnLayout {
     }
 
     RowLayout {
+        visible: coming.intro
         spacing: 10
         Text {
             text: coming.tab.title || ""
@@ -49,6 +55,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         Layout.maximumWidth: 720
+        visible: coming.intro
         text: coming.tab.text || ""
         font.family: Theme.sans
         font.pixelSize: 14
@@ -60,6 +67,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.maximumWidth: 720
         Layout.topMargin: 4
+        visible: coming.intro
         tone: "info"
         title: qsTr("Not in this test build yet")
         text: coming.milestone.length > 0
@@ -69,7 +77,7 @@ ColumnLayout {
 
     Rectangle {
         Layout.fillWidth: true
-        Layout.topMargin: 6
+        Layout.topMargin: coming.intro ? 6 : 0
         implicitHeight: list.implicitHeight + 2
         visible: coming.features.length > 0
         radius: 4

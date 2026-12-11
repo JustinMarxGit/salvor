@@ -4,8 +4,10 @@
 #pragma once
 
 #include <QJsonObject>
+#include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
@@ -28,6 +30,16 @@ class EngineClient : public QObject
     Q_PROPERTY(QVariantList drives READ drives NOTIFY sourcesChanged)
     Q_PROPERTY(QVariantList volumes READ volumes NOTIFY sourcesChanged)
     Q_PROPERTY(bool listing READ listing NOTIFY sourcesChanged)
+    // Deep scans this session, oldest first (docs/protocol.md, "Jobs"). Each is a map:
+    // id (the app's number), path, params, state (starting, running, stopping or
+    // finished), progress (the last job_progress), phases (those seen, in order),
+    // finished (the job_finished) and started (ms since the epoch).
+    Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
+    Q_PROPERTY(bool jobRunning READ jobRunning NOTIFY jobsChanged)
+    // PhotoRec's file formats (list_formats), each with its categories; empty until
+    // loadFormats() has an answer.
+    Q_PROPERTY(QVariantList formats READ formats NOTIFY formatsChanged)
+    Q_PROPERTY(QVariantList formatCategories READ formatCategories CONSTANT)
 
 public:
     enum State { Starting, Ready, Failed };
@@ -45,12 +57,23 @@ public:
     QVariantList drives() const { return m_drives; }
     QVariantList volumes() const { return m_volumes; }
     bool listing() const { return m_listing; }
+    QVariantList jobs() const;
+    bool jobRunning() const;
+    QVariantList formats() const { return m_formats; }
+    QVariantList formatCategories() const { return m_formatCategories; }
 
     Q_INVOKABLE void restart();
     Q_INVOKABLE void refreshSources();
     // Answers with sourceOpened or sourceFailed.
     Q_INVOKABLE void openSource(const QString &path);
     Q_INVOKABLE void grantAdmin();
+    Q_INVOKABLE void loadFormats();
+    // Params as for deep_scan. The job appears in jobs at once; if the engine refuses
+    // it, it leaves again and jobRefused says why.
+    Q_INVOKABLE void startDeepScan(const QVariantMap &params);
+    Q_INVOKABLE void stopJob(int id);
+    // Takes a finished job off the list.
+    Q_INVOKABLE void forgetJob(int id);
 
 signals:
     void stateChanged();
@@ -62,9 +85,36 @@ signals:
     void adminFailed(const QString &message);
     // A message from TestDisk, for the Activity panel.
     void engineMessage(const QString &text);
+    void jobsChanged();
+    void formatsChanged();
+    void jobRefused(const QString &path, const QString &message);
+    void jobEnded(const QVariantMap &job);
 
 private:
+    struct Job
+    {
+        int id = 0;
+        int engineJob = 0;  // the engine's number, once it has replied
+        QPointer<EngineConnection> engine;
+        QString path;
+        QVariantMap params;
+        QString state;
+        QVariantMap progress;
+        QStringList phases;
+        QVariantMap finished;
+        qint64 started = 0;
+        bool stopWanted = false;
+    };
+
     QString enginePath() const;
+    void watchJobs(EngineConnection *engine);
+    void jobEvent(EngineConnection *engine, const QJsonObject &event);
+    void finishJob(Job &job, const QVariantMap &finished);
+    // Ends every job still going: the engine they ran on has gone.
+    void endJobs(const QString &message);
+    Job *job(int id);
+    static QVariantMap jobMap(const Job &job);
+    void jobsUpdated();
     EngineConnection *connectEngine(int mode);
     void hello(EngineConnection *connection, bool elevated);
     void setState(State state, const QString &problem = {});
@@ -79,4 +129,10 @@ private:
     QVariantMap m_info;
     QVariantList m_drives;
     QVariantList m_volumes;
+    QList<Job> m_jobs;
+    QVariantList m_jobList;  // m_jobs for QML, made again on each change
+    int m_lastJob = 0;
+    QVariantList m_formats;
+    QVariantList m_formatCategories;
+    bool m_loadingFormats = false;
 };

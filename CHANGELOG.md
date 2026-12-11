@@ -5,6 +5,21 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Deep scan** (PhotoRec) works, the first tab beyond Overview. Choose a partition or
+  the whole drive, free space only or all of it, the file types (353, in 16 categories,
+  with a filter), the checks (Paranoid, brute force for fragmented files, keeping partly
+  recovered files) and a folder on another drive. The scan shows each pass, how far it
+  has got, the time left and what it has found so far by type, and keeps running while
+  you look at other drives; the status bar shows it too. Stop keeps what it found. At the
+  end: files, size, the folders they're in, and Open folder.
+- A scan runs in a process of its own: if PhotoRec crashes, Salvor and its engine carry
+  on and say the scan failed. Recovered files belong to you, not root, when Salvor has
+  admin access.
+- Salvor won't save recovered files on the drive being scanned, and it asks before
+  closing while a scan runs. Updates wait until a scan has finished, and Grant admin
+  access waits too (it restarts the engine).
+- Windows: image files over 2 GiB open. The engine was built with 32-bit file offsets
+  there, so a larger image failed to open, or to read past 2 GiB.
 - Settings are remembered after a restart. The theme, what Salvor opens on and Expert mode
   were saved in a group that Qt reads back under another name, so every start went back to
   the defaults. What earlier copies saved is read too.
