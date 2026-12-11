@@ -206,3 +206,20 @@ if(TARGET salvor-engine)
 endif()
 target_link_libraries(tst_formats PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME app-formats COMMAND tst_formats)
+
+# A deep scan through EngineClient and the real engine: jobs, their end, Stop.
+if(TARGET salvor-engine)
+  qt_add_executable(tst_jobs "${PROJECT_SOURCE_DIR}/tests/app/tst_jobs.cpp"
+    src/AppLog.cpp src/AppSettings.cpp src/EngineClient.cpp src/EngineConnection.cpp src/FormatCatalog.cpp)
+  target_include_directories(tst_jobs PRIVATE src)
+  target_compile_definitions(tst_jobs PRIVATE
+    "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\""
+    "SALVOR_ENGINE_RELATIVE_DIR=\".\""
+    "SALVOR_ENGINE_PATH=\"$<TARGET_FILE:salvor-engine>\"")
+  target_link_libraries(tst_jobs PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
+  if(WIN32)
+    target_link_libraries(tst_jobs PRIVATE shell32)
+  endif()
+  add_dependencies(tst_jobs salvor-engine)
+  add_test(NAME app-jobs COMMAND tst_jobs)
+endif()
