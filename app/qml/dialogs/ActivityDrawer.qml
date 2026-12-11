@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
-// Activity: long jobs keep running here while you look at other drives. Until the
-// first jobs arrive (Deep scan, M2) it lists what happened in this session.
+// Activity: long jobs keep running here while you look at other drives (deep scans so
+// far), and what happened in this session is listed under them.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -8,6 +8,9 @@ import Salvor
 
 Drawer {
     id: drawer
+    // A scan's Show was pressed: go to its drive's Deep scan tab.
+    signal showJob(string path)
+    readonly property var running: Engine.jobs.filter(job => job.state !== "finished")
     function note(text) {
         const now = new Date()
         events.insert(0, { time: now.toLocaleTimeString(Qt.locale(), "HH:mm:ss"), text: text })
@@ -80,6 +83,7 @@ Drawer {
             Layout.rightMargin: 24
             Layout.topMargin: 8
             spacing: 6
+            visible: drawer.running.length === 0
             Row {
                 spacing: 8
                 Led {
@@ -97,11 +101,93 @@ Drawer {
             }
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Scans, copies and images will run here while you look at other drives, and stay listed with their logs when they end. A write to a drive gets its Undo button here.")
+                text: qsTr("Deep scans run here while you look at other drives; copies and images will too. When one ends it's noted below. A write to a drive will get its Undo button here.")
                 font.family: Theme.sans
                 font.pixelSize: 13
                 color: Theme.text2
                 wrapMode: Text.Wrap
+            }
+        }
+
+        // Scans still going.
+        Repeater {
+            model: drawer.running
+            delegate: Rectangle {
+                id: job
+                required property var modelData
+                readonly property var progress: modelData.progress || {}
+                Layout.fillWidth: true
+                Layout.leftMargin: 24
+                Layout.rightMargin: 24
+                Layout.topMargin: 8
+                implicitHeight: jobBody.implicitHeight + 20
+                radius: 4
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.warn
+                ColumnLayout {
+                    id: jobBody
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    anchors.leftMargin: 12
+                    spacing: 4
+                    Row {
+                        spacing: 8
+                        Led {
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: Theme.warn
+                            glow: false
+                        }
+                        Text {
+                            text: qsTr("Deep scan · %1").arg(Desktop.fileName(job.modelData.path) || job.modelData.path)
+                            font.family: Theme.sans
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                            color: Theme.text
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: {
+                            const p = job.progress
+                            if (job.modelData.state === "stopping")
+                                return qsTr("Stopping…")
+                            if (!(p.total > 0))
+                                return qsTr("Starting…")
+                            const bits = [Math.floor(p.done / p.total * 100) + "%"]
+                            // The first pass only looks for the block size; it saves nothing.
+                            if (p.phase === "blocksize")
+                                return bits.concat([qsTr("finding the block size")]).join(" · ")
+                            bits.push(p.files === 1 ? qsTr("1 file") : qsTr("%1 files").arg(Theme.grouped(p.files || 0)))
+                            if (p.eta !== undefined && p.phase !== "bruteforce")
+                                bits.push(p.eta < 60 ? qsTr("under a minute left") : qsTr("about %1 min left").arg(Math.ceil(p.eta / 60)))
+                            return bits.join(" · ")
+                        }
+                        font.family: Theme.mono
+                        font.pixelSize: 12
+                        color: Theme.text2
+                        elide: Text.ElideRight
+                    }
+                    Row {
+                        Layout.topMargin: 4
+                        spacing: 8
+                        SButton {
+                            text: qsTr("Show")
+                            onClicked: {
+                                drawer.showJob(job.modelData.path)
+                                drawer.close()
+                            }
+                        }
+                        SButton {
+                            kind: "quiet"
+                            text: qsTr("Stop")
+                            enabled: job.modelData.state === "running" || job.modelData.state === "starting"
+                            onClicked: Engine.stopJob(job.modelData.id)
+                        }
+                    }
+                }
             }
         }
 

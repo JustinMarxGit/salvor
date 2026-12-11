@@ -278,16 +278,19 @@ ApplicationWindow {
         value: Engine.jobRunning
     }
 
+    // A running scan's drive, on its Deep scan tab.
+    function showJob(path) {
+        if (path === window.currentPath && window.view === "source") {
+            window.tab = "deep-scan"
+        } else {
+            window.pendingTab = "deep-scan"
+            window.openSource(path)
+        }
+    }
+
     footer: StatusBar {
         onGrantAdmin: window.grantAdmin()
-        onShowJob: path => {
-            if (path === window.currentPath && window.view === "source") {
-                window.tab = "deep-scan"
-            } else {
-                window.pendingTab = "deep-scan"
-                window.openSource(path)
-            }
-        }
+        onShowJob: path => window.showJob(path)
     }
 
     // Closing while a scan runs: the engine stops it (PhotoRec notes where), so ask.
@@ -420,6 +423,7 @@ ApplicationWindow {
     SettingsDialog { id: settingsDialog }
     ActivityDrawer {
         id: activityDrawer
+        onShowJob: path => window.showJob(path)
         y: window.header.height
         height: window.height - window.header.height - window.footer.height
     }
