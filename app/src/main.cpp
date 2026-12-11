@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Salvor: data recovery built on TestDisk and PhotoRec.
 #include "AppLog.h"
+#include "ButtonKeys.h"
 #include "Desktop.h"
 #include "EngineClient.h"
 #include "UpdateHealth.h"
@@ -29,6 +30,8 @@ int main(int argc, char *argv[])
 #endif
 
     QGuiApplication app(argc, argv);
+    // Enter presses the focused button, as Space does.
+    app.installEventFilter(new ButtonKeys(&app));
     QGuiApplication::setOrganizationName(QStringLiteral("Salvor"));
     QGuiApplication::setApplicationName(QStringLiteral("Salvor"));
     QGuiApplication::setApplicationVersion(QStringLiteral(SALVOR_VERSION));

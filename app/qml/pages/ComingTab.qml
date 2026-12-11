@@ -14,9 +14,13 @@ ColumnLayout {
     property string highlight: ""
     spacing: 12
 
-    readonly property var features: tab.place ? SearchIndex.inPlace(tab.place) : []
+    readonly property var allFeatures: tab.place ? SearchIndex.inPlace(tab.place) : []
+    // Expert-only items show with Expert mode on, as their controls will; the one that
+    // search brought you to shows either way.
+    readonly property var features: allFeatures.filter(f => !f.expert || AppSettings.expertMode || f.id === highlight)
+    readonly property int hiddenExpert: allFeatures.length - features.length
     readonly property string milestone: {
-        const planned = features.filter(f => !f.available && f.milestone.startsWith("M")).map(f => f.milestone).sort()
+        const planned = allFeatures.filter(f => !f.available && f.milestone.startsWith("M")).map(f => f.milestone).sort()
         return planned.length > 0 ? planned[0] : ""
     }
 
@@ -165,6 +169,24 @@ ColumnLayout {
                     }
                 }
             }
+        }
+    }
+
+    RowLayout {
+        visible: coming.hiddenExpert > 0
+        spacing: 10
+        Text {
+            text: coming.hiddenExpert === 1 ? qsTr("1 more item is for Expert mode.")
+                                            : qsTr("%1 more items are for Expert mode.").arg(coming.hiddenExpert)
+            font.family: Theme.sans
+            font.pixelSize: 13
+            color: Theme.text2
+        }
+        SButton {
+            kind: "link"
+            text: qsTr("Turn on Expert mode")
+            font.pixelSize: 13
+            onClicked: AppSettings.expertMode = true
         }
     }
 }

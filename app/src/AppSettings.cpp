@@ -20,7 +20,12 @@ constexpr int kRecentImages = 8;
 
 } // namespace
 
-AppSettings::AppSettings(QObject *parent) : QObject(parent), m_settings(openSettings())
+AppSettings::AppSettings(QObject *parent) : AppSettings(openSettings(), parent)
+{
+}
+
+AppSettings::AppSettings(std::unique_ptr<QSettings> settings, QObject *parent)
+    : QObject(parent), m_settings(std::move(settings))
 {
     AppLog::setDebug(debugLog());
 }
@@ -57,36 +62,36 @@ QString AppSettings::installRoot()
 
 QString AppSettings::theme() const
 {
-    const QString value = m_settings->value(QStringLiteral("general/theme")).toString();
+    const QString value = m_settings->value(QStringLiteral("General/theme")).toString();
     return kThemes.contains(value) ? value : QStringLiteral("system");
 }
 
 void AppSettings::setTheme(const QString &theme)
 {
     if (kThemes.contains(theme))
-        set(QStringLiteral("general/theme"), theme);
+        set(QStringLiteral("General/theme"), theme);
 }
 
 QString AppSettings::startScreen() const
 {
-    const QString value = m_settings->value(QStringLiteral("general/startScreen")).toString();
+    const QString value = m_settings->value(QStringLiteral("General/startScreen")).toString();
     return kStartScreens.contains(value) ? value : QStringLiteral("guided");
 }
 
 void AppSettings::setStartScreen(const QString &screen)
 {
     if (kStartScreens.contains(screen))
-        set(QStringLiteral("general/startScreen"), screen);
+        set(QStringLiteral("General/startScreen"), screen);
 }
 
 bool AppSettings::expertMode() const
 {
-    return m_settings->value(QStringLiteral("general/expertMode"), false).toBool();
+    return m_settings->value(QStringLiteral("General/expertMode"), false).toBool();
 }
 
 void AppSettings::setExpertMode(bool on)
 {
-    set(QStringLiteral("general/expertMode"), on);
+    set(QStringLiteral("General/expertMode"), on);
 }
 
 bool AppSettings::debugLog() const

@@ -67,6 +67,7 @@ Rectangle {
 
         AbstractButton {
             id: expert
+            HandCursor {}
             hoverEnabled: true
             checkable: true
             checked: AppSettings.expertMode

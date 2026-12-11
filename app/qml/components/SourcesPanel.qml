@@ -164,6 +164,7 @@ Rectangle {
 
             AbstractButton {
                 id: openImageButton
+                HandCursor {}
                 Layout.fillWidth: true
                 Layout.leftMargin: 12
                 Layout.rightMargin: 12

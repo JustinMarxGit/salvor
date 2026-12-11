@@ -5,6 +5,16 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- Settings are remembered after a restart. The theme, what Salvor opens on and Expert mode
+  were saved in a group that Qt reads back under another name, so every start went back to
+  the defaults. What earlier copies saved is read too.
+- Everything you can click shows the pointing-hand cursor.
+- Enter presses the button, check box or switch you've moved to with Tab, as Space does.
+- Expert mode changes what you see: the tabs that aren't built yet list their expert-only
+  items only while it's on, and say how many are hidden.
+- On the Releases channel, which has nothing released yet, Check now says so, instead of
+  "Couldn't reach the update server".
+
 ## 0.1.0-test.3 (2026-12-11)
 
 - Grant admin access works from the AppImage. After the password was accepted, the AppImage

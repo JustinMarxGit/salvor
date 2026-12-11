@@ -17,6 +17,7 @@ Row {
         model: choice.options
         delegate: AbstractButton {
             id: option
+            HandCursor {}
             required property var modelData
             required property int index
             readonly property bool current: choice.value === modelData.value

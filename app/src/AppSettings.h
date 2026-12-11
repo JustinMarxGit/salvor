@@ -24,7 +24,11 @@ class AppSettings : public QObject
     Q_PROPERTY(QString logFile READ logFile CONSTANT)
 
 public:
+    // Keys are "Group/name". Not "general": QSettings writes that group as [%General] in
+    // an INI file and reads it back as "General", so it would be lost on restart.
     explicit AppSettings(QObject *parent = nullptr);
+    // Tests give their own store.
+    explicit AppSettings(std::unique_ptr<QSettings> settings, QObject *parent = nullptr);
 
     // A salvor.ini beside the program makes this a portable copy: settings and logs
     // stay beside it, so a USB stick carries everything.

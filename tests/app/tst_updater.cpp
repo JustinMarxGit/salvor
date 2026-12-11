@@ -451,8 +451,14 @@ private slots:
     void updaterChecks()
     {
         FakeRelease release;
-        release.publish("stable", "0.1.0", "same");
         Updater updater(release.setup("0.1.0"));
+        // No feed yet on the channel: nothing released, which isn't a failed check.
+        updater.check();
+        QTRY_COMPARE(updater.state(), Updater::UpToDate);
+        QVERIFY2(updater.problem().contains(QStringLiteral("Nothing has been released")), qPrintable(updater.problem()));
+        QVERIFY(!updater.attention());
+
+        release.publish("stable", "0.1.0", "same");
         updater.check();
         QTRY_COMPARE(updater.state(), Updater::UpToDate);
         QVERIFY(updater.lastChecked().isValid());

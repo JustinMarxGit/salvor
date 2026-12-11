@@ -27,6 +27,7 @@ Popup {
 
     component MenuRow: AbstractButton {
         id: entry
+        HandCursor {}
         property string note: ""
         Layout.fillWidth: true
         hoverEnabled: true

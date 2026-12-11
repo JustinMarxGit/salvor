@@ -5,6 +5,7 @@ import Salvor
 
 CheckBox {
     id: box
+    HandCursor {}
     property string description: ""
     property color ink: Theme.text
     // Where the label and explanation wrap.

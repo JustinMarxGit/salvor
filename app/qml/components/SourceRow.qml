@@ -6,6 +6,7 @@ import Salvor
 
 AbstractButton {
     id: row
+    HandCursor {}
     property string title: ""
     property string subtitle: ""
     property bool system: false

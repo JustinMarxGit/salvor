@@ -44,6 +44,7 @@ Rectangle {
 
         AbstractButton {
             id: homeButton
+            HandCursor {}
             Layout.minimumWidth: 140
             implicitHeight: 34
             hoverEnabled: true
@@ -172,6 +173,7 @@ Rectangle {
                         Accessible.name: qsTr("Search results")
                         delegate: ItemDelegate {
                             id: row
+                            HandCursor {}
                             required property var modelData
                             required property int index
                             width: ListView.view.width

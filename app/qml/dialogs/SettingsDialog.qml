@@ -135,6 +135,7 @@ Popup {
                     model: dialog.categories
                     delegate: AbstractButton {
                         id: categoryButton
+                        HandCursor {}
                         required property var modelData
                         required property int index
                         readonly property bool current: dialog.index === index
@@ -208,6 +209,7 @@ Popup {
                 }
                 AbstractButton {
                     id: closeButton
+                    HandCursor {}
                     implicitWidth: 34
                     implicitHeight: 34
                     hoverEnabled: true
@@ -277,7 +279,7 @@ Popup {
                             checked: AppSettings.expertMode
                             onToggled: AppSettings.expertMode = checked
                             text: qsTr("Show expert controls")
-                            description: qsTr("TestDisk's Expert mode. Expert-only controls appear in place, tagged Expert. The same switch is in the status bar.")
+                            description: qsTr("TestDisk's Expert mode. Expert-only controls appear in place, tagged Expert; until they arrive, the lists on the tabs that aren't built yet show them. The same switch is in the status bar.")
                         }
                         Item { implicitHeight: 24 }
                     }

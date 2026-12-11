@@ -51,6 +51,7 @@ qt_add_executable(salvor WIN32
   src/main.cpp
   src/AppLog.cpp src/AppLog.h
   src/AppSettings.cpp src/AppSettings.h
+  src/ButtonKeys.cpp src/ButtonKeys.h
   src/Desktop.cpp src/Desktop.h
   src/EngineClient.cpp src/EngineClient.h
   src/EngineConnection.cpp src/EngineConnection.h
@@ -85,6 +86,7 @@ qt_add_qml_module(salvor
     qml/Theme.qml
     qml/components/Callout.qml
     qml/components/Glyph.qml
+    qml/components/HandCursor.qml
     qml/components/HelpMenu.qml
     qml/components/Led.qml
     qml/components/Logo.qml
@@ -176,3 +178,16 @@ if(WIN32)
   add_dependencies(tst_updater salvor-launcher)
 endif()
 add_test(NAME app-updater COMMAND tst_updater)
+
+# Settings come back after a restart.
+qt_add_executable(tst_settings "${PROJECT_SOURCE_DIR}/tests/app/tst_settings.cpp" src/AppLog.cpp src/AppSettings.cpp)
+target_include_directories(tst_settings PRIVATE src)
+target_link_libraries(tst_settings PRIVATE Qt6::Qml Qt6::Test)
+add_test(NAME app-settings COMMAND tst_settings)
+
+# Enter presses the focused button, as Space does.
+qt_add_executable(tst_buttonkeys "${PROJECT_SOURCE_DIR}/tests/app/tst_buttonkeys.cpp" src/ButtonKeys.cpp src/ButtonKeys.h)
+target_include_directories(tst_buttonkeys PRIVATE src)
+target_link_libraries(tst_buttonkeys PRIVATE Qt6::Quick Qt6::Qml Qt6::Test)
+add_test(NAME app-buttonkeys COMMAND tst_buttonkeys)
+set_tests_properties(app-buttonkeys PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

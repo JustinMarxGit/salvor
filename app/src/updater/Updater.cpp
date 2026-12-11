@@ -374,6 +374,16 @@ void Updater::feedArrived(QNetworkReply *reply)
     if (reply != m_reply)
         return;
     m_reply = nullptr;
+    // No feed for the channel: nothing has been released on it yet (Releases, before the
+    // first release). The server was reached, so it isn't a failed check.
+    if (reply->error() == QNetworkReply::ContentNotFoundError) {
+        m_feed.reset();
+        m_settings->setValue(keyFor("lastChecked"), QDateTime::currentDateTimeUtc());
+        setState(UpToDate, channel() == QStringLiteral("stable")
+                               ? tr("Nothing has been released on this channel yet: so far there are only test builds.")
+                               : tr("Nothing has been released on this channel yet."));
+        return;
+    }
     if (reply->error() != QNetworkReply::NoError) {
         setState(Failed, tr("Couldn't reach the update server: %1").arg(reply->errorString()));
         return;

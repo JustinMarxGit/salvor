@@ -7,6 +7,7 @@ import Salvor
 
 AbstractButton {
     id: control
+    HandCursor {}
     property string kind: "default"
     property bool busy: false
     font.family: Theme.sans

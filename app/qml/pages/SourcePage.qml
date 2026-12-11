@@ -30,6 +30,7 @@ Rectangle {
 
     component PageTab: AbstractButton {
         id: tabButton
+        HandCursor {}
         property var entry: ({})
         readonly property bool current: page.tab === entry.id
         hoverEnabled: true

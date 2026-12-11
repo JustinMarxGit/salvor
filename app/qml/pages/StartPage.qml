@@ -84,6 +84,7 @@ Rectangle {
                     spacing: 0
                     AbstractButton {
                         id: rowButton
+                        HandCursor {}
                         Layout.fillWidth: true
                         hoverEnabled: true
                         padding: 16

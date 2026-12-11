@@ -292,6 +292,7 @@ ColumnLayout {
                                 id: rowArea
                                 anchors.fill: parent
                                 hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
                                 onClicked: overview.select(partRow.modelData.index)
                                 ToolTip.visible: containsMouse && (partRow.modelData.info || "").length > 0
                                 ToolTip.delay: 600

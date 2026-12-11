@@ -51,6 +51,7 @@ Drawer {
             }
             AbstractButton {
                 id: closeButton
+                HandCursor {}
                 implicitWidth: 34
                 implicitHeight: 34
                 hoverEnabled: true
