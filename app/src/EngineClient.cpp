@@ -261,6 +261,9 @@ QVariantMap EngineClient::jobMap(const Job &job)
                        {QStringLiteral("progress"), job.progress},
                        {QStringLiteral("phases"), job.phases},
                        {QStringLiteral("finished"), job.finished},
+                       {QStringLiteral("map"), job.map},
+                       {QStringLiteral("mapTypes"), job.mapTypes},
+                       {QStringLiteral("newest"), job.newest},
                        {QStringLiteral("started"), job.started}};
 }
 
@@ -359,8 +362,18 @@ void EngineClient::jobEvent(EngineConnection *engine, const QJsonObject &event)
     for (Job &job : m_jobs) {
         if (job.engine != engine || job.engineJob != number || job.state == QStringLiteral("finished"))
             continue;
+        // The sector map and the newest files come only when they have changed: keep them.
+        if (event.contains(QStringLiteral("map"))) {
+            job.map = event.value(QStringLiteral("map")).toArray().toVariantList();
+            job.mapTypes = event.value(QStringLiteral("map_types")).toArray().toVariantList();
+        }
+        if (event.contains(QStringLiteral("newest")))
+            job.newest = event.value(QStringLiteral("newest")).toArray().toVariantList();
         if (kind == QStringLiteral("job_progress")) {
             job.progress = event.toVariantMap();
+            job.progress.remove(QStringLiteral("map"));
+            job.progress.remove(QStringLiteral("map_types"));
+            job.progress.remove(QStringLiteral("newest"));
             const QString phase = event.value(QStringLiteral("phase")).toString();
             if (!phase.isEmpty() && (job.phases.isEmpty() || job.phases.constLast() != phase))
                 job.phases << phase;

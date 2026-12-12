@@ -134,6 +134,8 @@ exactly one `job_finished`, even when its process crashes.
 | `elapsed` | Seconds since the scan started. |
 | `eta` | Seconds the pass may still take; left out when it can't be told. |
 | `types` | Files saved so far by PhotoRec's format extension (`riff` for a WAV or AVI). |
+| `map`, `map_types` | With `map_cells`: the sector map, one number per part of the partition: for the type of file with the most bytes saved from that part, its place in `map_types` (extensions as saved, in lower case: `["jpg", "wav"]`; a riff is saved as a .wav or an .avi), `-1` for nothing saved from it (yet), `-2` for a part the scan doesn't search at all (free space only: in use by the filesystem). Sent together, in the first progress and then only when the map has changed. |
+| `newest` | The last five files saved, the newest first: `{"file": "recup_dir.1/f0002048.png", "size": 272, "format": 238}`, `file` from the destination and as finally named (PhotoRec renames some, e.g. `f0008192_notes.zip`), `format` an index or `null`. Sent only when it has changed. |
 
 **job_finished**
 
@@ -146,6 +148,7 @@ exactly one `job_finished`, even when its process crashes.
 | `destination`, `first_folder`, `last_folder` | The files are in `recup_dir.<first>` to `recup_dir.<last>` in the destination. A second scan into the same folder starts at the next free number. |
 | `elapsed` | Seconds. |
 | `session_saved` | A stopped scan left PhotoRec's session (`photorec.ses`) in the destination, to carry on from later. |
+| `map`, `map_types`, `newest` | As in `job_progress`, final: the map with `map_cells`, `newest` always (empty when nothing was saved). |
 
 The engine stops every running job when it exits (after `shutdown`, or when the app
 closes the channel) and waits for each to finish. A worker whose engine has gone stops
@@ -245,6 +248,7 @@ Starts a deep scan (PhotoRec) as a job. It only reads the source.
 | `lowmem` | Use less memory, for very large filesystems. Default false. |
 | `expert` | PhotoRec's expert mode. Default false. |
 | `formats` | Indexes from `list_formats` to search for; left out, PhotoRec's defaults. |
+| `map_cells` | How many equal parts the sector map has, up to 4096; 0 or left out sends no map. |
 
 The engine checks the params before starting anything and answers `bad_params` with a
 message when they won't do. Result: `{"job": n}`. PhotoRec's own settings file

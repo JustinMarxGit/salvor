@@ -12,6 +12,7 @@ behave exactly as before unless a front end turns the new code on.
 | log_set_handler | Every log line to a front end, without a log file or the stderr redirect | Not yet |
 | PhotoRec progress | Each PhotoRec pass reports its progress through `ui_progress` | Not yet |
 | photorec() result | `photorec()` returns how the recovery ended instead of always 0 | Not yet |
+| PhotoRec file handler | A front end hears about each file PhotoRec keeps: its final name, size and blocks | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 partition search without the text interface, and fixes found on the way.
@@ -82,6 +83,16 @@ sets `need_to_stop`, which every pass checks.
 `photorec()` used to return 0 whatever happened, and without ncurses the end screen that
 says why it ended isn't shown. It now returns the `pstatus_t` its last pass ended with:
 `PSTATUS_OK`, `PSTATUS_STOP`, `PSTATUS_ENOSPC` or `PSTATUS_EACCES`.
+
+## PhotoRec file handler
+
+`photorec_set_file_saved_handler(handler)` (`photorec.h`): `file_finish2()` and
+`file_finish_bf()` call the handler each time PhotoRec keeps a file, once its name (after
+any rename, e.g. `f0008192_notes.zip`), size and blocks (`file_recovery->location`) are
+final and before they are freed. NULL, the default, calls nothing. It sits in
+`photorec.c`, not `ui_hooks.c`, because QPhotoRec links `photorec.c` without the ncurses
+files `ui_hooks.c` needs. salvor-engine draws the sector map and lists the newest files
+with it (`engine/src/deepscan.c`).
 
 ## log_set_handler
 

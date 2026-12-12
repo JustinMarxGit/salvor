@@ -5,6 +5,12 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- Deep scan draws a **sector map** while it runs and after: the drive or partition in 480
+  squares, each coloured by the kind of file found there (photos, video, documents or
+  other kinds), with what has been read, what is being read and, with free space only,
+  the parts in use that aren't searched. Point at a square for what it holds. Beside it,
+  the newest files PhotoRec has saved.
+
 ## 0.1.0-test.4 (2026-12-12)
 
 - **Deep scan** (PhotoRec) works, the first tab beyond Overview. Choose a partition or

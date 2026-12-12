@@ -142,8 +142,44 @@ ColumnLayout {
             paranoid: paranoid,
             keep_corrupted: keepCorrupted,
             lowmem: lowmem,
-            formats: types.chosenIndexes()
+            formats: types.chosenIndexes(),
+            map_cells: deepScan.mapCells
         })
+    }
+
+    // ---- the sector map --------------------------------------------------------------------
+    // 40 squares across, 12 down, as in the design.
+    readonly property int mapCells: 480
+    // The bytes a job's map covers: the partition, or the whole drive.
+    function jobSize(job) {
+        if (!job)
+            return 0
+        if (job.progress && job.progress.total > 0)
+            return job.progress.total
+        if (job.params && job.params.partition)
+            return job.params.partition.size
+        return source ? source.size : 0
+    }
+    // How many parts have been read: the main pass reads front to back, and the passes
+    // after it go back over what it left; finding the block size saves nothing.
+    function mapScanned(job, count) {
+        if (!job)
+            return 0
+        if (job.state === "finished" && job.finished && job.finished.result === "completed")
+            return count
+        const phases = job.phases || []
+        if (phases.indexOf("bruteforce") >= 0 || phases.indexOf("keep_corrupted") >= 0)
+            return count
+        const p = job.progress || {}
+        if (p.phase === "main" && p.total > 0)
+            return Math.min(count, Math.floor(p.done / p.total * count))
+        return 0
+    }
+    function mapReading(job, count) {
+        const p = job && job.state !== "finished" && job.progress ? job.progress : {}
+        if (!(p.total > 0))
+            return -1
+        return Math.min(count - 1, Math.floor(p.done / p.total * count))
     }
 
     // 18 min 04 s, 1 h 05 min, 42 s.
@@ -165,28 +201,6 @@ ColumnLayout {
         if (m < 90)
             return qsTr("about %1 min").arg(m)
         return qsTr("about %1 h %2 min").arg(Math.floor(m / 60)).arg(String(m % 60).padStart(2, "0"))
-    }
-    // What PhotoRec's extension stands for, from its list of formats. PhotoRec renames
-    // some files once it knows more (riff becomes wav or avi; a zip may be a docx).
-    readonly property var renamed: ({
-        wav: qsTr("WAV audio"), avi: qsTr("AVI video"), cdr: qsTr("CorelDRAW drawing"),
-        docx: qsTr("Word document"), xlsx: qsTr("Excel workbook"), pptx: qsTr("PowerPoint presentation"),
-        odt: qsTr("OpenDocument text"), ods: qsTr("OpenDocument spreadsheet"), odp: qsTr("OpenDocument presentation"),
-        odg: qsTr("OpenDocument drawing"), epub: qsTr("EPUB e-book"), jar: qsTr("Java archive"),
-        apk: qsTr("Android app"), xpi: qsTr("Firefox add-on"), kmz: qsTr("Google Earth file"),
-        tif: qsTr("TIFF image"), nef: qsTr("Nikon RAW photo"), cr2: qsTr("Canon RAW photo"),
-        arw: qsTr("Sony RAW photo"), dng: qsTr("DNG RAW photo"), pef: qsTr("Pentax RAW photo"),
-        mp4: qsTr("MP4 video"), m4a: qsTr("MPEG-4 audio"), "3gp": qsTr("3GP video"), mkv: qsTr("Matroska video"),
-        webm: qsTr("WebM video"), html: qsTr("Web page"), xml: qsTr("XML file"), json: qsTr("JSON file")
-    })
-    function describe(extension) {
-        if (renamed[extension] !== undefined)
-            return renamed[extension]
-        for (const f of Engine.formats) {
-            if (f.extension === extension)
-                return f.description
-        }
-        return ""
     }
     function typeRows(types) {
         if (!types)
@@ -398,7 +412,7 @@ ColumnLayout {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: deepScan.describe(typeRow.modelData.extension)
+                            text: Theme.typeName(typeRow.modelData.extension)
                             font.family: Theme.sans
                             font.pixelSize: 13
                             color: Theme.text2
@@ -891,6 +905,19 @@ ColumnLayout {
                 text: qsTr("Brute force tries the blocks after each damaged file one at a time, so the position moves back and forth.")
             }
 
+            DeepScanMap {
+                id: runningMap
+                Layout.fillWidth: true
+                Layout.topMargin: 8
+                cells: deepScan.job && deepScan.job.map ? deepScan.job.map : []
+                types: deepScan.job && deepScan.job.mapTypes ? deepScan.job.mapTypes : []
+                size: deepScan.jobSize(deepScan.job)
+                partition: !!running.params.partition
+                scanned: deepScan.mapScanned(deepScan.job, runningMap.count)
+                reading: deepScan.mapReading(deepScan.job, runningMap.count)
+                live: true
+            }
+
             Rectangle {
                 Layout.fillWidth: true
                 Layout.topMargin: 6
@@ -953,7 +980,66 @@ ColumnLayout {
             Heading { text: qsTr("Found so far") }
             TypeTable { rows: deepScan.typeRows(running.progress.types) }
             Note {
-                text: qsTr("By PhotoRec's own type names: riff is a WAV, AVI or CDR file, for example. Files keep a name made from the sector they started at.")
+                text: qsTr("By PhotoRec's own type names: riff is a WAV, AVI or CDR file, for example.")
+                font.pixelSize: 12
+                color: Theme.text3
+            }
+
+            Heading {
+                Layout.topMargin: 12
+                visible: newestFiles.count > 0
+                text: qsTr("Newest files")
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: newestFiles.count > 0
+                spacing: 0
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 1
+                    color: Theme.line
+                }
+                Repeater {
+                    id: newestFiles
+                    model: deepScan.job && deepScan.job.newest ? deepScan.job.newest : []
+                    delegate: ColumnLayout {
+                        id: newestRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 0
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 6
+                            Layout.bottomMargin: 6
+                            Layout.leftMargin: 2
+                            Layout.rightMargin: 2
+                            spacing: 12
+                            Text {
+                                Layout.fillWidth: true
+                                text: String(newestRow.modelData.file).split("/").pop()
+                                font.family: Theme.mono
+                                font.pixelSize: 12
+                                color: Theme.text
+                                elide: Text.ElideMiddle
+                            }
+                            Text {
+                                text: Theme.bytes(newestRow.modelData.size)
+                                font.family: Theme.mono
+                                font.pixelSize: 12
+                                color: Theme.text2
+                            }
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: Theme.line
+                        }
+                    }
+                }
+            }
+            Note {
+                visible: newestFiles.count > 0
+                text: qsTr("Names are the sector each file started at, the PhotoRec way.")
                 font.pixelSize: 12
                 color: Theme.text3
             }
@@ -1025,6 +1111,19 @@ ColumnLayout {
                             : "recup_dir." + d.first_folder + " – " + d.last_folder
                     }
                 }
+            }
+
+            DeepScanMap {
+                id: finishedMap
+                Layout.fillWidth: true
+                visible: deepScan.job !== null && !!deepScan.job.map && deepScan.job.map.length > 0
+                cells: deepScan.job && deepScan.job.map ? deepScan.job.map : []
+                types: deepScan.job && deepScan.job.mapTypes ? deepScan.job.mapTypes : []
+                size: deepScan.jobSize(deepScan.job)
+                partition: deepScan.job !== null && !!deepScan.job.params.partition
+                scanned: deepScan.mapScanned(deepScan.job, finishedMap.count)
+                reading: -1
+                live: false
             }
 
             Rectangle {

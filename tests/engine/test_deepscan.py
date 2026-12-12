@@ -256,6 +256,10 @@ class DeepScanTests(unittest.TestCase):
             {"path": self.small, "destination": self.out, "partition": {"start": 1}},
             {"path": self.small, "destination": self.out, "formats": []},
             {"path": self.small, "destination": self.out, "formats": [100000]},
+            {"path": self.small, "destination": self.out, "map_cells": -1},
+            {"path": self.small, "destination": self.out, "map_cells": 4097},
+            {"path": self.small, "destination": self.out, "map_cells": 1.5},
+            {"path": self.small, "destination": self.out, "map_cells": "16"},
         ]
         for params in cases:
             with self.subTest(params=params):
@@ -287,6 +291,35 @@ class DeepScanTests(unittest.TestCase):
         self.assertEqual([e["event"] for e in ours].count("job_finished"), 1)
         self.assertTrue(all(e["event"] in ("log", "message", "job_progress", "job_finished") for e in ours))
 
+    def test_the_sector_map_and_the_newest_files(self):
+        formats = {f["extension"]: f["index"] for f in self.engine.call("list_formats")["result"]["formats"]}
+        before = file_sha256(self.small)
+        finished = self.engine.until_finished(self.scan(self.small, map_cells=16))
+        self.assertEqual(finished["result"], "completed", finished)
+        self.assertEqual(file_sha256(self.small), before, "the scan changed the image")
+        # 16 parts of 512 KiB. The samples start at 1, 2, 3, 4 and 5 MiB, each smaller
+        # than a part. A part says the type of file as saved: the WAV is PhotoRec's riff
+        # format, saved as a .wav.
+        expected = [-1] * 16
+        for cell, ext in zip((2, 4, 6, 8, 10), ("png", "png", "bmp", "zip", "wav")):
+            expected[cell] = ext
+        self.assertEqual([finished["map_types"][v] if v >= 0 else v for v in finished["map"]], expected)
+        # The newest first, named from the destination, as finally saved: PhotoRec names a
+        # file by its sector, and a zip also after the first file in it.
+        names = ["f0002048.png", "f0004096.png", "f0006144.bmp", "f0008192_notes.zip", "f0010240.wav"]
+        newest = finished["newest"]
+        self.assertEqual([f["file"] for f in newest], [f"recup_dir.1/{n}" for n in reversed(names)])
+        self.assertEqual([f["size"] for f in newest], [len(d) for d in reversed(list(SAMPLES.values()))])
+        self.assertEqual([f["format"] for f in newest], [formats[e] for e in ("riff", "zip", "bmp", "png", "png")])
+
+    def test_no_map_unless_asked(self):
+        job = self.scan(self.small)
+        finished = self.engine.until_finished(job)
+        self.assertEqual(finished["result"], "completed", finished)
+        self.assertNotIn("map", finished)
+        self.assertFalse([e for e in self.engine.events if e.get("job") == job and "map" in e])
+        self.assertEqual(len(finished["newest"]), 5)
+
     def test_a_second_scan_into_the_same_folder_goes_into_new_folders(self):
         first = self.engine.until_finished(self.scan(self.small))
         second = self.engine.until_finished(self.scan(self.small))
@@ -308,7 +341,7 @@ class DeepScanTests(unittest.TestCase):
                 progress.append(event)
                 self.engine.send("job_stop", job=job)
 
-        job = self.scan(self.big)
+        job = self.scan(self.big, map_cells=64)
         finished = self.engine.until_finished(job, stop_at_first_progress)
         if not progress:
             # Too fast to stop is fine; a scan that didn't run is not.
@@ -321,7 +354,11 @@ class DeepScanTests(unittest.TestCase):
         for key in ("pass", "files", "elapsed"):
             self.assertIsInstance(event[key], (int, float))
         self.assertIsInstance(event["types"], dict)
+        # The first progress carries the map, whatever the scan has found yet.
+        self.assertEqual(len(event["map"]), 64)
+        self.assertTrue(all(v == -1 or 0 <= v < len(event["map_types"]) for v in event["map"]), event)
         self.assertEqual(finished["result"], "stopped", finished)
+        self.assertEqual(len(finished["map"]), 64)
         # A stopped scan keeps PhotoRec's session, to carry on from later.
         self.assertTrue(finished["session_saved"])
         self.assertTrue(os.path.exists(os.path.join(self.out, "photorec.ses")))
@@ -387,6 +424,7 @@ class FreeSpaceTests(unittest.TestCase):
             root = (reserved + fats * fat_size) * sector
             data = root + root_entries * 32
             cluster = per_cluster * sector
+            cls.root, cls.data, cls.cluster = root, data, cluster
             # One file in free clusters (as if deleted), one where only used space is:
             # over the root folder, which isn't free space.
             cls.free_file = png(24, 24, 11)
@@ -408,16 +446,37 @@ class FreeSpaceTests(unittest.TestCase):
     def tearDown(self):
         self.engine.close()
 
-    def found(self, space):
+    def run_scan(self, space, **extra):
         before = file_sha256(self.image)
         reply = self.engine.call("deep_scan", path=self.image, destination=self.out,
                                  partition={"start": 0, "size": self.size}, space=space,
-                                 filesystem="other", paranoid=1)
+                                 filesystem="other", paranoid=1, **extra)
         finished = self.engine.until_finished(reply["result"]["job"])
         self.assertEqual(finished["result"], "completed", finished)
         self.assertEqual(file_sha256(self.image), before, "the scan changed the image")
-        folder = os.path.join(self.out, "recup_dir.1")
+        return finished
+
+    def found(self, space):
+        finished = self.run_scan(space)
+        folder = os.path.join(self.out, f"recup_dir.{finished['first_folder']}")
         return {file_sha256(os.path.join(folder, n)) for n in os.listdir(folder) if n.endswith(".png")}
+
+    def test_the_map_shows_what_free_space_only_skips(self):
+        part = self.size // 4096
+
+        def types(finished):
+            return [finished["map_types"][v] if v >= 0 else v for v in finished["map"]]
+        free = types(self.run_scan("free", map_cells=4096))
+        whole = types(self.run_scan("whole", map_cells=4096))
+        # The boot sector, the FATs and the root folder are in use: free space only
+        # doesn't search them, so the file over the root folder is found only in whole.
+        self.assertEqual(free[0], -2)
+        self.assertEqual(free[(self.root + part - 1) // part], -2)
+        self.assertEqual(whole[self.root // part], "png")
+        self.assertNotIn(-2, whole)
+        # The file in free clusters is found either way.
+        free_file = (self.data + 40 * self.cluster) // part
+        self.assertEqual((free[free_file], whole[free_file]), ("png", "png"))
 
     def test_free_space_only(self):
         self.assertEqual(self.found("free"), {sha256(self.free_file)})

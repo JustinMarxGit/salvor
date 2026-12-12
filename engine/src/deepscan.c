@@ -44,6 +44,9 @@ extern int need_to_stop;
 
 #define SCAN_MODE (TESTDISK_O_RDONLY | TESTDISK_O_READAHEAD_32K)
 
+/* The sector map (docs/protocol.md, deep_scan's map_cells): at most this many parts. */
+#define MAP_CELLS_MAX 4096
+
 /* ---- list_formats -------------------------------------------------------------------- */
 
 cJSON *formats_list(void)
@@ -104,6 +107,7 @@ int deep_scan_check(const cJSON *params, const char **error)
   const cJSON *partition = cJSON_GetObjectItemCaseSensitive(params, "partition");
   const cJSON *paranoid = cJSON_GetObjectItemCaseSensitive(params, "paranoid");
   const cJSON *formats = cJSON_GetObjectItemCaseSensitive(params, "formats");
+  const cJSON *map_cells = cJSON_GetObjectItemCaseSensitive(params, "map_cells");
   const char *destination = text_param(params, "destination");
   struct stat st;
   if(text_param(params, "path") == NULL)
@@ -137,6 +141,12 @@ int deep_scan_check(const cJSON *params, const char **error)
   if(paranoid != NULL && !(cJSON_IsNumber(paranoid) && paranoid->valueint >= 0 && paranoid->valueint <= 2))
   {
     *error = "paranoid must be 0, 1 or 2.";
+    return -1;
+  }
+  if(map_cells != NULL && !(cJSON_IsNumber(map_cells) && map_cells->valuedouble >= 0 &&
+        map_cells->valuedouble <= MAP_CELLS_MAX && map_cells->valuedouble == (double)map_cells->valueint))
+  {
+    *error = "map_cells must be a whole number from 0 to 4096.";
     return -1;
   }
   if(formats != NULL)
@@ -217,6 +227,276 @@ static void add_counts(cJSON *types, const file_stat_t *stats)
   }
 }
 
+/* ---- the sector map and the newest files ------------------------------------------------ */
+
+/* The partition in map_cells equal parts. Each part shows the type of file (its extension
+   as saved: PhotoRec's riff format saves a .wav or an .avi) with the most bytes saved from
+   it; a part the scan doesn't search at all (free space only: in use by the filesystem)
+   says so. */
+#define MAP_SLOTS 4
+#define MAP_TYPES_MAX 256
+#define MAP_NOTHING (-1)
+#define MAP_NOT_SEARCHED (-2)
+#define NEWEST_FILES 5
+
+struct map_cell
+{
+  int type[MAP_SLOTS];        /* an index into map_types */
+  uint64_t bytes[MAP_SLOTS];  /* 0: the slot is free, and so is every one after it */
+  int searched;
+};
+
+struct saved_file
+{
+  /* From the destination, e.g. recup_dir.1/f0002048.jpg; as long as PhotoRec's own. */
+  char file[sizeof(((const file_recovery_t *)NULL)->filename)];
+  uint64_t size;
+  int format;
+};
+
+static struct map_cell *map = NULL;
+static unsigned int map_cells = 0;
+static uint64_t map_offset = 0;  /* where the partition starts on the disk */
+static uint64_t map_size = 0;
+static unsigned int map_shift = 0;  /* keeps size * map_cells inside 64 bits */
+static int map_changed = 0;
+static char map_types[MAP_TYPES_MAX][16];
+static unsigned int map_type_count = 0;
+static struct saved_file newest[NEWEST_FILES];
+static unsigned int newest_count = 0;
+static int newest_changed = 0;
+static const char *saved_under = NULL;
+
+static unsigned int cell_of(const uint64_t offset)
+{
+  const uint64_t cell = ((offset >> map_shift) * map_cells) / (map_size >> map_shift);
+  return cell < map_cells ? (unsigned int)cell : map_cells - 1;
+}
+
+/* The first byte of a part: the smallest offset cell_of() puts in it. */
+static uint64_t cell_start(const unsigned int cell)
+{
+  const uint64_t size = map_size >> map_shift;
+  return (((uint64_t)cell * size + map_cells - 1) / map_cells) << map_shift;
+}
+
+static void cell_add(struct map_cell *cell, const int type, const uint64_t bytes)
+{
+  unsigned int i;
+  unsigned int smallest = 0;
+  for(i = 0; i < MAP_SLOTS; i++)
+  {
+    if(cell->bytes[i] == 0 || cell->type[i] == type)
+    {
+      cell->type[i] = type;
+      cell->bytes[i] += bytes;
+      return;
+    }
+    if(cell->bytes[i] < cell->bytes[smallest])
+      smallest = i;
+  }
+  /* A fifth type in one part: it takes the smallest one's place if it has more. */
+  if(bytes > cell->bytes[smallest])
+  {
+    cell->type[smallest] = type;
+    cell->bytes[smallest] = bytes;
+  }
+}
+
+static int cell_type(const struct map_cell *cell)
+{
+  unsigned int i;
+  int type = cell->searched ? MAP_NOTHING : MAP_NOT_SEARCHED;
+  uint64_t most = 0;
+  for(i = 0; i < MAP_SLOTS; i++)
+  {
+    if(cell->bytes[i] > most)
+    {
+      most = cell->bytes[i];
+      type = cell->type[i];
+    }
+  }
+  return type;
+}
+
+/* Each part that bytes start to end (inclusive, counted from the start of the disk)
+   touch: marks it searched, or adds the bytes in it to type's share. */
+static void map_each_cell(uint64_t start, uint64_t end, const int type, const int searched)
+{
+  unsigned int c;
+  unsigned int last;
+  if(end < map_offset || start > end)
+    return;
+  start = start > map_offset ? start - map_offset : 0;
+  end -= map_offset;
+  if(start >= map_size)
+    return;
+  if(end >= map_size)
+    end = map_size - 1;
+  last = cell_of(end);
+  for(c = cell_of(start); c <= last; c++)
+  {
+    const uint64_t first_byte = cell_start(c);
+    const uint64_t next = c + 1 < map_cells ? cell_start(c + 1) : map_size;
+    const uint64_t from = start > first_byte ? start : first_byte;
+    const uint64_t to = end < next - 1 ? end : next - 1;
+    if(from > to)
+      continue;
+    if(searched)
+      map[c].searched = 1;
+    else
+      cell_add(&map[c], type, to - from + 1);
+  }
+}
+
+static int format_index(const file_recovery_t *file_recovery)
+{
+  unsigned int i;
+  if(file_recovery->file_stat == NULL)
+    return -1;
+  for(i = 0; array_file_enable[i].file_hint != NULL; i++)
+    if(array_file_enable[i].file_hint == file_recovery->file_stat->file_hint)
+      return (int)i;
+  return -1;
+}
+
+/* A saved file's type, as count_saved() counts it: its extension in lower case, or
+   "unknown". The index in map_types; -1 once the list is full. */
+static int map_type(const char *name)
+{
+  const char *base = name;
+  const char *dot;
+  char ext[sizeof(map_types[0])];
+  size_t i;
+  unsigned int n;
+  for(i = 0; name[i] != '\0'; i++)
+    if(name[i] == '/' || name[i] == '\\')
+      base = name + i + 1;
+  dot = strrchr(base, '.');
+  if(dot == NULL || dot[1] == '\0' || strlen(dot + 1) >= sizeof(ext))
+    strcpy(ext, "unknown");
+  else
+  {
+    for(i = 0; dot[1 + i] != '\0'; i++)
+      ext[i] = (char)((dot[1 + i] >= 'A' && dot[1 + i] <= 'Z') ? dot[1 + i] - 'A' + 'a' : dot[1 + i]);
+    ext[i] = '\0';
+  }
+  for(n = 0; n < map_type_count; n++)
+    if(strcmp(map_types[n], ext) == 0)
+      return (int)n;
+  if(map_type_count == MAP_TYPES_MAX)
+    return -1;
+  strcpy(map_types[map_type_count], ext);
+  return (int)map_type_count++;
+}
+
+/* PhotoRec has kept a file (photorec_set_file_saved_handler). */
+static void on_file_saved(const file_recovery_t *file_recovery, const struct ph_param *params)
+{
+  const char *name = file_recovery->filename;
+  const size_t under = saved_under != NULL ? strlen(saved_under) : 0;
+  (void)params;
+  if(under > 0 && strncmp(name, saved_under, under) == 0)
+  {
+    name += under;
+    while(*name == '/' || *name == '\\')
+      name++;
+  }
+  memmove(&newest[1], &newest[0], sizeof(newest[0]) * (NEWEST_FILES - 1));
+  snprintf(newest[0].file, sizeof(newest[0].file), "%s", name);
+  newest[0].size = file_recovery->file_size;
+  newest[0].format = format_index(file_recovery);
+  if(newest_count < NEWEST_FILES)
+    newest_count++;
+  newest_changed = 1;
+  if(map != NULL)
+  {
+    const int type = map_type(name);
+    const struct td_list_head *walker;
+    if(type < 0)
+      return;
+    td_list_for_each(walker, &file_recovery->location.list)
+    {
+      const alloc_list_t *block = td_list_entry_const(walker, const alloc_list_t, list);
+      if(block->data > 0)
+        map_each_cell(block->start, block->end, type, 0);
+    }
+    map_changed = 1;
+  }
+}
+
+/* Before the scan: the parts and what the scan will search. */
+static void map_start(const cJSON *request, const partition_t *partition,
+    const alloc_data_t *list_search_space, const char *destination)
+{
+  const cJSON *cells = cJSON_GetObjectItemCaseSensitive(request, "map_cells");
+  saved_under = destination;
+  newest_count = 0;
+  newest_changed = 0;
+  map_type_count = 0;
+  map_cells = cJSON_IsNumber(cells) ? (unsigned int)cells->valueint : 0;
+  map_offset = partition->part_offset;
+  map_size = partition->part_size;
+  for(map_shift = 0; (map_size >> map_shift) > UINT64_MAX / MAP_CELLS_MAX; map_shift++)
+    ;
+  map = map_cells > 0 && (map_size >> map_shift) > 0 ? calloc(map_cells, sizeof(*map)) : NULL;
+  if(map == NULL)
+  {
+    map_cells = 0;
+    return;
+  }
+  {
+    const struct td_list_head *walker;
+    td_list_for_each(walker, &list_search_space->list)
+    {
+      const alloc_data_t *space = td_list_entry_const(walker, const alloc_data_t, list);
+      map_each_cell(space->start, space->end, MAP_NOTHING, 1);
+    }
+  }
+  /* The first progress shows the parts the scan won't search. */
+  map_changed = 1;
+}
+
+static void map_end(void)
+{
+  free(map);
+  map = NULL;
+  map_cells = 0;
+  saved_under = NULL;
+}
+
+/* The map and the types its numbers stand for, as "map" and "map_types". */
+static void add_map(cJSON *msg)
+{
+  cJSON *cells = cJSON_CreateArray();
+  cJSON *types = cJSON_CreateArray();
+  unsigned int i;
+  for(i = 0; i < map_cells; i++)
+    cJSON_AddItemToArray(cells, cJSON_CreateNumber(cell_type(&map[i])));
+  for(i = 0; i < map_type_count; i++)
+    cJSON_AddItemToArray(types, cJSON_CreateString(map_types[i]));
+  cJSON_AddItemToObject(msg, "map", cells);
+  cJSON_AddItemToObject(msg, "map_types", types);
+}
+
+static cJSON *newest_json(void)
+{
+  cJSON *files = cJSON_CreateArray();
+  unsigned int i;
+  for(i = 0; i < newest_count; i++)
+  {
+    cJSON *f = cJSON_CreateObject();
+    cJSON_AddItemToObject(f, "file", proto_text(newest[i].file));
+    cJSON_AddNumberToObject(f, "size", (double)newest[i].size);
+    if(newest[i].format >= 0)
+      cJSON_AddNumberToObject(f, "format", newest[i].format);
+    else
+      cJSON_AddNullToObject(f, "format");
+    cJSON_AddItemToArray(files, f);
+  }
+  return files;
+}
+
 static void on_progress(const char *site, uint64_t done, uint64_t total)
 {
   const struct ph_param *params = scan;
@@ -243,6 +523,17 @@ static void on_progress(const char *site, uint64_t done, uint64_t total)
   if(done > 0 && done <= total && now > pass_start && strcmp(phase, "bruteforce") != 0)
     cJSON_AddNumberToObject(msg, "eta", (double)((total - done) * (double)(now - pass_start) / done));
   add_counts(cJSON_AddObjectToObject(msg, "types"), params->file_stats);
+  /* Only when they have changed: the app keeps the last ones it was sent. */
+  if(map != NULL && map_changed)
+  {
+    add_map(msg);
+    map_changed = 0;
+  }
+  if(newest_changed)
+  {
+    cJSON_AddItemToObject(msg, "newest", newest_json());
+    newest_changed = 0;
+  }
   hooks_flush();
   proto_send(&worker, msg);
 }
@@ -458,11 +749,14 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
           "so the whole partition is searched.\n");
   }
   first_folder = first_free_folder(recup_dir);
+  map_start(request, partition, &list_search_space, destination);
   scan = &params;
   hooks_set_progress(on_progress);
+  photorec_set_file_saved_handler(on_file_saved);
 
   status = photorec(&params, &options, &list_search_space);
 
+  photorec_set_file_saved_handler(NULL);
   hooks_set_progress(NULL);
   scan = NULL;
   log_info("Deep scan ended: %s\n", result_name(status));
@@ -473,6 +767,10 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
   cJSON_AddNumberToObject(details, "elapsed", (double)(time(NULL) - params.real_start_time));
   cJSON_AddBoolToObject(details, "session_saved", exists("photorec.ses"));
   count_saved(recup_dir, first_folder, params.dir_num, details);
+  if(map != NULL)
+    add_map(details);
+  cJSON_AddItemToObject(details, "newest", newest_json());
+  map_end();
   if(status == PSTATUS_ENOSPC)
     message = "The destination is full. Free some space, or choose another folder, and scan again.";
   else if(status == PSTATUS_EACCES)

@@ -72,6 +72,61 @@ QtObject {
         }
     }
 
+    // The sector map (Deep scan): three kinds of file in colour, every other kind grey.
+    // Squares of any two kinds can touch, so the colours were checked as a set, every
+    // pair, against both surfaces (data-viz palette check: colour-blind separation,
+    // normal-vision separation, lightness, chroma). A fourth colour doesn't pass that.
+    function kindColor(kind) {
+        switch (kind) {
+        case "photos": return accent
+        case "video": return dark ? "#338CED" : "#257DE0"
+        case "documents": return dark ? "#00A888" : "#00B894"
+        default: return dark ? "#8F8A80" : "#8A857A"
+        }
+    }
+    // A part of the map that was read and held nothing of the chosen types.
+    readonly property color mapEmpty: dark ? "#37352F" : "#DEDAD0"
+
+    // Recovered files by the extension they were saved with. PhotoRec renames some once
+    // it knows more (riff becomes wav or avi; a zip may be a docx): what those are, and
+    // the category they count in. Every other extension is PhotoRec's own format's.
+    readonly property var savedTypes: ({
+        wav: [qsTr("WAV audio"), "audio"], avi: [qsTr("AVI video"), "video"], cdr: [qsTr("CorelDRAW drawing"), "design"],
+        docx: [qsTr("Word document"), "documents"], xlsx: [qsTr("Excel workbook"), "documents"],
+        pptx: [qsTr("PowerPoint presentation"), "documents"], odt: [qsTr("OpenDocument text"), "documents"],
+        ods: [qsTr("OpenDocument spreadsheet"), "documents"], odp: [qsTr("OpenDocument presentation"), "documents"],
+        odg: [qsTr("OpenDocument drawing"), "design"], epub: [qsTr("EPUB e-book"), "documents"],
+        jar: [qsTr("Java archive"), "code"], apk: [qsTr("Android app"), "system"], xpi: [qsTr("Firefox add-on"), "system"],
+        kmz: [qsTr("Google Earth file"), "science"], tif: [qsTr("TIFF image"), "photos"],
+        nef: [qsTr("Nikon RAW photo"), "photos"], cr2: [qsTr("Canon RAW photo"), "photos"], arw: [qsTr("Sony RAW photo"), "photos"],
+        dng: [qsTr("DNG RAW photo"), "photos"], pef: [qsTr("Pentax RAW photo"), "photos"],
+        mp4: [qsTr("MP4 video"), "video"], m4a: [qsTr("MPEG-4 audio"), "audio"], "3gp": [qsTr("3GP video"), "video"],
+        mkv: [qsTr("Matroska video"), "video"], webm: [qsTr("WebM video"), "video"], html: [qsTr("Web page"), "code"],
+        xml: [qsTr("XML file"), "code"], json: [qsTr("JSON file"), "code"]
+    })
+    function typeFormat(extension) {
+        for (const f of Engine.formats) {
+            if (f.extension === extension)
+                return f
+        }
+        return null
+    }
+    // What a recovered file is, by its extension: "WAV audio", "JPG picture".
+    function typeName(extension) {
+        const saved = savedTypes[extension]
+        if (saved !== undefined)
+            return saved[0]
+        const format = typeFormat(extension)
+        return format !== null ? format.description : ""
+    }
+    // Its kind on the sector map: photos, video, documents or other.
+    function typeKind(extension) {
+        const saved = savedTypes[extension]
+        const format = saved === undefined ? typeFormat(extension) : null
+        const category = saved !== undefined ? saved[1] : (format !== null && format.categories ? format.categories[0] : "")
+        return category === "photos" || category === "video" || category === "documents" ? category : "other"
+    }
+
     // Sizes the way drives are sold: 1.0 TB, 512.0 GB.
     function bytes(n) {
         if (n === undefined || n === null || isNaN(n))

@@ -107,6 +107,7 @@ qt_add_qml_module(salvor
     qml/dialogs/SettingsDialog.qml
     qml/pages/ComingTab.qml
     qml/pages/DeepScanTab.qml
+    qml/pages/DeepScanMap.qml
     qml/pages/DeepScanTypes.qml
     qml/pages/OverviewTab.qml
     qml/pages/PickSourcePage.qml

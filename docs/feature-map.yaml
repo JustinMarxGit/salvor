@@ -629,12 +629,14 @@ features:
   status: in-progress
   engine: job_progress
   test: tests/engine/test_deepscan.py
-  terms: [sector map, ETA, logjson, files found]
+  terms: [sector map, newest files, ETA, logjson, files found]
   up: [flag:photorec:logjson, manual:photorec:search:progress]
   note: >-
     Pass, sector X of Y, files found, elapsed, ETA and live counts per type, from
-    ui_progress hooks in PhotoRec's passes (docs/testdisk-fork.md). Still to come:
-    the sector map and newest files.
+    ui_progress hooks in PhotoRec's passes; the sector map (480 parts, each coloured by
+    the kind of file saved most from it, and the parts free space only skips) and the
+    newest files, from PhotoRec's file handler (docs/testdisk-fork.md). Still to come:
+    PhotoRec's own JSON log (/logjson) beside the files.
 
 - id: deep-scan.stop
   title: Stop a scan

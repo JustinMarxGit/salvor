@@ -52,7 +52,8 @@ QVariantMap scan(const QString &image, const QString &destination)
                        {QStringLiteral("destination"), destination},
                        {QStringLiteral("space"), QStringLiteral("whole")},
                        {QStringLiteral("filesystem"), QStringLiteral("other")},
-                       {QStringLiteral("paranoid"), 1}};
+                       {QStringLiteral("paranoid"), 1},
+                       {QStringLiteral("map_cells"), 16}};
 }
 
 } // namespace
@@ -116,6 +117,19 @@ private slots:
         QVERIFY(job.value(QStringLiteral("job")).toInt() > 0);
         QVERIFY(!client.jobRunning());
         QVERIFY(QFile::exists(out + QStringLiteral("/recup_dir.1/report.xml")));
+
+        // The sector map and the newest files stay with the job: 8 MiB in 16 parts of
+        // 512 KiB, the PNGs at 1 and 2 MiB.
+        const QVariantList map = job.value(QStringLiteral("map")).toList();
+        const QStringList mapTypes = job.value(QStringLiteral("mapTypes")).toStringList();
+        QCOMPARE(map.size(), 16);
+        QCOMPARE(mapTypes, QStringList{QStringLiteral("png")});
+        for (int cell = 0; cell < map.size(); ++cell)
+            QCOMPARE(map.at(cell).toInt(), cell == 2 || cell == 4 ? 0 : -1);
+        const QVariantList newest = job.value(QStringLiteral("newest")).toList();
+        QCOMPARE(newest.size(), 2);
+        QCOMPARE(newest.first().toMap().value(QStringLiteral("file")).toString(), QStringLiteral("recup_dir.1/f0004096.png"));
+        QCOMPARE(newest.last().toMap().value(QStringLiteral("file")).toString(), QStringLiteral("recup_dir.1/f0002048.png"));
 
         // New scan: the finished job leaves the list.
         client.forgetJob(job.value(QStringLiteral("id")).toInt());

@@ -102,6 +102,9 @@ private:
         QVariantMap progress;
         QStringList phases;
         QVariantMap finished;
+        QVariantList map;     // the sector map, as last sent (it comes only when it changes)
+        QVariantList mapTypes;  // the file types its numbers stand for
+        QVariantList newest;  // the newest files, likewise
         qint64 started = 0;
         bool stopWanted = false;
     };
