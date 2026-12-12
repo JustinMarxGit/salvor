@@ -7,7 +7,7 @@ import Salvor
 
 ColumnLayout {
     id: page
-    required property GuidePage guide
+    required property GuideState guide
     Layout.fillWidth: true
     spacing: 8
 

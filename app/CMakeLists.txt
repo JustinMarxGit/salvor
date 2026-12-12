@@ -117,6 +117,7 @@ qt_add_qml_module(salvor
     qml/guide/GuideResultsStep.qml
     qml/guide/GuideSearchStep.qml
     qml/guide/GuideSituationStep.qml
+    qml/guide/GuideState.qml
     qml/pages/ComingTab.qml
     qml/pages/DeepScanTab.qml
     qml/pages/DeepScanMap.qml
@@ -239,6 +240,16 @@ target_include_directories(tst_desktop PRIVATE src)
 target_compile_definitions(tst_desktop PRIVATE "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")
 target_link_libraries(tst_desktop PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
 add_test(NAME app-desktop COMMAND tst_desktop)
+
+# The window loads with the Qt this was built with. Some QML loads on one Qt and not on
+# another (Qt 6.8 refused a cycle between two guide types that 6.12 allowed), and the
+# packages' start checks would otherwise be the first to see it. A new copy opens on the
+# guided recovery; the run saves a screenshot and quits (0), or exits 1 if the window
+# doesn't load. Its settings and log stay in the build folder.
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/app-starts")
+add_test(NAME app-starts COMMAND salvor)
+set_tests_properties(app-starts PROPERTIES ENVIRONMENT
+  "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;SALVOR_SCREENSHOT=${CMAKE_CURRENT_BINARY_DIR}/app-starts/window.png;SALVOR_SCREENSHOT_DELAY=1500;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/data")
 
 # A deep scan through EngineClient and the real engine: jobs, their end, Stop.
 if(TARGET salvor-engine)

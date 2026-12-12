@@ -8,7 +8,7 @@ import "guide.mjs" as Plan
 
 ColumnLayout {
     id: page
-    required property GuidePage guide
+    required property GuideState guide
     Layout.fillWidth: true
     spacing: 12
 
