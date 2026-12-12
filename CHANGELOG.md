@@ -5,6 +5,8 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+## 0.1.0-test.4 (2026-12-12)
+
 - **Deep scan** (PhotoRec) works, the first tab beyond Overview. Choose a partition or
   the whole drive, free space only or all of it, the file types (353, in 16 categories,
   with a filter), the checks (Paranoid, brute force for fragmented files, keeping partly
