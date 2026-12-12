@@ -1,4 +1,5 @@
-// Help: the log, reporting a problem, the command-line tools and About.
+// Help: the guided recovery, the log, reporting a problem, the command-line tools and
+// About.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -7,6 +8,7 @@ import Salvor
 Popup {
     id: menu
     signal about()
+    signal guide()
     // Opens under the given button, right-aligned with it.
     function showAt(anchor) {
         parent = anchor
@@ -58,6 +60,20 @@ Popup {
 
     contentItem: ColumnLayout {
         spacing: 0
+        MenuRow {
+            text: qsTr("Recover files step by step")
+            onClicked: {
+                menu.close()
+                menu.guide()
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+            implicitHeight: 1
+            color: Theme.lineSoft
+        }
         MenuRow {
             text: qsTr("Open Salvor's log")
             onClicked: {

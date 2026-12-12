@@ -264,6 +264,7 @@ QVariantMap EngineClient::jobMap(const Job &job)
                        {QStringLiteral("map"), job.map},
                        {QStringLiteral("mapTypes"), job.mapTypes},
                        {QStringLiteral("newest"), job.newest},
+                       {QStringLiteral("saved"), job.saved},
                        {QStringLiteral("started"), job.started}};
 }
 
@@ -289,16 +290,16 @@ bool EngineClient::jobRunning() const
     return false;
 }
 
-void EngineClient::startDeepScan(const QVariantMap &params)
+int EngineClient::startDeepScan(const QVariantMap &params)
 {
     const QString path = params.value(QStringLiteral("path")).toString();
     if (!m_engine || m_state != Ready) {
         emit jobRefused(path, m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem);
-        return;
+        return 0;
     }
     if (m_elevating) {
         emit jobRefused(path, tr("Salvor is asking for admin access. Start the scan once that's done."));
-        return;
+        return 0;
     }
     Job job;
     job.id = ++m_lastJob;
@@ -333,6 +334,7 @@ void EngineClient::startDeepScan(const QVariantMap &params)
             engine->request(QStringLiteral("job_stop"), QJsonObject{{"job", started->engineJob}}, nullptr);
         jobsUpdated();
     });
+    return id;
 }
 
 void EngineClient::stopJob(int id)
@@ -369,11 +371,14 @@ void EngineClient::jobEvent(EngineConnection *engine, const QJsonObject &event)
         }
         if (event.contains(QStringLiteral("newest")))
             job.newest = event.value(QStringLiteral("newest")).toArray().toVariantList();
+        if (event.contains(QStringLiteral("saved")))
+            job.saved = event.value(QStringLiteral("saved")).toObject().toVariantMap();
         if (kind == QStringLiteral("job_progress")) {
             job.progress = event.toVariantMap();
             job.progress.remove(QStringLiteral("map"));
             job.progress.remove(QStringLiteral("map_types"));
             job.progress.remove(QStringLiteral("newest"));
+            job.progress.remove(QStringLiteral("saved"));
             const QString phase = event.value(QStringLiteral("phase")).toString();
             if (!phase.isEmpty() && (job.phases.isEmpty() || job.phases.constLast() != phase))
                 job.phases << phase;

@@ -70,7 +70,8 @@ public:
     Q_INVOKABLE void loadFormats();
     // Params as for deep_scan. The job appears in jobs at once; if the engine refuses
     // it, it leaves again and jobRefused says why.
-    Q_INVOKABLE void startDeepScan(const QVariantMap &params);
+    // The job's id, or 0 when it's refused at once (jobRefused says why).
+    Q_INVOKABLE int startDeepScan(const QVariantMap &params);
     Q_INVOKABLE void stopJob(int id);
     // Takes a finished job off the list.
     Q_INVOKABLE void forgetJob(int id);
@@ -105,6 +106,7 @@ private:
         QVariantList map;     // the sector map, as last sent (it comes only when it changes)
         QVariantList mapTypes;  // the file types its numbers stand for
         QVariantList newest;  // the newest files, likewise
+        QVariantMap saved;    // files saved so far by extension as saved, likewise
         qint64 started = 0;
         bool stopWanted = false;
     };

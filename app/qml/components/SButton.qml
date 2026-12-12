@@ -1,6 +1,7 @@
-// Buttons, in the mockup's four kinds:
+// Buttons, in the mockup's four kinds and one for the guide:
 //   "default" white with a border · "quiet" no border until hovered ·
-//   "link" underlined text · "danger" red, only for actions that write to a disk.
+//   "link" underlined text · "danger" red, only for actions that write to a disk ·
+//   "primary" filled with ink, for the one way on (the guided recovery's Next).
 import QtQuick
 import QtQuick.Controls
 import Salvor
@@ -29,7 +30,7 @@ AbstractButton {
         font.pixelSize: control.font.pixelSize
         font.weight: control.font.weight
         font.underline: control.kind === "link"
-        color: control.kind === "danger" ? "#FFFFFF" : Theme.text
+        color: control.kind === "danger" ? "#FFFFFF" : (control.kind === "primary" ? Theme.surface : Theme.text)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -41,12 +42,15 @@ AbstractButton {
         color: {
             if (control.kind === "danger")
                 return control.down ? Theme.dangerLine : Theme.danger
+            if (control.kind === "primary")
+                return control.down || control.hovered ? Theme.text2 : Theme.text
             if (control.kind === "quiet")
                 return control.hovered || control.down ? Theme.hover : "transparent"
             return control.down ? Theme.hover : (control.hovered ? Theme.hover : Theme.field)
         }
         border.width: control.kind === "quiet" ? 0 : 1
-        border.color: control.kind === "danger" ? Theme.dangerLine : Theme.buttonLine
+        border.color: control.kind === "danger" ? Theme.dangerLine
+            : (control.kind === "primary" ? (control.down || control.hovered ? Theme.text2 : Theme.text) : Theme.buttonLine)
         Rectangle {
             anchors.fill: parent
             anchors.margins: -3

@@ -98,7 +98,7 @@ QtObject {
         odg: [qsTr("OpenDocument drawing"), "design"], epub: [qsTr("EPUB e-book"), "documents"],
         jar: [qsTr("Java archive"), "code"], apk: [qsTr("Android app"), "system"], xpi: [qsTr("Firefox add-on"), "system"],
         kmz: [qsTr("Google Earth file"), "science"], tif: [qsTr("TIFF image"), "photos"],
-        nef: [qsTr("Nikon RAW photo"), "photos"], cr2: [qsTr("Canon RAW photo"), "photos"], arw: [qsTr("Sony RAW photo"), "photos"],
+        heic: [qsTr("HEIC photo"), "photos"], nef: [qsTr("Nikon RAW photo"), "photos"], cr2: [qsTr("Canon RAW photo"), "photos"], arw: [qsTr("Sony RAW photo"), "photos"],
         dng: [qsTr("DNG RAW photo"), "photos"], pef: [qsTr("Pentax RAW photo"), "photos"],
         mp4: [qsTr("MP4 video"), "video"], m4a: [qsTr("MPEG-4 audio"), "audio"], "3gp": [qsTr("3GP video"), "video"],
         mkv: [qsTr("Matroska video"), "video"], webm: [qsTr("WebM video"), "video"], html: [qsTr("Web page"), "code"],

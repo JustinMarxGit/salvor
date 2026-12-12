@@ -1,5 +1,5 @@
-// Nothing chosen yet: points at the sources panel, and remembers which tab the
-// guided start asked for.
+// Nothing chosen yet: points at the sources panel, remembers which tab search asked
+// for, and offers the guided recovery.
 import QtQuick
 import QtQuick.Layouts
 import Salvor
@@ -7,6 +7,7 @@ import Salvor
 Rectangle {
     id: page
     property string tabTitle: ""
+    signal guide()
     color: Theme.surface
 
     ColumnLayout {
@@ -34,6 +35,13 @@ Rectangle {
             font.pixelSize: 16
             color: Theme.text2
             wrapMode: Text.Wrap
+        }
+        SButton {
+            Layout.topMargin: 4
+            kind: "link"
+            text: qsTr("New to recovering files? Let Salvor take you through it, step by step")
+            font.pixelSize: 14
+            onClicked: page.guide()
         }
         Callout {
             Layout.fillWidth: true

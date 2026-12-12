@@ -311,6 +311,12 @@ class DeepScanTests(unittest.TestCase):
         self.assertEqual([f["file"] for f in newest], [f"recup_dir.1/{n}" for n in reversed(names)])
         self.assertEqual([f["size"] for f in newest], [len(d) for d in reversed(list(SAMPLES.values()))])
         self.assertEqual([f["format"] for f in newest], [formats[e] for e in ("riff", "zip", "bmp", "png", "png")])
+        # Counted by extension as saved while the scan runs, as the folders say at the end.
+        self.assertEqual(finished["saved"], {"png": 2, "bmp": 1, "zip": 1, "wav": 1})
+        self.assertEqual(finished["saved"], finished["types"])
+        for event in self.engine.events:
+            if event.get("event") == "job_progress" and "saved" in event:
+                self.assertTrue(set(event["saved"]) <= {"png", "bmp", "zip", "wav"}, event["saved"])
 
     def test_no_map_unless_asked(self):
         job = self.scan(self.small)

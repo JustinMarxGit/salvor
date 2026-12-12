@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Guided recovery: the choices the step-by-step guide makes for someone who has never
+// recovered a file, kept apart from its pages so tests can check them
+// (tests/app/tst_guide.cpp). The words people read stay in the pages, for translation.
+
+// What happened, in the order the first step lists it.
+export const situations = ["deleted", "formatted", "lost-partition", "format-prompt", "failing", "not-sure"]
+
+// The kinds of file someone can ask for, and what finds them: Salvor's categories of
+// PhotoRec formats (docs/format-categories.yaml) and single formats by extension.
+// PhotoRec's mov finds every file built like a QuickTime movie, iPhone photos (HEIC)
+// and M4A audio included, so photos and music search with it too. "everything" is
+// PhotoRec's own usual set.
+export const kinds = ["photos", "video", "audio", "documents", "everything"]
+const finders = {
+    photos: { categories: ["photos"], extensions: ["mov"] },
+    video: { categories: ["video"], extensions: [] },
+    audio: { categories: ["audio"], extensions: ["mov"] },
+    documents: { categories: ["documents"], extensions: [] }
+}
+const kindOrder = ["photos", "video", "audio", "documents"]
+
+// Filesystems whose free space PhotoRec can search on its own.
+export const freeFilesystems = ["fat12", "fat16", "fat32", "exfat", "ntfs", "ext2", "ext3", "ext4"]
+
+// The kinds a situation starts with: nobody who isn't sure what happened knows what
+// to look for either.
+export function startingKinds(situation) {
+    return situation === "not-sure" ? ["everything"] : []
+}
+
+// Choosing a kind: everything stands alone, and any other kind replaces it.
+export function toggleKind(chosen, kind) {
+    if (kind === "everything")
+        return chosen.indexOf("everything") >= 0 ? [] : ["everything"]
+    const rest = chosen.filter(k => k !== "everything")
+    return rest.indexOf(kind) >= 0 ? rest.filter(k => k !== kind) : kindOrder.filter(k => k === kind || rest.indexOf(k) >= 0)
+}
+
+// The formats to search for, by PhotoRec index: the ones PhotoRec searches for unless
+// told otherwise (the others mostly find things that aren't files), in the kinds
+// chosen. formats: the engine's list_formats, with each format's categories.
+export function formatsFor(formats, chosen) {
+    const all = chosen.indexOf("everything") >= 0
+    return formats.filter(f => f.default && (all || chosen.some(k => finds(k, f)))).map(f => f.index)
+}
+
+function finds(kind, format) {
+    const finder = finders[kind]
+    if (finder === undefined)
+        return false
+    const categories = format.categories || []
+    return finder.categories.some(c => categories.indexOf(c) >= 0) || finder.extensions.indexOf(format.extension) >= 0
+}
+
+// Which kind a found file counts as, from its categories: one that was asked for
+// first, then whichever of photos, video, audio and documents it is, else "other".
+export function kindOf(categories, chosen) {
+    const order = chosen.filter(k => finders[k] !== undefined).concat(kindOrder)
+    for (const k of order) {
+        if (finders[k].categories.some(c => (categories || []).indexOf(c) >= 0))
+            return k
+    }
+    return "other"
+}
+
+// Files found, by kind: { photos, video, audio, documents, other, total }. types: a
+// count per type ({ jpg: 12, riff: 3 }); categoriesOf(type) gives a type's categories.
+export function countByKind(types, categoriesOf, chosen) {
+    const counts = { photos: 0, video: 0, audio: 0, documents: 0, other: 0, total: 0 }
+    for (const type of Object.keys(types || {})) {
+        const n = Number(types[type]) || 0
+        counts[kindOf(categoriesOf(type), chosen)] += n
+        counts.total += n
+    }
+    return counts
+}
+
+// The parts of a drive someone can choose: the partitions in its table, without
+// extended partitions (they only hold others) and entries marked deleted.
+export function usableParts(partitions) {
+    return (partitions || []).filter(p => p.status !== "extended" && p.status !== "extended_in_extended"
+                                          && p.status !== "deleted")
+}
+
+// Whether the guide asks which part of the drive to search. After a lost partition the
+// table can't be trusted, so the whole drive is searched; one part leaves no choice.
+export function asksForPart(situation, parts) {
+    return situation !== "lost-partition" && parts.length > 1
+}
+
+// The part chosen until the person chooses another: the whole drive (null) when the
+// table can't be trusted or nobody knows what happened, else the only part or the
+// biggest, where people's files usually are.
+export function suggestedPart(situation, parts) {
+    if (situation === "lost-partition" || situation === "not-sure" || parts.length === 0)
+        return null
+    return parts.reduce((a, b) => (b.size > a.size ? b : a))
+}
+
+// How to search the part chosen (null: the whole drive). Deleted files are in the free
+// space, so after a delete only that is read where the filesystem says what's free;
+// everywhere else all of it is read. wholeAnyway: the person asked for all of it.
+export function scope(situation, part, wholeAnyway) {
+    const free = situation === "deleted" && !wholeAnyway && part !== null && freeFilesystems.indexOf(part.fs) >= 0
+    return {
+        partition: part !== null ? { start: part.start, size: part.size } : null,
+        space: free ? "free" : "whole",
+        filesystem: part !== null && /^ext[234]$/.test(part.fs) ? "ext" : "other"
+    }
+}
+
+// The deep_scan request (docs/protocol.md) for a guided search: PhotoRec's usual
+// checks, and nothing kept that fails them.
+export function scanParams(path, situation, part, wholeAnyway, formatIndexes, destination, mapCells) {
+    const s = scope(situation, part, wholeAnyway)
+    return {
+        path: path,
+        partition: s.partition,
+        destination: destination,
+        space: s.space,
+        filesystem: s.filesystem,
+        paranoid: 1,
+        keep_corrupted: false,
+        lowmem: false,
+        formats: formatIndexes,
+        map_cells: mapCells
+    }
+}
+
+// What a search that didn't find enough can try next, narrowest first: all of the
+// partition rather than its free space, then the whole drive, then every kind of file.
+export function widerSearches(params, chosen) {
+    const tries = []
+    if (params.partition !== null && params.space === "free")
+        tries.push("whole-part")
+    if (params.partition !== null)
+        tries.push("whole-drive")
+    if (chosen.indexOf("everything") < 0)
+        tries.push("everything")
+    return tries
+}
+
+// The folder each recovery gets inside the one chosen, so its files are easy to find
+// and two recoveries never mix: "SanDisk Ultra 2026-12-12 14.05". Plain letters,
+// digits and a few marks only: TestDisk opens paths with Windows' older functions, and
+// a name mustn't start with a dot (hidden on Linux) or end with one (Windows drops it).
+export function runFolderName(driveName, date) {
+    const name = String(driveName || "").replace(/[^A-Za-z0-9 ._()-]+/g, " ").replace(/\s+/g, " ")
+        .replace(/^[ .]+/, "").slice(0, 40).replace(/[ .]+$/, "")
+    const two = n => String(n).padStart(2, "0")
+    const stamp = date.getFullYear() + "-" + two(date.getMonth() + 1) + "-" + two(date.getDate())
+        + " " + two(date.getHours()) + "." + two(date.getMinutes())
+    return name.length > 0 ? name + " " + stamp : stamp
+}

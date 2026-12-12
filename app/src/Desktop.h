@@ -37,6 +37,12 @@ public:
     Q_INVOKABLE void openLogFolder() const;
     Q_INVOKABLE void openFolder(const QString &folder) const;
     Q_INVOKABLE QString homeFolder() const;
+    // A folder inside another, with the platform's separators.
+    Q_INVOKABLE QString joinPath(const QString &folder, const QString &name) const;
+    // The folder a file or folder is in.
+    Q_INVOKABLE QString parentFolder(const QString &path) const;
+    // Makes a folder and any folders above it that are missing; false if it can't.
+    Q_INVOKABLE bool makeFolder(const QString &path) const;
     Q_INVOKABLE QUrl fileUrl(const QString &path) const;
     // Whether recovered files can go into a folder: exists, sameDrive (on the drive
     // being recovered from: safety rule 3), free and total bytes, volume (its name),

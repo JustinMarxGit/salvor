@@ -146,7 +146,15 @@ Rectangle {
                 radius: 3
             }
         }
+        // Shortened, not cut off at the window's edge, when a running scan leaves too
+        // little room. Rounded up: the layout rounds widths down, and a fraction of a
+        // pixel short is enough for the text to be shortened.
         StatusText {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 80
+            Layout.preferredWidth: Math.ceil(implicitWidth)
+            Layout.maximumWidth: Math.ceil(implicitWidth)
+            elide: Text.ElideRight
             text: {
                 const core = Engine.info.core ? Engine.info.core.version : ""
                 return core.length > 0 ? qsTr("Salvor %1 · TestDisk %2").arg(Desktop.version).arg(core)

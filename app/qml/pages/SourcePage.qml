@@ -28,6 +28,12 @@ Rectangle {
 
     onPathChanged: selectedIndex = -1
 
+    // Skip the guide: the part of the drive, and the Deep scan settings, it chose.
+    function applyGuide(choices) {
+        selectedIndex = choices.partIndex
+        deepScanTab.applyGuide(choices)
+    }
+
     component PageTab: AbstractButton {
         id: tabButton
         HandCursor {}
@@ -229,6 +235,7 @@ Rectangle {
             }
 
             DeepScanTab {
+                id: deepScanTab
                 Layout.fillWidth: true
                 visible: page.tab === "deep-scan" && page.result !== null
                 path: page.path

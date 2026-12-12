@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QTemporaryDir>
 
 namespace {
 
@@ -32,8 +33,23 @@ AppSettings::AppSettings(std::unique_ptr<QSettings> settings, QObject *parent)
 
 std::unique_ptr<QSettings> AppSettings::openSettings()
 {
-    return portableMode() ? std::make_unique<QSettings>(portableIni(), QSettings::IniFormat)
-                          : std::make_unique<QSettings>();
+    auto usual = portableMode() ? std::make_unique<QSettings>(portableIni(), QSettings::IniFormat)
+                                : std::make_unique<QSettings>();
+    // A screenshot run (docs/building.md) reads the settings as usual but keeps what it
+    // changes in a copy that goes when it quits: a development aid such as
+    // SALVOR_DEV_DEEPSCAN_FOLDER mustn't become the recovery folder of whoever runs it.
+    if (!qEnvironmentVariableIsSet("SALVOR_SCREENSHOT"))
+        return usual;
+    // Copied once: the updater opens the settings too, and mustn't undo the run's changes.
+    static QTemporaryDir scratch;
+    static bool copied = false;
+    auto copy = std::make_unique<QSettings>(scratch.filePath(QStringLiteral("salvor.ini")), QSettings::IniFormat);
+    if (!copied) {
+        for (const QString &key : usual->allKeys())
+            copy->setValue(key, usual->value(key));
+        copied = true;
+    }
+    return copy;
 }
 
 bool AppSettings::portableMode()

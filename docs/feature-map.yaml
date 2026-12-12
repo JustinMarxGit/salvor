@@ -182,7 +182,7 @@ features:
 
 - id: overview.warn-system-disk
   title: System disk guidance
-  place: Overview → Warnings (and the guided start)
+  place: Overview → Warnings (and the guided recovery's drive step)
   milestone: M1
   status: in-progress
   engine: open_source
@@ -1191,8 +1191,10 @@ features:
   place: Settings → General
   milestone: M1
   status: in-progress
-  terms: [guided start, what happened, drive list]
-  note: Salvor's own. Guided "What happened?" or straight to the drive list.
+  terms: [guided start, guided recovery, what happened, drive list]
+  note: >-
+    Salvor's own. The guided recovery (app.guided-recovery) or straight to the drive
+    list. Also on the guide's first step: "Next time, open straight to the drive list".
 
 - id: settings.read-only
   title: Read-only mode
@@ -1203,6 +1205,24 @@ features:
   note: Salvor's own. Blocks every commit.
 
 # ---- App ----------------------------------------------------------------------------
+- id: app.guided-recovery
+  title: Guided recovery
+  place: Guided recovery (the start screen; also Help and the logo in the title bar)
+  milestone: M2
+  status: in-progress
+  test: tests/app/tst_guide.cpp
+  terms: [step by step, wizard, beginner, help me recover, what happened, guided start,
+          get my files back, deleted by mistake, formatted]
+  note: >-
+    Salvor's own, for people who know nothing about data recovery. Six steps: what
+    happened, the drive (and which part of it), what to look for, where to save, the
+    search, and the files found. It chooses the settings from the answers (free space
+    or the whole partition, file types by kind), runs a Deep scan itself, and offers a
+    wider search when the first finds too little. "Skip the guide" on every step opens
+    the full interface with the choices so far. Until Partitions, Repair and Create
+    image are built, every situation leads to a Deep scan, and the guide says what
+    comes later. The plan's logic is in app/qml/guide/guide.mjs.
+
 - id: app.search
   title: Search tools and settings
   place: Title bar (Ctrl K)

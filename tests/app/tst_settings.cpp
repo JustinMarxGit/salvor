@@ -5,6 +5,7 @@
 
 #include <QFile>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -37,6 +38,35 @@ private slots:
         QVERIFY(settings.debugLog());
         QCOMPARE(settings.recentImages(), QStringList{QStringLiteral("/tmp/card.img")});
         settings.setDebugLog(false);
+    }
+
+    // A screenshot run (SALVOR_SCREENSHOT) reads the usual settings but changes nothing in
+    // them: a development aid such as SALVOR_DEV_DEEPSCAN_FOLDER mustn't become someone's
+    // recovery folder.
+    void screenshotRunsLeaveSettingsAlone()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        QCoreApplication::setOrganizationName(QStringLiteral("SalvorTest"));
+        QCoreApplication::setApplicationName(QStringLiteral("tst_settings"));
+        const QString folder = QStringLiteral("/a/folder/from/a/screenshot");
+        {
+            AppSettings usual;
+            usual.setRecoveryFolder(QStringLiteral("/home/me/Recovered files"));
+        }
+        qputenv("SALVOR_SCREENSHOT", "shot.png");
+        {
+            AppSettings screenshot;
+            QCOMPARE(screenshot.recoveryFolder(), QStringLiteral("/home/me/Recovered files"));
+            screenshot.setRecoveryFolder(folder);
+            QCOMPARE(screenshot.recoveryFolder(), folder);
+            // The updater opens the settings in the same run, and sees the same values.
+            AppSettings updater;
+            QCOMPARE(updater.recoveryFolder(), folder);
+        }
+        qunsetenv("SALVOR_SCREENSHOT");
+        AppSettings usual;
+        QCOMPARE(usual.recoveryFolder(), QStringLiteral("/home/me/Recovered files"));
+        usual.setRecoveryFolder(QString());
     }
 
     // What 0.1.0-test.3 and earlier saved under "general" is read as "General", so it

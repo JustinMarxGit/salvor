@@ -95,6 +95,24 @@ QString Desktop::homeFolder() const
     return QDir::toNativeSeparators(QDir::homePath());
 }
 
+QString Desktop::joinPath(const QString &folder, const QString &name) const
+{
+    return QDir::toNativeSeparators(QDir(folder).filePath(name));
+}
+
+QString Desktop::parentFolder(const QString &path) const
+{
+    return QDir::toNativeSeparators(QFileInfo(QDir::cleanPath(path)).path());
+}
+
+bool Desktop::makeFolder(const QString &path) const
+{
+    const bool made = !path.isEmpty() && QDir().mkpath(path);
+    if (!made)
+        AppLog::write(QStringLiteral("couldn't make the folder %1").arg(path));
+    return made;
+}
+
 QUrl Desktop::fileUrl(const QString &path) const
 {
     return QUrl::fromLocalFile(path);
@@ -123,6 +141,11 @@ QVariantMap Desktop::folderInfo(const QString &folder, const QString &source) co
     if (sameDrive)
         problem = tr("This folder is on the drive you're recovering from. Saving there could overwrite the "
                      "files you want back: choose a folder on another drive.");
+    // /tmp on many Linux systems: kept in memory, so the files would go at the next restart,
+    // and a scan can fill the memory long before a drive would fill.
+    else if (storage.isValid() && (storage.fileSystemType() == "tmpfs" || storage.fileSystemType() == "ramfs"))
+        problem = tr("This folder is in the computer's memory, not on a drive: anything saved there is lost "
+                     "when the computer restarts. Choose a folder on a drive.");
     else if (storage.isValid() && storage.isReadOnly())
         problem = tr("This folder is on a drive that can't be written to.");
     else if (!file.isWritable())

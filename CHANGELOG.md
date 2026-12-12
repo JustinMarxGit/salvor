@@ -5,6 +5,25 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Guided recovery** replaces the one-question start page. It takes someone who knows
+  nothing about data recovery through getting their files back, one step at a time: what
+  happened, which drive (and which part of it), what kind of files, where to save them,
+  the search, and the files found. Each step says what it's for in plain words. Salvor
+  picks the settings from the answers, runs the search, shows the time left and what it
+  has found by kind, and at the end explains what's in the folder and offers a wider
+  search if the first found too little. **Skip the guide** is on every step and opens the
+  full interface with the choices made so far. The guide is also under Help; Settings →
+  General (or a box on its first step) opens Salvor straight to the drive list instead.
+  For now every situation leads to a Deep scan, and the guide says what later versions
+  add for lost partitions, damaged drives and failing ones.
+- Deep scan counts what it finds by the extension each file is saved with, while it runs
+  and at the end, so the two agree: a sound file found by PhotoRec's "riff" check counted
+  as video during the scan and as audio after it.
+- Salvor won't save recovered files in a folder that is in the computer's memory (tmpfs,
+  such as `/tmp` on many Linux systems): everything there is lost at the next restart,
+  and a large scan can fill the memory.
+- Screenshot runs, a development aid, no longer change your settings. One of them left
+  its scratch folder, in `/tmp`, as the folder for recovered files.
 - Deep scan draws a **sector map** while it runs and after: the drive or partition in 480
   squares, each coloured by the kind of file found there (photos, video, documents or
   other kinds), with what has been read, what is being read and, with free space only,

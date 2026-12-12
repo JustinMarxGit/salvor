@@ -127,6 +127,22 @@ ColumnLayout {
         return qsTr("Partition at sector %1").arg(Theme.grouped(params.partition.start))
     }
 
+    // Skip the guide: what it chose so far (GuidePage.carried()).
+    function applyGuide(choices) {
+        space = choices.space
+        fsChoice = ""
+        if (choices.folder.length > 0) {
+            folder = choices.folder
+            folderLook++
+        }
+        if (choices.formats !== null && choices.formats.length > 0) {
+            const chosen = {}
+            for (const i of choices.formats)
+                chosen[i] = true
+            types.chosen = chosen
+        }
+    }
+
     function start() {
         refusal = ""
         folderLook++

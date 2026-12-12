@@ -234,7 +234,7 @@
   {
    "id": "overview.warn-system-disk",
    "title": "System disk guidance",
-   "place": "Overview → Warnings (and the guided start)",
+   "place": "Overview → Warnings (and the guided recovery's drive step)",
    "milestone": "M1",
    "status": "in-progress",
    "writes": false,
@@ -1944,6 +1944,7 @@
    ],
    "terms": [
     "guided start",
+    "guided recovery",
     "what happened",
     "drive list"
    ]
@@ -1963,6 +1964,30 @@
    "terms": [
     "read-only",
     "no writes"
+   ]
+  },
+  {
+   "id": "app.guided-recovery",
+   "title": "Guided recovery",
+   "place": "Guided recovery (the start screen; also Help and the logo in the title bar)",
+   "milestone": "M2",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "step by step",
+    "wizard",
+    "beginner",
+    "help me recover",
+    "what happened",
+    "guided start",
+    "get my files back",
+    "deleted by mistake",
+    "formatted"
    ]
   },
   {

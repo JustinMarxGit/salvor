@@ -16,7 +16,7 @@ ApplicationWindow {
     minimumWidth: 960
     minimumHeight: 600
     visible: true
-    title: result ? qsTr("%1 – Salvor").arg(Theme.sourceName(result.source)) : "Salvor"
+    title: view === "source" && result ? qsTr("%1 – Salvor").arg(Theme.sourceName(result.source)) : "Salvor"
     color: Theme.canvas
     font.family: Theme.sans
     font.pixelSize: 14
@@ -40,9 +40,9 @@ ApplicationWindow {
     palette.dark: Theme.text3
     palette.shadow: Theme.mapLine
 
-    // "start" (What happened?), "pick" (choose a drive) or "source" (a drive's page).
-    property string view: "start"
-    // The tab the guided start or search asked for, used once a drive is chosen.
+    // "guide" (the guided recovery), "pick" (choose a drive) or "source" (a drive's page).
+    property string view: "guide"
+    // The tab search (or the guide, when skipped) asked for, used once a drive is chosen.
     property string pendingTab: ""
     property string currentPath: ""
     property var result: null
@@ -57,7 +57,14 @@ ApplicationWindow {
     property string startupPath: Desktop.startupPath
 
     Component.onCompleted: {
-        view = AppSettings.startScreen === "drives" || startupPath.length > 0 ? "pick" : "start"
+        view = AppSettings.startScreen === "drives" || startupPath.length > 0 ? "pick" : "guide"
+        // SALVOR_DEV_GUIDE=<step>[:<situation>[:<kinds>]]: the guide at that step, with the
+        // image on the command line as its drive (GuidePage.devStart).
+        if (Desktop.devOption("guide").length > 0) {
+            view = "guide"
+            guide.devStart(Desktop.devOption("guide"), startupPath)
+            startupPath = ""
+        }
         // SALVOR_DEV_SIZE=1280x1600 for a screenshot of a long page.
         const size = Desktop.devOption("size").split("x")
         if (size.length === 2) {
@@ -102,11 +109,35 @@ ApplicationWindow {
         Engine.openSource(path)
     }
 
-    // The guided start and search both pick a tab; the drive is always chosen next,
-    // so nothing opens on a drive the user didn't mean.
+    // Search picks a tab; the drive is always chosen next, so nothing opens on a drive
+    // the user didn't mean.
     function chooseTab(tabId) {
         pendingTab = tabId
         view = "pick"
+    }
+
+    // Skip the guide: its drive on the Deep scan tab, with the choices made so far, or
+    // the drive list when no drive was chosen yet.
+    function leaveGuide() {
+        if (guide.drivePath.length === 0) {
+            pendingTab = guide.situation.length > 0 ? "deep-scan" : ""
+            view = "pick"
+            return
+        }
+        highlight = ""
+        if (guide.driveResult !== null) {
+            currentPath = guide.drivePath
+            result = guide.driveResult
+            openError = ""
+            opening = false
+            tab = "deep-scan"
+            view = "source"
+        } else {
+            pendingTab = "deep-scan"
+            openSource(guide.drivePath)
+        }
+        if (guide.searchState === "ready")
+            sourcePage.applyGuide(guide.carried())
     }
 
     function goToFeature(feature) {
@@ -130,6 +161,8 @@ ApplicationWindow {
             toast.show(qsTr("Drives and images are listed on the left"))
         } else if (place.startsWith("Activity")) {
             activityDrawer.open()
+        } else if (place.startsWith("Guided recovery")) {
+            view = "guide"
         } else if (place.startsWith("Help")) {
             topBar.showHelp()
         } else if (place.startsWith("Title bar")) {
@@ -246,7 +279,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             onHome: {
                 window.pendingTab = ""
-                window.view = "start"
+                window.view = "guide"
             }
             onChosen: feature => window.goToFeature(feature)
             onActivity: activityDrawer.opened ? activityDrawer.close() : activityDrawer.open()
@@ -265,6 +298,8 @@ ApplicationWindow {
         property: "sourcesInUse"
         value: {
             const paths = window.view === "source" && window.currentPath.length > 0 ? [window.currentPath] : []
+            if (window.view === "guide" && guide.drivePath.length > 0)
+                paths.push(guide.drivePath)
             for (const job of Engine.jobs) {
                 if (job.state !== "finished" && paths.indexOf(job.path) < 0)
                     paths.push(job.path)
@@ -357,8 +392,10 @@ ApplicationWindow {
         anchors.fill: parent
         spacing: 0
 
+        // The guide has its own list of drives.
         SourcesPanel {
             id: sources
+            visible: window.view !== "guide"
             Layout.fillHeight: true
             Layout.preferredWidth: 272
             currentPath: window.view === "source" ? window.currentPath : ""
@@ -367,6 +404,7 @@ ApplicationWindow {
             onRefresh: window.refreshDrives()
         }
         Rectangle {
+            visible: window.view !== "guide"
             Layout.fillHeight: true
             implicitWidth: 1
             color: Theme.line
@@ -375,19 +413,19 @@ ApplicationWindow {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: window.view === "start" ? 0 : (window.view === "pick" ? 1 : 2)
+            currentIndex: window.view === "guide" ? 0 : (window.view === "pick" ? 1 : 2)
 
-            StartPage {
-                onChoose: tab => window.chooseTab(tab)
-                onSkip: {
-                    window.pendingTab = ""
-                    window.view = window.currentPath.length > 0 ? "source" : "pick"
-                }
+            GuidePage {
+                id: guide
+                onSkip: window.leaveGuide()
+                onNoted: text => activityDrawer.note(text)
             }
             PickSourcePage {
                 tabTitle: window.pendingTab.length > 0 ? Theme.tab(window.pendingTab).title : ""
+                onGuide: window.view = "guide"
             }
             SourcePage {
+                id: sourcePage
                 path: window.currentPath
                 result: window.result
                 loading: window.opening
@@ -430,6 +468,7 @@ ApplicationWindow {
     HelpMenu {
         id: helpMenu
         onAbout: settingsDialog.show("about")
+        onGuide: window.view = "guide"
     }
 
     Shortcut {

@@ -264,13 +264,13 @@ Popup {
                         }
                         SChoice {
                             options: [
-                                { value: "guided", label: qsTr("Ask what happened") },
+                                { value: "guided", label: qsTr("Guided recovery") },
                                 { value: "drives", label: qsTr("Show the drive list") }
                             ]
                             value: AppSettings.startScreen
                             onPicked: value => AppSettings.startScreen = value
                         }
-                        Body { text: qsTr("The guided start asks what happened and opens the right tool. Salvor's logo in the title bar always takes you back to it.") }
+                        Body { text: qsTr("The guided recovery takes you through getting files back a step at a time, from what happened to opening the recovered files. Salvor's logo in the title bar and Help always take you back to it.") }
                         Heading {
                             Layout.topMargin: 18
                             text: qsTr("Expert mode")

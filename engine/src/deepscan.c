@@ -262,6 +262,9 @@ static unsigned int map_shift = 0;  /* keeps size * map_cells inside 64 bits */
 static int map_changed = 0;
 static char map_types[MAP_TYPES_MAX][16];
 static unsigned int map_type_count = 0;
+/* Files saved so far by type, an index into map_types: what job_finished's "types" will
+   say, while the scan runs. */
+static unsigned int saved_counts[MAP_TYPES_MAX];
 static struct saved_file newest[NEWEST_FILES];
 static unsigned int newest_count = 0;
 static int newest_changed = 0;
@@ -409,11 +412,13 @@ static void on_file_saved(const file_recovery_t *file_recovery, const struct ph_
   if(newest_count < NEWEST_FILES)
     newest_count++;
   newest_changed = 1;
-  if(map != NULL)
   {
     const int type = map_type(name);
     const struct td_list_head *walker;
     if(type < 0)
+      return;
+    saved_counts[type]++;
+    if(map == NULL)
       return;
     td_list_for_each(walker, &file_recovery->location.list)
     {
@@ -434,6 +439,7 @@ static void map_start(const cJSON *request, const partition_t *partition,
   newest_count = 0;
   newest_changed = 0;
   map_type_count = 0;
+  memset(saved_counts, 0, sizeof(saved_counts));
   map_cells = cJSON_IsNumber(cells) ? (unsigned int)cells->valueint : 0;
   map_offset = partition->part_offset;
   map_size = partition->part_size;
@@ -477,6 +483,17 @@ static void add_map(cJSON *msg)
     cJSON_AddItemToArray(types, cJSON_CreateString(map_types[i]));
   cJSON_AddItemToObject(msg, "map", cells);
   cJSON_AddItemToObject(msg, "map_types", types);
+}
+
+/* Files saved so far by type, as "saved": {"jpg": 12, "wav": 1}. */
+static cJSON *saved_json(void)
+{
+  cJSON *counts = cJSON_CreateObject();
+  unsigned int i;
+  for(i = 0; i < map_type_count; i++)
+    if(saved_counts[i] > 0)
+      cJSON_AddNumberToObject(counts, map_types[i], saved_counts[i]);
+  return counts;
 }
 
 static cJSON *newest_json(void)
@@ -532,6 +549,7 @@ static void on_progress(const char *site, uint64_t done, uint64_t total)
   if(newest_changed)
   {
     cJSON_AddItemToObject(msg, "newest", newest_json());
+    cJSON_AddItemToObject(msg, "saved", saved_json());
     newest_changed = 0;
   }
   hooks_flush();
@@ -770,6 +788,7 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
   if(map != NULL)
     add_map(details);
   cJSON_AddItemToObject(details, "newest", newest_json());
+  cJSON_AddItemToObject(details, "saved", saved_json());
   map_end();
   if(status == PSTATUS_ENOSPC)
     message = "The destination is full. Free some space, or choose another folder, and scan again.";

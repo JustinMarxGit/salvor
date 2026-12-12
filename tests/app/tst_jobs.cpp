@@ -130,6 +130,8 @@ private slots:
         QCOMPARE(newest.size(), 2);
         QCOMPARE(newest.first().toMap().value(QStringLiteral("file")).toString(), QStringLiteral("recup_dir.1/f0004096.png"));
         QCOMPARE(newest.last().toMap().value(QStringLiteral("file")).toString(), QStringLiteral("recup_dir.1/f0002048.png"));
+        // Files by extension as saved, kept with the job like the newest files.
+        QCOMPARE(job.value(QStringLiteral("saved")).toMap(), (QVariantMap{{QStringLiteral("png"), 2}}));
 
         // New scan: the finished job leaves the list.
         client.forgetJob(job.value(QStringLiteral("id")).toInt());

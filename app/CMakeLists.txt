@@ -105,6 +105,18 @@ qt_add_qml_module(salvor
     qml/components/UpdateBanner.qml
     qml/dialogs/ActivityDrawer.qml
     qml/dialogs/SettingsDialog.qml
+    qml/guide/guide.mjs
+    qml/guide/GuideChoice.qml
+    qml/guide/GuideCounts.qml
+    qml/guide/GuideDriveStep.qml
+    qml/guide/GuideFolderStep.qml
+    qml/guide/GuideHeading.qml
+    qml/guide/GuideKindsStep.qml
+    qml/guide/GuideNote.qml
+    qml/guide/GuidePage.qml
+    qml/guide/GuideResultsStep.qml
+    qml/guide/GuideSearchStep.qml
+    qml/guide/GuideSituationStep.qml
     qml/pages/ComingTab.qml
     qml/pages/DeepScanTab.qml
     qml/pages/DeepScanMap.qml
@@ -112,7 +124,6 @@ qt_add_qml_module(salvor
     qml/pages/OverviewTab.qml
     qml/pages/PickSourcePage.qml
     qml/pages/SourcePage.qml
-    qml/pages/StartPage.qml
   RESOURCES
     resources/fonts/IBMPlexSans-Regular.ttf
     resources/fonts/IBMPlexSans-Medium.ttf
@@ -207,6 +218,27 @@ if(TARGET salvor-engine)
 endif()
 target_link_libraries(tst_formats PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME app-formats COMMAND tst_formats)
+
+# The guided recovery's choices (qml/guide/guide.mjs), run in Qt's JavaScript engine.
+qt_add_executable(tst_guide "${PROJECT_SOURCE_DIR}/tests/app/tst_guide.cpp" src/FormatCatalog.cpp src/FormatCatalog.h)
+target_include_directories(tst_guide PRIVATE src)
+target_compile_definitions(tst_guide PRIVATE
+  "SALVOR_GUIDE_MODULE=\"${CMAKE_CURRENT_SOURCE_DIR}/qml/guide/guide.mjs\""
+  "SALVOR_FORMAT_CATALOG=\"${CMAKE_CURRENT_SOURCE_DIR}/resources/format-categories.json\"")
+if(TARGET salvor-engine)
+  target_compile_definitions(tst_guide PRIVATE "SALVOR_ENGINE_PATH=\"$<TARGET_FILE:salvor-engine>\"")
+  add_dependencies(tst_guide salvor-engine)
+endif()
+target_link_libraries(tst_guide PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
+add_test(NAME app-guide COMMAND tst_guide)
+
+# Where recovered files may go, and the folders the guide makes.
+qt_add_executable(tst_desktop "${PROJECT_SOURCE_DIR}/tests/app/tst_desktop.cpp"
+  src/AppLog.cpp src/AppSettings.cpp src/Desktop.cpp src/updater/SameDrive.cpp)
+target_include_directories(tst_desktop PRIVATE src)
+target_compile_definitions(tst_desktop PRIVATE "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")
+target_link_libraries(tst_desktop PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
+add_test(NAME app-desktop COMMAND tst_desktop)
 
 # A deep scan through EngineClient and the real engine: jobs, their end, Stop.
 if(TARGET salvor-engine)
