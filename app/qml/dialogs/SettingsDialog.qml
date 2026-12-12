@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 // One category per tab-like area, in the order of the plan.
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Salvor
 
@@ -315,12 +316,74 @@ Popup {
                     // Deep scan
                     ColumnLayout {
                         spacing: 8
-                        Body { text: qsTr("Defaults for PhotoRec: the file types to look for, Paranoid, keeping partly recovered files, ext2/ext3 mode and low memory. Saved as a photorec.cfg that PhotoRec itself can read.") }
-                        Planned {
-                            Layout.topMargin: 10
-                            milestone: "M2"
-                            summary: qsTr("These arrive with the Deep scan tab.")
+                        Heading { text: qsTr("Saving found files") }
+                        SChoice {
+                            options: [
+                                { value: "ask", label: qsTr("Ask where each time") },
+                                { value: "always", label: qsTr("Always save to one folder") }
+                            ]
+                            value: AppSettings.saveAlways && AppSettings.saveFolder.length > 0 ? "always" : "ask"
+                            onPicked: value => {
+                                if (value === "ask")
+                                    AppSettings.saveAlways = false
+                                else if (AppSettings.saveFolder.length > 0)
+                                    AppSettings.saveAlways = true
+                                else
+                                    saveFolderDialog.open()
+                            }
                         }
+                        RowLayout {
+                            visible: AppSettings.saveAlways && AppSettings.saveFolder.length > 0
+                            spacing: 8
+                            Mono {
+                                Layout.fillWidth: true
+                                text: AppSettings.saveFolder
+                            }
+                            SButton {
+                                text: qsTr("Change…")
+                                onClicked: saveFolderDialog.open()
+                            }
+                        }
+                        Body {
+                            text: AppSettings.saveAlways && AppSettings.saveFolder.length > 0
+                                ? qsTr("Files a search found are saved in this folder without asking. Salvor still asks when it's on the drive they come from, or doesn't have room for them.")
+                                : qsTr("When you save files a search found, Salvor asks where to put them, offering the folder you used last.")
+                        }
+                        FolderDialog {
+                            id: saveFolderDialog
+                            title: qsTr("Where should found files be saved?")
+                            currentFolder: Desktop.fileUrl(AppSettings.saveFolder.length > 0 ? AppSettings.saveFolder : Desktop.homeFolder())
+                            onAccepted: {
+                                AppSettings.saveFolder = Desktop.localPath(selectedFolder)
+                                AppSettings.saveAlways = true
+                            }
+                        }
+
+                        Heading {
+                            Layout.topMargin: 18
+                            text: qsTr("Search lists")
+                        }
+                        Mono { text: Searches.root() }
+                        Body {
+                            text: qsTr("A search that lists what it finds keeps its list here, unless this is on the drive being searched; then Salvor asks for another place, and looks after that one the same way. Salvor keeps the newest search of each drive, so you can come back to its files, and removes the others: a drive's earlier searches when it's searched again, and any search after 14 days.")
+                        }
+                        Row {
+                            spacing: 8
+                            SButton {
+                                text: qsTr("Open the folder")
+                                onClicked: {
+                                    Desktop.makeFolder(Searches.root())
+                                    Desktop.openFolder(Searches.root())
+                                }
+                            }
+                        }
+
+                        Planned {
+                            Layout.topMargin: 18
+                            milestone: "M2"
+                            summary: qsTr("Defaults for PhotoRec: the file types to look for, Paranoid, keeping partly recovered files, ext2/ext3 mode and low memory, saved as a photorec.cfg that PhotoRec itself can read.")
+                        }
+                        Item { implicitHeight: 24 }
                     }
 
                     // Logging

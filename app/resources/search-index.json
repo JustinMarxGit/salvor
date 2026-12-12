@@ -914,9 +914,32 @@
    ]
   },
   {
+   "id": "deep-scan.list-first",
+   "title": "List what it finds, then choose",
+   "place": "Deep scan → What happens to the files",
+   "milestone": "M2",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "search first",
+    "list",
+    "choose files",
+    "initial scan",
+    "found.jsonl",
+    "catalogue",
+    "nothing copied",
+    "search folder"
+   ]
+  },
+  {
    "id": "deep-scan.destination",
-   "title": "Where to save recovered files",
-   "place": "Deep scan → Destination",
+   "title": "Save every file as it's found",
+   "place": "Deep scan → What happens to the files → Save every file",
    "milestone": "M2",
    "status": "in-progress",
    "writes": false,
@@ -929,7 +952,53 @@
     "/d",
     "recup_dir",
     "destination",
-    "output folder"
+    "output folder",
+    "where to save recovered files"
+   ]
+  },
+  {
+   "id": "deep-scan.found-files",
+   "title": "Choose, rename and save found files",
+   "place": "Deep scan → Files found",
+   "milestone": "M2",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "rename",
+    "choose",
+    "tick",
+    "select",
+    "save chosen files",
+    "recover selected",
+    "found files",
+    "sort by date",
+    "thumbnails",
+    "F2"
+   ]
+  },
+  {
+   "id": "deep-scan.found-preview",
+   "title": "Look at a found file before saving it",
+   "place": "Deep scan → Files found → Show it",
+   "milestone": "M2",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "preview",
+    "open",
+    "look at",
+    "check a file",
+    "open a copy"
    ]
   },
   {
@@ -1947,6 +2016,48 @@
     "guided recovery",
     "what happened",
     "drive list"
+   ]
+  },
+  {
+   "id": "settings.save-folder",
+   "title": "Where found files are saved",
+   "place": "Settings → Deep scan",
+   "milestone": "M2",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "save folder",
+    "ask where to save",
+    "always save here",
+    "remember folder",
+    "default folder",
+    "recovered files folder"
+   ]
+  },
+  {
+   "id": "settings.search-lists",
+   "title": "Where search lists are kept",
+   "place": "Settings → Deep scan",
+   "milestone": "M2",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "search folder",
+    "cache",
+    "searches",
+    "found.jsonl",
+    "past searches",
+    "previous search"
    ]
   },
   {

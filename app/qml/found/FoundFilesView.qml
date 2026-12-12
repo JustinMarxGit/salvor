@@ -1,0 +1,743 @@
+pragma ComponentBehavior: Bound
+// The files a search found (save: "list"): choose them by kind or name, rename them,
+// look at them, and save them where the person says. Salvor asks where each time,
+// unless they ticked "Save here every time" (AppSettings.saveAlways). Nothing is
+// copied off the drive until then: the engine reads each chosen file from the drive
+// again (recover_found). Used by the guide's last step and the Deep scan tab.
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Salvor
+
+ColumnLayout {
+    id: view
+    // found.jsonl, and the drive the files are on.
+    property string catalogue: ""
+    property string sourcePath: ""
+    property string sourceName: ""
+    // The kinds someone asked for, which a file counts as first.
+    property var kindOrder: []
+    // The search is still going: read the list as it grows.
+    property bool live: false
+    spacing: 12
+
+    readonly property alias files: found
+    readonly property string searchFolder: catalogue.length > 0 ? Desktop.parentFolder(catalogue) : ""
+    property alias currentRow: list.currentIndex
+    property int editRow: -1
+    property string renameProblem: ""
+    readonly property bool wideRows: listFrame.width >= 640
+    readonly property bool wide: width >= 960
+
+    FoundFilesModel {
+        id: found
+        catalogue: view.catalogue
+        formats: Engine.formats
+        savedTypes: Theme.savedTypes
+        kindOrder: view.kindOrder
+        onModelReset: {
+            view.currentRow = -1
+            view.editRow = -1
+            view.changes = view.changes + 1
+        }
+        onDataChanged: view.changes = view.changes + 1
+        onRowsInserted: view.changes = view.changes + 1
+    }
+    // Bumped when the model changes, so the details of the file shown are read again.
+    property int changes: 0
+    readonly property var current: changes >= 0 && currentRow >= 0 && currentRow < found.count ? found.file(currentRow) : null
+
+    Timer {
+        interval: 1500
+        repeat: true
+        running: view.live && view.visible
+        onTriggered: found.refresh()
+    }
+    // The last lines, once the search has ended.
+    onLiveChanged: found.refresh()
+    onCatalogueChanged: {
+        lastSave = null
+        saveRefusal = ""
+        pictureShown = ""
+        previewProblem = ""
+    }
+
+    function select(row) {
+        currentRow = row
+        list.forceActiveFocus()
+    }
+    function startRename(row) {
+        renameProblem = ""
+        currentRow = row
+        editRow = row
+    }
+    function finishRename(row, text) {
+        if (editRow !== row)
+            return
+        const problem = found.rename(row, text)
+        renameProblem = problem
+        if (problem.length > 0)
+            return
+        editRow = -1
+        list.forceActiveFocus()
+    }
+    function cancelRename() {
+        renameProblem = ""
+        editRow = -1
+        list.forceActiveFocus()
+    }
+
+    // ---- saving ----------------------------------------------------------------------------
+    property int saveJobId: 0
+    property bool startingSave: false
+    property string saveRefusal: ""
+    // The last save, once it has ended (its job).
+    property var lastSave: null
+    readonly property var saveJob: {
+        for (const j of Engine.jobs) {
+            if (j.id === saveJobId)
+                return j
+        }
+        return null
+    }
+    readonly property bool saving: saveJob !== null && saveJob.state !== "finished"
+
+    function folderTakes(folder) {
+        const info = Desktop.folderInfo(folder, sourcePath)
+        return !info.problem && !(info.free < found.chosenBytes)
+    }
+    // Saves straight away to the folder Salvor was told to remember; otherwise asks.
+    function save() {
+        const remembered = AppSettings.saveFolder
+        if (AppSettings.saveAlways && remembered.length > 0 && folderTakes(remembered))
+            startSave(remembered, true)
+        else
+            saveDialog.ask(remembered)
+    }
+    function startSave(folder, always) {
+        AppSettings.saveFolder = folder
+        AppSettings.saveAlways = always
+        const chosen = found.chosenFiles()
+        if (chosen.length === 0)
+            return
+        lastSave = null
+        saveRefusal = ""
+        startingSave = true
+        const id = Engine.saveFound({ path: sourcePath, catalogue: catalogue, destination: folder, files: chosen })
+        startingSave = false
+        if (id > 0)
+            saveJobId = id
+    }
+
+    // ---- a copy to look at -------------------------------------------------------------------
+    // A copy goes into the search folder and opens in the app the system uses for it;
+    // pictures Salvor can show itself appear beside the list.
+    readonly property var pictures: ["jpg", "jpeg", "png", "gif", "bmp", "webp", "tif", "tiff"]
+    property int previewJobId: 0
+    property var previewFor: null
+    property string pictureShown: ""
+    property int pictureShownId: 0
+    property string previewProblem: ""
+    readonly property bool previewing: {
+        for (const j of Engine.jobs) {
+            if (j.id === previewJobId)
+                return j.state !== "finished"
+        }
+        return false
+    }
+
+    function copyName(file) {
+        return String(file.fileId) + "-" + file.foundName
+    }
+    function showCopy(file, path, inPane) {
+        if (inPane && pictures.indexOf(String(file.ext).toLowerCase()) >= 0) {
+            pictureShown = Desktop.fileUrl(path)
+            pictureShownId = file.fileId
+        } else {
+            Desktop.openFile(path)
+        }
+    }
+    function openCopy(file, inPane) {
+        previewProblem = ""
+        const folder = Desktop.joinPath(searchFolder, "copies")
+        const path = Desktop.joinPath(folder, copyName(file))
+        if (Desktop.fileExists(path)) {
+            showCopy(file, path, inPane)
+            return
+        }
+        if (!Desktop.makeFolder(folder)) {
+            previewProblem = qsTr("Salvor couldn't make a folder for the copy in %1.").arg(searchFolder)
+            return
+        }
+        previewFor = { file: file, folder: folder, inPane: inPane }
+        startingSave = true
+        previewJobId = Engine.saveFound({ path: sourcePath, catalogue: catalogue, destination: folder,
+                                          files: [{ id: file.fileId, name: copyName(file) }] }, true)
+        startingSave = false
+    }
+
+    Connections {
+        target: Engine
+        function onJobRefused(path, message, kind, id) {
+            if (path !== view.sourcePath)
+                return
+            if (kind === "save" && (view.startingSave || id === view.saveJobId))
+                view.saveRefusal = message
+            else if (kind === "preview" && (view.startingSave || id === view.previewJobId))
+                view.previewProblem = message
+        }
+        function onJobEnded(job) {
+            const f = job.finished || {}
+            if (job.id === view.saveJobId) {
+                view.lastSave = job
+                found.markSaved(f.saved || [])
+            } else if (job.id === view.previewJobId && view.previewFor !== null) {
+                const saved = f.saved || []
+                if (saved.length > 0)
+                    view.showCopy(view.previewFor.file, Desktop.joinPath(view.previewFor.folder, saved[0].name), view.previewFor.inPane)
+                else
+                    view.previewProblem = f.message || ((f.failed || [])[0] || {}).message || qsTr("Salvor couldn't read the file from the drive.")
+                view.previewFor = null
+            }
+        }
+    }
+
+    // Screenshot aid: SALVOR_DEV_FOUND=<steps>, run once the list has files, separated by
+    // ";": select:<row>, choose:<row>, rename:<row>:<name>, ask (Save…), save:<folder>,
+    // show:<row> (Show it).
+    property bool devDone: false
+    function devRun() {
+        const spec = Desktop.devOption("found")
+        if (devDone || spec.length === 0 || found.total === 0)
+            return
+        devDone = true
+        for (const step of spec.split(";")) {
+            const bits = step.split(":")
+            const row = Number(bits[1])
+            if (bits[0] === "select")
+                select(row)
+            else if (bits[0] === "choose")
+                found.setChosen(row, true)
+            else if (bits[0] === "rename")
+                found.rename(row, bits.slice(2).join(":"))
+            else if (bits[0] === "ask")
+                save()
+            else if (bits[0] === "save")
+                startSave(bits.slice(1).join(":"), false)
+            else if (bits[0] === "show")
+                openCopy(found.file(row), true)
+        }
+    }
+    Connections {
+        target: found
+        function onCountsChanged() {
+            Qt.callLater(view.devRun)
+        }
+    }
+
+    readonly property var kindTitles: ({
+        photos: qsTr("Photos"), video: qsTr("Videos"), audio: qsTr("Music and recordings"),
+        documents: qsTr("Documents"), other: qsTr("Other files")
+    })
+
+    // ---- what to show ----------------------------------------------------------------------
+    SChoice {
+        Layout.fillWidth: true
+        visible: found.total > 0
+        options: {
+            const counts = found.kindCounts
+            const list = [{ value: "", label: qsTr("All %1").arg(Theme.grouped(found.total)) }]
+            for (const k of ["photos", "video", "audio", "documents", "other"]) {
+                if ((counts[k] || 0) > 0)
+                    list.push({ value: k, label: view.kindTitles[k] + " " + Theme.grouped(counts[k]) })
+            }
+            return list
+        }
+        value: found.kind
+        onPicked: value => found.kind = value
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        visible: found.total > 0
+        spacing: 12
+        TextField {
+            id: findField
+            Layout.fillWidth: true
+            Layout.maximumWidth: 360
+            placeholderText: qsTr("Find by name")
+            placeholderTextColor: Theme.text3
+            font.family: Theme.sans
+            font.pixelSize: 13
+            color: Theme.text
+            selectionColor: Theme.accent
+            leftPadding: 10
+            onTextChanged: found.search = text.trim()
+            Accessible.name: qsTr("Find a found file by name")
+            background: Rectangle {
+                radius: 4
+                color: Theme.field
+                border.width: findField.activeFocus ? 2 : 1
+                border.color: findField.activeFocus ? Theme.focus : Theme.inputLine
+            }
+        }
+        Item { Layout.fillWidth: true }
+        SectionLabel { text: qsTr("Sort") }
+        SChoice {
+            options: [{ value: "found", label: qsTr("As found") }, { value: "name", label: qsTr("Name") },
+                      { value: "size", label: qsTr("Size") }, { value: "date", label: qsTr("Date") }]
+            value: found.sort
+            onPicked: value => found.sort = value
+        }
+    }
+
+    // ---- the list and the file chosen ------------------------------------------------------------
+    GridLayout {
+        Layout.fillWidth: true
+        columns: view.wide ? 2 : 1
+        columnSpacing: 20
+        rowSpacing: 12
+
+        Rectangle {
+            id: listFrame
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            implicitHeight: listColumn.implicitHeight + 2
+            radius: 4
+            color: Theme.field
+            border.width: 1
+            border.color: Theme.line
+            clip: true
+
+            ColumnLayout {
+                id: listColumn
+                x: 1
+                y: 1
+                width: parent.width - 2
+                spacing: 0
+
+                // The headings, and one box for every file shown.
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 32
+                    color: Theme.tableHead
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 12
+                        spacing: 10
+                        AbstractButton {
+                            id: allBox
+                            HandCursor {}
+                            implicitWidth: 22
+                            implicitHeight: 22
+                            enabled: found.count > 0
+                            Accessible.role: Accessible.CheckBox
+                            Accessible.name: qsTr("Choose every file shown")
+                            Accessible.checked: found.allShownChosen
+                            onClicked: found.chooseShown(!found.allShownChosen)
+                            background: Item {}
+                            contentItem: Item {
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: 16
+                                    height: 16
+                                    radius: 3
+                                    color: found.allShownChosen ? Theme.text : Theme.field
+                                    border.width: allBox.visualFocus ? 2 : 1
+                                    border.color: allBox.visualFocus ? Theme.focus : Theme.buttonLine
+                                    Glyph {
+                                        anchors.centerIn: parent
+                                        visible: found.allShownChosen
+                                        name: "check"
+                                        size: 12
+                                        color: Theme.surface
+                                    }
+                                }
+                            }
+                        }
+                        Item { implicitWidth: 26 }
+                        SectionLabel {
+                            Layout.fillWidth: true
+                            text: qsTr("Name")
+                            font.letterSpacing: 0.6
+                        }
+                        SectionLabel {
+                            Layout.preferredWidth: 150
+                            visible: view.wideRows
+                            text: qsTr("What it is")
+                            font.letterSpacing: 0.6
+                        }
+                        SectionLabel {
+                            Layout.preferredWidth: 72
+                            horizontalAlignment: Text.AlignRight
+                            text: qsTr("Size")
+                            font.letterSpacing: 0.6
+                        }
+                        SectionLabel {
+                            Layout.preferredWidth: 96
+                            visible: view.wideRows
+                            horizontalAlignment: Text.AlignRight
+                            text: qsTr("Date inside")
+                            font.letterSpacing: 0.6
+                        }
+                    }
+                }
+
+                ListView {
+                    id: list
+                    Layout.fillWidth: true
+                    implicitHeight: Math.min(Math.max(found.count, 1) * 34, 34 * 13)
+                    clip: true
+                    model: found
+                    boundsBehavior: Flickable.StopAtBounds
+                    keyNavigationEnabled: true
+                    highlightFollowsCurrentItem: false
+                    Accessible.role: Accessible.List
+                    Accessible.name: qsTr("Files found")
+                    ScrollBar.vertical: ScrollBar { policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
+                    delegate: FoundFileRow {
+                        width: list.width - (list.contentHeight > list.height ? 10 : 0)
+                        view: view
+                    }
+                    Keys.onSpacePressed: {
+                        if (view.currentRow >= 0)
+                            found.setChosen(view.currentRow, !view.current.chosen)
+                    }
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_F2 && view.currentRow >= 0) {
+                            view.startRename(view.currentRow)
+                            event.accepted = true
+                        }
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        visible: found.count === 0
+                        text: found.total === 0 ? (view.live ? qsTr("Nothing found yet.") : qsTr("No files were found."))
+                                                : qsTr("No files match.")
+                        font.family: Theme.sans
+                        font.pixelSize: 13
+                        color: Theme.text2
+                    }
+                }
+            }
+        }
+
+        // The file chosen in the list.
+        ColumnLayout {
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredWidth: view.wide ? 280 : -1
+            Layout.maximumWidth: view.wide ? 280 : 560
+            Layout.fillWidth: !view.wide
+            visible: view.current !== null
+            spacing: 10
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: view.wide ? 210 : 180
+                radius: 4
+                color: Theme.panel
+                clip: true
+                readonly property bool copyShown: view.current !== null && view.pictureShownId === view.current.fileId && view.pictureShown.length > 0
+                Image {
+                    id: bigPicture
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    source: parent.copyShown ? view.pictureShown : (view.current ? view.current.preview : "")
+                    sourceSize.width: 560
+                    sourceSize.height: 420
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    cache: false
+                }
+                Text {
+                    anchors.centerIn: parent
+                    width: parent.width - 32
+                    visible: bigPicture.status !== Image.Ready
+                    text: bigPicture.status === Image.Loading ? qsTr("Loading…")
+                        : bigPicture.status === Image.Error ? qsTr("Salvor can't show this one. Open it in another app instead.")
+                        : view.current ? (Theme.typeName(view.current.ext) || String(view.current.ext).toUpperCase()) : ""
+                    horizontalAlignment: Text.AlignHCenter
+                    font.family: Theme.sans
+                    font.pixelSize: 13
+                    color: Theme.text2
+                    wrapMode: Text.Wrap
+                }
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: view.current ? view.current.name : ""
+                font.family: Theme.mono
+                font.pixelSize: 14
+                font.weight: Font.Medium
+                color: Theme.text
+                wrapMode: Text.WrapAnywhere
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 4
+                Repeater {
+                    model: {
+                        const f = view.current
+                        if (!f)
+                            return []
+                        const rows = [[qsTr("What it is"), Theme.typeName(f.ext) || String(f.ext).toUpperCase()],
+                                      [qsTr("Size"), Theme.bytes(f.size)],
+                                      [qsTr("Date inside"), f.date ? f.date.toLocaleString(Qt.locale(), "d MMM yyyy, HH:mm") : qsTr("not recorded")]]
+                        if (f.renamed)
+                            rows.push([qsTr("Found as"), f.foundName])
+                        if (f.savedAs.length > 0)
+                            rows.push([qsTr("Saved as"), f.savedAs + (f.damaged ? " " + qsTr("(with gaps)") : "")])
+                        if (f.broken)
+                            rows.push([qsTr("Note"), qsTr("Only partly recovered")])
+                        return rows
+                    }
+                    delegate: RowLayout {
+                        id: fact
+                        required property var modelData
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+                        spacing: 12
+                        Text {
+                            Layout.preferredWidth: 80
+                            Layout.alignment: Qt.AlignTop
+                            text: fact.modelData[0]
+                            font.family: Theme.sans
+                            font.pixelSize: 12
+                            color: Theme.text3
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: fact.modelData[1]
+                            font.family: Theme.sans
+                            font.pixelSize: 13
+                            color: Theme.text
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 8
+                SButton {
+                    text: view.current && view.current.chosen ? qsTr("Don't save") : qsTr("Choose")
+                    onClicked: found.setChosen(view.currentRow, !view.current.chosen)
+                }
+                SButton {
+                    text: qsTr("Rename")
+                    onClicked: view.startRename(view.currentRow)
+                }
+                SButton {
+                    visible: view.current !== null && view.pictures.indexOf(String(view.current.ext).toLowerCase()) >= 0
+                             && view.pictureShownId !== view.current.fileId
+                    text: qsTr("Show it")
+                    enabled: !view.previewing
+                    onClicked: view.openCopy(view.current, true)
+                }
+                SButton {
+                    kind: "quiet"
+                    text: view.previewing ? qsTr("Reading…") : qsTr("Open a copy")
+                    enabled: !view.previewing
+                    onClicked: view.openCopy(view.current, false)
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: view.previewProblem.length > 0 ? view.previewProblem
+                    : qsTr("Show it and Open a copy read the file from the drive into Salvor's search folder, so you can check it before you save it.")
+                font.family: Theme.sans
+                font.pixelSize: 12
+                color: view.previewProblem.length > 0 ? Theme.text : Theme.text3
+                wrapMode: Text.Wrap
+            }
+        }
+    }
+
+    Text {
+        Layout.fillWidth: true
+        visible: view.renameProblem.length > 0
+        text: view.renameProblem
+        font.family: Theme.sans
+        font.pixelSize: 13
+        color: Theme.danger
+        wrapMode: Text.Wrap
+    }
+
+    // ---- choosing and saving ----------------------------------------------------------------------
+    RowLayout {
+        Layout.fillWidth: true
+        visible: found.total > 0
+        spacing: 10
+        Text {
+            Layout.fillWidth: true
+            text: found.chosenCount === 0
+                ? qsTr("Tick the files you want, then save them. Double-click a name to change it.")
+                : (found.chosenCount === 1 ? qsTr("1 file chosen") : qsTr("%1 files chosen").arg(Theme.grouped(found.chosenCount)))
+                  + " · " + Theme.bytes(found.chosenBytes)
+            font.family: Theme.sans
+            font.pixelSize: 13
+            color: Theme.text2
+            wrapMode: Text.Wrap
+        }
+        SButton {
+            kind: "quiet"
+            visible: found.chosenCount > 0
+            text: qsTr("Clear")
+            onClicked: found.chooseNone()
+        }
+        SButton {
+            kind: "primary"
+            text: found.chosenCount === 0 ? qsTr("Save files…")
+                : found.chosenCount === 1 ? qsTr("Save 1 file…") : qsTr("Save %1 files…").arg(Theme.grouped(found.chosenCount))
+            font.pixelSize: 14
+            font.weight: Font.Medium
+            enabled: found.chosenCount > 0 && !view.saving && Engine.state === Engine.Ready
+            onClicked: view.save()
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: found.total > 0 && AppSettings.saveAlways && AppSettings.saveFolder.length > 0 && !view.saving
+        spacing: 8
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("Files are saved to %1 without asking.").arg(AppSettings.saveFolder)
+            font.family: Theme.sans
+            font.pixelSize: 12
+            color: Theme.text3
+            elide: Text.ElideMiddle
+        }
+        SButton {
+            kind: "link"
+            text: qsTr("Change")
+            font.pixelSize: 12
+            onClicked: saveDialog.ask(AppSettings.saveFolder)
+        }
+    }
+
+    // Saving.
+    ColumnLayout {
+        id: savingBox
+        Layout.fillWidth: true
+        visible: view.saving
+        spacing: 6
+        readonly property var progress: view.saveJob && view.saveJob.progress ? view.saveJob.progress : ({})
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+            Text {
+                Layout.fillWidth: true
+                text: {
+                    const p = savingBox.progress
+                    if (view.saveJob && view.saveJob.state === "stopping")
+                        return qsTr("Stopping…")
+                    if (!(p.count > 0))
+                        return qsTr("Starting…")
+                    const bits = [qsTr("Saving %1 of %2").arg(Math.min(p.files + 1, p.count)).arg(p.count)]
+                    if (p.total > 0)
+                        bits.push(Math.floor(p.done / p.total * 100) + "%")
+                    if (p.eta !== undefined && p.eta >= 60)
+                        bits.push(qsTr("about %1 min left").arg(Math.ceil(p.eta / 60)))
+                    return bits.join(" · ")
+                }
+                font.family: Theme.mono
+                font.pixelSize: 13
+                color: Theme.text
+                elide: Text.ElideRight
+            }
+            SButton {
+                text: qsTr("Stop")
+                enabled: view.saveJob !== null && (view.saveJob.state === "running" || view.saveJob.state === "starting")
+                onClicked: Engine.stopJob(view.saveJob.id)
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 6
+            radius: 2
+            color: Theme.hover
+            Accessible.role: Accessible.ProgressBar
+            Accessible.name: qsTr("Saving progress")
+            Rectangle {
+                readonly property var p: savingBox.progress
+                width: p.total > 0 ? parent.width * Math.min(1, p.done / p.total) : 0
+                height: parent.height
+                radius: 2
+                color: Theme.accent
+            }
+        }
+    }
+
+    Callout {
+        Layout.fillWidth: true
+        visible: view.saveRefusal.length > 0
+        tone: "warn"
+        title: qsTr("The files weren't saved")
+        text: view.saveRefusal
+    }
+
+    // How the last save went.
+    Callout {
+        id: saved
+        Layout.fillWidth: true
+        visible: view.lastSave !== null && !view.saving
+        readonly property var f: view.lastSave && view.lastSave.finished ? view.lastSave.finished : ({})
+        readonly property int count: f.files || 0
+        readonly property int asked: view.lastSave && view.lastSave.params.files ? view.lastSave.params.files.length : 0
+        readonly property int damaged: (f.saved || []).filter(s => s.damaged).length
+        readonly property var failed: f.failed || []
+        tone: f.result === "completed" && failed.length === 0 ? "ok" : (f.result === "stopped" ? "info" : "warn")
+        title: {
+            switch (f.result) {
+            case "completed":
+                return count === 1 ? qsTr("Saved 1 file") : qsTr("Saved %1 files").arg(Theme.grouped(count))
+            case "stopped":
+                return qsTr("Saving stopped: %1 of %2 saved").arg(count).arg(asked)
+            case "no_space":
+                return qsTr("The folder's drive is full: %1 of %2 saved").arg(count).arg(asked)
+            default:
+                return count > 0 ? qsTr("%1 of %2 files saved").arg(count).arg(asked) : qsTr("The files weren't saved")
+            }
+        }
+        text: {
+            const bits = []
+            if (f.message)
+                bits.push(f.message)
+            if (count > 0)
+                bits.push(qsTr("They're in %1.").arg(f.destination || ""))
+            if (damaged > 0)
+                bits.push(damaged === 1 ? qsTr("The drive couldn't read all of one of them: the parts it couldn't read are blank.")
+                                        : qsTr("The drive couldn't read all of %1 of them: the parts it couldn't read are blank.").arg(damaged))
+            if (failed.length > 0)
+                bits.push(failed.length === 1 ? qsTr("One wasn't saved: %1").arg(failed[0].message)
+                                              : qsTr("%1 weren't saved, the first because: %2").arg(failed.length).arg(failed[0].message))
+            if (f.result !== "completed" && found.chosenCount > 0)
+                bits.push(qsTr("The rest are still ticked."))
+            return bits.join(" ")
+        }
+        SButton {
+            visible: saved.count > 0
+            text: qsTr("Open the folder")
+            onClicked: Desktop.openFolder(saved.f.destination)
+        }
+        SButton {
+            visible: saved.f.result === "no_space" && found.chosenCount > 0
+            text: qsTr("Choose another folder…")
+            onClicked: saveDialog.ask("")
+        }
+    }
+
+    SaveFoundDialog {
+        id: saveDialog
+        sourcePath: view.sourcePath
+        sourceName: view.sourceName
+        count: found.chosenCount
+        bytes: found.chosenBytes
+        onSave: (folder, always) => view.startSave(folder, always)
+    }
+}

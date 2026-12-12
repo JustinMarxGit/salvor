@@ -22,6 +22,10 @@ class AppSettings : public QObject
     Q_PROPERTY(QStringList recentImages READ recentImages NOTIFY changed)
     // The folder the last deep scan saved into, offered for the next.
     Q_PROPERTY(QString recoveryFolder READ recoveryFolder WRITE setRecoveryFolder NOTIFY changed)
+    // Where found files were last saved (Save found files), offered the next time.
+    Q_PROPERTY(QString saveFolder READ saveFolder WRITE setSaveFolder NOTIFY changed)
+    // Save found files to saveFolder without asking each time.
+    Q_PROPERTY(bool saveAlways READ saveAlways WRITE setSaveAlways NOTIFY changed)
     Q_PROPERTY(bool portable READ portable CONSTANT)
     Q_PROPERTY(QString logFile READ logFile CONSTANT)
 
@@ -54,6 +58,14 @@ public:
     QStringList recentImages() const;
     QString recoveryFolder() const;
     void setRecoveryFolder(const QString &folder);
+    QString saveFolder() const;
+    void setSaveFolder(const QString &folder);
+    bool saveAlways() const;
+    void setSaveAlways(bool on);
+    // Places chosen for searches instead of Salvor's own folder (SearchFolders), newest
+    // first, so the searches kept there are found and tidied too.
+    QStringList searchPlaces() const;
+    void setSearchPlaces(const QStringList &places);
     Q_INVOKABLE void addRecentImage(const QString &path);
     Q_INVOKABLE void forgetRecentImage(const QString &path);
     bool portable() const { return portableMode(); }

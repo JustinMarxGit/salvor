@@ -607,20 +607,69 @@ features:
   up: [manual:photorec:end:image-remaining]
   note: Upstream asks at the end of an Expert mode scan (phrecn.c).
 
+- id: deep-scan.list-first
+  title: List what it finds, then choose
+  place: Deep scan → What happens to the files
+  milestone: M2
+  status: in-progress
+  engine: deep_scan (save list)
+  test: tests/engine/test_deepscan.py, tests/app/tst_jobs.cpp
+  terms: [search first, list, choose files, initial scan, found.jsonl, catalogue,
+          nothing copied, search folder]
+  note: >-
+    Salvor's own, and the default. PhotoRec still writes each file while it checks
+    it; then the engine lists it in found.jsonl (name, size, the date inside it,
+    where its data lies on the drive) and deletes it, keeping a JPEG's own
+    thumbnail. The search folder needs room for one file at a time; it goes in
+    Salvor's cache (settings.search-lists). Saving every file as it's found is
+    PhotoRec's way (deep-scan.destination).
+
 - id: deep-scan.destination
-  title: Where to save recovered files
-  place: Deep scan → Destination
+  title: Save every file as it's found
+  place: Deep scan → What happens to the files → Save every file
   milestone: M2
   status: in-progress
   engine: deep_scan (destination)
   test: tests/engine/test_deepscan.py
-  terms: [/d, recup_dir, destination, output folder]
+  terms: [/d, recup_dir, destination, output folder, where to save recovered files]
   up: [flag:photorec:d, manual:photorec:destination:folder]
   note: >-
-    Blocked on the drive being scanned (SameDrive), with its free space shown; the
-    engine checks it can write there before it starts. PhotoRec's layout is kept:
-    recup_dir.N, 500 files per folder, f<sector>.ext. Windows: ASCII paths only
-    for now (TestDisk opens files through the code-page functions).
+    PhotoRec's way, kept as an option. Blocked on the drive being scanned
+    (SameDrive) and in memory (tmpfs), with its free space shown; the engine checks
+    it can write there before it starts. PhotoRec's layout is kept: recup_dir.N, 500
+    files per folder, f<sector>.ext. Windows: ASCII paths only for now (TestDisk
+    opens files through the code-page functions).
+
+- id: deep-scan.found-files
+  title: Choose, rename and save found files
+  place: Deep scan → Files found
+  milestone: M2
+  status: in-progress
+  engine: recover_found
+  test: tests/app/tst_found.cpp, tests/engine/test_deepscan.py, tests/app/tst_jobs.cpp
+  terms: [rename, choose, tick, select, save chosen files, recover selected, found files,
+          sort by date, thumbnails, F2]
+  note: >-
+    Salvor's own. The list a search made, by kind, name, size or date, with each
+    photo's thumbnail. Files are ticked, renamed in place (double-click or F2) and
+    saved, as often as needed, to a folder asked for each time
+    (settings.save-folder). The engine reads each file from the drive at the places
+    the list gives, in disk order; it never writes over a file (" (2)"), keeps the
+    file's date, and writes what the drive can't read as zeros, retrying a bad
+    chunk 4 KiB at a time ("Saved, with gaps"). Also the guided recovery's last
+    step, and offered again for a drive's latest search.
+
+- id: deep-scan.found-preview
+  title: Look at a found file before saving it
+  place: Deep scan → Files found → Show it
+  milestone: M2
+  status: in-progress
+  engine: recover_found
+  test: tests/app/tst_jobs.cpp
+  terms: [preview, open, look at, check a file, open a copy]
+  note: >-
+    Salvor's own. A copy goes into the search folder (copies/): pictures show beside
+    the list, anything else opens in its usual app.
 
 - id: deep-scan.progress
   title: Scan progress
@@ -1196,6 +1245,35 @@ features:
     Salvor's own. The guided recovery (app.guided-recovery) or straight to the drive
     list. Also on the guide's first step: "Next time, open straight to the drive list".
 
+- id: settings.save-folder
+  title: Where found files are saved
+  place: Settings → Deep scan
+  milestone: M2
+  status: in-progress
+  test: tests/app/tst_settings.cpp
+  terms: [save folder, ask where to save, always save here, remember folder,
+          default folder, recovered files folder]
+  note: >-
+    Salvor's own. Asks where each time, offering the folder used last, or saves to one
+    folder without asking; "Save here every time" in the save dialog sets it too. A
+    remembered folder that won't do (on the drive the files come from, not there, or
+    without room) is asked about again.
+
+- id: settings.search-lists
+  title: Where search lists are kept
+  place: Settings → Deep scan
+  milestone: M2
+  status: in-progress
+  test: tests/app/tst_searches.cpp
+  terms: [search folder, cache, searches, found.jsonl, past searches, previous search]
+  note: >-
+    Salvor's own. Each listing search gets a folder in Salvor's cache (beside a
+    portable copy), or in a place the person chooses when the cache is on the drive
+    being searched, in memory or short of room; Salvor remembers such places. It
+    keeps the newest search of each drive, so its files can be saved later, and
+    removes a drive's earlier searches when it's searched again, and any search after
+    14 days. Only folders with its own search.json are ever removed.
+
 - id: settings.read-only
   title: Read-only mode
   place: Settings → Safety
@@ -1214,11 +1292,12 @@ features:
   terms: [step by step, wizard, beginner, help me recover, what happened, guided start,
           get my files back, deleted by mistake, formatted]
   note: >-
-    Salvor's own, for people who know nothing about data recovery. Six steps: what
-    happened, the drive (and which part of it), what to look for, where to save, the
-    search, and the files found. It chooses the settings from the answers (free space
-    or the whole partition, file types by kind), runs a Deep scan itself, and offers a
-    wider search when the first finds too little. "Skip the guide" on every step opens
+    Salvor's own, for people who know nothing about data recovery. Five steps: what
+    happened, the drive (and which part of it), what to look for, the search, and the
+    files found, which are chosen, renamed and saved from there (deep-scan.found-files).
+    It chooses the settings from the answers (free space or the whole partition, file
+    types by kind), runs a listing Deep scan itself, and offers a wider search when the
+    first finds too little. "Skip the guide" on every step opens
     the full interface with the choices so far. Until Partitions, Repair and Create
     image are built, every situation leads to a Deep scan, and the guide says what
     comes later. The plan's logic is in app/qml/guide/guide.mjs.

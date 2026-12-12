@@ -26,6 +26,9 @@ private slots:
             settings.setExpertMode(true);
             settings.setDebugLog(true);
             settings.addRecentImage(QStringLiteral("/tmp/card.img"));
+            settings.setSaveFolder(QStringLiteral("/media/me/Backup/Recovered"));
+            settings.setSaveAlways(true);
+            settings.setSearchPlaces({QStringLiteral("/media/me/Backup/Searches")});
         }
         // A copy under another name, so nothing is served from the first file's cache:
         // what comes back is what the file holds.
@@ -37,6 +40,9 @@ private slots:
         QVERIFY(settings.expertMode());
         QVERIFY(settings.debugLog());
         QCOMPARE(settings.recentImages(), QStringList{QStringLiteral("/tmp/card.img")});
+        QCOMPARE(settings.saveFolder(), QStringLiteral("/media/me/Backup/Recovered"));
+        QVERIFY(settings.saveAlways());
+        QCOMPARE(settings.searchPlaces(), QStringList{QStringLiteral("/media/me/Backup/Searches")});
         settings.setDebugLog(false);
     }
 

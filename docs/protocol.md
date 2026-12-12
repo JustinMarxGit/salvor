@@ -96,9 +96,9 @@ events, below.
 
 ## Jobs
 
-A long job (a deep scan) runs in a worker process of its own: the engine starts itself
-again as `salvor-engine job <kind>`, hands the worker the request's params on its stdin
-and passes on everything the worker reports. A crash in the TestDisk core then ends that
+A long job (a deep scan, or saving found files) runs in a worker process of its own:
+the engine starts itself again as `salvor-engine job <kind>`, hands the worker the
+request's params on its stdin and passes on everything the worker reports. A crash in the TestDisk core then ends that
 job, never the engine, and the engine keeps answering requests while jobs run.
 
 - The worker has its own process group (Linux: its own session), so signals meant for
@@ -142,11 +142,12 @@ exactly one `job_finished`, even when its process crashes.
 
 | Field | |
 |---|---|
-| `result` | `completed`, `stopped`, `no_space` (the destination filled up), `cannot_write` (a file couldn't be created there) or `failed` (the job couldn't run, or its process ended unexpectedly). |
+| `result` | `completed`, `stopped`, `no_space` (the destination filled up; in list mode, a file being checked didn't fit), `cannot_write` (a file couldn't be created there) or `failed` (the job couldn't run, or its process ended unexpectedly). |
 | `message` | A sentence for the user; with `failed`, `no_space` and `cannot_write`. |
-| `files`, `bytes` | What the scan saved, counted in the folders afterwards. |
-| `types` | Files saved by their actual extension: PhotoRec renames some (a zip that is a docx). |
-| `destination`, `first_folder`, `last_folder` | The files are in `recup_dir.<first>` to `recup_dir.<last>` in the destination. A second scan into the same folder starts at the next free number. |
+| `files`, `bytes` | What the scan saved, counted in the folders afterwards. In list mode, what this scan listed. |
+| `types` | Files saved (or listed) by their actual extension: PhotoRec renames some (a zip that is a docx). |
+| `catalogue` | List mode only: `found.jsonl`, the list in the destination. |
+| `destination`, `first_folder`, `last_folder` | The files are in `recup_dir.<first>` to `recup_dir.<last>` in the destination. A second scan into the same folder starts at the next free number. In list mode those folders are gone by the end. |
 | `elapsed` | Seconds. |
 | `session_saved` | A stopped scan left PhotoRec's session (`photorec.ses`) in the destination, to carry on from later. |
 | `map`, `map_types`, `newest`, `saved` | As in `job_progress`, final: the map with `map_cells`, `newest` and `saved` always (empty when nothing was saved). |
@@ -241,7 +242,8 @@ Starts a deep scan (PhotoRec) as a job. It only reads the source.
 |---|---|
 | `path` | The drive or image, as for `open_source`. |
 | `partition` | `{"start": sector, "size": bytes}` of a partition from `open_source`, or `null` for the whole drive. |
-| `destination` | An existing folder. The files go into `recup_dir.N` folders in it, beside `photorec.log`, and `report.xml` (DFXML) goes into the first. The app never offers a folder on the drive being scanned. |
+| `destination` | An existing folder, never on the drive being scanned. With `save: "everything"` the files go into `recup_dir.N` folders in it, beside `photorec.log`, and `report.xml` (DFXML) goes into the first. With `save: "list"` it is the search folder: see below. |
+| `save` | `everything` (default): every file found is saved, PhotoRec's way. `list`: the files found are listed, not kept, and saved later with `recover_found`. |
 | `space` | `free` (only space the filesystem doesn't use: FAT, exFAT, NTFS and ext2/3/4) or `whole` (default). |
 | `filesystem` | `ext` for ext2/3/4, which skips their indirect blocks, or `other` (default). |
 | `paranoid` | `0` keeps files without checking them, `1` checks them (default), `2` also tries brute force on fragmented files. |
@@ -255,6 +257,86 @@ The engine checks the params before starting anything and answers `bad_params` w
 message when they won't do. Result: `{"job": n}`. PhotoRec's own settings file
 (`~/.photorec.cfg`) is never read: as root it would be root's.
 
+**List mode** (`save: "list"`). PhotoRec still writes each file it finds into the
+destination, because its checks read the file back. Once PhotoRec has finished with a
+file, the engine adds a line about it to `found.jsonl` in the destination and deletes
+the file, so a search needs room for one file at a time (the app asks for 1 GB). A
+JPEG's own thumbnail, which PhotoRec saves beside it, is kept as `previews/<id>.jpg`.
+At the end the `recup_dir.N` folders go, with PhotoRec's report; `photorec.log` stays.
+A second search into the same folder adds to the list, numbering on from the last.
+
+`found.jsonl` has one JSON object per line, in the order found:
+
+```json
+{"id": 1, "name": "f0002048.jpg", "ext": "jpg", "format": 167, "size": 36702,
+ "time": 1563088325, "runs": [[1048576, 36702]], "preview": "previews/1.jpg"}
+```
+
+| Field | |
+|---|---|
+| `id` | The file's number in this list, from 1. |
+| `name`, `ext` | PhotoRec's name for it (the sector it starts at, e.g. `f0002048.jpg`; renamed for some formats, e.g. `f0008192_notes.zip`) and the extension. |
+| `format` | Its format's index in `list_formats`. |
+| `size` | Bytes. |
+| `time` | The date inside the file (a photo's EXIF date, a document's own), in seconds since 1970 UTC; left out when it has none. |
+| `broken` | `true` for a file kept by `keep_corrupted` that failed the checks. |
+| `runs` | Where its data lies on the source: `[byte offset, length]` pairs, in order. These are PhotoRec's own record of the blocks it used (its DFXML report prints the same), data blocks only, the last cut at the size. |
+| `preview` | The thumbnail, relative to the list; only for JPEGs that have one. |
+
+Lines are written whole and flushed one at a time, so a reader can follow the list
+while the search runs: it should read whole lines only.
+
+### recover_found
+
+Saves files a list-mode search found, as a job: reads each one from the source at its
+runs and writes it under the name asked for. It only reads the source.
+
+| Param | |
+|---|---|
+| `path` | The drive or image the files were found on. |
+| `catalogue` | The search's `found.jsonl`. |
+| `destination` | An existing folder, never on the source. |
+| `files` | `[{"id": n, "name": "Holiday.jpg"}, ...]`: the ids from the list, each at most once, and the names to save them under. A file without `name` keeps the one it was found with. |
+
+Names are checked before anything starts, by rules that work on Linux and Windows: not
+empty, at most 240 bytes (room for " (2)"), not `.` or `..`, no `/ \ : * ? " < > |`
+or control characters, not ending in a dot or a space, and not a name Windows keeps
+for devices (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, with or
+without an extension). The app's rename field uses the same rules.
+
+- Nothing is written over: a name that's taken becomes `Holiday (2).jpg`, `(3)`, ...
+- Files are saved in the order they lie on the source, which a spinning drive reads
+  fastest, and get their `time` as their modification time.
+- What the source can't read is written as zeros, and the file is reported `damaged`.
+  A chunk the drive can't read whole is read again 4 KiB at a time, so a bad sector
+  costs only that piece; after 16 bad pieces in a row the rest of the chunk is taken
+  as unreadable too, so a dead patch can't stall the save for hours.
+- On Linux through pkexec, the list is read and the files written as the user who asked,
+  as with `deep_scan`.
+- A file that isn't saved whole (stopped, or no room) is removed.
+
+Progress, about once a second:
+
+```json
+{"event": "job_progress", "job": 2, "phase": "saving", "done": 4194304, "total": 9437184,
+ "files": 3, "count": 8, "elapsed": 1, "eta": 1}
+```
+
+`done` and `total` are bytes; `files` how many are done, of `count`.
+
+**job_finished**: `result` is `completed`, `stopped`, `no_space` (the destination
+filled up: what was saved stays, the rest isn't tried) or `failed` (the source or the
+list couldn't be read), with `message` for the last two.
+
+```json
+{"event": "job_finished", "job": 2, "result": "completed", "files": 2, "bytes": 51510,
+ "destination": "/media/me/Backup", "saved": [{"id": 1, "name": "Holiday.jpg"},
+ {"id": 3, "name": "f0006144.wav", "damaged": true}], "failed": [{"id": 9, "message": "It isn't in the list of found files."}]}
+```
+
+`saved` has each file's name as saved, from the destination; `failed` each file that
+wasn't, with why.
+
 ### job_stop
 
 | Param | |
@@ -262,7 +344,8 @@ message when they won't do. Result: `{"job": n}`. PhotoRec's own settings file
 | `job` | The job's number. |
 
 Asks the job to stop and replies `{}` at once; the job then ends with `job_finished`. A
-deep scan finishes the block it is on and saves its session. `unknown_job` when no such
+deep scan finishes the block it is on and saves its session. Saving found files stops
+before its next MiB, and removes the file it was writing. `unknown_job` when no such
 job is running.
 
 ### shutdown

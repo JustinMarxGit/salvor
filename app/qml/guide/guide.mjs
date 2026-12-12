@@ -111,13 +111,15 @@ export function scope(situation, part, wholeAnyway) {
 }
 
 // The deep_scan request (docs/protocol.md) for a guided search: PhotoRec's usual
-// checks, and nothing kept that fails them.
+// checks, and nothing kept that fails them. The search lists what it finds in its
+// search folder (destination); the person chooses what to save at the end.
 export function scanParams(path, situation, part, wholeAnyway, formatIndexes, destination, mapCells) {
     const s = scope(situation, part, wholeAnyway)
     return {
         path: path,
         partition: s.partition,
         destination: destination,
+        save: "list",
         space: s.space,
         filesystem: s.filesystem,
         paranoid: 1,
@@ -141,8 +143,8 @@ export function widerSearches(params, chosen) {
     return tries
 }
 
-// The folder each recovery gets inside the one chosen, so its files are easy to find
-// and two recoveries never mix: "SanDisk Ultra 2026-12-12 14.05". Plain letters,
+// The folder each search gets for its list of what it found, so two searches never
+// mix: "SanDisk Ultra 2026-12-12 14.05". Plain letters,
 // digits and a few marks only: TestDisk opens paths with Windows' older functions, and
 // a name mustn't start with a dot (hidden on Linux) or end with one (Windows drops it).
 export function runFolderName(driveName, date) {

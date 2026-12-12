@@ -5,6 +5,27 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Search first, then choose.** A search no longer copies every file it finds: it makes
+  a list, and nothing is copied off the drive until you say so. The list shows each file
+  with its photo thumbnail, kind, size and the date inside it; sort it by name, size or
+  date, show one kind, or find a name. Tick the files you want, rename any of them (double-
+  click the name, or F2), and save them, as often as you like. Show it and Open a copy let
+  you look at a file first. Salvor asks where to save each time, offering the folder you
+  used last, unless you tick "Save here every time"; Settings → Deep scan changes that
+  back. A name that's taken gets " (2)": nothing is written over. Saved files keep the
+  date inside them.
+- A search needs room for one file at a time, not for everything it finds. Its list is
+  kept in Salvor's own folder (or a place you choose, when that is on the drive being
+  searched), so the files can still be saved after Salvor restarts: the Deep scan tab
+  offers a drive's latest search. A drive's older searches are removed when it's
+  searched again, and any search after 14 days.
+- When the drive can't read part of a file being saved, Salvor reads that part again a
+  little at a time, so a bad sector costs only that piece; what still can't be read is
+  left as zeros, and the file is marked "Saved, with gaps".
+- The guided recovery has five steps: the "Where to save" step before the search is
+  gone, because files are now saved from the list at the end.
+- The Deep scan tab can still save every file as it's found, PhotoRec's way.
+
 ## 0.1.0-test.5 (2026-12-12)
 
 - **Guided recovery** replaces the one-question start page. It takes someone who knows

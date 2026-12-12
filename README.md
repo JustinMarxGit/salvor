@@ -20,7 +20,9 @@ desktop interface, and it writes nothing to your drive until you press a clearly
 - **Browse a damaged drive and copy files off it**, including recently deleted files on FAT,
   exFAT, NTFS and ext2/3/4.
 - **Deep scan:** recover files by their content when the filesystem is gone (PhotoRec, 350+ file
-  types, grouped so you can pick "photos" instead of hunting through extensions). On SSDs it
+  types, grouped so you can pick "photos" instead of hunting through extensions). It lists what
+  it finds first, with photo thumbnails and the dates inside the files, so you choose the files
+  you want, rename them, and save them where you like; nothing is copied until you do. On SSDs it
   first checks whether the drive has already erased deleted data, so you don't wait hours for
   nothing.
 - **Rebuild fragmented files.** Large files, such as long video recordings, are often stored in

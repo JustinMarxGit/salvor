@@ -403,6 +403,29 @@ class DeepScanTests(unittest.TestCase):
                          sorted(sha256(d) for d in SAMPLES.values()))
         self.assertEqual(done["bytes"], sum(len(d) for d in SAMPLES.values()))
 
+    def test_what_the_drive_cant_read_is_zeros_and_the_rest_is_kept(self):
+        # A file whose second half lies past the end of the image, as a bad patch on a
+        # failing drive would: the half that can be read is saved, the rest is zeros,
+        # and the file is reported damaged. A whole file beside it is saved as it is.
+        data = bytes((i * 7 + 3) & 255 for i in range(MIB))
+        image = os.path.join(self.dir, "edge.img")
+        with open(image, "wb") as f:
+            f.write(data)
+        half = 64 * 1024
+        with open(os.path.join(self.out, "found.jsonl"), "w", encoding="utf-8") as f:
+            f.write(json.dumps({"id": 1, "name": "edge.bin", "ext": "bin", "format": 0, "size": 2 * half,
+                                "runs": [[MIB - half, 2 * half]]}) + "\n")
+            f.write(json.dumps({"id": 2, "name": "whole.bin", "ext": "bin", "format": 0, "size": half,
+                                "runs": [[0, half]]}) + "\n")
+        target = tempfile.mkdtemp(prefix="saved-", dir=self.dir)
+        done = self.recover(path=image, destination=target, files=[{"id": 1}, {"id": 2}])
+        self.assertEqual(done["result"], "completed", done)
+        self.assertEqual({s["id"]: s.get("damaged", False) for s in done["saved"]}, {1: True, 2: False})
+        with open(os.path.join(target, "edge.bin"), "rb") as f:
+            self.assertEqual(f.read(), data[MIB - half:] + bytes(half))
+        with open(os.path.join(target, "whole.bin"), "rb") as f:
+            self.assertEqual(f.read(), data[:half])
+
     def test_bad_save_requests_are_refused_before_anything_starts(self):
         catalogue = os.path.join(self.out, "found.jsonl")
         with open(catalogue, "w", encoding="utf-8"):

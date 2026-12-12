@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The app's side of a deep scan: EngineClient starts the real salvor-engine, runs a
 // scan of an image made here, follows its progress and its end, refuses what the engine
-// refuses, and stops a scan that hasn't been numbered yet.
+// refuses, and stops a scan that hasn't been numbered yet. A scan that lists what it
+// finds, and the files then saved from that list.
 #include "EngineClient.h"
 
 #include <QBuffer>
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -43,6 +46,23 @@ bool makeImage(const QString &path, qint64 size, const QList<QByteArray> &files)
             return false;
     }
     return true;
+}
+
+QByteArray contents(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+// found.jsonl, a file a line.
+QList<QJsonObject> listed(const QString &catalogue)
+{
+    QList<QJsonObject> files;
+    for (const QByteArray &line : contents(catalogue).split('\n')) {
+        if (!line.isEmpty())
+            files << QJsonDocument::fromJson(line).object();
+    }
+    return files;
 }
 
 QVariantMap scan(const QString &image, const QString &destination)
@@ -135,6 +155,91 @@ private slots:
 
         // New scan: the finished job leaves the list.
         client.forgetJob(job.value(QStringLiteral("id")).toInt());
+        QVERIFY(client.jobs().isEmpty());
+    }
+
+    // Search first, then choose: the scan keeps a list and no files, and the files
+    // chosen from it are read from the drive, byte for byte, under the names chosen.
+    void listThenSave()
+    {
+        EngineClient client;
+        QTRY_COMPARE_WITH_TIMEOUT(client.state(), EngineClient::Ready, 20000);
+        QSignalSpy ended(&client, &EngineClient::jobEnded);
+        const QString search = newFolder(QStringLiteral("search"));
+        QVariantMap params = scan(m_small, search);
+        params.insert(QStringLiteral("save"), QStringLiteral("list"));
+        client.startDeepScan(params);
+        QCOMPARE(client.jobs().first().toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("deep-scan"));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000);
+        const QVariantMap finished = ended.first().first().toMap().value(QStringLiteral("finished")).toMap();
+        QCOMPARE(finished.value(QStringLiteral("result")).toString(), QStringLiteral("completed"));
+        QCOMPARE(finished.value(QStringLiteral("files")).toInt(), 2);
+        QCOMPARE(finished.value(QStringLiteral("catalogue")).toString(), QStringLiteral("found.jsonl"));
+        QVERIFY(!QFileInfo::exists(search + QStringLiteral("/recup_dir.1")));
+
+        const QString catalogue = search + QStringLiteral("/found.jsonl");
+        const QList<QJsonObject> files = listed(catalogue);
+        QCOMPARE(files.size(), 2);
+        QCOMPARE(files.at(0).value(QStringLiteral("name")).toString(), QStringLiteral("f0002048.png"));
+        QCOMPARE(files.at(1).value(QStringLiteral("name")).toString(), QStringLiteral("f0004096.png"));
+        const int first = files.at(0).value(QStringLiteral("id")).toInt();
+        const int second = files.at(1).value(QStringLiteral("id")).toInt();
+
+        const QString out = newFolder(QStringLiteral("chosen"));
+        const QVariantMap save{
+            {QStringLiteral("path"), m_small},
+            {QStringLiteral("catalogue"), catalogue},
+            {QStringLiteral("destination"), out},
+            {QStringLiteral("files"), QVariantList{QVariantMap{{QStringLiteral("id"), first}, {QStringLiteral("name"), QStringLiteral("Holiday.png")}},
+                                                   QVariantMap{{QStringLiteral("id"), second}}}}};
+        ended.clear();
+        QVERIFY(client.saveFound(save) > 0);
+        QCOMPARE(client.jobs().last().toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("save"));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000);
+        const QVariantMap job = ended.first().first().toMap();
+        QCOMPARE(job.value(QStringLiteral("kind")).toString(), QStringLiteral("save"));
+        const QVariantMap result = job.value(QStringLiteral("finished")).toMap();
+        QCOMPARE(result.value(QStringLiteral("result")).toString(), QStringLiteral("completed"));
+        QCOMPARE(result.value(QStringLiteral("saved")).toList().size(), 2);
+        QCOMPARE(contents(out + QStringLiteral("/Holiday.png")), png(1));
+        QCOMPARE(contents(out + QStringLiteral("/f0004096.png")), png(3));
+
+        // Saved again into the same folder: nothing is written over.
+        ended.clear();
+        QVERIFY(client.saveFound(save) > 0);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000);
+        QCOMPARE(contents(out + QStringLiteral("/Holiday (2).png")), png(1));
+        QCOMPARE(contents(out + QStringLiteral("/f0004096 (2).png")), png(3));
+
+        // A copy to look at: the same job, kept out of the Activity panel.
+        const QString copies = newFolder(QStringLiteral("search/copies"));
+        ended.clear();
+        QVERIFY(client.saveFound({{QStringLiteral("path"), m_small},
+                                  {QStringLiteral("catalogue"), catalogue},
+                                  {QStringLiteral("destination"), copies},
+                                  {QStringLiteral("files"), QVariantList{QVariantMap{{QStringLiteral("id"), second}}}}},
+                                 true) > 0);
+        QCOMPARE(client.jobs().last().toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("preview"));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000);
+        QCOMPARE(ended.first().first().toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("preview"));
+        QCOMPARE(contents(copies + QStringLiteral("/f0004096.png")), png(3));
+    }
+
+    // A save the engine refuses says which job it was.
+    void aRefusedSaveSaysSo()
+    {
+        EngineClient client;
+        QTRY_COMPARE_WITH_TIMEOUT(client.state(), EngineClient::Ready, 20000);
+        QSignalSpy refused(&client, &EngineClient::jobRefused);
+        const int id = client.saveFound({{QStringLiteral("path"), m_small},
+                                         {QStringLiteral("catalogue"), m_dir.filePath(QStringLiteral("no-such-list.jsonl"))},
+                                         {QStringLiteral("destination"), newFolder(QStringLiteral("refused"))},
+                                         {QStringLiteral("files"), QVariantList{QVariantMap{{QStringLiteral("id"), 1}}}}});
+        QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 20000);
+        QCOMPARE(refused.first().at(0).toString(), m_small);
+        QVERIFY(!refused.first().at(1).toString().isEmpty());
+        QCOMPARE(refused.first().at(2).toString(), QStringLiteral("save"));
+        QCOMPARE(refused.first().at(3).toInt(), id);
         QVERIFY(client.jobs().isEmpty());
     }
 

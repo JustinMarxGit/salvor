@@ -102,7 +102,9 @@ QtObject {
         dng: [qsTr("DNG RAW photo"), "photos"], pef: [qsTr("Pentax RAW photo"), "photos"],
         mp4: [qsTr("MP4 video"), "video"], m4a: [qsTr("MPEG-4 audio"), "audio"], "3gp": [qsTr("3GP video"), "video"],
         mkv: [qsTr("Matroska video"), "video"], webm: [qsTr("WebM video"), "video"], html: [qsTr("Web page"), "code"],
-        xml: [qsTr("XML file"), "code"], json: [qsTr("JSON file"), "code"]
+        xml: [qsTr("XML file"), "code"], json: [qsTr("JSON file"), "code"],
+        // PhotoRec's own names for these are long ("Portable/JPEG/Multiple-Image Network Graphics").
+        png: [qsTr("PNG picture"), "photos"]
     })
     function typeFormat(extension) {
         for (const f of Engine.formats) {

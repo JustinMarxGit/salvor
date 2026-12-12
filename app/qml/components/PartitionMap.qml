@@ -140,6 +140,9 @@ ColumnLayout {
                             Text {
                                 width: parent.width
                                 text: {
+                                    // Free space has no partition: this is hidden there.
+                                    if (block.free)
+                                        return ""
                                     const name = Theme.partitionName(map.result.source.path, block.part.index)
                                     const label = block.part.label || block.part.name || ""
                                     return [name, label].filter(s => s.length > 0).join(" · ") || block.part.fs_name || qsTr("Partition")
@@ -152,7 +155,7 @@ ColumnLayout {
                             }
                             Text {
                                 width: parent.width
-                                text: (block.part.fs_name || qsTr("Unknown")) + " · " + Theme.bytes(block.part.size)
+                                text: block.free ? "" : (block.part.fs_name || qsTr("Unknown")) + " · " + Theme.bytes(block.part.size)
                                 font.family: Theme.mono
                                 font.pixelSize: 11
                                 color: "#FFFFFF"

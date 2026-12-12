@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 // The guided recovery's answers and what follows from them: the step, the drive and the
-// part of it, the kinds of file, the folder, and the search. GuidePage lays the guide out
+// part of it, the kinds of file, and the search. GuidePage lays the guide out
 // and the steps (Guide*Step) each show and change a part of this. It is a type of its
 // own so that the steps can name it: a step naming GuidePage, which makes the steps,
 // is a cycle that Qt 6.8 refuses to load. What the guide chooses for people (what to
@@ -11,16 +11,16 @@ import "guide.mjs" as Plan
 
 Item {
     id: wizard
-    // Whether the guide is on screen: the clock for the next folder's name runs only then.
+    // Whether the guide is on screen.
     property bool shown: true
     // A line for the Activity panel.
     signal noted(string text)
 
     // ---- the steps ----------------------------------------------------------------------
-    // 0 What happened · 1 Drive · 2 What to look for · 3 Where to save · 4 Search · 5 Your files
+    // 0 What happened · 1 Drive · 2 What to look for · 3 Search · 4 Your files
     property int step: 0
     readonly property var stepTitles: [qsTr("What happened"), qsTr("Drive"), qsTr("What to look for"),
-                                       qsTr("Where to save"), qsTr("Search"), qsTr("Your files")]
+                                       qsTr("Search"), qsTr("Your files")]
     // Once a search starts, the choices it was started with stay as they were; the last
     // step offers what to do next.
     readonly property bool locked: searchState !== "ready"
@@ -43,22 +43,20 @@ Item {
                 return qsTr("Waiting for Salvor's engine…")
             return kinds.length === 0 ? qsTr("Choose at least one kind of file.") : ""
         case 3:
-            return folderProblem
-        case 4:
             if (searchState !== "ready")
                 return ""
             if (Engine.state !== Engine.Ready)
                 return qsTr("Salvor's engine isn't running.")
             if (Engine.elevating)
                 return qsTr("Waiting for the password prompt…")
-            return formatIndexes.length === 0 ? qsTr("Choose at least one kind of file.") : folderProblem
+            return formatIndexes.length === 0 ? qsTr("Choose at least one kind of file.") : placeProblem
         default:
             return ""
         }
     }
 
     function next() {
-        if (blocker.length === 0 && step < 4)
+        if (blocker.length === 0 && step < 3)
             step++
     }
     function back() {
@@ -74,7 +72,7 @@ Item {
     }
     onStepChanged: {
         if (step === 3)
-            folderLook++
+            placeLook = placeLook + 1
     }
 
     // ---- what happened -------------------------------------------------------------------
@@ -191,46 +189,19 @@ Item {
         return Plan.countByKind(types, t => wizard.categoriesOf(t), kinds)
     }
 
-    // ---- where to save ---------------------------------------------------------------------
-    // The folder chosen; empty for the suggested one. Each search gets its own folder in it.
-    property string folder: ""
-    readonly property string suggestedFolder: AppSettings.recoveryFolder.length > 0 ? AppSettings.recoveryFolder
-        // A folder in the home folder; Salvor makes it when the search starts.
-        : Desktop.joinPath(Desktop.homeFolder(), qsTr("Recovered files"))
-    readonly property string baseFolder: folder.length > 0 ? folder : suggestedFolder
-    // Bumped to look at the folder again (free space changes).
-    property int folderLook: 0
-    // A folder chosen in the folder dialog: look at it.
-    function chooseFolder(path: string): void {
-        folder = path
-        folderLook++
+    // ---- where the search keeps its list ------------------------------------------------------
+    // Salvor's cache (Searches.root()) unless that won't do, for instance because it's on
+    // the drive being searched; then the person chooses a place. Nothing is saved for
+    // them until they choose files at the end.
+    property string searchPlace: ""
+    // Bumped to look at the place again (free space changes).
+    property int placeLook: 0
+    function choosePlace(path: string): void {
+        searchPlace = path
+        placeLook = placeLook + 1
     }
-    readonly property var folderInfo: {
-        if (folderLook < 0 || baseFolder.length === 0)
-            return null
-        const info = Desktop.folderInfo(baseFolder, drivePath)
-        if (info.exists)
-            return info
-        // A folder Salvor makes when the search starts: what matters is where it would go.
-        const above = Desktop.folderInfo(Desktop.parentFolder(baseFolder), drivePath)
-        above.willMake = true
-        return above
-    }
-    readonly property string folderProblem: folderInfo && folderInfo.problem ? folderInfo.problem : ""
-    // Named after the drive, or an image file without its extension.
-    readonly property string runFolderName: Plan.runFolderName(driveSource && driveSource.image ? driveName.replace(/\.[^.]{1,5}$/, "") : driveName,
-                                                               clock.now)
-    // The time in the name of the next search's folder, kept to the minute.
-    QtObject {
-        id: clock
-        property date now: new Date()
-    }
-    Timer {
-        interval: 20000
-        running: wizard.shown && wizard.step >= 3 && wizard.searchState === "ready"
-        repeat: true
-        onTriggered: clock.now = new Date()
-    }
+    readonly property var placeInfo: placeLook >= 0 && drivePath.length > 0 ? Searches.placeInfo(searchPlace, drivePath) : null
+    readonly property string placeProblem: placeInfo && placeInfo.problem ? placeInfo.problem : ""
 
     // ---- the search ------------------------------------------------------------------------
     readonly property int mapCells: 480
@@ -253,26 +224,26 @@ Item {
     property string refusal: ""
     property bool starting: false
 
+    // The list of what the search found, once it has started.
+    readonly property string catalogue: params !== null ? Desktop.joinPath(params.destination, "found.jsonl") : ""
+
     function startSearch() {
         refusal = ""
-        folderLook++
+        placeLook = placeLook + 1
         if (blocker.length > 0) {
             refusal = blocker
             return
         }
-        clock.now = new Date()
-        const run = Desktop.joinPath(baseFolder, runFolderName)
-        if (!Desktop.makeFolder(run)) {
-            refusal = qsTr("Salvor couldn't make the folder %1. Choose another place to save to.").arg(run)
+        // Named after the drive, or an image file without its extension.
+        const name = Plan.runFolderName(driveSource && driveSource.image ? driveName.replace(/\.[^.]{1,5}$/, "") : driveName, new Date())
+        const busy = Engine.jobs.filter(j => j.state !== "finished" && j.kind === "deep-scan").map(j => j.params.destination)
+        const folder = Searches.create(searchPlace, name, drivePath, driveName, busy)
+        if (folder.length === 0) {
+            refusal = qsTr("Salvor couldn't make a folder for the search in %1. Choose another place for it.")
+                .arg(placeInfo ? placeInfo.folder : searchPlace)
             return
         }
-        const check = Desktop.folderInfo(run, drivePath)
-        if (check.problem) {
-            refusal = check.problem
-            return
-        }
-        AppSettings.recoveryFolder = baseFolder
-        params = Plan.scanParams(drivePath, situation, part, wholeAnyway, formatIndexes, run, mapCells)
+        params = Plan.scanParams(drivePath, situation, part, wholeAnyway, formatIndexes, folder, mapCells)
         starting = true
         const id = Engine.startDeepScan(params)
         starting = false
@@ -297,7 +268,7 @@ Item {
             kinds = ["everything"]
         searchState = "ready"
         refusal = ""
-        step = 4
+        step = 3
     }
     function startOver() {
         situation = ""
@@ -313,6 +284,7 @@ Item {
         endedJob = null
         params = null
         refusal = ""
+        searchPlace = ""
         step = 0
     }
 
@@ -322,7 +294,7 @@ Item {
             partIndex: part !== null ? part.index : -1,
             space: scope.space,
             formats: kinds.length > 0 ? formatIndexes : null,
-            folder: folderInfo && !folderInfo.willMake && folderProblem.length === 0 ? baseFolder : ""
+            searchPlace: searchPlace
         }
     }
 
@@ -344,8 +316,8 @@ Item {
             wizard.driveError = message
             wizard.noted(qsTr("Guided recovery couldn't read %1: %2").arg(path).arg(message))
         }
-        function onJobRefused(path, message) {
-            if (path !== wizard.drivePath || !(wizard.starting || wizard.searchState === "running"))
+        function onJobRefused(path, message, kind, id) {
+            if (kind !== "deep-scan" || path !== wizard.drivePath || !(wizard.starting || id === wizard.jobId))
                 return
             wizard.refusal = message
             wizard.searchState = "ready"
@@ -356,8 +328,8 @@ Item {
                 return
             wizard.endedJob = job
             wizard.searchState = "done"
-            if (wizard.step === 4)
-                wizard.step = 5
+            if (wizard.step === 3)
+                wizard.step = 4
         }
         function onFormatsChanged() {
             wizard.devCheck()
@@ -370,23 +342,22 @@ Item {
 
     // Screenshot aid: SALVOR_DEV_GUIDE=<step>[:<situation>[:<kinds>]], with an image on the
     // command line as the drive, e.g. search:deleted:photos,video. SALVOR_DEV_DEEPSCAN_FOLDER
-    // sets the folder and SALVOR_DEV_DEEPSCAN_START=1 starts the search.
+    // moves the search folders (SearchFolders) and SALVOR_DEV_DEEPSCAN_START=1 starts the
+    // search.
     property bool devStarted: false
     function devStart(spec, path) {
         const bits = spec.split(":")
-        const names = ["situation", "drive", "kinds", "folder", "search", "results"]
+        const names = ["situation", "drive", "kinds", "search", "results"]
         if (bits.length > 1 && bits[1].length > 0)
             chooseSituation(bits[1])
         if (bits.length > 2 && bits[2].length > 0)
             kinds = bits[2].split(",")
-        if (Desktop.devOption("deepscan_folder").length > 0)
-            folder = Desktop.devOption("deepscan_folder")
         if (path.length > 0)
             chooseDrive(path)
-        step = Math.max(0, Math.min(4, names.indexOf(bits[0])))
+        step = Math.max(0, Math.min(3, names.indexOf(bits[0])))
     }
     function devCheck() {
-        if (Desktop.devOption("deepscan_start") === "1" && !devStarted && step === 4 && driveResult !== null
+        if (Desktop.devOption("deepscan_start") === "1" && !devStarted && step === 3 && driveResult !== null
                 && Engine.formats.length > 0 && blocker.length === 0) {
             devStarted = true
             startSearch()

@@ -56,18 +56,20 @@ Rectangle {
         [{ title: qsTr("Why choose?"),
            text: qsTr("Salvor recognises files by what's inside them. Asking only for what you need keeps the results easier to go through; the search takes about as long either way.") },
          { title: qsTr("New names"),
-           text: qsTr("Files come back with numbers for names and without their folders, because the drive's list of names is usually what was lost.") }],
-        [{ title: qsTr("Why another drive?"),
-           text: qsTr("Saving onto the drive you're recovering from could overwrite the very files you want back.") },
-         { title: qsTr("How much room?"),
-           text: qsTr("At least as much as the files you hope to get back. If the folder fills up, Salvor stops and keeps what it found.") }],
+           text: qsTr("Files come back with numbers for names and without their folders, because the drive's list of names is usually what was lost. You can rename the ones you keep.") }],
         [{ title: qsTr("How long?"),
            text: qsTr("Salvor reads the drive from start to end once. Big drives take hours; the time left shows once it's going.") },
+         { title: qsTr("Nothing copied yet"),
+           text: qsTr("Salvor makes a list of what it finds. You choose what to save, and where, when it's done.") },
          { title: qsTr("Keep using your computer"),
            text: qsTr("You can work while it searches. Just don't save anything onto the drive being searched.") },
          { title: qsTr("Stopping"),
-           text: qsTr("You can stop at any time. The files found so far are kept.") }],
-        [{ title: qsTr("Keep them safe"),
+           text: qsTr("You can stop at any time. The files found so far stay on the list.") }],
+        [{ title: qsTr("Choosing"),
+           text: qsTr("Tick the files you want and press Save. Salvor asks where to put them each time, unless you tell it to remember a folder.") },
+         { title: qsTr("Why another drive?"),
+           text: qsTr("Saving onto the drive you're recovering from could overwrite the very files you want back, so Salvor won't.") },
+         { title: qsTr("Keep them safe"),
            text: qsTr("Copy the files you want to keep somewhere safe, such as another drive or a cloud backup, before using the old drive again.") },
          { title: qsTr("Other copies"),
            text: qsTr("Missing something? Look for other copies too: cloud backups, email attachments, phones and old computers.") }]
@@ -228,17 +230,13 @@ Rectangle {
                         guide: wizard
                         visible: wizard.step === 2
                     }
-                    GuideFolderStep {
+                    GuideSearchStep {
                         guide: wizard
                         visible: wizard.step === 3
                     }
-                    GuideSearchStep {
-                        guide: wizard
-                        visible: wizard.step === 4
-                    }
                     GuideResultsStep {
                         guide: wizard
-                        visible: wizard.step === 5
+                        visible: wizard.step === 4
                     }
                 }
 
@@ -280,10 +278,10 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: {
-                    if (wizard.step === 4 && wizard.searchState === "running")
+                    if (wizard.step === 3 && wizard.searchState === "running")
                         return qsTr("You can use your computer while Salvor searches. Don't save anything onto %1.").arg(wizard.driveName)
-                    if (wizard.step === 5)
-                        return qsTr("That's the end of the guide. For Salvor's other tools, choose Skip the guide at the top.")
+                    if (wizard.step === 4)
+                        return qsTr("Save as many of the files as you like, as often as you like. For Salvor's other tools, choose Skip the guide at the top.")
                     return wizard.blocker
                 }
                 font.family: Theme.sans
@@ -298,7 +296,7 @@ Rectangle {
                 onClicked: wizard.back()
             }
             SButton {
-                visible: wizard.step < 4
+                visible: wizard.step < 3
                 kind: "primary"
                 text: qsTr("Next")
                 font.pixelSize: 14
@@ -307,7 +305,7 @@ Rectangle {
                 onClicked: wizard.next()
             }
             SButton {
-                visible: wizard.step === 4 && wizard.searchState === "ready"
+                visible: wizard.step === 3 && wizard.searchState === "ready"
                 kind: "primary"
                 text: qsTr("Start the search")
                 font.pixelSize: 14
@@ -316,7 +314,7 @@ Rectangle {
                 onClicked: wizard.startSearch()
             }
             SButton {
-                visible: wizard.step === 5
+                visible: wizard.step === 4
                 text: qsTr("Recover something else")
                 font.pixelSize: 14
                 onClicked: wizard.startOver()

@@ -30,10 +30,11 @@ class EngineClient : public QObject
     Q_PROPERTY(QVariantList drives READ drives NOTIFY sourcesChanged)
     Q_PROPERTY(QVariantList volumes READ volumes NOTIFY sourcesChanged)
     Q_PROPERTY(bool listing READ listing NOTIFY sourcesChanged)
-    // Deep scans this session, oldest first (docs/protocol.md, "Jobs"). Each is a map:
-    // id (the app's number), path, params, state (starting, running, stopping or
-    // finished), progress (the last job_progress), phases (those seen, in order),
-    // finished (the job_finished) and started (ms since the epoch).
+    // Jobs this session, oldest first (docs/protocol.md, "Jobs"). Each is a map: id
+    // (the app's number), kind (deep-scan; save, saving found files; preview, one found
+    // file to look at), path, params, state (starting, running, stopping or finished),
+    // progress (the last job_progress), phases (those seen, in order), finished (the
+    // job_finished) and started (ms since the epoch).
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
     Q_PROPERTY(bool jobRunning READ jobRunning NOTIFY jobsChanged)
     // PhotoRec's file formats (list_formats), each with its categories; empty until
@@ -69,9 +70,12 @@ public:
     Q_INVOKABLE void grantAdmin();
     Q_INVOKABLE void loadFormats();
     // Params as for deep_scan. The job appears in jobs at once; if the engine refuses
-    // it, it leaves again and jobRefused says why.
-    // The job's id, or 0 when it's refused at once (jobRefused says why).
+    // it, it leaves again and jobRefused says why. Returns the job's id, or 0 when it's
+    // refused at once (jobRefused says why).
     Q_INVOKABLE int startDeepScan(const QVariantMap &params);
+    // Params as for recover_found: saves files a search found. With preview, it's one
+    // file saved into the search folder to look at, which the Activity panel leaves out.
+    Q_INVOKABLE int saveFound(const QVariantMap &params, bool preview = false);
     Q_INVOKABLE void stopJob(int id);
     // Takes a finished job off the list.
     Q_INVOKABLE void forgetJob(int id);
@@ -88,7 +92,8 @@ signals:
     void engineMessage(const QString &text);
     void jobsChanged();
     void formatsChanged();
-    void jobRefused(const QString &path, const QString &message);
+    // A job didn't start: id is 0 when it never got one.
+    void jobRefused(const QString &path, const QString &message, const QString &kind, int id);
     void jobEnded(const QVariantMap &job);
 
 private:
@@ -96,6 +101,7 @@ private:
     {
         int id = 0;
         int engineJob = 0;  // the engine's number, once it has replied
+        QString kind;
         QPointer<EngineConnection> engine;
         QString path;
         QVariantMap params;
@@ -112,6 +118,7 @@ private:
     };
 
     QString enginePath() const;
+    int startJob(const QString &method, const QString &kind, const QVariantMap &params);
     void watchJobs(EngineConnection *engine);
     void jobEvent(EngineConnection *engine, const QJsonObject &event);
     void finishJob(Job &job, const QVariantMap &finished);

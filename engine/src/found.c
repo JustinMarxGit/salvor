@@ -30,6 +30,12 @@
 
 /* Read and written this much at a time. */
 #define CHUNK (1024 * 1024)
+/* A chunk the drive can't read whole is read again this much at a time, so a bad
+   sector costs a piece of a file rather than a whole chunk. */
+#define PIECE 4096
+/* After this many bad pieces in a row, the rest of the chunk is taken as unreadable
+   too: a failing drive can spend seconds on each read it can't do. */
+#define BAD_PIECES_IN_A_ROW 16
 /* Longer names are refused: filesystems allow 255 bytes, and Salvor may add " (2)". */
 #define NAME_MAX_BYTES 240
 
@@ -352,6 +358,36 @@ static int write_all(const int fd, const char *data, size_t len)
 
 enum { SAVED, STOPPED, FAILED, NO_SPACE };
 
+/* The drive gave only got bytes (or none, -1) of a chunk: the rest is read again a
+   piece at a time, and what can't be read is zeros. Returns how many bytes are zeros. */
+static unsigned int read_around(disk_t *disk, char *buffer, const unsigned int count, const uint64_t offset,
+    const int got)
+{
+  const unsigned int piece = disk->sector_size > PIECE ? disk->sector_size : PIECE;
+  unsigned int at = got > 0 ? (unsigned int)got : 0;
+  unsigned int missing = 0;
+  unsigned int bad = 0;
+  while(at < count)
+  {
+    const unsigned int n = count - at > piece ? piece : count - at;
+    int done = -1;
+    if(bad < BAD_PIECES_IN_A_ROW && !stopping() && offset + at + n <= disk->disk_size)
+      done = disk->pread(disk, buffer + at, n, offset + at);
+    if(done < (int)n)
+    {
+      if(done < 0)
+        done = 0;
+      memset(buffer + at + done, 0, n - (unsigned int)done);
+      missing += n - (unsigned int)done;
+      bad++;
+    }
+    else
+      bad = 0;
+    at += n;
+  }
+  return missing;
+}
+
 /* Saves one file. Parts the disk can't read are written as zeros, and *damaged is
    set. On FAILED and NO_SPACE, *why says why; a file not saved whole is removed. */
 static int save_one(disk_t *disk, const char *destination, const wanted_t *w, char *buffer,
@@ -403,12 +439,13 @@ static int save_one(disk_t *disk, const char *destination, const wanted_t *w, ch
         got = disk->pread(disk, buffer, count, offset);
       if(got < (int)count)
       {
-        if(got < 0)
-          got = 0;
-        memset(buffer + got, 0, count - (unsigned int)got);
-        *damaged = 1;
-        log_warning("%s: couldn't read %u bytes at %llu\n", name, count - (unsigned int)got,
-            (long long unsigned)(offset + (uint64_t)got));
+        const unsigned int missing = read_around(disk, buffer, count, offset, got);
+        if(missing > 0)
+        {
+          *damaged = 1;
+          log_warning("%s: couldn't read %u of the %u bytes at %llu\n", name, missing, count,
+              (long long unsigned)offset);
+        }
       }
       if(write_all(fd, buffer, count) < 0)
       {

@@ -63,7 +63,7 @@ void EngineClient::setState(State state, const QString &problem)
 
 void EngineClient::restart()
 {
-    endJobs(tr("The scan stopped when Salvor's engine restarted."));
+    endJobs(tr("It stopped when Salvor's engine restarted."));
     if (m_engine) {
         m_engine->stop();
         m_engine->deleteLater();
@@ -82,7 +82,7 @@ void EngineClient::restart()
     connect(engine, &EngineConnection::failed, this, [this, engine](int, const QString &message) {
         if (engine != m_engine)
             return;
-        endJobs(tr("Salvor's engine stopped, and the scan with it."));
+        endJobs(tr("Salvor's engine stopped, and this with it."));
         setState(Failed, message);
     });
     engine->start();
@@ -127,7 +127,7 @@ void EngineClient::hello(EngineConnection *connection, bool elevated)
             }
             // Swap in the elevated engine; the plain one leaves, with any job it ran
             // (none should: grantAdmin and startDeepScan wait for each other).
-            endJobs(tr("The scan stopped when Salvor switched to admin access."));
+            endJobs(tr("It stopped when Salvor switched to admin access."));
             if (m_engine) {
                 m_engine->stop();
                 m_engine->deleteLater();
@@ -154,8 +154,8 @@ void EngineClient::grantAdmin()
         return;
     if (jobRunning()) {
         // The admin engine replaces this one, which would stop the scan.
-        emit adminFailed(tr("Wait for the deep scan to finish, or stop it: switching to admin access restarts "
-                            "Salvor's engine, and the scan with it."));
+        emit adminFailed(tr("Wait for the search or the saving to finish, or stop it: switching to admin access "
+                            "restarts Salvor's engine, which would stop it."));
         return;
     }
     auto *elevated = new EngineConnection(EngineConnection::Mode::Elevated, enginePath(), this);
@@ -167,7 +167,7 @@ void EngineClient::grantAdmin()
     watchJobs(elevated);
     connect(elevated, &EngineConnection::failed, this, [this, elevated](int, const QString &message) {
         if (elevated == m_engine) {
-            endJobs(tr("Salvor's engine stopped, and the scan with it."));
+            endJobs(tr("Salvor's engine stopped, and this with it."));
             setState(Failed, message);
             return;
         }
@@ -254,6 +254,7 @@ EngineClient::Job *EngineClient::job(int id)
 QVariantMap EngineClient::jobMap(const Job &job)
 {
     return QVariantMap{{QStringLiteral("id"), job.id},
+                       {QStringLiteral("kind"), job.kind},
                        {QStringLiteral("job"), job.engineJob},
                        {QStringLiteral("path"), job.path},
                        {QStringLiteral("params"), job.params},
@@ -292,17 +293,28 @@ bool EngineClient::jobRunning() const
 
 int EngineClient::startDeepScan(const QVariantMap &params)
 {
+    return startJob(QStringLiteral("deep_scan"), QStringLiteral("deep-scan"), params);
+}
+
+int EngineClient::saveFound(const QVariantMap &params, bool preview)
+{
+    return startJob(QStringLiteral("recover_found"), preview ? QStringLiteral("preview") : QStringLiteral("save"), params);
+}
+
+int EngineClient::startJob(const QString &method, const QString &kind, const QVariantMap &params)
+{
     const QString path = params.value(QStringLiteral("path")).toString();
     if (!m_engine || m_state != Ready) {
-        emit jobRefused(path, m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem);
+        emit jobRefused(path, m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem, kind, 0);
         return 0;
     }
     if (m_elevating) {
-        emit jobRefused(path, tr("Salvor is asking for admin access. Start the scan once that's done."));
+        emit jobRefused(path, tr("Salvor is asking for admin access. Try again once that's done."), kind, 0);
         return 0;
     }
     Job job;
     job.id = ++m_lastJob;
+    job.kind = kind;
     job.engine = m_engine;
     job.path = path;
     job.params = params;
@@ -310,21 +322,27 @@ int EngineClient::startDeepScan(const QVariantMap &params)
     job.started = QDateTime::currentMSecsSinceEpoch();
     m_jobs.append(job);
     jobsUpdated();
-    AppLog::write(QStringLiteral("deep scan of %1 into %2").arg(path, params.value(QStringLiteral("destination")).toString()));
+    const QString destination = params.value(QStringLiteral("destination")).toString();
+    if (kind == QStringLiteral("deep-scan"))
+        AppLog::write(QStringLiteral("deep scan of %1 into %2, %3")
+                          .arg(path, destination, params.value(QStringLiteral("save"), QStringLiteral("everything")).toString()));
+    else
+        AppLog::write(QStringLiteral("%1 of %2 found files from %3 into %4")
+                          .arg(kind).arg(params.value(QStringLiteral("files")).toList().size()).arg(path, destination));
 
     const int id = job.id;
     EngineConnection *engine = m_engine;
-    engine->request(QStringLiteral("deep_scan"), QJsonObject::fromVariantMap(params),
-                    [this, id, engine](const QJsonObject &reply) {
+    engine->request(method, QJsonObject::fromVariantMap(params), [this, id, engine](const QJsonObject &reply) {
         Job *started = this->job(id);
         if (!started)
             return;
         const QJsonObject error = reply.value(QStringLiteral("error")).toObject();
         if (!error.isEmpty()) {
             const QString path = started->path;
+            const QString kind = started->kind;
             m_jobs.removeIf([id](const Job &j) { return j.id == id; });
             jobsUpdated();
-            emit jobRefused(path, error.value(QStringLiteral("message")).toString());
+            emit jobRefused(path, error.value(QStringLiteral("message")).toString(), kind, id);
             return;
         }
         started->engineJob = reply.value(QStringLiteral("result")).toObject().value(QStringLiteral("job")).toInt();

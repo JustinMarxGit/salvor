@@ -57,6 +57,8 @@ ApplicationWindow {
     property string startupPath: Desktop.startupPath
 
     Component.onCompleted: {
+        // Searches' lists older than two weeks go (SearchFolders).
+        Searches.tidy([])
         view = AppSettings.startScreen === "drives" || startupPath.length > 0 ? "pick" : "guide"
         // SALVOR_DEV_GUIDE=<step>[:<situation>[:<kinds>]]: the guide at that step, with the
         // image on the command line as its drive (GuidePage.devStart).
@@ -226,14 +228,36 @@ ApplicationWindow {
         function onJobEnded(job) {
             const f = job.finished || {}
             const name = Desktop.fileName(job.path) || job.path
+            const listed = job.params.save === "list"
             let text
+            if (job.kind === "preview") {
+                // A copy to look at: only a failure is worth a line.
+                if (f.result !== "completed")
+                    activityDrawer.note(qsTr("Couldn't read a found file from %1: %2").arg(name).arg(f.message || f.result || ""))
+                return
+            }
+            if (job.kind === "save") {
+                const asked = (job.params.files || []).length
+                text = f.result === "completed" ? (f.files === 1 ? qsTr("Saved 1 file in %1").arg(f.destination)
+                                                                 : qsTr("Saved %1 files in %2").arg(f.files).arg(f.destination))
+                    : qsTr("Saved %1 of %2 files in %3: %4").arg(f.files || 0).arg(asked).arg(job.params.destination)
+                          .arg(f.message || (f.result === "stopped" ? qsTr("stopped") : f.result || ""))
+                activityDrawer.note(text)
+                toast.show(text)
+                return
+            }
+            if (listed)
+                Searches.finish(job.params.destination, f)
             switch (f.result) {
             case "completed":
-                text = f.files === 1 ? qsTr("Deep scan of %1 finished: 1 file recovered").arg(name)
-                                     : qsTr("Deep scan of %1 finished: %2 files recovered").arg(name).arg(f.files || 0)
+                text = listed ? (f.files === 1 ? qsTr("Deep scan of %1 finished: 1 file found").arg(name)
+                                               : qsTr("Deep scan of %1 finished: %2 files found").arg(name).arg(f.files || 0))
+                    : f.files === 1 ? qsTr("Deep scan of %1 finished: 1 file recovered").arg(name)
+                    : qsTr("Deep scan of %1 finished: %2 files recovered").arg(name).arg(f.files || 0)
                 break
             case "stopped":
-                text = qsTr("Deep scan of %1 stopped: %2 files recovered").arg(name).arg(f.files || 0)
+                text = listed ? qsTr("Deep scan of %1 stopped: %2 files found").arg(name).arg(f.files || 0)
+                              : qsTr("Deep scan of %1 stopped: %2 files recovered").arg(name).arg(f.files || 0)
                 break
             default:
                 text = qsTr("Deep scan of %1 ended: %2").arg(name).arg(f.message || f.result || "")
@@ -241,8 +265,10 @@ ApplicationWindow {
             activityDrawer.note(text)
             toast.show(text)
         }
-        function onJobRefused(path, message) {
-            activityDrawer.note(qsTr("Deep scan of %1 didn't start: %2").arg(Desktop.fileName(path) || path).arg(message))
+        function onJobRefused(path, message, kind) {
+            const name = Desktop.fileName(path) || path
+            activityDrawer.note(kind === "deep-scan" ? qsTr("Deep scan of %1 didn't start: %2").arg(name).arg(message)
+                                                     : qsTr("Files from %1 weren't saved: %2").arg(name).arg(message))
         }
         function onAdminFailed(message) {
             sources.adminMessage = message
@@ -341,7 +367,9 @@ ApplicationWindow {
         id: quitDialog
         anchors.centerIn: parent
         modal: true
-        title: qsTr("A deep scan is running")
+        // A search, or files being saved.
+        readonly property bool scanning: Engine.jobs.some(j => j.state !== "finished" && j.kind === "deep-scan")
+        title: scanning ? qsTr("A deep scan is running") : qsTr("Salvor is saving files")
         padding: 20
         width: Math.min(460, window.width - 40)
         background: Rectangle {
@@ -360,7 +388,8 @@ ApplicationWindow {
             color: Theme.text
         }
         contentItem: Text {
-            text: qsTr("Closing Salvor stops it. The files it found so far stay in the folder.")
+            text: quitDialog.scanning ? qsTr("Closing Salvor stops it. The files it found so far are kept.")
+                                      : qsTr("Closing Salvor stops it. The files saved so far are kept.")
             font.family: Theme.sans
             font.pixelSize: 14
             color: Theme.text2
@@ -373,7 +402,7 @@ ApplicationWindow {
             spacing: 10
             layoutDirection: Qt.RightToLeft
             SButton {
-                text: qsTr("Stop the scan and close")
+                text: quitDialog.scanning ? qsTr("Stop the scan and close") : qsTr("Stop saving and close")
                 onClicked: {
                     window.closeAnyway = true
                     quitDialog.close()
@@ -382,7 +411,7 @@ ApplicationWindow {
             }
             SButton {
                 kind: "quiet"
-                text: qsTr("Keep scanning")
+                text: quitDialog.scanning ? qsTr("Keep scanning") : qsTr("Keep saving")
                 onClicked: quitDialog.close()
             }
         }

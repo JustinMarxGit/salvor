@@ -93,6 +93,36 @@ void AppSettings::setRecoveryFolder(const QString &folder)
         set(QStringLiteral("DeepScan/folder"), folder);
 }
 
+QString AppSettings::saveFolder() const
+{
+    return m_settings->value(QStringLiteral("Save/folder")).toString();
+}
+
+void AppSettings::setSaveFolder(const QString &folder)
+{
+    set(QStringLiteral("Save/folder"), folder);
+}
+
+bool AppSettings::saveAlways() const
+{
+    return m_settings->value(QStringLiteral("Save/always"), false).toBool();
+}
+
+void AppSettings::setSaveAlways(bool on)
+{
+    set(QStringLiteral("Save/always"), on);
+}
+
+QStringList AppSettings::searchPlaces() const
+{
+    return m_settings->value(QStringLiteral("Searches/places")).toStringList();
+}
+
+void AppSettings::setSearchPlaces(const QStringList &places)
+{
+    set(QStringLiteral("Searches/places"), places);
+}
+
 void AppSettings::setTheme(const QString &theme)
 {
     if (kThemes.contains(theme))

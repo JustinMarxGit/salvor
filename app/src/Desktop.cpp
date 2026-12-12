@@ -118,7 +118,23 @@ QUrl Desktop::fileUrl(const QString &path) const
     return QUrl::fromLocalFile(path);
 }
 
+void Desktop::openFile(const QString &path) const
+{
+    AppLog::write(QStringLiteral("opened %1").arg(path));
+    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}
+
+bool Desktop::fileExists(const QString &path) const
+{
+    return !path.isEmpty() && QFileInfo(path).isFile();
+}
+
 QVariantMap Desktop::folderInfo(const QString &folder, const QString &source) const
+{
+    return inspectFolder(folder, source);
+}
+
+QVariantMap Desktop::inspectFolder(const QString &folder, const QString &source)
 {
     QVariantMap info;
     const QFileInfo file(folder);

@@ -56,6 +56,8 @@ qt_add_executable(salvor WIN32
   src/EngineClient.cpp src/EngineClient.h
   src/EngineConnection.cpp src/EngineConnection.h
   src/FormatCatalog.cpp src/FormatCatalog.h
+  src/FoundFilesModel.cpp src/FoundFilesModel.h
+  src/SearchFolders.cpp src/SearchFolders.h
   src/SearchIndex.cpp src/SearchIndex.h
   src/updater/SameDrive.cpp src/updater/SameDrive.h
   src/updater/UpdateHealth.cpp src/updater/UpdateHealth.h
@@ -105,11 +107,13 @@ qt_add_qml_module(salvor
     qml/components/UpdateBanner.qml
     qml/dialogs/ActivityDrawer.qml
     qml/dialogs/SettingsDialog.qml
+    qml/found/FoundFileRow.qml
+    qml/found/FoundFilesView.qml
+    qml/found/SaveFoundDialog.qml
     qml/guide/guide.mjs
     qml/guide/GuideChoice.qml
     qml/guide/GuideCounts.qml
     qml/guide/GuideDriveStep.qml
-    qml/guide/GuideFolderStep.qml
     qml/guide/GuideHeading.qml
     qml/guide/GuideKindsStep.qml
     qml/guide/GuideNote.qml
@@ -240,6 +244,19 @@ target_include_directories(tst_desktop PRIVATE src)
 target_compile_definitions(tst_desktop PRIVATE "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")
 target_link_libraries(tst_desktop PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
 add_test(NAME app-desktop COMMAND tst_desktop)
+
+# The found-files list over a found.jsonl, and the search folders it lives in.
+qt_add_executable(tst_found "${PROJECT_SOURCE_DIR}/tests/app/tst_found.cpp" src/FoundFilesModel.cpp src/FoundFilesModel.h)
+target_include_directories(tst_found PRIVATE src)
+target_link_libraries(tst_found PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
+add_test(NAME app-found COMMAND tst_found)
+
+qt_add_executable(tst_searches "${PROJECT_SOURCE_DIR}/tests/app/tst_searches.cpp"
+  src/AppLog.cpp src/AppSettings.cpp src/Desktop.cpp src/SearchFolders.cpp src/updater/SameDrive.cpp)
+target_include_directories(tst_searches PRIVATE src)
+target_compile_definitions(tst_searches PRIVATE "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")
+target_link_libraries(tst_searches PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
+add_test(NAME app-searches COMMAND tst_searches)
 
 # The window loads with the Qt this was built with. Some QML loads on one Qt and not on
 # another (Qt 6.8 refused a cycle between two guide types that 6.12 allowed), and the

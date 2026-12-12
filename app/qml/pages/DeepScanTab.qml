@@ -1,12 +1,15 @@
 pragma ComponentBehavior: Bound
-// Deep scan (PhotoRec): what to scan, which file types and where the files go; then
-// the scan's progress, and what it found. The scan runs in the engine as a job, so it
-// carries on while you look at other drives or tabs.
+// Deep scan (PhotoRec): what to scan, which file types and what happens to the files
+// found; then the scan's progress, and what it found. The scan runs in the engine as a
+// job, so it carries on while you look at other drives or tabs. By default it lists
+// what it finds, and the person chooses what to save (found/FoundFilesView); PhotoRec's
+// own way, saving every file as it's found, is the other choice.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import Salvor
+import "../guide/guide.mjs" as Plan
 
 ColumnLayout {
     id: deepScan
@@ -27,22 +30,34 @@ ColumnLayout {
     readonly property var job: {
         const jobs = Engine.jobs
         for (let i = jobs.length - 1; i >= 0; i--) {
-            if (jobs[i].path === path)
+            if (jobs[i].path === path && jobs[i].kind === "deep-scan")
                 return jobs[i]
         }
         return null
     }
-    readonly property string view: job === null ? "setup" : (job.state === "finished" ? "finished" : "running")
+    // An earlier search of this drive whose list is being shown (Searches.latest()).
+    property var pastSearch: null
+    readonly property string view: job !== null ? (job.state === "finished" ? "finished" : "running")
+                                                 : (pastSearch !== null ? "past" : "setup")
     property string refusal: ""
+    // A job that listed what it found: the list.
+    function catalogueOf(job) {
+        const f = job && job.finished ? job.finished : {}
+        return f.catalogue ? Desktop.joinPath(f.destination || job.params.destination, f.catalogue) : ""
+    }
 
     Connections {
         target: Engine
-        function onJobRefused(path, message) {
-            if (path === deepScan.path)
+        function onJobRefused(path, message, kind) {
+            if (path === deepScan.path && kind === "deep-scan")
                 deepScan.refusal = message
         }
     }
-    onPathChanged: refusal = ""
+    onPathChanged: {
+        refusal = ""
+        pastSearch = null
+        placeLook = placeLook + 1
+    }
 
     // ---- what to scan --------------------------------------------------------------------
     readonly property var parts: result
@@ -84,6 +99,19 @@ ColumnLayout {
         }
     }
 
+    // ---- what happens to the files ---------------------------------------------------------
+    // list: a list of what it finds, to choose from (save: "list"); everything: every
+    // file saved into a folder as it's found, PhotoRec's way.
+    property string saveMode: "list"
+    readonly property bool listing: saveMode === "list"
+    // Where a listing search keeps its list: Salvor's cache unless that won't do.
+    property string searchPlace: ""
+    property int placeLook: 0
+    readonly property var placeInfo: placeLook >= 0 && path.length > 0 ? Searches.placeInfo(searchPlace, path) : null
+    readonly property string placeProblem: placeInfo && placeInfo.problem ? placeInfo.problem : ""
+    // The newest earlier search of this drive with a list, offered in the setup.
+    readonly property var lastSearch: view === "setup" && placeLook >= 0 && path.length > 0 ? Searches.latest(path) : ({})
+
     // ---- where the files go ----------------------------------------------------------------
     property string folder: AppSettings.recoveryFolder
     // Bumped to look at the folder again (free space changes).
@@ -98,6 +126,8 @@ ColumnLayout {
             return qsTr("Waiting for PhotoRec's list of file types.")
         if (types.count === 0)
             return qsTr("Choose at least one file type.")
+        if (listing)
+            return placeProblem
         if (folder.length === 0)
             return qsTr("Choose a folder for the recovered files.")
         if (folderProblem.length > 0)
@@ -131,10 +161,9 @@ ColumnLayout {
     function applyGuide(choices) {
         space = choices.space
         fsChoice = ""
-        if (choices.folder.length > 0) {
-            folder = choices.folder
-            folderLook++
-        }
+        saveMode = "list"
+        searchPlace = choices.searchPlace
+        placeLook = placeLook + 1
         if (choices.formats !== null && choices.formats.length > 0) {
             const chosen = {}
             for (const i of choices.formats)
@@ -146,13 +175,29 @@ ColumnLayout {
     function start() {
         refusal = ""
         folderLook++
+        placeLook = placeLook + 1
         if (blocker.length > 0)
             return
-        AppSettings.recoveryFolder = folder
+        let destination = folder
+        if (listing) {
+            const drive = source ? Theme.sourceName(source) : Desktop.fileName(path)
+            const name = Plan.runFolderName(source && source.image ? drive.replace(/\.[^.]{1,5}$/, "") : drive, new Date())
+            const busy = Engine.jobs.filter(j => j.state !== "finished" && j.kind === "deep-scan").map(j => j.params.destination)
+            destination = Searches.create(searchPlace, name, path, drive, busy)
+            if (destination.length === 0) {
+                refusal = qsTr("Salvor couldn't make a folder for the search in %1. Choose another place for its list.")
+                    .arg(placeInfo ? placeInfo.folder : searchPlace)
+                return
+            }
+        } else {
+            AppSettings.recoveryFolder = folder
+        }
+        pastSearch = null
         Engine.startDeepScan({
             path: deepScan.path,
             partition: part !== null ? { start: part.start, size: part.size } : null,
-            destination: folder,
+            destination: destination,
+            save: saveMode,
             space: spaceUsed,
             filesystem: filesystem,
             paranoid: paranoid,
@@ -232,7 +277,9 @@ ColumnLayout {
         case "deep-scan.ext-mode": return "filesystem"
         case "deep-scan.file-types": return "types"
         case "deep-scan.paranoid": case "deep-scan.keep-corrupted": case "deep-scan.low-memory": return "options"
-        case "deep-scan.destination": return "destination"
+        // In list mode the destination is hidden: the choice between the two shows.
+        case "deep-scan.destination": return listing ? "save" : "destination"
+        case "deep-scan.list-first": return "save"
         case "deep-scan.start": return "start"
         default: return ""
         }
@@ -504,7 +551,25 @@ ColumnLayout {
         Note {
             Layout.topMargin: -12
             Layout.maximumWidth: 720
-            text: qsTr("Reads every sector and recovers files by what's inside them, even after a format or when the filesystem is damaged. It only reads the drive. The files get new names (the sector each started at) and go into numbered folders in a folder you choose, on another drive.")
+            text: qsTr("Reads every sector and finds files by what's inside them, even after a format or when the filesystem is damaged. It only reads the drive. The files get new names: the sector each started at.")
+        }
+
+        // An earlier search of this drive, whose files can still be saved.
+        Callout {
+            Layout.fillWidth: true
+            Layout.maximumWidth: 720
+            visible: deepScan.lastSearch.catalogue !== undefined
+            tone: "info"
+            title: qsTr("This drive was searched on %1").arg(deepScan.lastSearch.started
+                ? deepScan.lastSearch.started.toLocaleString(Qt.locale(), "d MMM yyyy, HH:mm") : "")
+            text: deepScan.lastSearch.result === "completed" || deepScan.lastSearch.result === "stopped"
+                ? (deepScan.lastSearch.files === 1 ? qsTr("It found 1 file. You can still choose files from it and save them.")
+                   : qsTr("It found %1 files. You can still choose files from it and save them.").arg(Theme.grouped(deepScan.lastSearch.files)))
+                : qsTr("Its list of files is still there. You can choose files from it and save them.")
+            SButton {
+                text: qsTr("Show the files")
+                onClicked: deepScan.pastSearch = deepScan.lastSearch
+            }
         }
 
         Section {
@@ -637,7 +702,43 @@ ColumnLayout {
         }
 
         Section {
+            name: "save"
+            title: qsTr("What happens to the files")
+            Option {
+                text: qsTr("List them, then choose")
+                detail: qsTr("See everything it finds, then save the files you want, under names you choose")
+                current: deepScan.saveMode === "list"
+                onClicked: deepScan.saveMode = "list"
+            }
+            Option {
+                text: qsTr("Save every file")
+                detail: qsTr("PhotoRec's way: every file it finds goes into a folder you choose first")
+                current: deepScan.saveMode === "everything"
+                onClicked: deepScan.saveMode = "everything"
+            }
+            Note {
+                visible: deepScan.listing && deepScan.placeProblem.length === 0 && deepScan.placeInfo !== null
+                text: qsTr("While it searches, Salvor keeps its list in %1, and nothing is copied off the drive until you choose. Each file it finds is checked there first, then removed.")
+                    .arg(deepScan.placeInfo ? deepScan.placeInfo.folder : "")
+                font.pixelSize: 12
+                color: Theme.text3
+            }
+            Callout {
+                Layout.fillWidth: true
+                visible: deepScan.listing && deepScan.placeProblem.length > 0
+                tone: "warn"
+                title: qsTr("Salvor needs a place on another drive for its list")
+                text: deepScan.placeProblem
+                SButton {
+                    text: qsTr("Choose a place…")
+                    onClicked: placeDialog.open()
+                }
+            }
+        }
+
+        Section {
             name: "destination"
+            visible: !deepScan.listing
             title: qsTr("Save recovered files to")
             RowLayout {
                 Layout.fillWidth: true
@@ -751,6 +852,16 @@ ColumnLayout {
                 tab: Theme.tab("deep-scan")
                 highlight: deepScan.highlight
             }
+        }
+    }
+
+    FolderDialog {
+        id: placeDialog
+        title: qsTr("Where can Salvor keep its list while it searches?")
+        currentFolder: Desktop.fileUrl(deepScan.searchPlace.length > 0 ? deepScan.searchPlace : Desktop.homeFolder())
+        onAccepted: {
+            deepScan.searchPlace = Desktop.localPath(selectedFolder)
+            deepScan.placeLook = deepScan.placeLook + 1
         }
     }
 
@@ -934,9 +1045,15 @@ ColumnLayout {
                 live: true
             }
 
+            Note {
+                visible: running.params.save === "list"
+                Layout.topMargin: 6
+                text: qsTr("Salvor is making a list of what it finds. When it's done you choose the files to save, and where.")
+            }
             Rectangle {
                 Layout.fillWidth: true
                 Layout.topMargin: 6
+                visible: running.params.save !== "list"
                 implicitHeight: saving.implicitHeight + 22
                 radius: 4
                 color: "transparent"
@@ -983,6 +1100,7 @@ ColumnLayout {
                 Note {
                     text: deepScan.job && deepScan.job.state === "stopping"
                         ? qsTr("PhotoRec is finishing the block it's on and noting where it stopped.")
+                        : running.params.save === "list" ? qsTr("You can still save the files found so far.")
                         : qsTr("The files found so far stay in the folder.")
                 }
             }
@@ -1076,6 +1194,7 @@ ColumnLayout {
         readonly property var done: deepScan.job && deepScan.job.finished ? deepScan.job.finished : ({})
         readonly property string outcome: done.result || ""
         readonly property int files: done.files || 0
+        readonly property bool listed: deepScan.job !== null && deepScan.job.params.save === "list"
 
         ColumnLayout {
             Layout.alignment: Qt.AlignTop
@@ -1089,10 +1208,12 @@ ColumnLayout {
                     switch (finishedView.outcome) {
                     case "completed":
                         return finishedView.files === 0 ? qsTr("Scan finished: no files found")
+                            : finishedView.listed ? (finishedView.files === 1 ? qsTr("Scan finished: 1 file found")
+                                                     : qsTr("Scan finished: %1 files found").arg(Theme.grouped(finishedView.files)))
                             : finishedView.files === 1 ? qsTr("Scan finished: 1 file recovered")
                             : qsTr("Scan finished: %1 files recovered").arg(Theme.grouped(finishedView.files))
                     case "stopped": return qsTr("Scan stopped")
-                    case "no_space": return qsTr("The folder filled up")
+                    case "no_space": return finishedView.listed ? qsTr("Salvor ran out of room for its list") : qsTr("The folder filled up")
                     case "cannot_write": return qsTr("Salvor couldn't save files there")
                     default: return qsTr("The scan didn't finish")
                     }
@@ -1101,6 +1222,10 @@ ColumnLayout {
                     const d = finishedView.done
                     if (d.message)
                         return d.message
+                    if (finishedView.listed)
+                        return finishedView.files === 0
+                            ? qsTr("PhotoRec read everything it was asked to and found no files of the chosen types. Try the whole partition or the whole drive, or more file types.")
+                            : qsTr("Tick the files you want below, then save them. Double-click a name to change it.")
                     if (finishedView.outcome === "stopped")
                         return finishedView.files === 1 ? qsTr("The file it found is in the folder.")
                             : qsTr("The %1 files it found are in the folder.").arg(Theme.grouped(finishedView.files))
@@ -1118,6 +1243,7 @@ ColumnLayout {
                 Stat { label: qsTr("Size"); value: Theme.bytes(finishedView.done.bytes || 0) }
                 Stat { label: qsTr("Time"); value: deepScan.duration(finishedView.done.elapsed || 0) }
                 Stat {
+                    visible: !finishedView.listed
                     label: qsTr("Folders")
                     value: {
                         const d = finishedView.done
@@ -1144,7 +1270,7 @@ ColumnLayout {
 
             Rectangle {
                 Layout.fillWidth: true
-                visible: (finishedView.done.destination || "").length > 0
+                visible: !finishedView.listed && (finishedView.done.destination || "").length > 0
                 implicitHeight: folderRow.implicitHeight + 22
                 radius: 4
                 color: "transparent"
@@ -1180,7 +1306,7 @@ ColumnLayout {
             }
 
             Note {
-                visible: finishedView.done.session_saved === true
+                visible: !finishedView.listed && finishedView.done.session_saved === true
                 text: qsTr("PhotoRec noted where it stopped (photorec.ses in that folder). Carrying on from there comes to Salvor in a later test build; a new scan starts from the beginning.")
             }
 
@@ -1195,7 +1321,7 @@ ColumnLayout {
                 }
                 Text {
                     text: qsTr("Report and log: report.xml and photorec.log, beside the files.")
-                    visible: finishedView.files > 0
+                    visible: finishedView.files > 0 && !finishedView.listed
                     font.family: Theme.sans
                     font.pixelSize: 12
                     color: Theme.text3
@@ -1208,7 +1334,7 @@ ColumnLayout {
             Layout.fillWidth: finishedView.columns === 1
             Layout.preferredWidth: 340
             spacing: 10
-            visible: finishedView.files > 0
+            visible: finishedView.files > 0 && !finishedView.listed
             Heading { text: qsTr("Recovered") }
             TypeTable { rows: deepScan.typeRows(finishedView.done.types) }
             Note {
@@ -1216,6 +1342,50 @@ ColumnLayout {
                 font.pixelSize: 12
                 color: Theme.text3
             }
+        }
+    }
+
+    // =========================================================================================
+    // The files a search found (save: "list"), also while it runs, and an earlier search's
+    // =========================================================================================
+    readonly property string browsedCatalogue: {
+        if (view === "past")
+            return pastSearch.catalogue
+        if ((view === "running" || view === "finished") && job.params.save === "list")
+            return Desktop.joinPath(job.params.destination, "found.jsonl")
+        return ""
+    }
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.topMargin: deepScan.view === "past" ? 0 : 10
+        visible: deepScan.browsedCatalogue.length > 0
+        spacing: 12
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+            Heading {
+                Layout.fillWidth: true
+                text: deepScan.view === "running" ? qsTr("Found so far")
+                    : deepScan.view === "past" && deepScan.pastSearch.started
+                        ? qsTr("Files found on %1").arg(deepScan.pastSearch.started.toLocaleString(Qt.locale(), "d MMM yyyy, HH:mm"))
+                    : qsTr("Files found")
+            }
+            SButton {
+                visible: deepScan.view === "past"
+                text: qsTr("Back")
+                onClicked: deepScan.pastSearch = null
+            }
+        }
+        Note {
+            visible: deepScan.view === "running"
+            text: qsTr("You can save files while it searches, though the search slows down while they're read.")
+        }
+        FoundFilesView {
+            Layout.fillWidth: true
+            catalogue: deepScan.browsedCatalogue
+            sourcePath: deepScan.path
+            sourceName: deepScan.source ? Theme.sourceName(deepScan.source) : Desktop.fileName(deepScan.path)
+            live: deepScan.view === "running"
         }
     }
 }

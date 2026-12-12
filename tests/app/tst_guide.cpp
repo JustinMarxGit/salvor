@@ -133,7 +133,7 @@ private slots:
                  QStringLiteral("{\"partition\":null,\"space\":\"whole\",\"filesystem\":\"other\"}"));
         QCOMPARE(js(QStringLiteral("Plan.scanParams('/dev/sdb', 'deleted', ntfs, false, [0, 1], '/home/me/Recovered files/x', 480)")),
                  QStringLiteral("{\"path\":\"/dev/sdb\",\"partition\":{\"start\":2048,\"size\":1000},"
-                                "\"destination\":\"/home/me/Recovered files/x\",\"space\":\"free\",\"filesystem\":\"other\","
+                                "\"destination\":\"/home/me/Recovered files/x\",\"save\":\"list\",\"space\":\"free\",\"filesystem\":\"other\","
                                 "\"paranoid\":1,\"keep_corrupted\":false,\"lowmem\":false,\"formats\":[0,1],\"map_cells\":480}"));
     }
 

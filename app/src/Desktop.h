@@ -48,6 +48,10 @@ public:
     // being recovered from: safety rule 3), free and total bytes, volume (its name),
     // and problem, a sentence when the folder won't do.
     Q_INVOKABLE QVariantMap folderInfo(const QString &folder, const QString &source) const;
+    static QVariantMap inspectFolder(const QString &folder, const QString &source);
+    // Opens a file in the app the system uses for its type.
+    Q_INVOKABLE void openFile(const QString &path) const;
+    Q_INVOKABLE bool fileExists(const QString &path) const;
     // Development aid for screenshots: SALVOR_DEV_<NAME> from the environment.
     Q_INVOKABLE QString devOption(const QString &name) const;
 };

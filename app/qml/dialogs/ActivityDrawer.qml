@@ -10,7 +10,7 @@ Drawer {
     id: drawer
     // A scan's Show was pressed: go to its drive's Deep scan tab.
     signal showJob(string path)
-    readonly property var running: Engine.jobs.filter(job => job.state !== "finished")
+    readonly property var running: Engine.jobs.filter(job => job.state !== "finished" && job.kind !== "preview")
     function note(text) {
         const now = new Date()
         events.insert(0, { time: now.toLocaleTimeString(Qt.locale(), "HH:mm:ss"), text: text })
@@ -101,7 +101,7 @@ Drawer {
             }
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Deep scans run here while you look at other drives; copies and images will too. When one ends it's noted below. A write to a drive will get its Undo button here.")
+                text: qsTr("Deep scans and the saving of found files run here while you look at other drives; copies and images will too. When one ends it's noted below. A write to a drive will get its Undo button here.")
                 font.family: Theme.sans
                 font.pixelSize: 13
                 color: Theme.text2
@@ -141,7 +141,10 @@ Drawer {
                             glow: false
                         }
                         Text {
-                            text: qsTr("Deep scan · %1").arg(Desktop.fileName(job.modelData.path) || job.modelData.path)
+                            text: job.modelData.kind === "deep-scan"
+                                ? qsTr("Deep scan · %1").arg(Desktop.fileName(job.modelData.path) || job.modelData.path)
+                                : qsTr("Saving %1 files · %2").arg((job.modelData.params.files || []).length)
+                                      .arg(Desktop.fileName(job.modelData.params.destination) || job.modelData.params.destination)
                             font.family: Theme.sans
                             font.pixelSize: 14
                             font.weight: Font.Medium
@@ -157,6 +160,12 @@ Drawer {
                             if (!(p.total > 0))
                                 return qsTr("Starting…")
                             const bits = [Math.floor(p.done / p.total * 100) + "%"]
+                            if (job.modelData.kind !== "deep-scan") {
+                                bits.push(qsTr("%1 of %2 files").arg(p.files || 0).arg(p.count || 0))
+                                if (p.eta !== undefined)
+                                    bits.push(p.eta < 60 ? qsTr("under a minute left") : qsTr("about %1 min left").arg(Math.ceil(p.eta / 60)))
+                                return bits.join(" · ")
+                            }
                             // The first pass only looks for the block size; it saves nothing.
                             if (p.phase === "blocksize")
                                 return bits.concat([qsTr("finding the block size")]).join(" · ")
@@ -174,10 +183,14 @@ Drawer {
                         Layout.topMargin: 4
                         spacing: 8
                         SButton {
-                            text: qsTr("Show")
+                            text: job.modelData.kind === "deep-scan" ? qsTr("Show") : qsTr("Open folder")
                             onClicked: {
-                                drawer.showJob(job.modelData.path)
-                                drawer.close()
+                                if (job.modelData.kind === "deep-scan") {
+                                    drawer.showJob(job.modelData.path)
+                                    drawer.close()
+                                } else {
+                                    Desktop.openFolder(job.modelData.params.destination)
+                                }
                             }
                         }
                         SButton {

@@ -7,18 +7,23 @@ import Salvor
 Rectangle {
     id: status
     signal grantAdmin()
-    // A running scan was clicked: show its drive.
+    // A running job was clicked: show its drive (a scan) or its folder (saving).
     signal showJob(string path)
     implicitHeight: 30
     color: Theme.panel
 
-    // The first scan still going, for the line at the left.
+    // The first scan still going, else files being saved, for the line at the left.
     readonly property var runningJob: {
+        let saving = null
         for (const job of Engine.jobs) {
-            if (job.state !== "finished")
+            if (job.state === "finished" || job.kind === "preview")
+                continue
+            if (job.kind === "deep-scan")
                 return job
+            if (saving === null)
+                saving = job
         }
-        return null
+        return saving
     }
 
     Rectangle {
@@ -48,7 +53,12 @@ Rectangle {
             hoverEnabled: true
             Accessible.role: Accessible.Button
             Accessible.name: scanText.text
-            onClicked: status.showJob(status.runningJob.path)
+            onClicked: {
+                if (status.runningJob.kind === "deep-scan")
+                    status.showJob(status.runningJob.path)
+                else
+                    Desktop.openFolder(status.runningJob.params.destination)
+            }
             contentItem: Row {
                 spacing: 6
                 Led {
@@ -68,6 +78,9 @@ Rectangle {
                         const p = job.progress || {}
                         const percent = p.total > 0 ? Math.floor(p.done / p.total * 100) + "%" : "…"
                         const name = Desktop.fileName(job.path) || job.path
+                        if (job.kind !== "deep-scan")
+                            return job.state === "stopping" ? qsTr("Stopping saving")
+                                : qsTr("Saving %1 files · %2").arg((job.params.files || []).length).arg(percent)
                         return job.state === "stopping" ? qsTr("Stopping deep scan · %1").arg(name)
                                                         : qsTr("Deep scan · %1 · %2").arg(name).arg(percent)
                     }
