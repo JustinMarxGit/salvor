@@ -10,6 +10,7 @@
  *       the same over a named pipe: the elevated broker on Windows
  *   salvor-engine job deep-scan  a worker the engine starts for a deep scan; it
  *                                talks to the engine, never to a person
+ *   salvor-engine job recover-found  the same for saving files a deep scan listed
  *   salvor-engine --version      versions of the engine, core and libraries
  *   salvor-engine --list-disks   one JSON object per line for each disk the
  *                                core can open read-only
@@ -34,6 +35,7 @@
 #include "file_gz.h"
 #include "protocol.h"
 #include "deepscan.h"
+#include "found.h"
 #include "serve.h"
 
 /* PhotoRec's stop flag. Upstream defines it beside main() in phmain.c and
@@ -156,6 +158,8 @@ int main(int argc, char **argv)
     return run_serve(argc, argv);
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "deep-scan") == 0)
     return deep_scan_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "recover-found") == 0)
+    return recover_found_worker();
   if(argc == 2 && strcmp(argv[1], "--version") == 0)
     return print_version();
   if(argc == 2 && strcmp(argv[1], "--list-disks") == 0)

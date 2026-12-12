@@ -6,6 +6,7 @@
  */
 #define _GNU_SOURCE
 #include <dirent.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -224,4 +225,37 @@ void platform_device_extra(const char *device, device_extra_t *extra)
   if(read_text(path, extra->model, sizeof(extra->model)) < 0)
     extra->model[0] = '\0';
   extra->system = holds_running_system(name);
+}
+
+int platform_create_file(const char *path)
+{
+  return open(path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
+}
+
+int platform_remove_file(const char *path)
+{
+  return unlink(path);
+}
+
+int platform_set_file_time(int fd, time_t when)
+{
+  const struct timespec times[2] = { { when, 0 }, { when, 0 } };
+  return futimens(fd, times);
+}
+
+int platform_is_folder(const char *path)
+{
+  struct stat st;
+  return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+int platform_is_file(const char *path)
+{
+  struct stat st;
+  return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+FILE *platform_open_to_read(const char *path)
+{
+  return fopen(path, "rb");
 }

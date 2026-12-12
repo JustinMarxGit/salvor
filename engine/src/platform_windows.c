@@ -4,9 +4,14 @@
  * Copyright (C) 2026 Justin Marx
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
+#include <errno.h>
+#include <fcntl.h>
+#include <io.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/utime.h>
 #include <windows.h>
 #include <winioctl.h>
 #include "platform.h"
@@ -156,4 +161,87 @@ void platform_device_extra(const char *device, device_extra_t *extra)
   else if(GetLastError() == ERROR_WRITE_PROTECT)
     extra->read_only = 1;
   CloseHandle(h);
+}
+
+/* UTF-8 to the UTF-16 Windows' own functions take; NULL (errno set) if it isn't UTF-8. */
+static wchar_t *wide_path(const char *path)
+{
+  const int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
+  wchar_t *wide;
+  if(n <= 0)
+  {
+    errno = EINVAL;
+    return NULL;
+  }
+  wide = malloc((size_t)n * sizeof(wchar_t));
+  if(wide == NULL)
+  {
+    errno = ENOMEM;
+    return NULL;
+  }
+  MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, n);
+  return wide;
+}
+
+int platform_create_file(const char *path)
+{
+  wchar_t *wide = wide_path(path);
+  int fd;
+  if(wide == NULL)
+    return -1;
+  fd = _wopen(wide, _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
+  free(wide);
+  return fd;
+}
+
+int platform_remove_file(const char *path)
+{
+  wchar_t *wide = wide_path(path);
+  int result;
+  if(wide == NULL)
+    return -1;
+  result = _wunlink(wide);
+  free(wide);
+  return result;
+}
+
+int platform_set_file_time(int fd, time_t when)
+{
+  struct __utimbuf64 times;
+  times.actime = when;
+  times.modtime = when;
+  return _futime64(fd, &times);
+}
+
+static int wide_stat_mode(const char *path, const int mask)
+{
+  wchar_t *wide = wide_path(path);
+  struct _stat64 st;
+  int ok;
+  if(wide == NULL)
+    return 0;
+  ok = _wstat64(wide, &st) == 0 && (st.st_mode & _S_IFMT) == mask;
+  free(wide);
+  return ok;
+}
+
+int platform_is_folder(const char *path)
+{
+  return wide_stat_mode(path, _S_IFDIR);
+}
+
+int platform_is_file(const char *path)
+{
+  return wide_stat_mode(path, _S_IFREG);
+}
+
+FILE *platform_open_to_read(const char *path)
+{
+  wchar_t *wide = wide_path(path);
+  FILE *f;
+  if(wide == NULL)
+    return NULL;
+  f = _wfopen(wide, L"rb");
+  free(wide);
+  return f;
 }

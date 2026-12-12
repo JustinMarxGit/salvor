@@ -26,6 +26,7 @@
 #include "platform.h"
 #include "sources.h"
 #include "deepscan.h"
+#include "found.h"
 #include "jobs.h"
 #include "serve.h"
 
@@ -124,6 +125,14 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
       proto_error(p, id, "bad_params", error != NULL ? error : "deep_scan needs params.");
     else
       jobs_start(p, id, "deep-scan", params);
+  }
+  else if(strcmp(method, "recover_found") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || recover_found_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "recover_found needs params.");
+    else
+      jobs_start(p, id, "recover-found", params);
   }
   else if(strcmp(method, "job_stop") == 0)
   {

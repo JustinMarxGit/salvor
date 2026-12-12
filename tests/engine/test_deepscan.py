@@ -260,6 +260,7 @@ class DeepScanTests(unittest.TestCase):
             {"path": self.small, "destination": self.out, "map_cells": 4097},
             {"path": self.small, "destination": self.out, "map_cells": 1.5},
             {"path": self.small, "destination": self.out, "map_cells": "16"},
+            {"path": self.small, "destination": self.out, "save": "keep"},
         ]
         for params in cases:
             with self.subTest(params=params):
@@ -317,6 +318,111 @@ class DeepScanTests(unittest.TestCase):
         for event in self.engine.events:
             if event.get("event") == "job_progress" and "saved" in event:
                 self.assertTrue(set(event["saved"]) <= {"png", "bmp", "zip", "wav"}, event["saved"])
+
+    # ---- list first, then save the files chosen (save: "list", recover_found) -----------
+
+    def found(self):
+        """found.jsonl's lines, in order."""
+        with open(os.path.join(self.out, "found.jsonl"), encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+    def recover(self, **params):
+        settings = {"path": self.small, "catalogue": os.path.join(self.out, "found.jsonl")}
+        settings.update(params)
+        reply = self.engine.call("recover_found", **settings)
+        self.assertIn("result", reply, reply)
+        return self.engine.until_finished(reply["result"]["job"])
+
+    NAMES = ["f0002048.png", "f0004096.png", "f0006144.bmp", "f0008192_notes.zip", "f0010240.wav"]
+
+    def test_listing_keeps_no_files_and_says_where_each_one_is(self):
+        before = file_sha256(self.small)
+        finished = self.engine.until_finished(self.scan(self.small, save="list"))
+        self.assertEqual(finished["result"], "completed", finished)
+        self.assertEqual(file_sha256(self.small), before, "the scan changed the image")
+        self.assertEqual(finished["catalogue"], "found.jsonl")
+        self.assertEqual(finished["files"], len(SAMPLES))
+        self.assertEqual(finished["bytes"], sum(len(d) for d in SAMPLES.values()))
+        self.assertEqual(finished["types"], {"png": 2, "bmp": 1, "zip": 1, "wav": 1})
+        entries = self.found()
+        self.assertEqual([e["id"] for e in entries], [1, 2, 3, 4, 5])
+        self.assertEqual([e["name"] for e in entries], self.NAMES)
+        self.assertEqual([e["ext"] for e in entries], ["png", "png", "bmp", "zip", "wav"])
+        # Each file's data, read from the image at its runs, is the original file.
+        with open(self.small, "rb") as image:
+            for entry, data in zip(entries, SAMPLES.values()):
+                self.assertEqual(entry["size"], len(data))
+                pieces = []
+                for start, length in entry["runs"]:
+                    image.seek(start)
+                    pieces.append(image.read(length))
+                self.assertEqual(b"".join(pieces), data, entry["name"])
+        # Nothing of the files is kept: only the list, PhotoRec's log and the previews.
+        self.assertEqual(sorted(os.listdir(self.out)), ["found.jsonl", "photorec.log", "previews"])
+        self.assertEqual(os.listdir(os.path.join(self.out, "previews")), [])
+
+    def test_a_second_search_in_the_same_folder_adds_to_the_list(self):
+        self.engine.until_finished(self.scan(self.small, save="list"))
+        second = self.engine.until_finished(self.scan(self.small, save="list"))
+        self.assertEqual(second["result"], "completed", second)
+        self.assertEqual(second["files"], len(SAMPLES))
+        self.assertEqual([e["id"] for e in self.found()], list(range(1, 11)))
+
+    def test_saving_chosen_files_under_new_names(self):
+        finished = self.engine.until_finished(self.scan(self.small, save="list"))
+        self.assertEqual(finished["result"], "completed", finished)
+        target = tempfile.mkdtemp(prefix="saved-", dir=self.dir)
+        data = list(SAMPLES.values())
+        # Renamed (one in Afrikaans with an accent), and one under the name it was found with.
+        done = self.recover(destination=target, files=[{"id": 1, "name": "Holiday.png"},
+                                                       {"id": 5, "name": "Ouma se stem é.wav"}, {"id": 3}])
+        self.assertEqual(done["result"], "completed", done)
+        self.assertEqual(done["files"], 3)
+        self.assertEqual(done["failed"], [])
+        self.assertEqual(sorted(os.listdir(target)), sorted(["Holiday.png", "Ouma se stem é.wav", "f0006144.bmp"]))
+        self.assertEqual({s["id"]: s["name"] for s in done["saved"]},
+                         {1: "Holiday.png", 5: "Ouma se stem é.wav", 3: "f0006144.bmp"})
+        self.assertEqual(file_sha256(os.path.join(target, "Holiday.png")), sha256(data[0]))
+        self.assertEqual(file_sha256(os.path.join(target, "Ouma se stem é.wav")), sha256(data[4]))
+        self.assertEqual(file_sha256(os.path.join(target, "f0006144.bmp")), sha256(data[2]))
+        # Saved again: the name is taken, so the new file gets another and nothing is
+        # written over. A number not in the list is reported, and the rest still saved.
+        again = self.recover(destination=target, files=[{"id": 1, "name": "Holiday.png"}, {"id": 99}])
+        self.assertEqual(again["result"], "completed", again)
+        self.assertEqual([s["name"] for s in again["saved"]], ["Holiday (2).png"])
+        self.assertEqual([f["id"] for f in again["failed"]], [99])
+        self.assertEqual(file_sha256(os.path.join(target, "Holiday (2).png")), sha256(data[0]))
+        self.assertEqual(file_sha256(os.path.join(target, "Holiday.png")), sha256(data[0]))
+
+    def test_every_file_saved_from_the_list_matches_the_original(self):
+        self.engine.until_finished(self.scan(self.small, save="list"))
+        target = tempfile.mkdtemp(prefix="saved-", dir=self.dir)
+        done = self.recover(destination=target, files=[{"id": e["id"]} for e in self.found()])
+        self.assertEqual(done["result"], "completed", done)
+        self.assertEqual(sorted(file_sha256(os.path.join(target, n)) for n in os.listdir(target)),
+                         sorted(sha256(d) for d in SAMPLES.values()))
+        self.assertEqual(done["bytes"], sum(len(d) for d in SAMPLES.values()))
+
+    def test_bad_save_requests_are_refused_before_anything_starts(self):
+        catalogue = os.path.join(self.out, "found.jsonl")
+        with open(catalogue, "w", encoding="utf-8"):
+            pass
+        target = tempfile.mkdtemp(prefix="saved-", dir=self.dir)
+        good = {"path": self.small, "catalogue": catalogue, "destination": target, "files": [{"id": 1}]}
+        changes = [{"path": None}, {"catalogue": os.path.join(self.dir, "missing.jsonl")},
+                   {"destination": os.path.join(self.dir, "missing")}, {"files": []},
+                   {"files": [{"id": 0}]}, {"files": [{"id": 1.5}]}, {"files": [{"id": 1}, {"id": 1}]}]
+        changes += [{"files": [{"id": 1, "name": name}]}
+                    for name in ["", "../out.png", "a/b.png", "a\\b.png", "bad:name.png", "end.", "end ",
+                                 "con", "NUL.txt", "tab\there.png"]]
+        for change in changes:
+            params = dict(good)
+            params.update(change)
+            params = {k: v for k, v in params.items() if v is not None}
+            with self.subTest(change=change):
+                reply = self.engine.call("recover_found", **params)
+                self.assertEqual(reply["error"]["code"], "bad_params", reply)
+        self.assertEqual(os.listdir(target), [])
 
     def test_no_map_unless_asked(self):
         job = self.scan(self.small)

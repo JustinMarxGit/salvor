@@ -46,7 +46,7 @@ else()
   set(_engine_threads Threads::Threads)
 endif()
 add_executable(salvor-engine
-  src/main.c src/deepscan.c src/hooks.c src/jobs.c src/protocol.c src/serve.c src/sources.c
+  src/main.c src/deepscan.c src/found.c src/hooks.c src/jobs.c src/protocol.c src/serve.c src/sources.c
   ${_engine_platform})
 target_link_libraries(salvor-engine PRIVATE testdisk_core cjson ${TD_LIBRARIES} ${_engine_threads})
 target_compile_definitions(salvor-engine PRIVATE

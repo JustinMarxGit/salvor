@@ -7,6 +7,9 @@
 #ifndef SALVOR_PLATFORM_H
 #define SALVOR_PLATFORM_H
 
+#include <stdio.h>
+#include <time.h>
+
 /* -1 means unknown in every int field. */
 typedef struct
 {
@@ -24,5 +27,17 @@ typedef struct
 const char *platform_name(void);  /* "linux" or "windows" */
 int platform_is_admin(void);
 void platform_device_extra(const char *device, device_extra_t *extra);
+
+/* Files that recover_found saves, by UTF-8 path, so names in any language work on
+   Windows too. platform_create_file opens a new file for writing and fails with
+   errno EEXIST if the name is taken; the result is a file descriptor, or -1. */
+int platform_create_file(const char *path);
+int platform_remove_file(const char *path);
+/* The file's modified (and accessed) time. 0, or -1. */
+int platform_set_file_time(int fd, time_t when);
+/* By UTF-8 path: 1 if it is a folder (or a file), else 0; a file opened to read. */
+int platform_is_folder(const char *path);
+int platform_is_file(const char *path);
+FILE *platform_open_to_read(const char *path);
 
 #endif

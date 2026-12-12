@@ -138,6 +138,11 @@ int deep_scan_check(const cJSON *params, const char **error)
     *error = "space must be free or whole, and filesystem ext or other.";
     return -1;
   }
+  if(!one_of(params, "save", "everything", "list"))
+  {
+    *error = "save must be everything or list.";
+    return -1;
+  }
   if(paranoid != NULL && !(cJSON_IsNumber(paranoid) && paranoid->valueint >= 0 && paranoid->valueint <= 2))
   {
     *error = "paranoid must be 0, 1 or 2.";
@@ -270,6 +275,16 @@ static unsigned int newest_count = 0;
 static int newest_changed = 0;
 static const char *saved_under = NULL;
 
+/* List mode (deep_scan's save: "list"): each file PhotoRec finishes is listed in
+   found.jsonl in the search folder, with where it lies on the disk, and deleted, so a
+   search needs room for one file at a time. recover_found (found.c) saves the files
+   the person chooses from the list. */
+static FILE *found_list = NULL;
+static unsigned int found_count = 0;
+static double found_bytes = 0;
+static cJSON *found_types = NULL;
+static unsigned int found_first = 0;  /* lines found.jsonl had before this scan */
+
 static unsigned int cell_of(const uint64_t offset)
 {
   const uint64_t cell = ((offset >> map_shift) * map_cells) / (map_size >> map_shift);
@@ -393,6 +408,115 @@ static int map_type(const char *name)
   return (int)map_type_count++;
 }
 
+static int exists(const char *path);
+
+static void make_folder(const char *path)
+{
+#ifdef __MINGW32__
+  mkdir(path);
+#else
+  mkdir(path, 0775);
+#endif
+}
+
+/* A file's extension in lower case, as count_saved() counts it, or "unknown". */
+static void extension_of(const char *name, char *ext, const size_t size)
+{
+  const char *base = name;
+  const char *dot;
+  size_t i;
+  for(i = 0; name[i] != '\0'; i++)
+    if(name[i] == '/' || name[i] == '\\')
+      base = name + i + 1;
+  dot = strrchr(base, '.');
+  if(dot == NULL || dot[1] == '\0' || strlen(dot + 1) >= size)
+  {
+    snprintf(ext, size, "unknown");
+    return;
+  }
+  for(i = 0; dot[1 + i] != '\0'; i++)
+    ext[i] = (char)((dot[1 + i] >= 'A' && dot[1 + i] <= 'Z') ? dot[1 + i] - 'A' + 'a' : dot[1 + i]);
+  ext[i] = '\0';
+}
+
+/* List mode: one line in found.jsonl for a file PhotoRec has finished, then the file
+   goes. Its byte runs are PhotoRec's own record of the blocks it used
+   (file_recovery->location, as its DFXML report prints them): the data blocks, in
+   order, the last one cut at the file's size. A JPEG's embedded thumbnail, which
+   PhotoRec saves beside it as t<name>, is kept as previews/<id>.jpg. */
+static void list_found(const file_recovery_t *file_recovery, const char *name)
+{
+  const char *base = name;
+  const struct td_list_head *walker;
+  uint64_t left = file_recovery->file_size;
+  cJSON *entry = cJSON_CreateObject();
+  cJSON *runs;
+  cJSON *count;
+  char ext[32];
+  char *text;
+  size_t i;
+  const unsigned int id = ++found_count;
+  for(i = 0; name[i] != '\0'; i++)
+    if(name[i] == '/' || name[i] == '\\')
+      base = name + i + 1;
+  extension_of(base, ext, sizeof(ext));
+  cJSON_AddNumberToObject(entry, "id", id);
+  cJSON_AddItemToObject(entry, "name", proto_text(base));
+  cJSON_AddItemToObject(entry, "ext", proto_text(ext));
+  cJSON_AddNumberToObject(entry, "format", format_index(file_recovery));
+  cJSON_AddNumberToObject(entry, "size", (double)file_recovery->file_size);
+  if(file_recovery->time != 0 && file_recovery->time != (time_t)-1)
+    cJSON_AddNumberToObject(entry, "time", (double)file_recovery->time);
+  /* Kept by PhotoRec's "keep partly recovered files": b<name>. */
+  if(base[0] == 'b')
+    cJSON_AddBoolToObject(entry, "broken", 1);
+  runs = cJSON_AddArrayToObject(entry, "runs");
+  td_list_for_each(walker, &file_recovery->location.list)
+  {
+    const alloc_list_t *block = td_list_entry_const(walker, const alloc_list_t, list);
+    uint64_t len;
+    cJSON *run;
+    if(block->data == 0 || left == 0)
+      continue;
+    len = block->end - block->start + 1;
+    if(len > left)
+      len = left;
+    run = cJSON_CreateArray();
+    cJSON_AddItemToArray(run, cJSON_CreateNumber((double)block->start));
+    cJSON_AddItemToArray(run, cJSON_CreateNumber((double)len));
+    cJSON_AddItemToArray(runs, run);
+    left -= len;
+  }
+  if(left > 0)
+    log_warning("%s: PhotoRec's blocks hold %llu bytes fewer than its size\n", base, (long long unsigned)left);
+  if(base[0] == 'f' && strcmp(ext, "jpg") == 0)
+  {
+    char thumb[2048];
+    char preview[64];
+    snprintf(thumb, sizeof(thumb), "%.*st%s", (int)(base - name), name, base + 1);
+    snprintf(preview, sizeof(preview), "previews/%u.jpg", id);
+    if(exists(thumb) && rename(thumb, preview) == 0)
+      cJSON_AddItemToObject(entry, "preview", proto_text(preview));
+  }
+  text = cJSON_PrintUnformatted(entry);
+  if(text != NULL)
+  {
+    fputs(text, found_list);
+    fputc('\n', found_list);
+    fflush(found_list);
+    free(text);
+  }
+  cJSON_Delete(entry);
+  found_bytes += (double)file_recovery->file_size;
+  count = cJSON_GetObjectItemCaseSensitive(found_types, ext);
+  if(count != NULL)
+    cJSON_SetNumberValue(count, count->valuedouble + 1);
+  else
+    cJSON_AddNumberToObject(found_types, ext, 1);
+  if(unlink(file_recovery->filename) != 0)
+    log_warning("%s: couldn't delete it after listing it: %s\n", base, strerror(errno));
+}
+
 /* PhotoRec has kept a file (photorec_set_file_saved_handler). */
 static void on_file_saved(const file_recovery_t *file_recovery, const struct ph_param *params)
 {
@@ -415,19 +539,23 @@ static void on_file_saved(const file_recovery_t *file_recovery, const struct ph_
   {
     const int type = map_type(name);
     const struct td_list_head *walker;
-    if(type < 0)
-      return;
-    saved_counts[type]++;
-    if(map == NULL)
-      return;
-    td_list_for_each(walker, &file_recovery->location.list)
+    if(type >= 0)
     {
-      const alloc_list_t *block = td_list_entry_const(walker, const alloc_list_t, list);
-      if(block->data > 0)
-        map_each_cell(block->start, block->end, type, 0);
+      saved_counts[type]++;
+      if(map != NULL)
+      {
+        td_list_for_each(walker, &file_recovery->location.list)
+        {
+          const alloc_list_t *block = td_list_entry_const(walker, const alloc_list_t, list);
+          if(block->data > 0)
+            map_each_cell(block->start, block->end, type, 0);
+        }
+        map_changed = 1;
+      }
     }
-    map_changed = 1;
   }
+  if(found_list != NULL)
+    list_found(file_recovery, name);
 }
 
 /* Before the scan: the parts and what the scan will search. */
@@ -646,6 +774,37 @@ static void count_saved(const char *recup_dir, unsigned int first, unsigned int 
   cJSON_AddItemToObject(msg, "types", types);
 }
 
+/* After a list-mode scan: the recup_dir folders PhotoRec made hold only the
+   thumbnails of JPEGs it didn't keep and its report (found.jsonl says the same), so
+   they go. Anything else is left, and logged. */
+static void tidy_search_folder(const char *recup_dir, unsigned int first, unsigned int last)
+{
+  unsigned int n;
+  for(n = first; n <= last; n++)
+  {
+    char folder[4200];
+    DIR *dir;
+    const struct dirent *entry;
+    snprintf(folder, sizeof(folder), "%s.%u", recup_dir, n);
+    dir = opendir(folder);
+    if(dir == NULL)
+      continue;
+    while((entry = readdir(dir)) != NULL)
+    {
+      char path[8400];
+      if(entry->d_name[0] == '.')
+        continue;
+      snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
+      if(entry->d_name[0] == 't' || strcmp(entry->d_name, "report.xml") == 0)
+        unlink(path);
+      else
+        log_warning("%s was saved but not listed\n", path);
+    }
+    closedir(dir);
+    rmdir(folder);
+  }
+}
+
 /* From PhotoRec's own list for the disk (its partitions, then the whole disk): the
    one the app chose, by where it starts and its size, or the whole disk. A drive
    with a filesystem and no partition table has both at the same place; a chosen
@@ -784,20 +943,46 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
   cJSON_AddNumberToObject(details, "last_folder", params.dir_num);
   cJSON_AddNumberToObject(details, "elapsed", (double)(time(NULL) - params.real_start_time));
   cJSON_AddBoolToObject(details, "session_saved", exists("photorec.ses"));
-  count_saved(recup_dir, first_folder, params.dir_num, details);
+  if(found_list != NULL)
+  {
+    cJSON_AddNumberToObject(details, "files", found_count - found_first);
+    cJSON_AddNumberToObject(details, "bytes", found_bytes);
+    cJSON_AddItemToObject(details, "types", found_types);
+    found_types = NULL;
+    cJSON_AddStringToObject(details, "catalogue", "found.jsonl");
+    tidy_search_folder(recup_dir, first_folder, params.dir_num);
+  }
+  else
+    count_saved(recup_dir, first_folder, params.dir_num, details);
   if(map != NULL)
     add_map(details);
   cJSON_AddItemToObject(details, "newest", newest_json());
   cJSON_AddItemToObject(details, "saved", saved_json());
   map_end();
   if(status == PSTATUS_ENOSPC)
-    message = "The destination is full. Free some space, or choose another folder, and scan again.";
+    message = found_list != NULL
+      ? "The drive with Salvor's search folder is full. A search needs room there for the largest file it finds; free some space and search again."
+      : "The destination is full. Free some space, or choose another folder, and scan again.";
   else if(status == PSTATUS_EACCES)
     message = "Salvor couldn't create a file in the destination folder. On Windows, antivirus "
       "software that checks every new file can cause this.";
   finished(result_name(status), message, details);
   part_free_list(list_part);
   free(recup_dir);
+}
+
+static unsigned int count_lines(const char *path)
+{
+  FILE *f = fopen(path, "rb");
+  unsigned int lines = 0;
+  int c;
+  if(f == NULL)
+    return 0;
+  while((c = fgetc(f)) != EOF)
+    if(c == '\n')
+      lines++;
+  fclose(f);
+  return lines;
 }
 
 static void run(const cJSON *request)
@@ -838,6 +1023,25 @@ static void run(const cJSON *request)
   }
   fclose(probe);
   remove(".salvor-write-check");
+  if(is_text(request, "save", "list"))
+  {
+    /* A list from an earlier search in this folder is added to, not replaced. */
+    found_count = count_lines("found.jsonl");
+    found_first = found_count;
+    found_bytes = 0;
+    found_types = cJSON_CreateObject();
+    make_folder("previews");
+    found_list = fopen("found.jsonl", "ab");
+    if(found_list == NULL)
+    {
+      snprintf(error, sizeof(error), "Salvor can't write its list of found files: %s.", strerror(errno));
+      finished("cannot_write", error, NULL);
+      cJSON_Delete(found_types);
+      found_types = NULL;
+      disk->clean(disk);
+      return;
+    }
+  }
   /* PhotoRec's log, beside what it saves, as PhotoRec itself keeps photorec.log. */
   log_copy = fopen("photorec.log", "a");
   if(log_copy != NULL)
@@ -846,6 +1050,13 @@ static void run(const cJSON *request)
   hooks_copy_log(NULL);
   if(log_copy != NULL)
     fclose(log_copy);
+  if(found_list != NULL)
+  {
+    fclose(found_list);
+    found_list = NULL;
+  }
+  cJSON_Delete(found_types);
+  found_types = NULL;
   disk->clean(disk);
 }
 

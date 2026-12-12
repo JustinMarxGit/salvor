@@ -1,0 +1,622 @@
+/*
+ * salvor-engine — Save found files (docs/protocol.md, "recover_found"). A deep scan
+ * in list mode (save: "list") keeps no files: it writes found.jsonl, one line per file
+ * with where its data lies on the disk. This worker reads the files the person chose
+ * from the disk again and saves them under the names they chose, in the folder they
+ * chose. The broker checks a request and starts `salvor-engine job recover-found`.
+ *
+ * Copyright (C) 2026 Justin Marx
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#ifdef HAVE_CONFIG_H
+#include <config.h>
+#endif
+#include <ctype.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include "types.h"
+#include "common.h"
+#include "hdaccess.h"
+#include "log.h"
+#include "protocol.h"
+#include "hooks.h"
+#include "child.h"
+#include "platform.h"
+#include "found.h"
+
+/* Read and written this much at a time. */
+#define CHUNK (1024 * 1024)
+/* Longer names are refused: filesystems allow 255 bytes, and Salvor may add " (2)". */
+#define NAME_MAX_BYTES 240
+
+typedef struct
+{
+  unsigned int id;
+  const char *name;  /* the name asked for, or NULL for the one it was found with */
+  cJSON *entry;      /* its line in found.jsonl, once read */
+  uint64_t first;    /* where its data starts on the disk: files are saved in disk order */
+} wanted_t;
+
+typedef struct
+{
+  uint64_t done;
+  uint64_t total;
+  unsigned int files_done;
+  unsigned int files;
+  time_t start;
+  time_t sent;
+} progress_t;
+
+static proto_t worker;
+static line_reader_t *control = NULL;
+static int stop_requested = 0;
+
+static const char *text_param(const cJSON *params, const char *name)
+{
+  const cJSON *item = cJSON_GetObjectItemCaseSensitive(params, name);
+  return cJSON_IsString(item) && item->valuestring[0] != '\0' ? item->valuestring : NULL;
+}
+
+/* A name a file can have on Linux and on Windows: no folder separators or characters
+   Windows refuses, no control characters, not "." or "..", not ending in a dot or a
+   space (Windows drops them), and not one of Windows' device names (CON, NUL, COM1…). */
+static int usable_name(const char *name)
+{
+  static const char *const devices[] = { "con", "prn", "aux", "nul", "com1", "com2", "com3",
+    "com4", "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5",
+    "lpt6", "lpt7", "lpt8", "lpt9", NULL };
+  const size_t n = strlen(name);
+  char stem[8];
+  size_t i;
+  if(n == 0 || n > NAME_MAX_BYTES || strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
+    return 0;
+  if(name[n - 1] == '.' || name[n - 1] == ' ')
+    return 0;
+  for(i = 0; i < n; i++)
+  {
+    const unsigned char c = (unsigned char)name[i];
+    if(c < 32 || c == 127 || strchr("/\\:*?\"<>|", c) != NULL)
+      return 0;
+  }
+  for(i = 0; i < sizeof(stem) - 1 && name[i] != '\0' && name[i] != '.'; i++)
+    stem[i] = (char)tolower((unsigned char)name[i]);
+  stem[i] = '\0';
+  if(name[i] == '\0' || name[i] == '.')
+  {
+    for(i = 0; devices[i] != NULL; i++)
+      if(strcmp(stem, devices[i]) == 0)
+        return 0;
+  }
+  return 1;
+}
+
+static int by_id(const void *a, const void *b)
+{
+  const unsigned int x = ((const wanted_t *)a)->id;
+  const unsigned int y = ((const wanted_t *)b)->id;
+  return x < y ? -1 : (x > y ? 1 : 0);
+}
+
+static int by_place(const void *a, const void *b)
+{
+  const uint64_t x = ((const wanted_t *)a)->first;
+  const uint64_t y = ((const wanted_t *)b)->first;
+  return x < y ? -1 : (x > y ? 1 : 0);
+}
+
+static int by_number(const void *a, const void *b)
+{
+  const unsigned int x = *(const unsigned int *)a;
+  const unsigned int y = *(const unsigned int *)b;
+  return x < y ? -1 : (x > y ? 1 : 0);
+}
+
+static unsigned int *sorted_ids(const cJSON *files, size_t *count)
+{
+  const cJSON *f;
+  unsigned int *ids;
+  size_t n = 0;
+  *count = (size_t)cJSON_GetArraySize(files);
+  ids = malloc(*count * sizeof(*ids));
+  if(ids == NULL)
+    return NULL;
+  cJSON_ArrayForEach(f, files)
+    ids[n++] = (unsigned int)cJSON_GetObjectItemCaseSensitive(f, "id")->valuedouble;
+  qsort(ids, *count, sizeof(*ids), by_number);
+  return ids;
+}
+
+int recover_found_check(const cJSON *params, const char **error)
+{
+  const cJSON *files = cJSON_GetObjectItemCaseSensitive(params, "files");
+  const char *catalogue = text_param(params, "catalogue");
+  const char *destination = text_param(params, "destination");
+  const cJSON *f;
+  unsigned int *ids;
+  size_t count;
+  size_t i;
+  if(text_param(params, "path") == NULL)
+  {
+    *error = "recover_found needs the path of the drive or image the files were found on.";
+    return -1;
+  }
+  if(catalogue == NULL || !platform_is_file(catalogue))
+  {
+    *error = "The list of found files isn't there any more.";
+    return -1;
+  }
+  if(destination == NULL || !platform_is_folder(destination))
+  {
+    *error = "The folder to save in doesn't exist.";
+    return -1;
+  }
+  if(!cJSON_IsArray(files) || cJSON_GetArraySize(files) == 0)
+  {
+    *error = "recover_found needs at least one file.";
+    return -1;
+  }
+  cJSON_ArrayForEach(f, files)
+  {
+    const cJSON *id = cJSON_GetObjectItemCaseSensitive(f, "id");
+    const cJSON *name = cJSON_GetObjectItemCaseSensitive(f, "name");
+    if(!cJSON_IsObject(f) || !cJSON_IsNumber(id) || id->valuedouble < 1 ||
+        id->valuedouble > 4000000000.0 || id->valuedouble != (double)(unsigned int)id->valuedouble)
+    {
+      *error = "Each file needs the number it has in the list of found files.";
+      return -1;
+    }
+    if(name != NULL && !(cJSON_IsString(name) && usable_name(name->valuestring)))
+    {
+      *error = "A file can't have that name. Names can't be empty, contain / \\ : * ? \" < > | "
+        "or end with a dot or a space.";
+      return -1;
+    }
+  }
+  ids = sorted_ids(files, &count);
+  if(ids == NULL)
+  {
+    *error = "Out of memory.";
+    return -1;
+  }
+  for(i = 1; i < count; i++)
+  {
+    if(ids[i] == ids[i - 1])
+    {
+      free(ids);
+      *error = "A file is listed twice.";
+      return -1;
+    }
+  }
+  free(ids);
+  return 0;
+}
+
+/* ---- the worker ------------------------------------------------------------------------ */
+
+static void finished(const char *result, const char *message, cJSON *details)
+{
+  cJSON *msg = details != NULL ? details : cJSON_CreateObject();
+  cJSON_AddStringToObject(msg, "event", "job_finished");
+  cJSON_AddStringToObject(msg, "result", result);
+  if(message != NULL)
+    cJSON_AddItemToObject(msg, "message", proto_text(message));
+  hooks_flush();
+  proto_send(&worker, msg);
+}
+
+static int stopping(void)
+{
+  return __atomic_load_n(&stop_requested, __ATOMIC_SEQ_CST);
+}
+
+static void watch_for_stop(void *arg)
+{
+  char *line;
+  (void)arg;
+  while((line = line_reader_next(control)) != NULL)
+  {
+    const int stop = strcmp(line, "stop") == 0;
+    free(line);
+    if(stop)
+      break;
+  }
+  __atomic_store_n(&stop_requested, 1, __ATOMIC_SEQ_CST);
+}
+
+static void send_progress(progress_t *pr, const int always)
+{
+  const time_t now = time(NULL);
+  cJSON *msg;
+  if(!always && now == pr->sent)
+    return;
+  pr->sent = now;
+  msg = cJSON_CreateObject();
+  cJSON_AddStringToObject(msg, "event", "job_progress");
+  cJSON_AddStringToObject(msg, "phase", "saving");
+  cJSON_AddNumberToObject(msg, "done", (double)pr->done);
+  cJSON_AddNumberToObject(msg, "total", (double)pr->total);
+  cJSON_AddNumberToObject(msg, "files", pr->files_done);
+  cJSON_AddNumberToObject(msg, "count", pr->files);
+  cJSON_AddNumberToObject(msg, "elapsed", (double)(now - pr->start));
+  if(pr->done > 0 && pr->done <= pr->total && now > pr->start)
+    cJSON_AddNumberToObject(msg, "eta", (double)(pr->total - pr->done) * (double)(now - pr->start) / (double)pr->done);
+  hooks_flush();
+  proto_send(&worker, msg);
+}
+
+/* A line of any length (a file in many pieces has many runs); NULL at the end. */
+static char *read_line(FILE *f)
+{
+  size_t size = 4096;
+  size_t len = 0;
+  char *line = malloc(size);
+  int c;
+  if(line == NULL)
+    return NULL;
+  while((c = fgetc(f)) != EOF && c != '\n')
+  {
+    if(len + 1 >= size)
+    {
+      char *bigger = realloc(line, size * 2);
+      if(bigger == NULL)
+      {
+        free(line);
+        return NULL;
+      }
+      line = bigger;
+      size *= 2;
+    }
+    line[len++] = (char)c;
+  }
+  if(c == EOF && len == 0)
+  {
+    free(line);
+    return NULL;
+  }
+  line[len] = '\0';
+  return line;
+}
+
+/* Finds the wanted files' lines in found.jsonl. */
+static void read_catalogue(FILE *f, wanted_t *wanted, const size_t count)
+{
+  char *line;
+  while((line = read_line(f)) != NULL)
+  {
+    cJSON *entry = cJSON_Parse(line);
+    const cJSON *id = cJSON_GetObjectItemCaseSensitive(entry, "id");
+    wanted_t key;
+    wanted_t *match;
+    free(line);
+    if(!cJSON_IsNumber(id))
+    {
+      cJSON_Delete(entry);
+      continue;
+    }
+    key.id = (unsigned int)id->valuedouble;
+    match = bsearch(&key, wanted, count, sizeof(*wanted), by_id);
+    if(match != NULL && match->entry == NULL && cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(entry, "runs"))
+        && cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(entry, "size"))
+        && cJSON_IsString(cJSON_GetObjectItemCaseSensitive(entry, "name")))
+    {
+      const cJSON *runs = cJSON_GetObjectItemCaseSensitive(entry, "runs");
+      const cJSON *first = cJSON_GetArrayItem(runs, 0);
+      match->entry = entry;
+      match->first = cJSON_IsArray(first) ? (uint64_t)cJSON_GetArrayItem(first, 0)->valuedouble : 0;
+    }
+    else
+      cJSON_Delete(entry);
+  }
+}
+
+/* destination/name, or "name (2).ext" and so on when the name is taken; the file is
+   created and opened. -1 with errno set when it couldn't be. */
+static int create_unique(const char *destination, const char *name, char *path, const size_t size)
+{
+  const char *dot = strrchr(name, '.');
+  const size_t stem = dot != NULL && dot != name ? (size_t)(dot - name) : strlen(name);
+  const size_t len = strlen(destination);
+  const char *sep = len > 0 && (destination[len - 1] == '/' || destination[len - 1] == '\\') ? "" : "/";
+  unsigned int n;
+  for(n = 1; n < 10000; n++)
+  {
+    int fd;
+    if(n == 1)
+      snprintf(path, size, "%s%s%s", destination, sep, name);
+    else
+      snprintf(path, size, "%s%s%.*s (%u)%s", destination, sep, (int)stem, name, n, name + stem);
+    fd = platform_create_file(path);
+    if(fd >= 0 || errno != EEXIST)
+      return fd;
+  }
+  errno = EEXIST;
+  return -1;
+}
+
+static int write_all(const int fd, const char *data, size_t len)
+{
+  while(len > 0)
+  {
+    const int n = (int)write(fd, data, (unsigned int)len);
+    if(n <= 0)
+      return -1;
+    data += n;
+    len -= (size_t)n;
+  }
+  return 0;
+}
+
+enum { SAVED, STOPPED, FAILED, NO_SPACE };
+
+/* Saves one file. Parts the disk can't read are written as zeros, and *damaged is
+   set. On FAILED and NO_SPACE, *why says why; a file not saved whole is removed. */
+static int save_one(disk_t *disk, const char *destination, const wanted_t *w, char *buffer,
+    progress_t *pr, char *path, const size_t path_size, int *damaged, const char **why)
+{
+  const cJSON *entry = w->entry;
+  const char *name = w->name != NULL ? w->name : cJSON_GetObjectItemCaseSensitive(entry, "name")->valuestring;
+  const cJSON *runs = cJSON_GetObjectItemCaseSensitive(entry, "runs");
+  const cJSON *when = cJSON_GetObjectItemCaseSensitive(entry, "time");
+  const cJSON *run;
+  uint64_t left = (uint64_t)cJSON_GetObjectItemCaseSensitive(entry, "size")->valuedouble;
+  int fd;
+  *damaged = 0;
+  if(!usable_name(name))
+  {
+    *why = "A file can't have that name.";
+    return FAILED;
+  }
+  fd = create_unique(destination, name, path, path_size);
+  if(fd < 0)
+  {
+    const int e = errno;
+    *why = strerror(e);
+    return e == ENOSPC ? NO_SPACE : FAILED;
+  }
+  cJSON_ArrayForEach(run, runs)
+  {
+    uint64_t offset;
+    uint64_t len;
+    if(left == 0)
+      break;
+    if(!cJSON_IsArray(run) || !cJSON_IsNumber(cJSON_GetArrayItem(run, 0)) || !cJSON_IsNumber(cJSON_GetArrayItem(run, 1)))
+      continue;
+    offset = (uint64_t)cJSON_GetArrayItem(run, 0)->valuedouble;
+    len = (uint64_t)cJSON_GetArrayItem(run, 1)->valuedouble;
+    if(len > left)
+      len = left;
+    while(len > 0)
+    {
+      const unsigned int count = len > CHUNK ? CHUNK : (unsigned int)len;
+      int got = -1;
+      if(stopping())
+      {
+        close(fd);
+        platform_remove_file(path);
+        return STOPPED;
+      }
+      if(offset + count <= disk->disk_size)
+        got = disk->pread(disk, buffer, count, offset);
+      if(got < (int)count)
+      {
+        if(got < 0)
+          got = 0;
+        memset(buffer + got, 0, count - (unsigned int)got);
+        *damaged = 1;
+        log_warning("%s: couldn't read %u bytes at %llu\n", name, count - (unsigned int)got,
+            (long long unsigned)(offset + (uint64_t)got));
+      }
+      if(write_all(fd, buffer, count) < 0)
+      {
+        const int e = errno;
+        close(fd);
+        platform_remove_file(path);
+        *why = strerror(e);
+        return e == ENOSPC ? NO_SPACE : FAILED;
+      }
+      offset += count;
+      len -= count;
+      left -= count;
+      pr->done += count;
+      send_progress(pr, 0);
+    }
+  }
+  if(left > 0)
+  {
+    /* The list's runs hold less than the file's size. */
+    *damaged = 1;
+    pr->done += left;
+    log_warning("%s: %llu bytes weren't listed\n", name, (long long unsigned)left);
+  }
+  if(cJSON_IsNumber(when) && when->valuedouble > 0)
+    platform_set_file_time(fd, (time_t)when->valuedouble);
+  if(close(fd) != 0)
+  {
+    const int e = errno;
+    platform_remove_file(path);
+    *why = strerror(e);
+    return e == ENOSPC ? NO_SPACE : FAILED;
+  }
+  return SAVED;
+}
+
+static void run(const cJSON *request)
+{
+  const char *path = text_param(request, "path");
+  const char *catalogue = text_param(request, "catalogue");
+  const char *destination = text_param(request, "destination");
+  const cJSON *files = cJSON_GetObjectItemCaseSensitive(request, "files");
+  const size_t dest_len = strlen(destination);
+  const char *result = "completed";
+  const char *message = NULL;
+  cJSON *details;
+  cJSON *saved;
+  cJSON *failed;
+  wanted_t *wanted;
+  progress_t pr;
+  char error[512];
+  char *buffer;
+  disk_t *disk;
+  FILE *list;
+  const cJSON *f;
+  size_t count = 0;
+  size_t i;
+  double saved_bytes = 0;
+  unsigned int saved_count = 0;
+
+  disk = file_test_availability(path, 0, TESTDISK_O_RDONLY);
+  if(disk == NULL)
+  {
+    finished("failed", "Salvor couldn't open the drive or image. Check that it's still connected "
+        "and that Salvor has admin access.", NULL);
+    return;
+  }
+  /* The drive stays open as it was opened; the list is read, and the files written,
+     as the user. */
+  if(drop_to_user(error, sizeof(error)) < 0)
+  {
+    finished("failed", error, NULL);
+    disk->clean(disk);
+    return;
+  }
+  list = platform_open_to_read(catalogue);
+  wanted = calloc((size_t)cJSON_GetArraySize(files), sizeof(*wanted));
+  buffer = malloc(CHUNK);
+  if(list == NULL || wanted == NULL || buffer == NULL)
+  {
+    finished("failed", list == NULL ? "Salvor couldn't read its list of found files." : "Out of memory.", NULL);
+    if(list != NULL)
+      fclose(list);
+    free(wanted);
+    free(buffer);
+    disk->clean(disk);
+    return;
+  }
+  cJSON_ArrayForEach(f, files)
+  {
+    const cJSON *name = cJSON_GetObjectItemCaseSensitive(f, "name");
+    wanted[count].id = (unsigned int)cJSON_GetObjectItemCaseSensitive(f, "id")->valuedouble;
+    wanted[count].name = cJSON_IsString(name) ? name->valuestring : NULL;
+    count++;
+  }
+  qsort(wanted, count, sizeof(*wanted), by_id);
+  read_catalogue(list, wanted, count);
+  fclose(list);
+  /* In the order they lie on the disk, which a spinning disk reads fastest. */
+  qsort(wanted, count, sizeof(*wanted), by_place);
+
+  memset(&pr, 0, sizeof(pr));
+  pr.start = time(NULL);
+  pr.files = (unsigned int)count;
+  for(i = 0; i < count; i++)
+    if(wanted[i].entry != NULL)
+      pr.total += (uint64_t)cJSON_GetObjectItemCaseSensitive(wanted[i].entry, "size")->valuedouble;
+  send_progress(&pr, 1);
+
+  details = cJSON_CreateObject();
+  saved = cJSON_AddArrayToObject(details, "saved");
+  failed = cJSON_AddArrayToObject(details, "failed");
+  for(i = 0; i < count; i++)
+  {
+    const wanted_t *w = &wanted[i];
+    char out[4400];
+    int damaged = 0;
+    const char *why = NULL;
+    int status;
+    if(stopping())
+    {
+      result = "stopped";
+      break;
+    }
+    if(w->entry == NULL)
+    {
+      cJSON *item = cJSON_CreateObject();
+      cJSON_AddNumberToObject(item, "id", w->id);
+      cJSON_AddStringToObject(item, "message", "It isn't in the list of found files.");
+      cJSON_AddItemToArray(failed, item);
+      continue;
+    }
+    status = save_one(disk, destination, w, buffer, &pr, out, sizeof(out), &damaged, &why);
+    if(status == STOPPED)
+    {
+      result = "stopped";
+      break;
+    }
+    if(status == SAVED)
+    {
+      cJSON *item = cJSON_CreateObject();
+      const char *base = out + dest_len;
+      while(*base == '/' || *base == '\\')
+        base++;
+      cJSON_AddNumberToObject(item, "id", w->id);
+      cJSON_AddItemToObject(item, "name", proto_text(base));
+      if(damaged)
+        cJSON_AddBoolToObject(item, "damaged", 1);
+      cJSON_AddItemToArray(saved, item);
+      saved_count++;
+      saved_bytes += cJSON_GetObjectItemCaseSensitive(w->entry, "size")->valuedouble;
+    }
+    else
+    {
+      cJSON *item = cJSON_CreateObject();
+      cJSON_AddNumberToObject(item, "id", w->id);
+      cJSON_AddItemToObject(item, "message", proto_text(why != NULL ? why : "It couldn't be saved."));
+      cJSON_AddItemToArray(failed, item);
+      if(status == NO_SPACE)
+      {
+        result = "no_space";
+        message = "The folder's drive is full. Free some space, or choose another folder, and save the rest.";
+        break;
+      }
+    }
+    pr.files_done++;
+    send_progress(&pr, 0);
+  }
+  send_progress(&pr, 1);
+  cJSON_AddItemToObject(details, "destination", proto_text(destination));
+  cJSON_AddNumberToObject(details, "files", saved_count);
+  cJSON_AddNumberToObject(details, "bytes", saved_bytes);
+  log_info("Saved %u of %u found files in %s: %s\n", saved_count, (unsigned int)count, destination, result);
+  finished(result, message, details);
+  for(i = 0; i < count; i++)
+    cJSON_Delete(wanted[i].entry);
+  free(wanted);
+  free(buffer);
+  disk->clean(disk);
+}
+
+int recover_found_worker(void)
+{
+  char *line;
+  cJSON *request;
+  const char *error = NULL;
+  int control_fd = -1;
+  memset(&worker, 0, sizeof(worker));
+  worker_detach();
+  if(proto_open_worker(&worker, &control_fd) < 0 || (control = line_reader_new(control_fd)) == NULL)
+    return 3;
+  worker.greeted = 1;
+  hooks_install(&worker);
+  line = line_reader_next(control);
+  request = line != NULL ? cJSON_Parse(line) : NULL;
+  free(line);
+  if(!cJSON_IsObject(request) || recover_found_check(request, &error) < 0)
+  {
+    finished("failed", error != NULL ? error : "The files to save didn't arrive.", NULL);
+    cJSON_Delete(request);
+    return 1;
+  }
+  if(thread_start(watch_for_stop, NULL) == NULL)
+  {
+    finished("failed", "Salvor couldn't start saving the files.", NULL);
+    cJSON_Delete(request);
+    return 1;
+  }
+  run(request);
+  cJSON_Delete(request);
+  return 0;
+}
