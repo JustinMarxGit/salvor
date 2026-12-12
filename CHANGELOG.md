@@ -5,6 +5,8 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+## 0.1.0-test.5 (2026-12-12)
+
 - **Guided recovery** replaces the one-question start page. It takes someone who knows
   nothing about data recovery through getting their files back, one step at a time: what
   happened, which drive (and which part of it), what kind of files, where to save them,
