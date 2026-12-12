@@ -130,9 +130,6 @@ ColumnLayout {
         title: qsTr("Where should the recovered files go?")
         currentFolder: Desktop.fileUrl(page.guide.folderInfo && !page.guide.folderInfo.willMake
                                            ? page.guide.baseFolder : Desktop.homeFolder())
-        onAccepted: {
-            page.guide.folder = Desktop.localPath(selectedFolder)
-            page.guide.folderLook++
-        }
+        onAccepted: page.guide.chooseFolder(Desktop.localPath(selectedFolder))
     }
 }

@@ -203,6 +203,13 @@ Rectangle {
     readonly property string baseFolder: folder.length > 0 ? folder : suggestedFolder
     // Bumped to look at the folder again (free space changes).
     property int folderLook: 0
+    // A folder chosen in the folder dialog. The steps call this rather than bumping
+    // folderLook themselves: Qt 6.8's QML compiler turns "page.guide.folderLook++" into
+    // C++ that doesn't build.
+    function chooseFolder(path: string): void {
+        folder = path
+        folderLook++
+    }
     readonly property var folderInfo: {
         if (folderLook < 0 || baseFolder.length === 0)
             return null
