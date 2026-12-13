@@ -99,6 +99,9 @@ public:
     QVariantMap listedSource(const QString &path) const;
     // params with the drive's chosen table type, unless they say one (even null).
     QVariantMap withTable(const QVariantMap &params) const;
+    // A deep scan's params with the drive's table type and the log settings (Settings
+    // → Logging), where they don't say otherwise.
+    QVariantMap scanDefaults(const QVariantMap &params) const;
     // Takes a finished job off the list.
     Q_INVOKABLE void forgetJob(int id);
 

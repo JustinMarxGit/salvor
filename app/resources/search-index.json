@@ -1932,7 +1932,7 @@
    "title": "Log file",
    "place": "Settings → Logging",
    "milestone": "M1",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1947,7 +1947,8 @@
     "photorec.log",
     "Create",
     "Append",
-    "No Log"
+    "No Log",
+    "log name"
    ]
   },
   {

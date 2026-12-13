@@ -36,6 +36,12 @@ tags ending in `-test.N` are test builds.
   It only changes how Salvor reads the drive; nothing is written. Salvor remembers the
   choice for that drive, every tab uses it, and like TestDisk it warns against None for a
   drive with one partition.
+- **PhotoRec's log, your way** (Settings → Logging): each scan adds to the log beside
+  its files, starts a new one, or keeps none (TestDisk's Append, Create and No Log), and
+  the log can have a name of your own. It's only ever written beside what the scan
+  saves, never to the drive being recovered.
+- A drive with no partition table showed on the map as "#255" (on a real drive,
+  "sdb255"); it's now shown by its filesystem and label.
 - Fixed in Salvor's copy of PhotoRec: a FAT unformat could hang for ever while working
   out the block size.
 

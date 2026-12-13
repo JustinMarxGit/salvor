@@ -32,6 +32,9 @@ private slots:
             settings.setScanFormats(QStringLiteral("jpg,enable\nmkv,disable\n"));
             settings.setSignatures(QStringLiteral("# mine\nfit 8 \".FIT\"\n"));
             settings.setScanNotes(QStringLiteral("[{\"folder\":\"/media/me/Backup/Recovered\"}]"));
+            settings.setToolLog(QStringLiteral("create"));
+            settings.setToolLogName(QStringLiteral("card.log"));
+            settings.setDiskTables(QStringLiteral("{\"image\\t/tmp/card.img\":\"none\"}"));
         }
         // A copy under another name, so nothing is served from the first file's cache:
         // what comes back is what the file holds.
@@ -49,7 +52,37 @@ private slots:
         QCOMPARE(settings.scanFormats(), QStringLiteral("jpg,enable\nmkv,disable\n"));
         QCOMPARE(settings.signatures(), QStringLiteral("# mine\nfit 8 \".FIT\"\n"));
         QCOMPARE(settings.scanNotes(), QStringLiteral("[{\"folder\":\"/media/me/Backup/Recovered\"}]"));
+        QCOMPARE(settings.toolLog(), QStringLiteral("create"));
+        QCOMPARE(settings.toolLogName(), QStringLiteral("card.log"));
+        QCOMPARE(settings.diskTables(), QStringLiteral("{\"image\\t/tmp/card.img\":\"none\"}"));
         settings.setDebugLog(false);
+    }
+
+    // Settings → Logging: PhotoRec's log is added to unless chosen otherwise, under a
+    // name that's only ever a .log file's name.
+    void logSettings()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        AppSettings settings(std::make_unique<QSettings>(dir.filePath(QStringLiteral("log.ini")), QSettings::IniFormat));
+        QCOMPARE(settings.toolLog(), QStringLiteral("append"));
+        QCOMPARE(settings.toolLogName(), QStringLiteral("photorec.log"));
+        settings.setToolLog(QStringLiteral("keep"));
+        QCOMPARE(settings.toolLog(), QStringLiteral("append"));
+        settings.setToolLog(QStringLiteral("none"));
+        QCOMPARE(settings.toolLog(), QStringLiteral("none"));
+        for (const QString &good : {QStringLiteral("card 2026-12-13.log"), QStringLiteral("x.log"),
+                                    QStringLiteral("é.log")})
+            QVERIFY2(AppSettings::goodLogName(good), qPrintable(good));
+        for (const QString &bad : {QString(), QStringLiteral(".log"), QStringLiteral(".hidden.log"),
+                                   QStringLiteral("notes.txt"), QStringLiteral("../up.log"), QStringLiteral("a/b.log"),
+                                   QStringLiteral("a\\b.log"), QStringLiteral("c:x.log"), QStringLiteral("what?.log"),
+                                   QStringLiteral("tab\t.log"), QString(97, QLatin1Char('x')) + QStringLiteral(".log")})
+            QVERIFY2(!AppSettings::goodLogName(bad), qPrintable(bad));
+        settings.setToolLogName(QStringLiteral("a/b.log"));
+        QCOMPARE(settings.toolLogName(), QStringLiteral("photorec.log"));
+        settings.setToolLogName(QStringLiteral("mine.log"));
+        QCOMPARE(settings.toolLogName(), QStringLiteral("mine.log"));
     }
 
     // A screenshot run (SALVOR_SCREENSHOT) reads the usual settings but changes nothing in

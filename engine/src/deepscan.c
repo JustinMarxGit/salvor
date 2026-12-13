@@ -203,6 +203,38 @@ static int expert_check(const cJSON *params, const char **error)
   return 0;
 }
 
+/* PhotoRec's own log beside what a scan saves (TestDisk's /log, /logname, /nolog and its
+   Create/Append/No Log question): "log" is append (the default), create or none;
+   "log_name" a file name ending in .log, photorec.log unless given, with nothing
+   Windows refuses in a name. Only a name: the
+   log goes into the destination, never anywhere else, so never onto the source. */
+static int log_check(const cJSON *params, const char **error)
+{
+  const cJSON *mode = cJSON_GetObjectItemCaseSensitive(params, "log");
+  const cJSON *name = cJSON_GetObjectItemCaseSensitive(params, "log_name");
+  if(mode != NULL && !(cJSON_IsString(mode) && (strcmp(mode->valuestring, "append") == 0 ||
+          strcmp(mode->valuestring, "create") == 0 || strcmp(mode->valuestring, "none") == 0)))
+  {
+    *error = "log must be append, create or none.";
+    return -1;
+  }
+  if(name != NULL)
+  {
+    const char *n = cJSON_IsString(name) ? name->valuestring : "";
+    const size_t len = strlen(n);
+    size_t i;
+    int plain = len > 4 && len <= 100 && n[0] != '.' && strcmp(n + len - 4, ".log") == 0;
+    for(i = 0; plain && i < len; i++)
+      plain = (unsigned char)n[i] >= 0x20 && strchr("/\\:<>\"|?*", n[i]) == NULL;
+    if(!plain)
+    {
+      *error = "log_name must be a file name ending in .log, without a folder.";
+      return -1;
+    }
+  }
+  return 0;
+}
+
 int deep_scan_check(const cJSON *params, const char **error)
 {
   const cJSON *partition = cJSON_GetObjectItemCaseSensitive(params, "partition");
@@ -255,6 +287,8 @@ int deep_scan_check(const cJSON *params, const char **error)
     *error = "map_cells must be a whole number from 0 to 4096.";
     return -1;
   }
+  if(log_check(params, error) < 0)
+    return -1;
   if(formats != NULL)
   {
     const unsigned int count = format_count();
@@ -1566,8 +1600,16 @@ static void run(const cJSON *request)
   /* Which drive this is, for recover_found and for carrying on later. */
   if(found_note_drive("drive.json", drive_size, drive_model, drive_serial) < 0)
     log_warning("Couldn't note which drive this is in drive.json: %s\n", strerror(errno));
-  /* PhotoRec's log, beside what it saves, as PhotoRec itself keeps photorec.log. */
-  log_copy = fopen("photorec.log", "a");
+  /* PhotoRec's log, beside what it saves, as PhotoRec itself keeps photorec.log (log_check).
+     A scan that carries on adds to its log whatever the setting: a new one would lose
+     the first part. */
+  {
+    const char *mode = text_param(request, "log");
+    const char *name = text_param(request, "log_name");
+    const int create = mode != NULL && strcmp(mode, "create") == 0 && text_param(request, "resume_from") == NULL;
+    log_copy = mode != NULL && strcmp(mode, "none") == 0 ? NULL
+             : fopen(name != NULL ? name : "photorec.log", create ? "w" : "a");
+  }
   if(log_copy != NULL)
     hooks_copy_log(log_copy);
   scan_disk(request, disk, destination, drive_known);

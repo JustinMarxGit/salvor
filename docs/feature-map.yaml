@@ -1254,12 +1254,17 @@ features:
   title: Log file
   place: Settings → Logging
   milestone: M1
-  status: planned
-  terms: [/log, /logname, /nolog, testdisk.log, photorec.log, Create, Append, No Log]
+  status: in-progress
+  engine: deep_scan (log, log_name)
+  test: tests/engine/test_deepscan.py
+  terms: [/log, /logname, /nolog, testdisk.log, photorec.log, Create, Append, No Log, log name]
   up: [flag:testdisk:log, flag:testdisk:logname, flag:testdisk:nolog, flag:photorec:log,
        flag:photorec:logname, flag:photorec:nolog, menu:tlog.c:menuLogCreation:C,
        menu:tlog.c:menuLogCreation:A, menu:tlog.c:menuLogCreation:Q]
-  note: Upstream's Create/Append/No Log question becomes a setting. Logs never go to a source disk.
+  note: >-
+    Upstream's Create/Append/No Log question becomes a setting. Logs never go to a source
+    disk: /logname becomes a file name only, and the log goes beside what a scan saves.
+    PhotoRec's log is done; testdisk.log follows with the Partitions and Repair tabs (M4).
 
 - id: settings.debug-log
   title: Debug detail in the log

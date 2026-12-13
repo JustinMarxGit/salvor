@@ -427,10 +427,72 @@ Popup {
                             text: qsTr("Log every request to the engine and its reply")
                             description: qsTr("TestDisk's /debug. Useful when reporting a problem; the log grows quickly.")
                         }
+                        Heading {
+                            Layout.topMargin: 18
+                            text: qsTr("PhotoRec's own log")
+                        }
+                        Body {
+                            text: qsTr("Each deep scan keeps PhotoRec's log beside the files it saves, or in the search's own folder when it lists what it finds first. It's never written to the drive you're recovering.")
+                        }
+                        SChoice {
+                            options: [
+                                { value: "append", label: qsTr("Add to it") },
+                                { value: "create", label: qsTr("Start a new one") },
+                                { value: "none", label: qsTr("No log") }
+                            ]
+                            value: AppSettings.toolLog
+                            onPicked: value => AppSettings.toolLog = value
+                        }
+                        Body {
+                            text: AppSettings.toolLog === "create"
+                                ? qsTr("TestDisk's Create: each new scan starts the log again. Carrying on a stopped scan still adds to its log.")
+                                : (AppSettings.toolLog === "none"
+                                   ? qsTr("TestDisk's No Log (/nolog): no log beside the files. Salvor's own log above is still kept.")
+                                   : qsTr("TestDisk's Append: a scan into a folder that already has a log adds to it."))
+                        }
+                        RowLayout {
+                            Layout.topMargin: 6
+                            spacing: 10
+                            visible: AppSettings.toolLog !== "none"
+                            Text {
+                                text: qsTr("File name")
+                                font.family: Theme.sans
+                                font.pixelSize: 13
+                                color: Theme.text
+                            }
+                            SField {
+                                id: logName
+                                Layout.preferredWidth: 240
+                                mono: true
+                                text: AppSettings.toolLogName
+                                wrong: !AppSettings.goodLogName(text)
+                                Accessible.name: qsTr("Log file name")
+                                onEditingFinished: {
+                                    if (AppSettings.goodLogName(text))
+                                        AppSettings.toolLogName = text
+                                }
+                            }
+                            SButton {
+                                kind: "quiet"
+                                visible: AppSettings.toolLogName !== "photorec.log" || logName.text !== "photorec.log"
+                                text: qsTr("Back to photorec.log")
+                                onClicked: {
+                                    AppSettings.toolLogName = "photorec.log"
+                                    logName.text = "photorec.log"
+                                }
+                            }
+                        }
+                        Body {
+                            visible: AppSettings.toolLog !== "none"
+                            color: logName.wrong ? Theme.danger : Theme.text2
+                            text: logName.wrong
+                                ? qsTr("Use a name ending in .log, without a folder and without any of : < > \" | ? *")
+                                : qsTr("TestDisk's /logname. Only a name: the log always goes beside what a scan saves.")
+                        }
                         Planned {
                             Layout.topMargin: 18
-                            milestone: "M2"
-                            summary: qsTr("TestDisk's and PhotoRec's own logs (testdisk.log, photorec.log), written beside what they recover, with Create, Append or No log as a setting.")
+                            milestone: "M4"
+                            summary: qsTr("TestDisk's own log (testdisk.log), beside the backups the Partitions and Repair tabs make, with the same choice.")
                         }
                     }
 

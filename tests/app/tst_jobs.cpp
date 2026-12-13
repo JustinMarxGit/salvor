@@ -324,6 +324,31 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000);
     }
 
+    // Settings → Logging reaches every scan: PhotoRec's log under the name chosen, or
+    // none.
+    void theLogSettingsReachAScan()
+    {
+        EngineClient client;
+        QTRY_COMPARE_WITH_TIMEOUT(client.state(), EngineClient::Ready, 20000);
+        QSignalSpy ended(&client, &EngineClient::jobEnded);
+        AppSettings settings;
+        settings.setToolLog(QStringLiteral("append"));
+        settings.setToolLogName(QStringLiteral("card.log"));
+        const QString named = newFolder(QStringLiteral("log-named"));
+        client.startDeepScan(scan(m_small, named));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000);
+        QVERIFY(QFile::exists(named + QStringLiteral("/card.log")));
+        QVERIFY(!QFile::exists(named + QStringLiteral("/photorec.log")));
+
+        settings.setToolLog(QStringLiteral("none"));
+        const QString none = newFolder(QStringLiteral("log-none"));
+        client.startDeepScan(scan(m_small, none));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 2, 60000);
+        QCOMPARE(QDir(none).entryList({QStringLiteral("*.log")}, QDir::Files), QStringList());
+        settings.setToolLog(QStringLiteral("append"));
+        settings.setToolLogName(QStringLiteral("photorec.log"));
+    }
+
     // What a choice is remembered by: an image's path; a drive's model, serial number
     // and size, or its path and size without a serial number.
     void tableChoicesAreKeptByDrive()

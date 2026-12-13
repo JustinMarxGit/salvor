@@ -31,6 +31,10 @@ class AppSettings : public QObject
     Q_PROPERTY(QString scanFormats READ scanFormats WRITE setScanFormats NOTIFY changed)
     // PhotoRec's own custom signatures, photorec.sig's text, given to every deep scan.
     Q_PROPERTY(QString signatures READ signatures WRITE setSignatures NOTIFY changed)
+    // PhotoRec's own log beside what a scan saves: "append" (TestDisk's Append),
+    // "create" or "none" (No Log); and its file name (TestDisk's /logname).
+    Q_PROPERTY(QString toolLog READ toolLog WRITE setToolLog NOTIFY changed)
+    Q_PROPERTY(QString toolLogName READ toolLogName WRITE setToolLogName NOTIFY changed)
     Q_PROPERTY(bool portable READ portable CONSTANT)
     Q_PROPERTY(QString logFile READ logFile CONSTANT)
 
@@ -82,6 +86,15 @@ public:
     // Partition table types chosen for drives and images (Overview → Change…), so every
     // tab reads a drive the same way, now and next time: a JSON object of type ids by
     // EngineClient::tableKey.
+    QString toolLog() const;
+    void setToolLog(const QString &mode);
+    QString toolLogName() const;
+    // A name ending in .log, without a folder; anything else is refused.
+    void setToolLogName(const QString &name);
+    // Whether a log file name will do: ends in .log, has no folder, nothing Windows
+    // refuses in a name (: < > " | ? *), 100 bytes at most (the engine's own rule for
+    // log_name).
+    Q_INVOKABLE static bool goodLogName(const QString &name);
     QString diskTables() const;
     void setDiskTables(const QString &json);
     Q_INVOKABLE void addRecentImage(const QString &path);

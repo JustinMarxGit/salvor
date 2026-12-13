@@ -1763,7 +1763,9 @@ ColumnLayout {
                     onClicked: deepScan.identify([finishedView.done.destination])
                 }
                 Text {
-                    text: qsTr("Report and log: report.xml and photorec.log, beside the files.")
+                    text: AppSettings.toolLog === "none"
+                        ? qsTr("Report: report.xml, beside the files.")
+                        : qsTr("Report and log: report.xml and %1, beside the files.").arg(AppSettings.toolLogName)
                     visible: finishedView.files > 0 && !finishedView.listed
                     font.family: Theme.sans
                     font.pixelSize: 12

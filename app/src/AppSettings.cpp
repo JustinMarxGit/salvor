@@ -153,6 +153,43 @@ void AppSettings::setScanNotes(const QString &json)
     set(QStringLiteral("Searches/scans"), json);
 }
 
+QString AppSettings::toolLog() const
+{
+    const QString mode = m_settings->value(QStringLiteral("Logging/tool")).toString();
+    return mode == QLatin1String("create") || mode == QLatin1String("none") ? mode : QStringLiteral("append");
+}
+
+void AppSettings::setToolLog(const QString &mode)
+{
+    if (mode != QLatin1String("append") && mode != QLatin1String("create") && mode != QLatin1String("none"))
+        return;
+    set(QStringLiteral("Logging/tool"), mode);
+}
+
+QString AppSettings::toolLogName() const
+{
+    const QString name = m_settings->value(QStringLiteral("Logging/name")).toString();
+    return goodLogName(name) ? name : QStringLiteral("photorec.log");
+}
+
+void AppSettings::setToolLogName(const QString &name)
+{
+    if (goodLogName(name))
+        set(QStringLiteral("Logging/name"), name);
+}
+
+bool AppSettings::goodLogName(const QString &name)
+{
+    if (name.size() <= 4 || name.toUtf8().size() > 100 || name.startsWith(QLatin1Char('.'))
+        || !name.endsWith(QLatin1String(".log")))
+        return false;
+    for (const QChar c : name) {
+        if (c.unicode() < 0x20 || QStringLiteral("/\\:<>\"|?*").contains(c))
+            return false;
+    }
+    return true;
+}
+
 QString AppSettings::diskTables() const
 {
     return m_settings->value(QStringLiteral("Disks/tables")).toString();

@@ -1064,6 +1064,65 @@ class TableTypeTests(unittest.TestCase):
         self.assertEqual(whole["result"], "completed", whole)
 
 
+class LogTests(unittest.TestCase):
+    """PhotoRec's log beside what a scan saves (Settings → Logging): added to, as
+    TestDisk's Append (the default), started again (Create) or not kept (No Log), under
+    the name chosen (/logname), never anywhere but the destination."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-log-")
+        cls.small = os.path.join(cls.dir, "small.img")
+        raw_image(cls.small, 8 * MIB, [png(11, 7, 2)])
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.engine = Engine()
+        self.out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+
+    def tearDown(self):
+        self.engine.close()
+
+    def scan(self, **params):
+        reply = self.engine.call("deep_scan", path=self.small, destination=self.out, **params)
+        self.assertIn("result", reply, reply)
+        finished = self.engine.until_finished(reply["result"]["job"])
+        self.assertEqual(finished["result"], "completed", finished)
+
+    def log(self, name="photorec.log"):
+        with open(os.path.join(self.out, name), encoding="utf-8", errors="replace") as f:
+            return f.read()
+
+    def test_append_create_or_none(self):
+        self.scan()
+        first = self.log()
+        self.assertTrue(first)
+        self.scan(log="append")
+        twice = self.log()
+        self.assertTrue(twice.startswith(first) and len(twice) > len(first))
+        self.scan(log="create")
+        self.assertLess(len(self.log()), len(twice))
+        self.out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+        self.scan(log="none")
+        self.assertEqual([n for n in os.listdir(self.out) if n.endswith(".log")], [])
+
+    def test_a_name_of_its_own(self):
+        self.scan(log_name="card 2026-12-13.log")
+        self.assertTrue(self.log("card 2026-12-13.log"))
+        self.assertFalse(os.path.exists(os.path.join(self.out, "photorec.log")))
+
+    def test_bad_settings_are_refused(self):
+        for params in ({"log": "keep"}, {"log": True}, {"log_name": "notes.txt"}, {"log_name": ".log"},
+                       {"log_name": "../up.log"}, {"log_name": "a/b.log"}, {"log_name": "a\\b.log"},
+                       {"log_name": "c:x.log"}, {"log_name": 5}, {"log_name": "x" * 100 + ".log"}):
+            with self.subTest(params=params):
+                reply = self.engine.call("deep_scan", path=self.small, destination=self.out, **params)
+                self.assertEqual(reply["error"]["code"], "bad_params", reply)
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit("usage: test_deepscan.py path/to/salvor-engine")

@@ -282,6 +282,17 @@ QVariantMap EngineClient::withTable(const QVariantMap &params) const
     return with;
 }
 
+QVariantMap EngineClient::scanDefaults(const QVariantMap &params) const
+{
+    QVariantMap with = withTable(params);
+    const AppSettings settings;
+    if (!with.contains(QStringLiteral("log")))
+        with.insert(QStringLiteral("log"), settings.toolLog());
+    if (!with.contains(QStringLiteral("log_name")))
+        with.insert(QStringLiteral("log_name"), settings.toolLogName());
+    return with;
+}
+
 void EngineClient::call(const QString &method, const QVariantMap &params, const QJSValue &callback)
 {
     const auto answer = [this, callback](const QVariantMap &result, const QVariantMap &error) {
@@ -379,7 +390,7 @@ bool EngineClient::jobRunning() const
 
 int EngineClient::startDeepScan(const QVariantMap &params)
 {
-    return startJob(QStringLiteral("deep_scan"), QStringLiteral("deep-scan"), withTable(params));
+    return startJob(QStringLiteral("deep_scan"), QStringLiteral("deep-scan"), scanDefaults(params));
 }
 
 int EngineClient::saveFound(const QVariantMap &params, bool preview)

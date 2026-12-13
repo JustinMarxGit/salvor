@@ -263,6 +263,8 @@ Starts a deep scan (PhotoRec) as a job. It only reads the source.
 | `unformat` | Expert: try to unformat a FAT filesystem first (FAT only). Needs `expert`. |
 | `ext_group`, `ext_inode` | Expert, ext2/3/4 only: search only one block group, or the group of one inode (by number). Not both. |
 | `leftover` | Expert: once the scan has finished, save the data no recovered file claimed as `image_remaining.dd` in the destination. Needs `expert` and `save: "everything"`; not after Stop. |
+| `log` | PhotoRec's log beside what it saves (TestDisk's Create/Append/No Log): `append` (default) adds to the log already there, `create` starts it again, `none` keeps none. A scan that carries on (`resume_from`) always adds to its log. |
+| `log_name` | The log's file name, `photorec.log` unless given (TestDisk's `/logname`): a name ending in `.log`, without a folder. The log is only ever written into the destination. |
 | `table` | The table type chosen for the drive, as for `open_source`, so `partition` is looked for among the same partitions the app listed. Left out, TestDisk's (with `none` when it finds no table). |
 | `signatures` | The text of a `photorec.sig`: PhotoRec's "own custom signatures" (format `custom`), one per line, e.g. `rm 0 0x2e524d46` or `txt 0 "-----BEGIN"`. They are used only when `formats` includes `custom` (or is left out). |
 
