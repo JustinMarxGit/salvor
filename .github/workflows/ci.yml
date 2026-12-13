@@ -170,13 +170,15 @@ jobs:
         run: cmake --build --preset ci
       - name: Test
         run: ctest --preset ci
-      # ctest shows nothing from the updater test on Windows, even when it fails; its own
-      # report, written to a file, says what failed.
-      - name: The updater test's own report
+      # ctest shows nothing from the app's tests on Windows, even when they fail; their own
+      # reports, written to files, say what failed.
+      - name: The app tests' own reports
         if: failure()
         run: |
-          report="$(cygpath -m "$RUNNER_TEMP")/tst_updater.txt"
-          status=0
-          out/build/ci/app/tst_updater -o "$report,txt" || status=$?
-          cat "$(cygpath -u "$report")" || echo "(no report written)"
-          echo "tst_updater exit status: $status"
+          for test in tst_updater tst_jobs; do
+            report="$(cygpath -m "$RUNNER_TEMP")/$test.txt"
+            status=0
+            out/build/ci/app/$test -o "$report,txt" || status=$?
+            cat "$(cygpath -u "$report")" || echo "(no report written)"
+            echo "$test exit status: $status"
+          done
