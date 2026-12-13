@@ -97,6 +97,26 @@ private slots:
         QCOMPARE(QDir::fromNativeSeparators(desktop.parentFolder(base)), QDir::fromNativeSeparators(dir.path()));
         QVERIFY(!desktop.makeFolder(QString()));
     }
+
+    // photorec.cfg and photorec.sig: read and written whole, as UTF-8; a file that isn't
+    // there, or is over 1 MiB, reads as "".
+    void smallTextFilesAreReadAndWritten()
+    {
+        QTemporaryDir dir(onADrive());
+        QVERIFY(dir.isValid());
+        Desktop desktop;
+        const QString path = dir.filePath(QStringLiteral("photorec.sig"));
+        const QString text = QStringLiteral("txt 0 \"Grüße\"\nfit 8 \".FIT\"\n");
+        QVERIFY(desktop.writeText(path, text));
+        QCOMPARE(desktop.readText(path), text);
+        QVERIFY(desktop.writeText(path, QStringLiteral("jpg,enable\n")));
+        QCOMPARE(desktop.readText(path), QStringLiteral("jpg,enable\n"));
+        QCOMPARE(desktop.readText(dir.filePath(QStringLiteral("missing.cfg"))), QString());
+        QVERIFY(!desktop.writeText(dir.filePath(QStringLiteral("no/such/folder/photorec.cfg")), text));
+        const QString big = dir.filePath(QStringLiteral("big.cfg"));
+        QVERIFY(desktop.writeText(big, QString(1024 * 1024 + 1, QLatin1Char('x'))));
+        QCOMPARE(desktop.readText(big), QString());
+    }
 };
 
 QTEST_GUILESS_MAIN(DesktopTest)

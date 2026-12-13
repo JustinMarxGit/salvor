@@ -26,6 +26,11 @@ class AppSettings : public QObject
     Q_PROPERTY(QString saveFolder READ saveFolder WRITE setSaveFolder NOTIFY changed)
     // Save found files to saveFolder without asking each time.
     Q_PROPERTY(bool saveAlways READ saveAlways WRITE setSaveAlways NOTIFY changed)
+    // The file types a deep scan starts with, as photorec.cfg lines ("jpg,enable");
+    // empty for PhotoRec's usual ones.
+    Q_PROPERTY(QString scanFormats READ scanFormats WRITE setScanFormats NOTIFY changed)
+    // PhotoRec's own custom signatures, photorec.sig's text, given to every deep scan.
+    Q_PROPERTY(QString signatures READ signatures WRITE setSignatures NOTIFY changed)
     Q_PROPERTY(bool portable READ portable CONSTANT)
     Q_PROPERTY(QString logFile READ logFile CONSTANT)
 
@@ -62,10 +67,18 @@ public:
     void setSaveFolder(const QString &folder);
     bool saveAlways() const;
     void setSaveAlways(bool on);
+    QString scanFormats() const;
+    void setScanFormats(const QString &cfg);
+    QString signatures() const;
+    void setSignatures(const QString &text);
     // Places chosen for searches instead of Salvor's own folder (SearchFolders), newest
     // first, so the searches kept there are found and tidied too.
     QStringList searchPlaces() const;
     void setSearchPlaces(const QStringList &places);
+    // Scans that save every file, as SearchFolders notes them to carry on later: a JSON
+    // array, newest first.
+    QString scanNotes() const;
+    void setScanNotes(const QString &json);
     Q_INVOKABLE void addRecentImage(const QString &path);
     Q_INVOKABLE void forgetRecentImage(const QString &path);
     bool portable() const { return portableMode(); }

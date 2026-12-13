@@ -56,6 +56,11 @@ public:
     // Opens a file in the app the system uses for its type.
     Q_INVOKABLE void openFile(const QString &path) const;
     Q_INVOKABLE bool fileExists(const QString &path) const;
+    // A small text file's contents (photorec.cfg, photorec.sig), or "" when it can't be
+    // read or is larger than 1 MiB.
+    Q_INVOKABLE QString readText(const QString &path) const;
+    // Writes text to path, whole or not at all.
+    Q_INVOKABLE bool writeText(const QString &path, const QString &text) const;
     // Development aid for screenshots: SALVOR_DEV_<NAME> from the environment.
     Q_INVOKABLE QString devOption(const QString &name) const;
 };

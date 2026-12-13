@@ -3,8 +3,9 @@
 // drive's new search replaces its old ones once it has listed files, and goes itself if
 // it listed none; searches belong to a drive by its serial number, not the path it had;
 // searches older than 14 days are tidied; folders Salvor didn't make are left alone; a
-// drive's newest search is found again; a folder inside a search is known as one; and a
-// place chosen instead of Salvor's own folder is looked after the same way.
+// drive's newest search is found again; a folder inside a search is known as one; a
+// place chosen instead of Salvor's own folder is looked after the same way; and a scan
+// that stopped, in either mode, is offered to carry on while PhotoRec's notes are there.
 #include "AppSettings.h"
 #include "SearchFolders.h"
 
@@ -81,11 +82,13 @@ private slots:
     {
         QDir(m_root).removeRecursively();
         AppSettings().setSearchPlaces({});
+        AppSettings().setScanNotes({});
     }
 
     void cleanupTestCase()
     {
         AppSettings().setSearchPlaces({});
+        AppSettings().setScanNotes({});
     }
 
     void theRootIsWhereTheDevFolderSays()
@@ -308,6 +311,71 @@ private slots:
         QVERIFY(QDir(unplugged).removeRecursively());
         searches.tidy();
         QCOMPARE(searches.places().size(), 2);
+    }
+
+    // A list search that stopped before listing anything stays while PhotoRec's notes
+    // (photorec.ses) are in it, with the request it started with; forgetting it removes
+    // the notes, and the folder, which listed nothing.
+    void aStoppedSearchCanCarryOn()
+    {
+        const SearchFolders searches;
+        const QVariantMap drive{{u"serial"_s, u"AA11"_s}, {u"size"_s, 64e9}, {u"model"_s, u"Card"_s}};
+        const QString folder = searches.create({}, u"Card"_s, u"/dev/sdz"_s, u"Card"_s, drive);
+        const QVariantMap request{{u"path"_s, u"/dev/sdz"_s}, {u"destination"_s, folder}, {u"save"_s, u"list"_s},
+                                  {u"paranoid"_s, 2}};
+        searches.noteScan(request, u"Card"_s, drive);
+        QVERIFY(searches.stopped(u"/dev/sdz"_s, drive).isEmpty());   // no notes from PhotoRec yet
+
+        QVERIFY(write(QDir(folder).filePath(u"photorec.ses"_s), QByteArrayLiteral("#1\n")));
+        searches.finish(folder, {{u"result"_s, u"stopped"_s}, {u"files"_s, 0}, {u"session_saved"_s, true}});
+        QVERIFY(QFileInfo::exists(folder));
+        const QVariantMap scan = searches.stopped(u"/dev/sdz"_s, drive);
+        QCOMPARE(plain(scan.value(u"folder"_s).toString()), plain(folder));
+        QVERIFY(scan.value(u"listed"_s).toBool());
+        QCOMPARE(scan.value(u"result"_s).toString(), u"stopped"_s);
+        QCOMPARE(scan.value(u"request"_s).toMap().value(u"paranoid"_s).toInt(), 2);
+        // Another drive at the same path isn't offered it.
+        QVERIFY(searches.stopped(u"/dev/sdz"_s, {{u"serial"_s, u"BB22"_s}}).isEmpty());
+
+        searches.forgetScan(folder);
+        QVERIFY(!QFileInfo::exists(folder));
+        QVERIFY(searches.stopped(u"/dev/sdz"_s, drive).isEmpty());
+    }
+
+    // A scan that saves every file is noted in the settings: offered while its folder
+    // holds PhotoRec's notes, with how it ended; dropped once it can't carry on; the
+    // folder, the person's own, is never removed.
+    void aScanThatSavesEveryFileCanCarryOn()
+    {
+        const SearchFolders searches;
+        const QString folder = m_dir.filePath(u"Recovered"_s);
+        QVERIFY(QDir().mkpath(folder));
+        const QVariantMap drive{{u"serial"_s, u"AA11"_s}};
+        searches.noteScan({{u"path"_s, u"/dev/sdz"_s}, {u"destination"_s, folder}, {u"save"_s, u"everything"_s}},
+                          u"Card"_s, drive);
+        QVERIFY(searches.stopped(u"/dev/sdz"_s, drive).isEmpty());
+
+        QVERIFY(write(QDir(folder).filePath(u"photorec.ses"_s), QByteArrayLiteral("#1\n")));
+        searches.finish(folder, {{u"result"_s, u"no_space"_s}, {u"files"_s, 12}, {u"session_saved"_s, true}});
+        QVariantMap scan = searches.stopped(u"/dev/sdz"_s, drive);
+        QCOMPARE(plain(scan.value(u"folder"_s).toString()), plain(folder));
+        QVERIFY(!scan.value(u"listed"_s).toBool());
+        QCOMPARE(scan.value(u"result"_s).toString(), u"no_space"_s);
+
+        // Forgotten: the note goes, the folder and PhotoRec's notes stay.
+        searches.forgetScan(folder);
+        QVERIFY(searches.stopped(u"/dev/sdz"_s, drive).isEmpty());
+        QVERIFY(QFileInfo::exists(QDir(folder).filePath(u"photorec.ses"_s)));
+
+        // Noted again, then finished for good: PhotoRec removed its notes, and so the
+        // scan isn't kept.
+        searches.noteScan({{u"path"_s, u"/dev/sdz"_s}, {u"destination"_s, folder}, {u"save"_s, u"everything"_s}},
+                          u"Card"_s, drive);
+        QVERIFY(QFile::remove(QDir(folder).filePath(u"photorec.ses"_s)));
+        searches.finish(folder, {{u"result"_s, u"completed"_s}, {u"files"_s, 40}});
+        QVERIFY(searches.stopped(u"/dev/sdz"_s, drive).isEmpty());
+        QVERIFY(AppSettings().scanNotes() == u"[]"_s);
+        QVERIFY(QFileInfo(folder).isDir());
     }
 
     void aPlaceNeedsRoomOnADrive()

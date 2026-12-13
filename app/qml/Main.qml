@@ -265,8 +265,9 @@ ApplicationWindow {
                 toast.show(text)
                 return
             }
-            // Searches still going aren't removed with the drive's older ones.
-            if (listed)
+            // Searches still going aren't removed with the drive's older ones. A scan
+            // that saves every file is noted too, while it can carry on.
+            if (job.kind === "deep-scan")
                 Searches.finish(job.params.destination, f,
                                 Engine.jobs.filter(j => j.kind === "deep-scan" && j.state !== "finished").map(j => j.params.destination))
             switch (f.result) {

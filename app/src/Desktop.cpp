@@ -9,9 +9,11 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QPalette>
+#include <QSaveFile>
 #include <QStorageInfo>
 
 #include <algorithm>
@@ -150,6 +152,20 @@ void Desktop::openFile(const QString &path) const
 {
     AppLog::write(QStringLiteral("opened %1").arg(path));
     QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}
+
+QString Desktop::readText(const QString &path) const
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024)
+        return {};
+    return QString::fromUtf8(file.readAll());
+}
+
+bool Desktop::writeText(const QString &path, const QString &text) const
+{
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(text.toUtf8()) >= 0 && file.commit();
 }
 
 bool Desktop::fileExists(const QString &path) const

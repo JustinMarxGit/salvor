@@ -113,6 +113,26 @@ void AppSettings::setSaveAlways(bool on)
     set(QStringLiteral("Save/always"), on);
 }
 
+QString AppSettings::scanFormats() const
+{
+    return m_settings->value(QStringLiteral("DeepScan/formats")).toString();
+}
+
+void AppSettings::setScanFormats(const QString &cfg)
+{
+    set(QStringLiteral("DeepScan/formats"), cfg);
+}
+
+QString AppSettings::signatures() const
+{
+    return m_settings->value(QStringLiteral("DeepScan/signatures")).toString();
+}
+
+void AppSettings::setSignatures(const QString &text)
+{
+    set(QStringLiteral("DeepScan/signatures"), text);
+}
+
 QStringList AppSettings::searchPlaces() const
 {
     return m_settings->value(QStringLiteral("Searches/places")).toStringList();
@@ -121,6 +141,16 @@ QStringList AppSettings::searchPlaces() const
 void AppSettings::setSearchPlaces(const QStringList &places)
 {
     set(QStringLiteral("Searches/places"), places);
+}
+
+QString AppSettings::scanNotes() const
+{
+    return m_settings->value(QStringLiteral("Searches/scans")).toString();
+}
+
+void AppSettings::setScanNotes(const QString &json)
+{
+    set(QStringLiteral("Searches/scans"), json);
 }
 
 void AppSettings::setTheme(const QString &theme)

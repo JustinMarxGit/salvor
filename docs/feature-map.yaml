@@ -451,15 +451,18 @@ features:
 
 - id: deep-scan.region
   title: Scan a region you mark out
-  place: Deep scan → Scan → Custom region…
+  place: Deep scan → Expert → Scan only part of the drive
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (region)
+  test: tests/engine/test_deepscan.py
   expert: true
   terms: [A, region, offset]
   up: [manual:photorec:partition-list:add-region]
   note: >-
-    PhotoRec's hidden A key opens the same add-partition dialog as TestDisk's A key
-    (ppartseln.c calls add_partition_ncurses), so it shares partitions.add's form.
+    PhotoRec's hidden A key, which opens TestDisk's add-partition form (ppartseln.c calls
+    add_partition_ncurses). Salvor asks for the first and last sector instead, with Whole
+    drive chosen; the engine searches that stretch as if it were a partition.
 
 - id: deep-scan.ext-mode
   title: Filesystem is ext2/3/4, or another one
@@ -512,23 +515,35 @@ features:
 
 - id: deep-scan.file-types-default
   title: Save file types as the default
-  place: Deep scan → File types → Save as default
+  place: Deep scan → File types → Keep this as your usual · Read photorec.cfg… · Save as photorec.cfg…
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: app (AppSettings scanFormats; photorec.mjs)
+  test: tests/app/tst_photorecfiles.cpp
   terms: [photorec.cfg, b, save settings]
   up: [manual:photorec:file-types:save, manual:photorec:files:photorec.cfg]
   note: >-
-    Imports and exports photorec.cfg. The engine is given the file explicitly, never
-    /root/.photorec.cfg (pkexec sets HOME=/root).
+    Your usual choice is kept in Salvor's settings as photorec.cfg lines and chosen for
+    each new scan. Import and export read and write photorec.cfg as PhotoRec does
+    (phcfg.c); a file with a line for each of a shared extension (fat, sit, dump, drw)
+    comes back exactly. The engine is never given a photorec.cfg: the request names the
+    formats (pkexec sets HOME=/root).
 
 - id: deep-scan.custom-signatures
   title: Custom file signatures
-  place: Deep scan → File types → Custom signatures…
+  place: Deep scan → File types → Your own signatures
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (signatures)
+  test: tests/engine/test_deepscan.py
   terms: [photorec.sig, signature, magic bytes]
   up: [manual:photorec:files:photorec.sig]
-  note: Editor for photorec.sig lines (extension, offset, hex or text), passed to the engine explicitly.
+  note: >-
+    An editor for photorec.sig lines (extension, offset, then text or hex), checked as
+    PhotoRec reads them (file_sig.c) but strictly, with import and export. Kept in
+    Salvor's settings and given to every scan in the request; the engine writes them to
+    the destination for PhotoRec and never reads a home folder's photorec.sig. App side:
+    tests/app/tst_photorecfiles.cpp.
 
 - id: deep-scan.paranoid
   title: Check recovered files (Paranoid)
@@ -562,9 +577,11 @@ features:
 
 - id: deep-scan.block-size
   title: Block size and offset
-  place: Deep scan → Options → Block size
+  place: Deep scan → Expert → Block size
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (blocksize, block_offset)
+  test: tests/engine/test_deepscan.py
   expert: true
   terms: [blocksize, cluster size, offset]
   up: [menu:pblocksize.c:menuBlocksize:B, menu:pblocksize.c:menuBlocksize:S,
@@ -575,23 +592,33 @@ features:
        menu:pblocksize.c:menuBlocksize:0, menu:pblocksize.c:menuBlocksize:A,
        menu:pblocksize.c:menuBlocksize:C, menu:pblocksize.c:menuBlocksize:M,
        "cmd:blocksize,"]
-  note: Automatic by default; upstream asks after the block-size pass in Expert mode (phrecn.c).
+  note: >-
+    Found by PhotoRec unless given: a power of two from the sector size to 1 MiB, and the
+    byte where blocks start, in whole sectors. Upstream asks after the block-size pass in
+    Expert mode (phrecn.c).
 
 - id: deep-scan.fat-unformat
   title: Unformat a FAT filesystem
-  place: Deep scan → Options
+  place: Deep scan → Expert → Try to unformat FAT first
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (unformat)
+  test: tests/engine/test_deepscan.py
   expert: true
   terms: [unformat, FAT, formatted]
   up: [cmd:status=unformat, manual:photorec:start:unformat-question]
-  note: Upstream asks "Try to unformat a FAT filesystem" in Expert mode (phrecn.c, fat_unformat.c).
+  note: >-
+    Upstream asks "Try to unformat a FAT filesystem" in Expert mode (phrecn.c); the fork
+    turns the question into a hook the engine answers from the request. The fork also
+    fixes a hang in its block-size search (docs/testdisk-fork.md).
 
 - id: deep-scan.ext-group
   title: Limit to one ext block group
-  place: Deep scan → Options
+  place: Deep scan → Expert → ext2/3/4 (every block group, one, or an inode's)
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (ext_group, ext_inode)
+  test: tests/engine/test_deepscan.py
   expert: true
   terms: [ext2_group, ext2_inode, block group, inode]
   up: ["cmd:ext2_group,", "cmd:ext2_inode,"]
@@ -599,13 +626,17 @@ features:
 
 - id: deep-scan.leftover-data
   title: Save leftover data (image_remaining.dd)
-  place: Deep scan → Options
+  place: Deep scan → Expert → Keep what no file claimed
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (leftover)
+  test: tests/engine/test_deepscan.py
   expert: true
   terms: [image_remaining.dd, unknown data]
   up: [manual:photorec:end:image-remaining]
-  note: Upstream asks at the end of an Expert mode scan (phrecn.c).
+  note: >-
+    Upstream asks at the end of an Expert mode scan (phrecn.c); the engine answers from
+    the request, and No after Stop. Only when saving every file.
 
 - id: deep-scan.list-first
   title: List what it finds, then choose
@@ -705,18 +736,22 @@ features:
 
 - id: deep-scan.resume
   title: Resume an interrupted scan
-  place: Deep scan → Resume (listed per drive)
+  place: Deep scan → Carry on (the drive's stopped scan, or after Stop)
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: deep_scan (resume_from)
+  test: tests/engine/test_deepscan.py
   terms: [photorec.ses, session, continue the recovery]
   up: [menu:phrecn.c:menuMain:C, menu:phrecn.c:menuMain:Q, manual:photorec:files:photorec.ses,
        cmd:status=find_offset, cmd:status=unformat, cmd:status=ext2_on,
        cmd:status=ext2_on_bf, cmd:status=ext2_on_save_everything, cmd:status=ext2_off,
        cmd:status=ext2_off_bf, cmd:status=ext2_off_save_everything]
   note: >-
-    The session records the pass it stopped in (the status= keywords) and Salvor
-    resumes there. Salvor keeps sessions in its data folder with the destination,
-    which PhotoRec forgets.
+    The session records the pass it stopped in (the status= keywords) and PhotoRec carries
+    on there. Salvor notes each scan's request with its folder (search.json for a list,
+    the settings for a scan that saves every file), which PhotoRec forgets, and offers the
+    newest of the drive's while photorec.ses is there. A full folder carries on in another
+    one. App side: tests/app/tst_searches.cpp.
 
 - id: deep-scan.summary
   title: Scan summary and report
@@ -735,15 +770,17 @@ features:
 
 - id: deep-scan.trim-check
   title: Check whether deleted data was already erased (TRIM)
-  place: Deep scan → before a scan (and Overview → Warnings)
+  place: Deep scan → What to scan (a partition, before a scan)
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: trim_check
+  test: tests/engine/test_deepscan.py
   terms: [TRIM, SSD, NVMe, all zeros, discard, nothing found]
   note: >-
-    Salvor's own. Samples free blocks; when they read back as zeros on a drive that
-    supports TRIM, says deleted files there are most likely gone before the user starts a
-    long scan, and points to other copies. docs/research/rebuild-fragmented-files.md,
-    "TRIM check".
+    Salvor's own. Reads 64 samples of the partition's free space; when every one is blank,
+    says deleted files there are most likely gone before a long scan finds nothing, and
+    points to other copies when the drive reports TRIM. docs/research/rebuild-fragmented-
+    files.md, "TRIM check".
 
 # ---- Rebuild fragmented files (Salvor's own; PhotoRec can't do this) ---------------
 # Method and order of formats: docs/research/rebuild-fragmented-files.md. M2b builds the

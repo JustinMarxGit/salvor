@@ -5,6 +5,7 @@
 
 #include <QJsonObject>
 #include <QList>
+#include <QJSValue>
 #include <QObject>
 #include <QPointer>
 #include <QStringList>
@@ -77,6 +78,9 @@ public:
     // file saved into the search folder to look at, which the Activity panel leaves out.
     Q_INVOKABLE int saveFound(const QVariantMap &params, bool preview = false);
     Q_INVOKABLE void stopJob(int id);
+    // A request that isn't a job (e.g. trim_check): callback(result, error), with error
+    // {code, message} when it failed, and empty when it didn't.
+    Q_INVOKABLE void call(const QString &method, const QVariantMap &params, const QJSValue &callback);
     // Takes a finished job off the list.
     Q_INVOKABLE void forgetJob(int id);
 

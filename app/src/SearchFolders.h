@@ -24,6 +24,8 @@ public:
     // PhotoRec writes each file it finds into the search folder to check it, then the
     // engine lists it and deletes it: the folder needs room for the biggest one.
     static constexpr qint64 kMinimumRoom = qint64(1) << 30;
+    // Scans that save every file, noted to carry on later.
+    static constexpr int kScans = 10;
 
     explicit SearchFolders(QObject *parent = nullptr);
 
@@ -48,11 +50,25 @@ public:
                                const QString &sourceName, const QVariantMap &drive = {}) const;
     // Notes how a search ended (its job_finished), for latest(). A search that listed
     // files replaces the drive's other searches, except the folders in keep (searches
-    // still running); one that listed none is removed, and the others stay.
+    // still running); one that listed none is removed, and the others stay, unless it
+    // can carry on (it stopped). For a scan that saves every file, folder is its
+    // destination: it is noted, or forgotten once it can't carry on.
     Q_INVOKABLE void finish(const QString &folder, const QVariantMap &finished, const QStringList &keep = {}) const;
     // Removes a search that never started (the engine refused it): only a folder of
     // Salvor's with no files listed.
     Q_INVOKABLE void discard(const QString &folder) const;
+    // Notes a scan's request (deep_scan's params) as it starts, so that it can carry on
+    // after Stop, a full folder or a restart: in its search folder's search.json (a
+    // list), or in the settings (a scan that saves every file; the newest kScans).
+    Q_INVOKABLE void noteScan(const QVariantMap &request, const QString &sourceName, const QVariantMap &drive = {}) const;
+    // The newest scan of this drive (as latest() tells) that can carry on, because its
+    // folder still holds PhotoRec's notes (photorec.ses): {folder, request, started,
+    // listed, result (how it ended, if Salvor saw it end)}; empty when there's none.
+    Q_INVOKABLE QVariantMap stopped(const QString &source, const QVariantMap &drive = {}) const;
+    // Forgets a stopped scan, which then can't carry on: for a search folder, PhotoRec's
+    // notes in it (and the folder, if it listed nothing); for a scan that saves every
+    // file, Salvor's note of it, leaving the folder as it is.
+    Q_INVOKABLE void forgetScan(const QString &folder) const;
     // The newest search of this drive that listed files: {folder, catalogue,
     // started (a date), files, result}; empty when there's none. A search is of the
     // drive when its serial number (with its size and model) is the drive's, wherever

@@ -9,6 +9,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QJSEngine>
 #include <QJsonArray>
 #include <QStandardPaths>
 
@@ -212,6 +213,24 @@ void EngineClient::openSource(const QString &path)
             emit sourceFailed(path, error.value(QStringLiteral("message")).toString());
         else
             emit sourceOpened(path, reply.value(QStringLiteral("result")).toObject().toVariantMap());
+    });
+}
+
+void EngineClient::call(const QString &method, const QVariantMap &params, const QJSValue &callback)
+{
+    const auto answer = [this, callback](const QVariantMap &result, const QVariantMap &error) {
+        QJSEngine *js = qjsEngine(this);
+        if (js && callback.isCallable())
+            QJSValue(callback).call({js->toScriptValue(result), js->toScriptValue(error)});
+    };
+    if (!m_engine || m_state != Ready) {
+        answer({}, {{QStringLiteral("code"), QStringLiteral("not_ready")},
+                    {QStringLiteral("message"), m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem}});
+        return;
+    }
+    m_engine->request(method, QJsonObject::fromVariantMap(params), [answer](const QJsonObject &reply) {
+        answer(reply.value(QStringLiteral("result")).toObject().toVariantMap(),
+               reply.value(QStringLiteral("error")).toObject().toVariantMap());
     });
 }
 

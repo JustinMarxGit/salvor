@@ -83,7 +83,130 @@ ColumnLayout {
     property bool lowmem: false
     readonly property real scanSize: part !== null ? part.size : (source ? source.size : 0)
 
-    onPartChanged: fsChoice = ""
+    onPartChanged: {
+        fsChoice = ""
+        // Once the bindings that follow the partition have.
+        Qt.callLater(checkTrim)
+    }
+
+    // ---- expert settings (Settings → Expert mode) -------------------------------------
+    readonly property bool expert: AppSettings.expertMode
+    // Part of the drive, in sectors, both ends included (PhotoRec's hidden A key).
+    property bool regionOn: false
+    property string regionFirst: ""
+    property string regionLast: ""
+    // Bytes; empty for PhotoRec to find them.
+    property string blocksizeText: ""
+    property string blockOffsetText: "0"
+    property bool unformat: false
+    // none, group or inode, and its number.
+    property string extLimit: "none"
+    property string extNumber: ""
+    property bool leftover: false
+
+    readonly property real driveSectors: source ? Math.floor(source.size / sectorSize) : 0
+    readonly property bool fatPart: part !== null && /^fat(12|16|32)$/.test(part.fs)
+    readonly property bool extPart: part !== null && /^ext[234]$/.test(part.fs)
+    readonly property bool regionUsed: expert && regionOn && part === null
+    readonly property bool blocksizeUsed: expert && blocksizeText.trim().length > 0
+    readonly property bool unformatUsed: expert && unformat && fatPart
+    readonly property bool extLimitUsed: expert && extPart && extLimit !== "none"
+    readonly property bool leftoverUsed: expert && leftover && !listing
+    function wholeNumber(text) {
+        const t = String(text).trim()
+        return /^[0-9]+$/.test(t) ? Number(t) : NaN
+    }
+    readonly property real blocksizeValue: wholeNumber(blocksizeText)
+    readonly property bool blocksizeBad: blocksizeUsed && (isNaN(blocksizeValue) || blocksizeValue < sectorSize
+        || blocksizeValue > 1048576 || (blocksizeValue & (blocksizeValue - 1)) !== 0)
+    readonly property real blockOffsetValue: wholeNumber(blockOffsetText.trim().length > 0 ? blockOffsetText : "0")
+    readonly property bool blockOffsetBad: blocksizeUsed && !blocksizeBad
+        && (isNaN(blockOffsetValue) || blockOffsetValue >= blocksizeValue || blockOffsetValue % sectorSize !== 0)
+    readonly property string expertProblem: {
+        if (regionUsed) {
+            const first = wholeNumber(regionFirst)
+            const last = wholeNumber(regionLast)
+            if (isNaN(first) || isNaN(last))
+                return qsTr("Give the first and last sector of the part of the drive to scan.")
+            if (last < first)
+                return qsTr("The last sector of the part to scan comes before the first.")
+            if (last >= driveSectors)
+                return qsTr("The drive ends at sector %1: the part to scan can't go past it.").arg(Theme.grouped(driveSectors - 1))
+        }
+        if (blocksizeBad)
+            return qsTr("The block size must be a power of two from %1 to 1048576 bytes, such as 4096.").arg(sectorSize)
+        if (blockOffsetBad)
+            return qsTr("Blocks can start at byte 0 to %1, in steps of %2.").arg(blocksizeValue - sectorSize).arg(sectorSize)
+        if (extLimitUsed && isNaN(wholeNumber(extNumber)))
+            return extLimit === "group" ? qsTr("Give the number of the block group to scan.")
+                                        : qsTr("Give the number of the inode whose group to scan.")
+        return ""
+    }
+
+    // ---- TRIM: is the free space blank? -------------------------------------------------
+    // trim_check's answers, by drive and partition, while Salvor runs.
+    property var trimChecks: ({})
+    readonly property string trimKey: part !== null ? path + "@" + part.start : ""
+    readonly property var trim: trimKey.length > 0 && trimChecks[trimKey] !== undefined ? trimChecks[trimKey] : null
+    readonly property bool trimBlank: trim !== null && trim.free_known === true && trim.samples > 0
+                                      && trim.blank === trim.samples
+    function checkTrim() {
+        const p = part
+        if (p === null || freeFilesystems.indexOf(p.fs) < 0 || Engine.state !== Engine.Ready)
+            return
+        const key = path + "@" + p.start
+        if (trimChecks[key] !== undefined)
+            return
+        const done = Object.assign({}, trimChecks)
+        done[key] = null
+        trimChecks = done
+        Engine.call("trim_check", { path: path, partition: { start: p.start, size: p.size } }, (result, error) => {
+            // A check that failed (no admin access yet) is tried again later.
+            const checks = Object.assign({}, deepScan.trimChecks)
+            if (error && error.code)
+                delete checks[key]
+            else
+                checks[key] = result
+            deepScan.trimChecks = checks
+        })
+    }
+    Connections {
+        target: Engine
+        function onStateChanged() {
+            Qt.callLater(deepScan.checkTrim)
+        }
+    }
+
+    // ---- a scan that stopped and can carry on --------------------------------------------
+    readonly property var stoppedScan: view === "setup" && placeLook >= 0 && path.length > 0 ? Searches.stopped(path, source || {}) : ({})
+    readonly property bool canCarryOn: stoppedScan.folder !== undefined
+    // Carries on a scan from where it stopped, with its first request; into destination
+    // when the first folder filled up (a scan that saves every file).
+    function carryOn(scan, destination) {
+        refusal = ""
+        const request = Object.assign({}, scan.request)
+        request.path = deepScan.path
+        request.resume_from = scan.folder
+        request.destination = destination && destination.length > 0 ? destination : scan.folder
+        request.map_cells = deepScan.mapCells
+        if (!scan.listed) {
+            const info = Desktop.folderInfo(request.destination, path)
+            if (info.problem) {
+                refusal = info.problem
+                return false
+            }
+        }
+        pastSearch = null
+        if (job !== null && job.state === "finished")
+            Engine.forgetJob(job.id)
+        Searches.noteScan(request, source ? Theme.sourceName(source) : Desktop.fileName(path), source || {})
+        Engine.startDeepScan(request)
+        return true
+    }
+    function forgetStopped(scan) {
+        Searches.forgetScan(scan.folder)
+        placeLook = placeLook + 1
+    }
 
     // Screenshot aids: SALVOR_DEV_DEEPSCAN_FOLDER sets the folder, and
     // SALVOR_DEV_DEEPSCAN_START=1 starts the scan as soon as it can.
@@ -126,6 +249,10 @@ ColumnLayout {
             return qsTr("Waiting for PhotoRec's list of file types.")
         if (types.count === 0)
             return qsTr("Choose at least one file type.")
+        if (sigs.hasProblems)
+            return qsTr("Fix the lines marked in your own signatures, or clear them.")
+        if (expertProblem.length > 0)
+            return expertProblem
         if (listing)
             return placeProblem
         if (folder.length === 0)
@@ -192,7 +319,7 @@ ColumnLayout {
             AppSettings.recoveryFolder = folder
         }
         pastSearch = null
-        Engine.startDeepScan({
+        const request = {
             path: deepScan.path,
             partition: part !== null ? { start: part.start, size: part.size } : null,
             destination: destination,
@@ -204,7 +331,35 @@ ColumnLayout {
             lowmem: lowmem,
             formats: types.chosenIndexes(),
             map_cells: deepScan.mapCells
-        })
+        }
+        // Your own signatures are looked for whatever types are chosen.
+        if (sigs.forScan.length > 0) {
+            request.signatures = sigs.forScan
+            const custom = Engine.formats.find(f => f.extension === "custom")
+            if (custom !== undefined && request.formats.indexOf(custom.index) < 0)
+                request.formats = request.formats.concat([custom.index]).sort((a, b) => a - b)
+        }
+        if (regionUsed) {
+            const first = wholeNumber(regionFirst)
+            request.region = { start: first, size: (wholeNumber(regionLast) - first + 1) * sectorSize }
+        }
+        if (blocksizeUsed) {
+            request.blocksize = blocksizeValue
+            request.block_offset = blockOffsetValue
+        }
+        if (extLimitUsed) {
+            if (extLimit === "group")
+                request.ext_group = wholeNumber(extNumber)
+            else
+                request.ext_inode = wholeNumber(extNumber)
+        }
+        if (unformatUsed || leftoverUsed) {
+            request.expert = true
+            request.unformat = unformatUsed
+            request.leftover = leftoverUsed
+        }
+        Searches.noteScan(request, source ? Theme.sourceName(source) : Desktop.fileName(path), source || {})
+        Engine.startDeepScan(request)
     }
 
     // ---- the sector map --------------------------------------------------------------------
@@ -274,8 +429,12 @@ ColumnLayout {
         switch (highlight) {
         case "deep-scan.scope": case "deep-scan.free-or-whole": return "scope"
         case "deep-scan.ext-mode": return "filesystem"
-        case "deep-scan.file-types": return "types"
+        case "deep-scan.file-types": case "deep-scan.file-types-default": case "deep-scan.custom-signatures": return "types"
         case "deep-scan.paranoid": case "deep-scan.keep-corrupted": case "deep-scan.low-memory": return "options"
+        case "deep-scan.region": case "deep-scan.block-size": case "deep-scan.fat-unformat":
+        case "deep-scan.ext-group": case "deep-scan.leftover-data": return "expert"
+        case "deep-scan.resume": return "resume"
+        case "deep-scan.trim-check": return "scope"
         // In list mode the destination is hidden: the choice between the two shows.
         case "deep-scan.destination": return listing ? "save" : "destination"
         case "deep-scan.list-first": return "save"
@@ -553,11 +712,69 @@ ColumnLayout {
             text: qsTr("Reads every sector and finds files by what's inside them, even after a format or when the filesystem is damaged. It only reads the drive. The files get new names: the sector each started at.")
         }
 
+        // A scan of this drive that stopped part-way, and can carry on from there.
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.maximumWidth: 720
+            visible: deepScan.canCarryOn
+            spacing: 6
+            RowLayout {
+                spacing: 8
+                visible: deepScan.marked === "resume"
+                Rectangle {
+                    implicitWidth: 3
+                    implicitHeight: 14
+                    color: Theme.accent
+                }
+                SectionLabel { text: qsTr("Carry on") }
+            }
+            Callout {
+                id: stoppedCallout
+                Layout.fillWidth: true
+                readonly property var scan: deepScan.stoppedScan
+                readonly property bool full: scan.result === "no_space"
+                tone: full ? "warn" : "info"
+                title: scan.started
+                    ? qsTr("The search of %1 stopped part-way").arg(scan.started.toLocaleString(Qt.locale(), "d MMM yyyy, HH:mm"))
+                    : qsTr("A search of this drive stopped part-way")
+                text: scan.listed
+                    ? qsTr("PhotoRec noted where it stopped. Carry on from there with the same settings; the files it found stay in its list.")
+                    : full ? qsTr("The folder it saved to, %1, filled up. Choose a folder with more room and it carries on from where it stopped, with the same settings.").arg(scan.folder || "")
+                    : qsTr("Its files are in %1. Carry on from where it stopped, with the same settings, in that folder or another.").arg(scan.folder || "")
+                SButton {
+                    text: qsTr("Carry on")
+                    visible: !stoppedCallout.full || stoppedCallout.scan.listed
+                    enabled: Engine.state === Engine.Ready
+                    onClicked: deepScan.carryOn(deepScan.stoppedScan, "")
+                }
+                SButton {
+                    text: qsTr("Carry on in another folder…")
+                    visible: !stoppedCallout.scan.listed
+                    enabled: Engine.state === Engine.Ready
+                    onClicked: {
+                        carryDialog.scan = deepScan.stoppedScan
+                        carryDialog.open()
+                    }
+                }
+                SButton {
+                    kind: "quiet"
+                    text: qsTr("Show the files")
+                    visible: stoppedCallout.scan.listed && deepScan.lastSearch.folder === stoppedCallout.scan.folder
+                    onClicked: deepScan.pastSearch = deepScan.lastSearch
+                }
+                SButton {
+                    kind: "quiet"
+                    text: qsTr("Forget it")
+                    onClicked: deepScan.forgetStopped(deepScan.stoppedScan)
+                }
+            }
+        }
+
         // An earlier search of this drive, whose files can still be saved.
         Callout {
             Layout.fillWidth: true
             Layout.maximumWidth: 720
-            visible: deepScan.lastSearch.catalogue !== undefined
+            visible: deepScan.lastSearch.catalogue !== undefined && deepScan.lastSearch.folder !== deepScan.stoppedScan.folder
             tone: "info"
             title: qsTr("This drive was searched on %1").arg(deepScan.lastSearch.started
                 ? deepScan.lastSearch.started.toLocaleString(Qt.locale(), "d MMM yyyy, HH:mm") : "")
@@ -625,6 +842,16 @@ ColumnLayout {
                         ? qsTr("Only the space the filesystem says is unused: where deleted files were. Faster, and it doesn't bring back files that are still there.")
                         : qsTr("Every sector of the partition, used or not: for a partition that was formatted or whose filesystem is damaged.")
             }
+            Callout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                visible: deepScan.trimBlank
+                tone: "warn"
+                title: qsTr("The free space here is blank")
+                text: deepScan.source && deepScan.source.trim === true
+                    ? qsTr("Salvor read %1 places in the free space, where deleted files would be, and every one was empty. This drive erases deleted files (TRIM), so they're most likely gone for good: look for other copies first, in backups, cloud storage, phones or email. A scan can still find files that weren't deleted.").arg(deepScan.trim ? deepScan.trim.samples : 0)
+                    : qsTr("Salvor read %1 places in the free space, where deleted files would be, and every one was empty. The drive may have erased deleted files (SSDs and memory cards often do), or that space was never used. A free-space scan will most likely find nothing; the whole partition can still have files that weren't deleted.").arg(deepScan.trim ? deepScan.trim.samples : 0)
+            }
         }
 
         Section {
@@ -659,6 +886,18 @@ ColumnLayout {
                 Layout.fillWidth: true
                 formats: Engine.formats
                 categories: Engine.formatCategories
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                implicitHeight: 1
+                color: Theme.lineSoft
+            }
+            DeepScanSignatures {
+                id: sigs
+                Layout.fillWidth: true
+                // Open when search brought you here, or a line needs fixing.
+                open: deepScan.highlight === "deep-scan.custom-signatures" || hasProblems
             }
         }
 
@@ -697,6 +936,146 @@ ColumnLayout {
                     Layout.alignment: Qt.AlignTop
                     text: qsTr("Expert")
                 }
+            }
+        }
+
+        Section {
+            name: "expert"
+            visible: deepScan.expert
+            title: qsTr("Expert")
+            Note {
+                text: qsTr("PhotoRec's expert choices. Left as they are, PhotoRec decides.")
+                font.pixelSize: 12
+                color: Theme.text3
+            }
+
+            // Part of the drive.
+            SCheck {
+                text: qsTr("Scan only part of the drive")
+                description: deepScan.part === null
+                    ? qsTr("From one sector to another, both included, as if it were a partition. For a partition the table no longer shows.")
+                    : qsTr("Choose Whole drive above to mark out part of it.")
+                enabled: deepScan.part === null
+                checked: deepScan.regionOn && deepScan.part === null
+                onToggled: deepScan.regionOn = checked
+            }
+            RowLayout {
+                Layout.leftMargin: 26
+                visible: deepScan.regionUsed
+                spacing: 8
+                Text { text: qsTr("Sectors"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.text2 }
+                SField {
+                    mono: true
+                    implicitWidth: 150
+                    placeholderText: qsTr("First sector")
+                    text: deepScan.regionFirst
+                    onTextEdited: deepScan.regionFirst = text
+                    wrong: text.length > 0 && isNaN(deepScan.wholeNumber(text))
+                }
+                Text { text: "–"; font.family: Theme.mono; font.pixelSize: 13; color: Theme.text2 }
+                SField {
+                    mono: true
+                    implicitWidth: 150
+                    placeholderText: qsTr("Last sector")
+                    text: deepScan.regionLast
+                    onTextEdited: deepScan.regionLast = text
+                    wrong: text.length > 0 && isNaN(deepScan.wholeNumber(text))
+                }
+                Text {
+                    text: {
+                        const first = deepScan.wholeNumber(deepScan.regionFirst)
+                        const last = deepScan.wholeNumber(deepScan.regionLast)
+                        return !isNaN(first) && !isNaN(last) && last >= first
+                            ? Theme.bytes((last - first + 1) * deepScan.sectorSize)
+                            : qsTr("of %1").arg(Theme.grouped(deepScan.driveSectors))
+                    }
+                    font.family: Theme.mono
+                    font.pixelSize: 12
+                    color: Theme.text3
+                }
+            }
+
+            // Block size and offset.
+            RowLayout {
+                Layout.topMargin: 6
+                spacing: 8
+                Text { text: qsTr("Block size"); font.family: Theme.sans; font.pixelSize: 14; color: Theme.text }
+                SField {
+                    mono: true
+                    implicitWidth: 190
+                    placeholderText: qsTr("found by PhotoRec")
+                    text: deepScan.blocksizeText
+                    onTextEdited: deepScan.blocksizeText = text
+                    wrong: deepScan.blocksizeBad
+                }
+                Text { text: qsTr("bytes, starting at byte"); font.family: Theme.sans; font.pixelSize: 13; color: Theme.text2; visible: deepScan.blocksizeUsed }
+                SField {
+                    visible: deepScan.blocksizeUsed
+                    mono: true
+                    implicitWidth: 100
+                    text: deepScan.blockOffsetText
+                    onTextEdited: deepScan.blockOffsetText = text
+                    wrong: deepScan.blockOffsetBad
+                }
+            }
+            Note {
+                text: qsTr("PhotoRec looks for the start of a file only at the start of a block. It works out the filesystem's block size by itself; give it here when that went wrong, e.g. 4096 for most NTFS and ext4.")
+                font.pixelSize: 12
+                color: Theme.text3
+            }
+
+            // FAT unformat.
+            SCheck {
+                Layout.topMargin: 6
+                visible: deepScan.fatPart
+                text: qsTr("Try to unformat FAT first")
+                description: qsTr("Before the main pass, looks for the folders of a FAT partition that was formatted (quick format), to bring files back whole and in their folders.")
+                checked: deepScan.unformat
+                onToggled: deepScan.unformat = checked
+            }
+
+            // One ext block group.
+            ColumnLayout {
+                Layout.topMargin: 6
+                visible: deepScan.extPart
+                spacing: 6
+                RowLayout {
+                    spacing: 10
+                    Text { text: qsTr("ext2/3/4"); font.family: Theme.sans; font.pixelSize: 14; color: Theme.text }
+                    SChoice {
+                        options: [{ value: "none", label: qsTr("Every block group") },
+                                  { value: "group", label: qsTr("One block group") },
+                                  { value: "inode", label: qsTr("An inode's group") }]
+                        value: deepScan.extLimit
+                        onPicked: value => deepScan.extLimit = value
+                    }
+                    SField {
+                        visible: deepScan.extLimit !== "none"
+                        mono: true
+                        implicitWidth: 120
+                        placeholderText: deepScan.extLimit === "group" ? qsTr("Group") : qsTr("Inode")
+                        text: deepScan.extNumber
+                        onTextEdited: deepScan.extNumber = text
+                        wrong: text.length > 0 && isNaN(deepScan.wholeNumber(text))
+                    }
+                }
+                Note {
+                    text: qsTr("Scans just the block group where a file lived (debugfs or the log tells you its inode), much faster than the whole partition.")
+                    font.pixelSize: 12
+                    color: Theme.text3
+                }
+            }
+
+            // Leftover data.
+            SCheck {
+                Layout.topMargin: 6
+                text: qsTr("Keep what no file claimed")
+                description: deepScan.listing
+                    ? qsTr("Needs Save every file, below.")
+                    : qsTr("Once the scan finishes, the data no recovered file took is saved as image_remaining.dd, for other tools to look through.")
+                enabled: !deepScan.listing
+                checked: deepScan.leftover && !deepScan.listing
+                onToggled: deepScan.leftover = checked
             }
         }
 
@@ -865,6 +1244,14 @@ ColumnLayout {
     }
 
     FolderDialog {
+        id: carryDialog
+        property var scan: ({})
+        title: qsTr("Where should the scan carry on saving files?")
+        currentFolder: Desktop.fileUrl(Desktop.homeFolder())
+        onAccepted: deepScan.carryOn(scan, Desktop.localPath(selectedFolder))
+    }
+
+    FolderDialog {
         id: folderDialog
         title: qsTr("Where should the recovered files go?")
         currentFolder: Desktop.fileUrl(deepScan.folder.length > 0 ? deepScan.folder : Desktop.homeFolder())
@@ -903,6 +1290,16 @@ ColumnLayout {
                     bits.push(p.space === "free" ? qsTr("free space only") : (p.partition ? qsTr("whole partition") : ""))
                     bits.push(p.formats ? qsTr("%1 file types").arg(p.formats.length) : "")
                     bits.push(p.paranoid === 2 ? qsTr("checks and brute force") : (p.paranoid === 1 ? qsTr("checks on") : qsTr("no checks")))
+                    if (p.region)
+                        bits.push(qsTr("from sector %1, %2").arg(Theme.grouped(p.region.start)).arg(Theme.bytes(p.region.size)))
+                    if (p.blocksize)
+                        bits.push(qsTr("%1-byte blocks").arg(p.blocksize))
+                    if (p.ext_group !== undefined)
+                        bits.push(qsTr("block group %1").arg(p.ext_group))
+                    if (p.ext_inode !== undefined)
+                        bits.push(qsTr("inode %1's group").arg(p.ext_inode))
+                    if (p.resume_from)
+                        bits.push(qsTr("carrying on"))
                     return bits.filter(b => b.length > 0).join(" · ")
                 }
             }
@@ -1194,6 +1591,10 @@ ColumnLayout {
         readonly property string outcome: done.result || ""
         readonly property int files: done.files || 0
         readonly property bool listed: deepScan.job !== null && deepScan.job.params.save === "list"
+        // This scan, to carry on from where it stopped.
+        readonly property var stoppedHere: deepScan.job !== null
+            ? { folder: done.destination || deepScan.job.params.destination, request: deepScan.job.params, listed: listed }
+            : ({})
 
         ColumnLayout {
             Layout.alignment: Qt.AlignTop
@@ -1304,9 +1705,44 @@ ColumnLayout {
                 }
             }
 
-            Note {
-                visible: !finishedView.listed && finishedView.done.session_saved === true
-                text: qsTr("PhotoRec noted where it stopped (photorec.ses in that folder). Carrying on from there comes to Salvor in a later test build; a new scan starts from the beginning.")
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: finishedView.done.session_saved === true
+                spacing: 8
+                Note {
+                    text: finishedView.outcome === "no_space" && !finishedView.listed
+                        ? qsTr("PhotoRec noted where it stopped. Choose a folder with more room and the scan carries on from there.")
+                        : qsTr("PhotoRec noted where it stopped, so the scan can carry on from there, now or later.")
+                }
+                RowLayout {
+                    spacing: 10
+                    SButton {
+                        text: qsTr("Carry on")
+                        visible: finishedView.outcome !== "no_space" || finishedView.listed
+                        enabled: Engine.state === Engine.Ready
+                        onClicked: deepScan.carryOn(finishedView.stoppedHere, "")
+                    }
+                    SButton {
+                        text: qsTr("Carry on in another folder…")
+                        visible: !finishedView.listed
+                        enabled: Engine.state === Engine.Ready
+                        onClicked: {
+                            carryDialog.scan = finishedView.stoppedHere
+                            carryDialog.open()
+                        }
+                    }
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: finishedView.done.leftover !== undefined
+                text: finishedView.done.leftover
+                    ? qsTr("Data no file claimed: %1 (%2), beside the files.").arg(finishedView.done.leftover.file).arg(Theme.bytes(finishedView.done.leftover.bytes))
+                    : ""
+                font.family: Theme.sans
+                font.pixelSize: 13
+                color: Theme.text2
+                wrapMode: Text.Wrap
             }
 
             RowLayout {

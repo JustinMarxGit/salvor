@@ -2,11 +2,14 @@ pragma ComponentBehavior: Bound
 // Deep scan → File types: PhotoRec's formats in Salvor's categories, with All, None
 // and PhotoRec's own defaults, and a filter that finds a format by its extension or
 // description. A format can sit in several categories (riff is AVI, WAV and CDR);
-// choosing it in one chooses it everywhere.
+// choosing it in one chooses it everywhere. The choice can be kept as the user's own
+// usual one, and read from or written to PhotoRec's photorec.cfg.
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Salvor
+import "photorec.mjs" as Cfg
 
 ColumnLayout {
     id: picker
@@ -25,6 +28,12 @@ ColumnLayout {
         const c = chosen
         return formats.length > 0 && formats.every(f => (c[f.index] === true) === f.default)
     }
+    // The user's own usual choice, as photorec.cfg lines; "" when they haven't kept one.
+    readonly property string savedDefault: AppSettings.scanFormats
+    readonly property bool mine: savedDefault.length > 0 && formats.length > 0 && cfgText() === savedDefault
+    // A line under the buttons after an import or export, and whether it's a problem.
+    property string note: ""
+    property bool noteBad: false
     // The formats of each category, by id.
     readonly property var byCategory: {
         const map = {}
@@ -89,9 +98,55 @@ ColumnLayout {
         open = o
     }
 
+    // The choice as photorec.cfg (photorec.mjs).
+    function cfgText() {
+        return Cfg.cfgText(formats, chosen)
+    }
+    // Chooses formats from photorec.cfg text; returns how many lines named a format.
+    function applyCfg(text) {
+        const r = Cfg.applyCfg(formats, text)
+        chosen = r.chosen
+        return r.named
+    }
+    function useMine() {
+        applyCfg(savedDefault)
+    }
+    function keepAsMine() {
+        AppSettings.scanFormats = cfgText()
+        note = ""
+    }
+    function forgetMine() {
+        AppSettings.scanFormats = ""
+        note = ""
+    }
+    function importCfg(path) {
+        const text = Desktop.readText(path)
+        const named = text.length > 0 ? applyCfg(text) : 0
+        if (named === 0) {
+            noteBad = true
+            note = qsTr("%1 doesn't name any of PhotoRec's file types, so nothing changed.").arg(Desktop.fileName(path))
+            return
+        }
+        noteBad = false
+        note = qsTr("Read %1: %2 of %3 types chosen.").arg(Desktop.fileName(path)).arg(count).arg(formats.length)
+    }
+    function exportCfg(path) {
+        if (Desktop.writeText(path, cfgText())) {
+            noteBad = false
+            note = qsTr("Saved %1.").arg(path)
+        } else {
+            noteBad = true
+            note = qsTr("Couldn't write %1. Try another folder.").arg(path)
+        }
+    }
+
     onFormatsChanged: {
-        if (formats.length > 0 && count === 0)
-            useDefaults()
+        if (formats.length > 0 && count === 0) {
+            if (savedDefault.length > 0)
+                useMine()
+            else
+                useDefaults()
+        }
     }
 
     // One format: its checkbox, extension and description.
@@ -152,19 +207,20 @@ ColumnLayout {
     }
 
     // ---- summary and the quick choices ------------------------------------------------
-    RowLayout {
+    Text {
         Layout.fillWidth: true
-        spacing: 8
-        Text {
-            Layout.fillWidth: true
-            text: picker.formats.length === 0 ? qsTr("Asking PhotoRec for its file types…")
-                : picker.defaults ? qsTr("PhotoRec's usual choice: %1 of %2 types").arg(picker.count).arg(picker.formats.length)
-                : qsTr("%1 of %2 types chosen").arg(picker.count).arg(picker.formats.length)
-            font.family: Theme.sans
-            font.pixelSize: 13
-            color: picker.count === 0 && picker.formats.length > 0 ? Theme.danger : Theme.text2
-            wrapMode: Text.Wrap
-        }
+        text: picker.formats.length === 0 ? qsTr("Asking PhotoRec for its file types…")
+            : picker.mine ? qsTr("Your usual choice: %1 of %2 types").arg(picker.count).arg(picker.formats.length)
+            : picker.defaults ? qsTr("PhotoRec's usual choice: %1 of %2 types").arg(picker.count).arg(picker.formats.length)
+            : qsTr("%1 of %2 types chosen").arg(picker.count).arg(picker.formats.length)
+        font.family: Theme.sans
+        font.pixelSize: 13
+        color: picker.count === 0 && picker.formats.length > 0 ? Theme.danger : Theme.text2
+        wrapMode: Text.Wrap
+    }
+    Flow {
+        Layout.fillWidth: true
+        spacing: 6
         SButton {
             kind: "quiet"
             text: qsTr("All")
@@ -183,6 +239,63 @@ ColumnLayout {
             enabled: picker.formats.length > 0 && !picker.defaults
             onClicked: picker.useDefaults()
         }
+        SButton {
+            kind: "quiet"
+            visible: picker.savedDefault.length > 0
+            text: qsTr("Your usual")
+            enabled: picker.formats.length > 0 && !picker.mine
+            onClicked: picker.useMine()
+        }
+        SButton {
+            kind: "quiet"
+            text: picker.savedDefault.length > 0 ? qsTr("Make this your usual") : qsTr("Keep this as your usual")
+            enabled: picker.formats.length > 0 && !picker.mine && !picker.defaults
+            onClicked: picker.keepAsMine()
+        }
+        SButton {
+            kind: "quiet"
+            visible: picker.savedDefault.length > 0
+            text: qsTr("Forget your usual")
+            onClicked: picker.forgetMine()
+        }
+        SButton {
+            kind: "quiet"
+            text: qsTr("Read photorec.cfg…")
+            enabled: picker.formats.length > 0
+            onClicked: cfgOpen.open()
+        }
+        SButton {
+            kind: "quiet"
+            text: qsTr("Save as photorec.cfg…")
+            enabled: picker.formats.length > 0
+            onClicked: cfgSave.open()
+        }
+    }
+    Text {
+        Layout.fillWidth: true
+        visible: picker.note.length > 0
+        text: picker.note
+        font.family: Theme.sans
+        font.pixelSize: 12
+        color: picker.noteBad ? Theme.danger : Theme.text2
+        wrapMode: Text.Wrap
+    }
+
+    FileDialog {
+        id: cfgOpen
+        title: qsTr("Read file types from photorec.cfg")
+        nameFilters: [qsTr("PhotoRec settings (photorec.cfg .photorec.cfg *.cfg)"), qsTr("All files (*)")]
+        currentFolder: Desktop.fileUrl(Desktop.homeFolder())
+        onAccepted: picker.importCfg(Desktop.localPath(selectedFile))
+    }
+    FileDialog {
+        id: cfgSave
+        title: qsTr("Save the file types as photorec.cfg")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "cfg"
+        selectedFile: Desktop.fileUrl(Desktop.joinPath(Desktop.homeFolder(), "photorec.cfg"))
+        nameFilters: [qsTr("PhotoRec settings (*.cfg)"), qsTr("All files (*)")]
+        onAccepted: picker.exportCfg(Desktop.localPath(selectedFile))
     }
 
     TextField {

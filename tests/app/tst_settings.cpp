@@ -29,6 +29,9 @@ private slots:
             settings.setSaveFolder(QStringLiteral("/media/me/Backup/Recovered"));
             settings.setSaveAlways(true);
             settings.setSearchPlaces({QStringLiteral("/media/me/Backup/Searches")});
+            settings.setScanFormats(QStringLiteral("jpg,enable\nmkv,disable\n"));
+            settings.setSignatures(QStringLiteral("# mine\nfit 8 \".FIT\"\n"));
+            settings.setScanNotes(QStringLiteral("[{\"folder\":\"/media/me/Backup/Recovered\"}]"));
         }
         // A copy under another name, so nothing is served from the first file's cache:
         // what comes back is what the file holds.
@@ -43,6 +46,9 @@ private slots:
         QCOMPARE(settings.saveFolder(), QStringLiteral("/media/me/Backup/Recovered"));
         QVERIFY(settings.saveAlways());
         QCOMPARE(settings.searchPlaces(), QStringList{QStringLiteral("/media/me/Backup/Searches")});
+        QCOMPARE(settings.scanFormats(), QStringLiteral("jpg,enable\nmkv,disable\n"));
+        QCOMPARE(settings.signatures(), QStringLiteral("# mine\nfit 8 \".FIT\"\n"));
+        QCOMPARE(settings.scanNotes(), QStringLiteral("[{\"folder\":\"/media/me/Backup/Recovered\"}]"));
         settings.setDebugLog(false);
     }
 

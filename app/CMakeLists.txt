@@ -98,6 +98,7 @@ qt_add_qml_module(salvor
     qml/components/SCheck.qml
     qml/components/SChoice.qml
     qml/components/SectionLabel.qml
+    qml/components/SField.qml
     qml/components/SourceRow.qml
     qml/components/SourcesPanel.qml
     qml/components/StatusBar.qml
@@ -125,7 +126,9 @@ qt_add_qml_module(salvor
     qml/pages/ComingTab.qml
     qml/pages/DeepScanTab.qml
     qml/pages/DeepScanMap.qml
+    qml/pages/DeepScanSignatures.qml
     qml/pages/DeepScanTypes.qml
+    qml/pages/photorec.mjs
     qml/pages/OverviewTab.qml
     qml/pages/PickSourcePage.qml
     qml/pages/SourcePage.qml
@@ -236,6 +239,17 @@ if(TARGET salvor-engine)
 endif()
 target_link_libraries(tst_guide PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
 add_test(NAME app-guide COMMAND tst_guide)
+
+# photorec.cfg and photorec.sig as the Deep scan tab reads them (qml/pages/photorec.mjs).
+qt_add_executable(tst_photorecfiles "${PROJECT_SOURCE_DIR}/tests/app/tst_photorecfiles.cpp")
+target_compile_definitions(tst_photorecfiles PRIVATE
+  "SALVOR_PHOTOREC_MODULE=\"${CMAKE_CURRENT_SOURCE_DIR}/qml/pages/photorec.mjs\"")
+if(TARGET salvor-engine)
+  target_compile_definitions(tst_photorecfiles PRIVATE "SALVOR_ENGINE_PATH=\"$<TARGET_FILE:salvor-engine>\"")
+  add_dependencies(tst_photorecfiles salvor-engine)
+endif()
+target_link_libraries(tst_photorecfiles PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
+add_test(NAME app-photorecfiles COMMAND tst_photorecfiles)
 
 # Where recovered files may go, and the folders the guide makes.
 qt_add_executable(tst_desktop "${PROJECT_SOURCE_DIR}/tests/app/tst_desktop.cpp"

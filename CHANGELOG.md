@@ -5,6 +5,28 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Carry on a stopped scan.** When a deep scan stops (you pressed Stop, the folder
+  filled up, or Salvor closed), PhotoRec notes where it was, and the Deep scan tab now
+  offers to carry on from there with the same settings, right away or the next time you
+  open that drive. A scan that saves every file can carry on in another folder when the
+  first one is full. Forget it drops the offer.
+- **Blank free space is spotted before a scan.** Choosing a partition reads 64 small
+  samples of its free space, where deleted files would be. When every one is empty, the
+  tab says a free-space scan will most likely find nothing; on a drive that erases
+  deleted files (TRIM, most SSDs), it says they're most likely gone and to look for other
+  copies first.
+- **Your usual file types.** Keep a choice of file types as your usual one, and every new
+  scan starts with it. The choice can be read from and saved as PhotoRec's photorec.cfg.
+- **Your own signatures.** For a file type PhotoRec doesn't know, give the bytes it starts
+  with (PhotoRec's photorec.sig): one line each, checked as you type, with import and
+  export. They're looked for in every scan.
+- **Expert choices** (Settings → Expert mode): scan only part of a drive, from one sector
+  to another; set the block size and where blocks start, when PhotoRec's own guess is
+  wrong; try to unformat a FAT partition first; scan one ext2/3/4 block group, or the
+  group of one inode; and keep the data no file claimed (image_remaining.dd).
+- Fixed in Salvor's copy of PhotoRec: a FAT unformat could hang for ever while working
+  out the block size.
+
 ## 0.1.0-test.6 (2026-12-13)
 
 - **Search first, then choose.** A search no longer copies every file it finds: it makes

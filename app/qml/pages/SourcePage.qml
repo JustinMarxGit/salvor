@@ -27,6 +27,15 @@ Rectangle {
     readonly property var source: result ? result.source : listed
 
     onPathChanged: selectedIndex = -1
+    // Screenshot aid: SALVOR_DEV_PARTITION picks a partition by its number once open.
+    property bool devPicked: false
+    onResultChanged: {
+        const dev = Desktop.devOption("partition")
+        if (result && dev.length > 0 && !devPicked) {
+            devPicked = true
+            selectedIndex = Number(dev)
+        }
+    }
 
     // Skip the guide: the part of the drive, and the Deep scan settings, it chose.
     function applyGuide(choices) {
