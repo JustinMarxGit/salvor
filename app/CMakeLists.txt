@@ -109,6 +109,7 @@ qt_add_qml_module(salvor
     qml/components/UpdateBanner.qml
     qml/dialogs/ActivityDrawer.qml
     qml/dialogs/IdentifyDialog.qml
+    qml/dialogs/TableTypeDialog.qml
     qml/dialogs/SettingsDialog.qml
     qml/found/FoundFileRow.qml
     qml/found/FoundFilesView.qml

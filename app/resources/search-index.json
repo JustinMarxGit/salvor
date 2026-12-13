@@ -142,7 +142,7 @@
    "title": "Change partition table type",
    "place": "Overview → Partition table → Change…",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -156,7 +156,10 @@
     "Mac",
     "None",
     "Sun",
-    "XBox"
+    "XBox",
+    "MBR",
+    "table type",
+    "wrong partition table"
    ]
   },
   {

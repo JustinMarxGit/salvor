@@ -200,16 +200,17 @@ without admin rights usually finds no drives.
 | Param | |
 |---|---|
 | `path` | A drive (`/dev/sdb`, `\\.\PhysicalDrive1`), a volume (`\\.\D:`) or an image file. |
+| `table` | Optional: a table type to read it as instead of the one TestDisk works out (`intel`, `gpt`, `humax`, `mac`, `none`, `sun`, `xbox`; TestDisk's own list). Left out or `null`, TestDisk's. |
 
 Opens the source read-only, works out its partition table type the way TestDisk
-does, reads the table and closes it again. Result:
+does (or uses `table`), reads the table and closes it again. Result:
 
 ```json
 {
   "source": Source,
   "geometry": {"cylinders": 121601, "heads": 255, "sectors": 63},
   "hidden_sectors": {"hpa": false, "dco": false, "user_max": 0, "native_max": 0, "dco_max": 0},
-  "table": {"type": "intel", "name": "Intel", "detected": true},
+  "table": {"type": "intel", "name": "Intel", "detected": true, "detected_type": "intel", "chosen": false},
   "partitions": [Partition, ...],
   "warnings": [{"code": "trim", "title": "...", "text": "..."}, ...],
   "report": "Disk /dev/sdb - 1000 GB / 931 GiB - ...\n..."
@@ -218,7 +219,10 @@ does, reads the table and closes it again. Result:
 
 - `table.type` is one of `intel` (MBR), `gpt`, `none` (no table: the whole drive is
   one filesystem), `mac`, `sun`, `xbox`, `humax` or `unknown`; `name` is TestDisk's own
-  name for it. `detected` is false when TestDisk found no table and assumed one.
+  name for it. `detected` is false when TestDisk found no table and assumed one;
+  `detected_type` is the type it found (`null` when it found none) and `chosen` says
+  the type in use came from `table`. TestDisk never detects `humax`: it can only be
+  chosen.
 - `report` is what `testdisk /list` prints for the drive, for "Copy drive report".
 - Warning codes: `system_disk`, `lba28_limit`, `hidden_sectors`, `bitlocker`,
   `read_only`, `trim`. Titles and texts are written for the user.
@@ -259,6 +263,7 @@ Starts a deep scan (PhotoRec) as a job. It only reads the source.
 | `unformat` | Expert: try to unformat a FAT filesystem first (FAT only). Needs `expert`. |
 | `ext_group`, `ext_inode` | Expert, ext2/3/4 only: search only one block group, or the group of one inode (by number). Not both. |
 | `leftover` | Expert: once the scan has finished, save the data no recovered file claimed as `image_remaining.dd` in the destination. Needs `expert` and `save: "everything"`; not after Stop. |
+| `table` | The table type chosen for the drive, as for `open_source`, so `partition` is looked for among the same partitions the app listed. Left out, TestDisk's (with `none` when it finds no table). |
 | `signatures` | The text of a `photorec.sig`: PhotoRec's "own custom signatures" (format `custom`), one per line, e.g. `rm 0 0x2e524d46` or `txt 0 "-----BEGIN"`. They are used only when `formats` includes `custom` (or is left out). |
 
 The engine checks the params before starting anything and answers `bad_params` with a
@@ -321,6 +326,7 @@ data (TRIM) returns that. It reads 256 KiB at most and only reads.
 |---|---|
 | `path` | The drive or image. |
 | `partition` | `{"start": sector, "size": bytes}` from `open_source`. |
+| `table` | As for `deep_scan`. |
 
 ```json
 {"free_known": true, "free": 31744000, "samples": 64, "blank": 64, "unreadable": 0}

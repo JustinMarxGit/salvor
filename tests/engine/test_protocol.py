@@ -179,7 +179,8 @@ class ImageTests(unittest.TestCase):
         put(image, self.fs("fat.fs", 20, "mkfs.vfat", "-n", "PHOTOS"), 2048)
         put(image, self.fs("ext.fs", 20, "mkfs.ext4", "-q", "-L", "old-home"), 43008)
         result = self.open_unchanged(image)
-        self.assertEqual(result["table"], {"type": "intel", "name": "Intel", "detected": True})
+        self.assertEqual(result["table"], {"type": "intel", "name": "Intel", "detected": True,
+                                           "detected_type": "intel", "chosen": False})
         self.assertTrue(result["source"]["image"])
         self.assertEqual(result["source"]["size"], 64 * MIB)
         fat, ext = result["partitions"]
@@ -228,6 +229,42 @@ class ImageTests(unittest.TestCase):
         result = self.open_unchanged(image)
         self.assertEqual(result["table"]["type"], "none")
         self.assertEqual([p["label"] for p in result["partitions"]], ["CARD"])
+        # The whole drive has no number in a table that isn't there.
+        self.assertEqual(result["partitions"][0]["index"], 0)
+
+    def test_a_chosen_table_type(self):
+        # Overview → Change…: the type is used instead of the one TestDisk works out,
+        # as its own Intel/EFI GPT/…/None menu does; the detected one is still given.
+        image = self.path("chosen.img")
+        with open(image, "wb") as f:
+            f.truncate(32 * MIB)
+        run("sfdisk", "-q", image, input=b"label: dos\nstart=2048, size=40960, type=c\n")
+        put(image, self.fs("chosen-fat.fs", 20, "mkfs.vfat", "-n", "TRIP"), 2048)
+        none = self.engine.call("open_source", path=image, table="none")["result"]
+        self.assertEqual(none["table"], {"type": "none", "name": "None", "detected": True,
+                                         "detected_type": "intel", "chosen": True})
+        # No table: the whole drive is read as one filesystem, and the MBR isn't one.
+        self.assertEqual([(p["index"], p["start"], p["size"]) for p in none["partitions"]], [(0, 0, 32 * MIB)])
+        self.assertIn("Partition table type (chosen): None, detected: Intel", none["report"])
+        gpt = self.engine.call("open_source", path=image, table="gpt")["result"]
+        self.assertEqual((gpt["table"]["type"], gpt["table"]["chosen"]), ("gpt", True))
+        self.assertEqual(gpt["partitions"], [])
+        # null is the same as leaving it out.
+        auto = self.engine.call("open_source", path=image, table=None)["result"]
+        self.assertEqual((auto["table"]["type"], auto["table"]["chosen"]), ("intel", False))
+        self.assertEqual([p["label"] for p in auto["partitions"]], ["TRIP"])
+        for bad in ("mbr", "Intel", "", 1, ["gpt"]):
+            with self.subTest(table=bad):
+                reply = self.engine.call("open_source", path=image, table=bad)
+                self.assertEqual(reply["error"]["code"], "bad_params", reply)
+
+    def test_choosing_a_table_where_none_was_found(self):
+        image = self.fs("chosen-floppy.img", 20, "mkfs.vfat", "-n", "CARD")
+        result = self.open_unchanged(image)
+        self.assertEqual((result["table"]["type"], result["table"]["detected_type"]), ("none", "none"))
+        sun = self.engine.call("open_source", path=image, table="sun")["result"]
+        self.assertEqual(sun["table"], {"type": "sun", "name": "Sun", "detected": True,
+                                        "detected_type": "none", "chosen": True})
 
 
 if __name__ == "__main__":

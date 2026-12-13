@@ -79,6 +79,11 @@ public:
     // array, newest first.
     QString scanNotes() const;
     void setScanNotes(const QString &json);
+    // Partition table types chosen for drives and images (Overview → Change…), so every
+    // tab reads a drive the same way, now and next time: a JSON object of type ids by
+    // EngineClient::tableKey.
+    QString diskTables() const;
+    void setDiskTables(const QString &json);
     Q_INVOKABLE void addRecentImage(const QString &path);
     Q_INVOKABLE void forgetRecentImage(const QString &path);
     bool portable() const { return portableMode(); }

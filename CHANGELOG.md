@@ -30,6 +30,12 @@ tags ending in `-test.N` are test builds.
   keep to some types; your own signatures count too. It runs without admin access and
   works on any files on the computer. The engine also runs fidentify from the command
   line: `salvor-engine fidentify`.
+- **Change the partition table type** (Overview → Partition table → Change…). When
+  TestDisk gets a drive's table type wrong, or can't find it (a Humax TV recorder's
+  drive), choose it from TestDisk's own list: MBR, GPT, Humax, Apple, None, Sun or Xbox.
+  It only changes how Salvor reads the drive; nothing is written. Salvor remembers the
+  choice for that drive, every tab uses it, and like TestDisk it warns against None for a
+  drive with one partition.
 - Fixed in Salvor's copy of PhotoRec: a FAT unformat could hang for ever while working
   out the block size.
 

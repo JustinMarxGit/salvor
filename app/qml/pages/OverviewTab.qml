@@ -10,8 +10,12 @@ ColumnLayout {
     id: overview
     property var result: null
     property int selectedIndex: -1
+    // A feature chosen in search.
+    property string highlight: ""
     signal select(int index)
     signal copied()
+    // Overview → Partition table → Change…
+    signal changeTable()
     spacing: 18
 
     readonly property var source: result ? result.source : null
@@ -32,6 +36,15 @@ ColumnLayout {
         return value === true ? qsTr("Yes") : (value === false ? qsTr("No") : qsTr("Unknown"))
     }
 
+    // Where the table type came from: found by TestDisk, its guess, or the person's choice.
+    function tableHow(table) {
+        if (table.chosen)
+            return table.detected_type
+                ? qsTr("your choice (TestDisk found %1)").arg(Theme.tableText({ type: table.detected_type }))
+                : qsTr("your choice (TestDisk found no table)")
+        return table.detected ? qsTr("detected") : qsTr("guessed")
+    }
+
     // Label and value for each line of the drive's facts.
     readonly property var facts: {
         const s = source
@@ -47,7 +60,7 @@ ColumnLayout {
             ["sectors", qsTr("Sectors"), Theme.grouped(s.size / s.sector_size) + " × " + s.sector_size + " " + qsTr("bytes")],
             ["bus", qsTr("Connection"), (Theme.busLabel(s.bus) || qsTr("Unknown")) + (s.removable === true ? ", " + qsTr("removable") : "")],
             ["geometry", qsTr("Geometry"), "C " + Theme.grouped(r.geometry.cylinders) + " · H " + r.geometry.heads + " · S " + r.geometry.sectors],
-            ["table", qsTr("Partition table"), Theme.tableText(r.table) + " · " + (r.table.detected ? qsTr("detected") : qsTr("guessed"))],
+            ["table", qsTr("Partition table"), Theme.tableText(r.table) + " · " + overview.tableHow(r.table)],
             ["hidden", qsTr("Hidden sectors"), hidden.length > 0 ? hidden.join(" + ") : qsTr("None found")],
             ["trim", qsTr("TRIM"), tristate(s.trim)],
             ["path", qsTr("Path"), s.path]
@@ -109,6 +122,7 @@ ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     spacing: 16
+                    readonly property bool isTable: modelData[0] === "table"
                     Text {
                         Layout.preferredWidth: 120
                         Layout.alignment: Qt.AlignTop
@@ -116,14 +130,32 @@ ColumnLayout {
                         font.family: Theme.sans
                         font.pixelSize: 13
                         color: Theme.text2
+                        Rectangle {
+                            visible: fact.isTable && overview.highlight === "overview.change-table-type"
+                            x: -10
+                            width: 3
+                            height: parent.height
+                            color: Theme.accent
+                        }
                     }
-                    Text {
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        text: fact.modelData[2]
-                        font.family: Theme.mono
-                        font.pixelSize: 13
-                        color: Theme.text
-                        wrapMode: Text.WrapAnywhere
+                        spacing: 4
+                        Text {
+                            Layout.fillWidth: true
+                            text: fact.modelData[2]
+                            font.family: Theme.mono
+                            font.pixelSize: 13
+                            color: Theme.text
+                            wrapMode: fact.isTable ? Text.Wrap : Text.WrapAnywhere
+                        }
+                        SButton {
+                            visible: fact.isTable
+                            kind: "link"
+                            text: qsTr("Change…")
+                            Accessible.name: qsTr("Change the partition table type")
+                            onClicked: overview.changeTable()
+                        }
                     }
                 }
             }

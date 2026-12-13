@@ -24,6 +24,8 @@ Rectangle {
     signal retry()
     // Identify files, on these files or folders (none: the person chooses).
     signal identify(var paths)
+    // Overview → Partition table → Change…
+    signal changeTable()
     color: Theme.surface
 
     readonly property var source: result ? result.source : listed
@@ -145,15 +147,18 @@ Rectangle {
                     textFormat: Text.StyledText
                     text: page.result
                         ? qsTr("Partition table <b>%1</b>, %2").arg(Theme.tableText(page.result.table))
-                              .arg(page.result.table.detected ? qsTr("detected") : qsTr("guessed"))
+                              .arg(page.result.table.chosen ? qsTr("your choice")
+                                   : (page.result.table.detected ? qsTr("detected") : qsTr("guessed")))
                         : ""
                     font.family: Theme.sans
                     font.pixelSize: 13
                     color: Theme.text2
                     linkColor: Theme.text
-                    ToolTip.visible: tableHover.hovered && page.result !== null && !page.result.table.detected
+                    ToolTip.visible: tableHover.hovered && page.result !== null && (!page.result.table.detected || page.result.table.chosen)
                     ToolTip.delay: 500
-                    ToolTip.text: qsTr("TestDisk didn't recognise a partition table, so it assumed this type. Partition search works either way.")
+                    ToolTip.text: page.result && page.result.table.chosen
+                        ? qsTr("You chose this type on the Overview tab, and every tab reads the drive this way.")
+                        : qsTr("TestDisk didn't recognise a partition table, so it assumed this type. Partition search works either way.")
                     HoverHandler { id: tableHover }
                 }
             }
@@ -241,8 +246,10 @@ Rectangle {
                 visible: page.tab === "overview" && page.result !== null
                 result: page.result
                 selectedIndex: page.selectedIndex
+                highlight: page.highlight
                 onSelect: index => page.selectedIndex = page.selectedIndex === index ? -1 : index
                 onCopied: page.copied()
+                onChangeTable: page.changeTable()
             }
 
             DeepScanTab {

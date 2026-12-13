@@ -39,6 +39,7 @@
 #include "child.h"
 #include "deepscan.h"
 #include "found.h"
+#include "sources.h"
 
 extern const arch_fnct_t arch_none;
 extern file_enable_t array_file_enable[];
@@ -122,7 +123,10 @@ static int expert_check(const cJSON *params, const char **error)
   const cJSON *inode = cJSON_GetObjectItemCaseSensitive(params, "ext_inode");
   const cJSON *signatures = cJSON_GetObjectItemCaseSensitive(params, "signatures");
   const char *resume_from = text_param(params, "resume_from");
+  const char *table;
   struct stat st;
+  if(sources_table_param(params, &table, error) < 0)
+    return -1;
   if(region != NULL && !cJSON_IsNull(region))
   {
     if(!cJSON_IsObject(region) ||
@@ -303,7 +307,10 @@ cJSON *trim_check(const cJSON *params, const char **error)
   partition_t *partition;
   cJSON *result;
   disk_t *disk;
+  const char *table;
   int insert_error = 0;
+  if(sources_table_param(params, &table, error) < 0)
+    return NULL;
   if(path == NULL || !cJSON_IsObject(wanted) ||
       !whole_number(cJSON_GetObjectItemCaseSensitive(wanted, "start"), 9.0e15) ||
       !whole_number(cJSON_GetObjectItemCaseSensitive(wanted, "size"), 9.0e15))
@@ -320,6 +327,7 @@ cJSON *trim_check(const cJSON *params, const char **error)
   hd_update_geometry(disk, 0);
   disk = new_diskcache(disk, SCAN_MODE);
   autodetect_arch(disk, &arch_none);
+  sources_use_table(disk, table);
   list_part = disk->arch->read_part(disk, 0, 0);
   whole = new_whole_disk(disk);
   list_part = insert_new_partition(list_part, whole, 0, &insert_error);
@@ -1486,6 +1494,9 @@ static void run(const cJSON *request)
   hd_update_geometry(disk, 0);
   disk = new_diskcache(disk, SCAN_MODE);
   autodetect_arch(disk, &arch_none);
+  /* The table type chosen for the drive (Overview → Change…), so partitions are the
+     ones the app listed. Checked by deep_scan_check. */
+  sources_use_table(disk, text_param(request, "table"));
   autoset_unit(disk);
 
   /* The source stays open as it was opened; everything written from here on is

@@ -66,8 +66,19 @@ public:
 
     Q_INVOKABLE void restart();
     Q_INVOKABLE void refreshSources();
-    // Answers with sourceOpened or sourceFailed.
+    // Answers with sourceOpened or sourceFailed. A table type chosen for the drive is
+    // used (chosenTable).
     Q_INVOKABLE void openSource(const QString &path);
+    // The partition table type chosen for a drive or image on its Overview tab
+    // (Change…), or "" for the one TestDisk works out. Deep scans, the TRIM check and
+    // opening the drive all use it when their request doesn't say. source: a drive from
+    // the list, or open_source's "source" (path, model, serial, size, image).
+    Q_INVOKABLE QString chosenTable(const QVariantMap &source) const;
+    // Chooses one; "" goes back to TestDisk's. Open the drive again to see it.
+    Q_INVOKABLE void chooseTable(const QVariantMap &source, const QString &table);
+    // What a choice is remembered by: the drive's model, serial number and size (its
+    // path and size when it has no serial number), or an image's path.
+    static QString tableKey(const QVariantMap &source);
     Q_INVOKABLE void grantAdmin();
     Q_INVOKABLE void loadFormats();
     // Params as for deep_scan. The job appears in jobs at once; if the engine refuses
@@ -84,6 +95,10 @@ public:
     // salvor-engine: beside the app, in its engine folder, or (in development) the
     // build's; SALVOR_ENGINE overrides it.
     static QString enginePath();
+    // The source as the drive list has it, or an image's path.
+    QVariantMap listedSource(const QString &path) const;
+    // params with the drive's chosen table type, unless they say one (even null).
+    QVariantMap withTable(const QVariantMap &params) const;
     // Takes a finished job off the list.
     Q_INVOKABLE void forgetJob(int id);
 

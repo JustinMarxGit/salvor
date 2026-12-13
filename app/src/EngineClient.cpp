@@ -2,6 +2,7 @@
 #include "EngineClient.h"
 
 #include "AppLog.h"
+#include "AppSettings.h"
 #include "EngineConnection.h"
 #include "FormatCatalog.h"
 
@@ -11,6 +12,7 @@
 #include <QFileInfo>
 #include <QJSEngine>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QStandardPaths>
 
 EngineClient::EngineClient(QObject *parent) : QObject(parent)
@@ -207,13 +209,77 @@ void EngineClient::openSource(const QString &path)
         emit sourceFailed(path, m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem);
         return;
     }
-    m_engine->request(QStringLiteral("open_source"), {{"path", path}}, [this, path](const QJsonObject &reply) {
+    QJsonObject params{{"path", path}};
+    const QString table = chosenTable(listedSource(path));
+    if (!table.isEmpty())
+        params.insert(QStringLiteral("table"), table);
+    m_engine->request(QStringLiteral("open_source"), params, [this, path](const QJsonObject &reply) {
         const QJsonObject error = reply.value(QStringLiteral("error")).toObject();
         if (!error.isEmpty())
             emit sourceFailed(path, error.value(QStringLiteral("message")).toString());
         else
             emit sourceOpened(path, reply.value(QStringLiteral("result")).toObject().toVariantMap());
     });
+}
+
+// ---- partition table types ---------------------------------------------------------
+
+QString EngineClient::tableKey(const QVariantMap &source)
+{
+    const QString path = source.value(QStringLiteral("path")).toString();
+    if (source.value(QStringLiteral("image")).toBool())
+        return QStringLiteral("image\t") + QFileInfo(path).absoluteFilePath();
+    const QString size = QString::number(source.value(QStringLiteral("size")).toLongLong());
+    const QString serial = source.value(QStringLiteral("serial")).toString();
+    if (serial.isEmpty())
+        return QStringLiteral("drive\t") + path + QLatin1Char('\t') + size;
+    return QStringLiteral("drive\t") + source.value(QStringLiteral("model")).toString() + QLatin1Char('\t')
+         + serial + QLatin1Char('\t') + size;
+}
+
+QVariantMap EngineClient::listedSource(const QString &path) const
+{
+    for (const QVariantList *list : {&m_drives, &m_volumes}) {
+        for (const QVariant &item : *list) {
+            const QVariantMap drive = item.toMap();
+            if (drive.value(QStringLiteral("path")).toString() == path)
+                return drive;
+        }
+    }
+    return {{QStringLiteral("path"), path}, {QStringLiteral("image"), true}};
+}
+
+QString EngineClient::chosenTable(const QVariantMap &source) const
+{
+    const QJsonObject tables = QJsonDocument::fromJson(AppSettings().diskTables().toUtf8()).object();
+    return tables.value(tableKey(source)).toString();
+}
+
+void EngineClient::chooseTable(const QVariantMap &source, const QString &table)
+{
+    AppSettings settings;
+    QJsonObject tables = QJsonDocument::fromJson(settings.diskTables().toUtf8()).object();
+    if (table.isEmpty())
+        tables.remove(tableKey(source));
+    else
+        tables.insert(tableKey(source), table);
+    settings.setDiskTables(QString::fromUtf8(QJsonDocument(tables).toJson(QJsonDocument::Compact)));
+    AppLog::write(table.isEmpty() ? QStringLiteral("Partition table type: back to TestDisk's for %1")
+                                       .arg(source.value(QStringLiteral("path")).toString())
+                                 : QStringLiteral("Partition table type: %1 chosen for %2")
+                                       .arg(table, source.value(QStringLiteral("path")).toString()));
+}
+
+QVariantMap EngineClient::withTable(const QVariantMap &params) const
+{
+    if (params.contains(QStringLiteral("table")))
+        return params;
+    const QString table = chosenTable(listedSource(params.value(QStringLiteral("path")).toString()));
+    if (table.isEmpty())
+        return params;
+    QVariantMap with = params;
+    with.insert(QStringLiteral("table"), table);
+    return with;
 }
 
 void EngineClient::call(const QString &method, const QVariantMap &params, const QJSValue &callback)
@@ -228,7 +294,8 @@ void EngineClient::call(const QString &method, const QVariantMap &params, const 
                     {QStringLiteral("message"), m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem}});
         return;
     }
-    m_engine->request(method, QJsonObject::fromVariantMap(params), [answer](const QJsonObject &reply) {
+    const QVariantMap sent = method == QLatin1String("trim_check") ? withTable(params) : params;
+    m_engine->request(method, QJsonObject::fromVariantMap(sent), [answer](const QJsonObject &reply) {
         answer(reply.value(QStringLiteral("result")).toObject().toVariantMap(),
                reply.value(QStringLiteral("error")).toObject().toVariantMap());
     });
@@ -312,7 +379,7 @@ bool EngineClient::jobRunning() const
 
 int EngineClient::startDeepScan(const QVariantMap &params)
 {
-    return startJob(QStringLiteral("deep_scan"), QStringLiteral("deep-scan"), params);
+    return startJob(QStringLiteral("deep_scan"), QStringLiteral("deep-scan"), withTable(params));
 }
 
 int EngineClient::saveFound(const QVariantMap &params, bool preview)

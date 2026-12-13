@@ -18,14 +18,22 @@
 #include "hdaccess.h"
 #include "fnctdsk.h"
 #include "partauto.h"
+#include "autoset.h"
 #include "hidden.h"
 #include "intrf.h"
+#include "log.h"
 #include "cJSON.h"
 #include "platform.h"
 #include "protocol.h"
 #include "sources.h"
 
 extern const arch_fnct_t arch_none;
+extern const arch_fnct_t arch_i386;
+extern const arch_fnct_t arch_gpt;
+extern const arch_fnct_t arch_humax;
+extern const arch_fnct_t arch_mac;
+extern const arch_fnct_t arch_sun;
+extern const arch_fnct_t arch_xbox;
 
 static const int read_only_mode = TESTDISK_O_RDONLY | TESTDISK_O_READAHEAD_8K;
 
@@ -88,20 +96,54 @@ static void sb_printf(strbuf_t *sb, const char *fmt, ...)
 
 /* ---- partition tables and filesystems ------------------------------------------------- */
 
+/* TestDisk's partition table types, in its own menu's order (chgarchn.c). */
+static const struct { const char *id; const arch_fnct_t *arch; } tables[] = {
+  { "intel", &arch_i386 }, { "gpt", &arch_gpt }, { "humax", &arch_humax }, { "mac", &arch_mac },
+  { "none", &arch_none }, { "sun", &arch_sun }, { "xbox", &arch_xbox }, { NULL, NULL }
+};
+
 static const char *table_id(const arch_fnct_t *arch)
 {
-  static const struct { const char *option, *id; } ids[] = {
-    { "partition_i386", "intel" }, { "partition_gpt", "gpt" }, { "partition_none", "none" },
-    { "partition_mac", "mac" }, { "partition_sun", "sun" }, { "partition_xbox", "xbox" },
-    { "partition_humax", "humax" }, { NULL, NULL }
-  };
   unsigned int i;
-  if(arch == NULL || arch->part_name_option == NULL)
-    return "unknown";
-  for(i = 0; ids[i].option != NULL; i++)
-    if(strcmp(arch->part_name_option, ids[i].option) == 0)
-      return ids[i].id;
+  for(i = 0; tables[i].id != NULL; i++)
+    if(arch == tables[i].arch)
+      return tables[i].id;
   return "unknown";
+}
+
+static const arch_fnct_t *table_arch(const char *id)
+{
+  unsigned int i;
+  for(i = 0; id != NULL && tables[i].id != NULL; i++)
+    if(strcmp(id, tables[i].id) == 0)
+      return tables[i].arch;
+  return NULL;
+}
+
+int sources_table_param(const cJSON *params, const char **table, const char **error)
+{
+  const cJSON *item = cJSON_GetObjectItemCaseSensitive(params, "table");
+  *table = NULL;
+  if(item == NULL || cJSON_IsNull(item))
+    return 0;
+  if(!cJSON_IsString(item) || table_arch(item->valuestring) == NULL)
+  {
+    *error = "table must be intel, gpt, humax, mac, none, sun or xbox.";
+    return -1;
+  }
+  *table = item->valuestring;
+  return 0;
+}
+
+void sources_use_table(disk_t *disk, const char *table)
+{
+  const arch_fnct_t *arch = table_arch(table);
+  if(arch == NULL)
+    return;
+  disk->arch = arch;
+  autoset_unit(disk);
+  hd_update_geometry(disk, 0);
+  log_info("Partition table type (chosen): %s\n", arch->part_name);
 }
 
 static const char *status_id(status_type_t status)
@@ -162,7 +204,8 @@ static cJSON *partition_object(disk_t *disk, const partition_t *partition, int *
   const uint64_t sector = disk->sector_size;
   char key[64];
   fs_key(fs_name, key, sizeof(key));
-  cJSON_AddNumberToObject(p, "index", partition->order);
+  /* 0 for a partition with no number in the table: the whole drive, when it has none. */
+  cJSON_AddNumberToObject(p, "index", partition->order == NO_ORDER ? 0 : partition->order);
   cJSON_AddStringToObject(p, "status", status_id(partition->status));
   cJSON_AddNumberToObject(p, "start", (double)(partition->part_offset / sector));
   cJSON_AddNumberToObject(p, "end", (double)((partition->part_offset + partition->part_size) / sector) - 1);
@@ -198,12 +241,19 @@ static void add_drive_fields(cJSON *obj, disk_t *disk, const device_extra_t *ext
   cJSON_AddBoolToObject(obj, "image", strcmp(extra->bus, "image") == 0);
 }
 
-static void add_table(cJSON *obj, disk_t *disk)
+/* The type in use; whether TestDisk found a table, and which; whether the person chose
+   the type in use. */
+static void add_table(cJSON *obj, disk_t *disk, int chosen)
 {
   cJSON *table = cJSON_AddObjectToObject(obj, "table");
   cJSON_AddStringToObject(table, "type", table_id(disk->arch));
   add_text(table, "name", disk->arch != NULL ? disk->arch->part_name : NULL);
   cJSON_AddBoolToObject(table, "detected", disk->arch_autodetected != NULL);
+  if(disk->arch_autodetected != NULL)
+    cJSON_AddStringToObject(table, "detected_type", table_id(disk->arch_autodetected));
+  else
+    cJSON_AddNullToObject(table, "detected_type");
+  cJSON_AddBoolToObject(table, "chosen", chosen);
 }
 
 cJSON *sources_list(void)
@@ -222,7 +272,7 @@ cJSON *sources_list(void)
     platform_device_extra(disk->device, &extra);
     autodetect_arch(disk, NULL);
     add_drive_fields(obj, disk, &extra);
-    add_table(obj, disk);
+    add_table(obj, disk, 0);
     cJSON_AddItemToArray(extra.volume ? volumes : drives, obj);
   }
   delete_list_disk(list_disk);
@@ -271,7 +321,7 @@ static void add_warnings(cJSON *warnings, disk_t *disk, const device_extra_t *ex
 }
 
 static void add_report(cJSON *obj, disk_t *disk, const device_extra_t *extra, const list_part_t *list_part,
-    int hidden)
+    int hidden, int chosen)
 {
   strbuf_t sb = { NULL, 0, 0 };
   const list_part_t *element;
@@ -292,9 +342,14 @@ static void add_report(cJSON *obj, disk_t *disk, const device_extra_t *extra, co
     sb_printf(&sb, "Hidden sectors: size %llu, user max %llu, native max %llu, DCO %llu\n",
         (unsigned long long)(disk->disk_size / disk->sector_size), (unsigned long long)disk->user_max,
         (unsigned long long)disk->native_max, (unsigned long long)disk->dco);
-  sb_printf(&sb, "Partition table type (%s): %s\n",
-      disk->arch_autodetected != NULL ? "auto" : "guessed",
-      disk->arch != NULL ? disk->arch->part_name : "unknown");
+  if(chosen)
+    sb_printf(&sb, "Partition table type (chosen): %s, detected: %s\n",
+        disk->arch != NULL ? disk->arch->part_name : "unknown",
+        disk->arch_autodetected != NULL ? disk->arch_autodetected->part_name : "none found");
+  else
+    sb_printf(&sb, "Partition table type (%s): %s\n",
+        disk->arch_autodetected != NULL ? "auto" : "guessed",
+        disk->arch != NULL ? disk->arch->part_name : "unknown");
   sb_printf(&sb, "\n     Partition               Start        End    Size in sectors\n");
   for(element = list_part; element != NULL; element = element->next)
     sb_printf(&sb, "%s\n", aff_part_aux(AFF_PART_ORDER | AFF_PART_STATUS, disk, element->part));
@@ -305,7 +360,7 @@ static void add_report(cJSON *obj, disk_t *disk, const device_extra_t *extra, co
   free(sb.text);
 }
 
-cJSON *sources_open(const char *path, const char **error)
+cJSON *sources_open(const char *path, const char *table, const char **error)
 {
   disk_t *disk = file_test_availability(path, 0, read_only_mode);
   cJSON *result;
@@ -324,6 +379,7 @@ cJSON *sources_open(const char *path, const char **error)
   }
   hd_update_geometry(disk, 0);
   autodetect_arch(disk, NULL);
+  sources_use_table(disk, table);
   platform_device_extra(disk->device, &extra);
   hidden = is_hpa_or_dco(disk);
   result = cJSON_CreateObject();
@@ -344,7 +400,7 @@ cJSON *sources_open(const char *path, const char **error)
     cJSON_AddNumberToObject(hpa, "native_max", (double)disk->native_max);
     cJSON_AddNumberToObject(hpa, "dco_max", (double)disk->dco);
   }
-  add_table(result, disk);
+  add_table(result, disk, table != NULL);
   list_part = disk->arch->read_part(disk, 0, 0);
   partitions = cJSON_AddArrayToObject(result, "partitions");
   for(element = list_part; element != NULL; element = element->next)
@@ -355,7 +411,7 @@ cJSON *sources_open(const char *path, const char **error)
   }
   warnings = cJSON_AddArrayToObject(result, "warnings");
   add_warnings(warnings, disk, &extra, bitlocker, hidden);
-  add_report(result, disk, &extra, list_part, hidden);
+  add_report(result, disk, &extra, list_part, hidden, table != NULL);
   part_free_list(list_part);
   disk->clean(disk);
   return result;

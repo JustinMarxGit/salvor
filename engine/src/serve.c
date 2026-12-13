@@ -103,6 +103,7 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
   else if(strcmp(method, "open_source") == 0)
   {
     const char *path = string_param(params, "path");
+    const char *table = NULL;
     const char *error = NULL;
     cJSON *result;
     if(path == NULL || path[0] == '\0')
@@ -110,7 +111,12 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
       proto_error(p, id, "bad_params", "open_source needs a path.");
       return;
     }
-    result = sources_open(path, &error);
+    if(sources_table_param(params, &table, &error) < 0)
+    {
+      proto_error(p, id, "bad_params", error);
+      return;
+    }
+    result = sources_open(path, table, &error);
     if(result != NULL)
       proto_reply(p, id, result);
     else
@@ -121,7 +127,14 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
   else if(strcmp(method, "trim_check") == 0)
   {
     const char *error = NULL;
-    cJSON *result = params != NULL ? trim_check(params, &error) : NULL;
+    const char *table;
+    cJSON *result;
+    if(params != NULL && sources_table_param(params, &table, &error) < 0)
+    {
+      proto_error(p, id, "bad_params", error);
+      return;
+    }
+    result = params != NULL ? trim_check(params, &error) : NULL;
     if(result != NULL)
       proto_reply(p, id, result);
     else

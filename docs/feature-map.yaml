@@ -130,14 +130,18 @@ features:
   title: Change partition table type
   place: Overview → Partition table → Change…
   milestone: M2
-  status: planned
-  terms: [Intel, EFI GPT, Humax, Mac, None, Sun, XBox]
+  status: in-progress
+  engine: open_source, deep_scan, trim_check (table)
+  test: tests/engine/test_protocol.py
+  terms: [Intel, EFI GPT, Humax, Mac, None, Sun, XBox, MBR, table type, wrong partition table]
   up: [cmd:ask_type, cmd:partition_i386, cmd:partition_gpt, cmd:partition_humax,
        cmd:partition_mac, cmd:partition_none, cmd:partition_sun, cmd:partition_xbox,
        manual:testdisk:disk:table-type-list]
   note: >-
     Per disk, used by every tab. Warns against None the way TestDisk does. Needed by
-    Deep scan's partition list, hence M2.
+    Deep scan's partition list, hence M2. Remembered by the drive's model, serial number
+    and size, or an image's path (EngineClient::chosenTable); tests/app/tst_jobs.cpp
+    checks a scan uses it.
 
 - id: overview.warn-137gb
   title: 137 GB limit warning

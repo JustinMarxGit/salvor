@@ -237,6 +237,11 @@ ApplicationWindow {
             window.opening = false
             if (result.source.image)
                 AppSettings.addRecentImage(path)
+            // Screenshot aid: SALVOR_DEV_PANEL=table:<type> shows Change… with a type picked.
+            if (Desktop.devOption("panel").startsWith("table:") && !tableDialog.visible) {
+                tableDialog.show(result)
+                tableDialog.picked = Desktop.devOption("panel").slice("table:".length)
+            }
             const count = result.partitions.length
             activityDrawer.note(qsTr("Read %1: %2, %3, %4")
                 .arg(Theme.sourceName(result.source)).arg(Theme.bytes(result.source.size))
@@ -503,6 +508,7 @@ ApplicationWindow {
                 onCopied: toast.show(qsTr("Drive report copied"))
                 onRetry: window.openSource(window.currentPath)
                 onIdentify: paths => identifyDialog.show(paths)
+                onChangeTable: if (window.result !== null) tableDialog.show(window.result)
             }
         }
     }
@@ -524,6 +530,11 @@ ApplicationWindow {
 
     SettingsDialog { id: settingsDialog }
     IdentifyDialog { id: identifyDialog }
+    // Read the drive again, the way just chosen.
+    TableTypeDialog {
+        id: tableDialog
+        onChosen: window.openSource(window.currentPath)
+    }
     ActivityDrawer {
         id: activityDrawer
         onShowJob: path => window.showJob(path)

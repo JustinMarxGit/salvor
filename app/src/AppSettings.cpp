@@ -153,6 +153,16 @@ void AppSettings::setScanNotes(const QString &json)
     set(QStringLiteral("Searches/scans"), json);
 }
 
+QString AppSettings::diskTables() const
+{
+    return m_settings->value(QStringLiteral("Disks/tables")).toString();
+}
+
+void AppSettings::setDiskTables(const QString &json)
+{
+    set(QStringLiteral("Disks/tables"), json);
+}
+
 void AppSettings::setTheme(const QString &theme)
 {
     if (kThemes.contains(theme))

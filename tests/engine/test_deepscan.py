@@ -287,6 +287,8 @@ class DeepScanTests(unittest.TestCase):
             {"path": self.small, "destination": self.out, "map_cells": 1.5},
             {"path": self.small, "destination": self.out, "map_cells": "16"},
             {"path": self.small, "destination": self.out, "save": "keep"},
+            {"path": self.small, "destination": self.out, "table": "mbr"},
+            {"path": self.small, "destination": self.out, "table": 0},
         ]
         for params in cases:
             with self.subTest(params=params):
@@ -1013,6 +1015,53 @@ class TrimCheckTests(unittest.TestCase):
         missing = self.engine.call("trim_check", path=os.path.join(self.dir, "missing.img"),
                                    partition={"start": 0, "size": MIB})
         self.assertEqual(missing["error"]["code"], "open_failed", missing)
+        bad_table = self.engine.call("trim_check", path=os.path.join(self.dir, "missing.img"),
+                                     partition={"start": 0, "size": MIB}, table="dos")
+        self.assertEqual(bad_table["error"]["code"], "bad_params", bad_table)
+
+
+class TableTypeTests(unittest.TestCase):
+    """A table type chosen for the drive (Overview → Change…) is the one a scan and the
+    TRIM check read partitions by, so they match the partitions the app listed."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-table-")
+        cls.image = os.path.join(cls.dir, "mbr.img")
+        cls.data = png(21, 13, 4)
+        mbr_image(cls.image, 48 * MIB, 8 * MIB, 32 * MIB, [cls.data])
+        cls.partition = {"start": 8 * MIB // 512, "size": 32 * MIB}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+        self.engine = Engine()
+
+    def tearDown(self):
+        self.engine.close()
+
+    def scan(self, **params):
+        reply = self.engine.call("deep_scan", path=self.image, destination=self.out, **params)
+        self.assertIn("result", reply, reply)
+        return self.engine.until_finished(reply["result"]["job"])
+
+    def test_the_partition_is_found_with_the_detected_type(self):
+        finished = self.scan(partition=self.partition, table="intel")
+        self.assertEqual(finished["result"], "completed", finished)
+        self.assertEqual(list(recovered_in(self.out, finished).values()), [hashlib.sha256(self.data).hexdigest()])
+
+    def test_with_no_table_the_partition_isnt_there(self):
+        finished = self.scan(partition=self.partition, table="none")
+        self.assertEqual(finished["result"], "failed", finished)
+        self.assertIn("isn't on the drive", finished["message"])
+        reply = self.engine.call("trim_check", path=self.image, partition=self.partition, table="none")
+        self.assertEqual(reply["error"]["code"], "open_failed", reply)
+        # The whole drive, which is what None makes of it, still scans.
+        whole = self.scan(partition={"start": 0, "size": 48 * MIB}, table="none")
+        self.assertEqual(whole["result"], "completed", whole)
 
 
 if __name__ == "__main__":

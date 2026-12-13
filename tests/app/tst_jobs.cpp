@@ -2,7 +2,9 @@
 // The app's side of a deep scan: EngineClient starts the real salvor-engine, runs a
 // scan of an image made here, follows its progress and its end, refuses what the engine
 // refuses, and stops a scan that hasn't been numbered yet. A scan that lists what it
-// finds, and the files then saved from that list.
+// finds, and the files then saved from that list. A partition table type chosen for a
+// drive, used when it's opened and scanned.
+#include "AppSettings.h"
 #include "EngineClient.h"
 
 #include <QBuffer>
@@ -46,6 +48,22 @@ bool makeImage(const QString &path, qint64 size, const QList<QByteArray> &files)
             return false;
     }
     return true;
+}
+
+// An MBR with one Linux partition from 4 MiB, 8 MiB long, and a file 1 MiB into it.
+bool makeMbrImage(const QString &path, const QByteArray &data)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || !file.resize(16 * MiB))
+        return false;
+    // Status, CHS start, type, CHS end, first sector, sectors (little-endian).
+    QByteArray entry("\x00\xfe\xff\xff\x83\xfe\xff\xff", 8);
+    for (const quint32 value : {quint32(4 * MiB / 512), quint32(8 * MiB / 512)}) {
+        for (int i = 0; i < 4; ++i)
+            entry.append(char((value >> (8 * i)) & 0xff));
+    }
+    return file.seek(446) && file.write(entry) == 16 && file.seek(510) && file.write("\x55\xaa", 2) == 2
+        && file.seek(5 * MiB) && file.write(data) == data.size();
 }
 
 QByteArray contents(const QString &path)
@@ -304,6 +322,85 @@ private slots:
         }
         client.stopJob(client.jobs().first().toMap().value(QStringLiteral("id")).toInt());
         QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000);
+    }
+
+    // What a choice is remembered by: an image's path; a drive's model, serial number
+    // and size, or its path and size without a serial number.
+    void tableChoicesAreKeptByDrive()
+    {
+        const QString image = m_dir.filePath(QStringLiteral("x.img"));
+        QCOMPARE(EngineClient::tableKey({{QStringLiteral("path"), image}, {QStringLiteral("image"), true}}),
+                 QStringLiteral("image\t") + QFileInfo(image).absoluteFilePath());
+        const QVariantMap drive{{QStringLiteral("path"), QStringLiteral("/dev/sdb")},
+                                {QStringLiteral("model"), QStringLiteral("SanDisk Ultra")},
+                                {QStringLiteral("serial"), QStringLiteral("4C53")},
+                                {QStringLiteral("size"), 64021856256.0},
+                                {QStringLiteral("image"), false}};
+        QCOMPARE(EngineClient::tableKey(drive), QStringLiteral("drive\tSanDisk Ultra\t4C53\t64021856256"));
+        QVariantMap moved = drive;
+        moved.insert(QStringLiteral("path"), QStringLiteral("/dev/sdc"));
+        QCOMPARE(EngineClient::tableKey(moved), EngineClient::tableKey(drive));
+        QVariantMap noSerial = drive;
+        noSerial.remove(QStringLiteral("serial"));
+        QCOMPARE(EngineClient::tableKey(noSerial), QStringLiteral("drive\t/dev/sdb\t64021856256"));
+    }
+
+    // Overview → Change…: the type chosen is the one the drive is opened and scanned
+    // with, until it's set back.
+    void aChosenTableTypeIsUsed()
+    {
+        AppSettings().setDiskTables({});
+        const QString image = m_dir.filePath(QStringLiteral("mbr.img"));
+        QVERIFY(makeMbrImage(image, png(7)));
+        const QVariantMap source{{QStringLiteral("path"), image}, {QStringLiteral("image"), true}};
+        const QVariantMap partition{{QStringLiteral("start"), 4 * MiB / 512}, {QStringLiteral("size"), 8 * MiB}};
+
+        EngineClient client;
+        QTRY_COMPARE_WITH_TIMEOUT(client.state(), EngineClient::Ready, 20000);
+        QSignalSpy opened(&client, &EngineClient::sourceOpened);
+        QSignalSpy ended(&client, &EngineClient::jobEnded);
+        const auto open = [&]() {
+            opened.clear();
+            client.openSource(image);
+            [&]() { QTRY_COMPARE_WITH_TIMEOUT(opened.size(), 1, 20000); }();
+            return opened.first().at(1).toMap();
+        };
+        const auto scanEnds = [&](const QVariantMap &extra) {
+            ended.clear();
+            QVariantMap params = scan(image, newFolder(QStringLiteral("table-") + QString::number(QDateTime::currentMSecsSinceEpoch())));
+            params.insert(QStringLiteral("partition"), partition);
+            params.insert(extra);
+            client.startDeepScan(params);
+            [&]() { QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000); }();
+            const QVariantMap job = ended.first().first().toMap();
+            client.forgetJob(job.value(QStringLiteral("id")).toInt());
+            return job.value(QStringLiteral("finished")).toMap().value(QStringLiteral("result")).toString();
+        };
+
+        QVariantMap result = open();
+        QVariantMap table = result.value(QStringLiteral("table")).toMap();
+        QCOMPARE(table.value(QStringLiteral("type")).toString(), QStringLiteral("intel"));
+        QCOMPARE(table.value(QStringLiteral("chosen")).toBool(), false);
+        QCOMPARE(result.value(QStringLiteral("partitions")).toList().size(), 1);
+        QCOMPARE(scanEnds({}), QStringLiteral("completed"));
+
+        client.chooseTable(source, QStringLiteral("none"));
+        QCOMPARE(client.chosenTable(source), QStringLiteral("none"));
+        result = open();
+        table = result.value(QStringLiteral("table")).toMap();
+        QCOMPARE(table.value(QStringLiteral("type")).toString(), QStringLiteral("none"));
+        QCOMPARE(table.value(QStringLiteral("chosen")).toBool(), true);
+        QCOMPARE(table.value(QStringLiteral("detected_type")).toString(), QStringLiteral("intel"));
+        // Read with no table, the partition isn't there for a scan either...
+        QCOMPARE(scanEnds({}), QStringLiteral("failed"));
+        // ...unless the request says otherwise: null is TestDisk's own.
+        QCOMPARE(scanEnds({{QStringLiteral("table"), QVariant::fromValue(nullptr)}}), QStringLiteral("completed"));
+
+        client.chooseTable(source, {});
+        QCOMPARE(client.chosenTable(source), QString());
+        table = open().value(QStringLiteral("table")).toMap();
+        QCOMPARE(table.value(QStringLiteral("type")).toString(), QStringLiteral("intel"));
+        QCOMPARE(table.value(QStringLiteral("chosen")).toBool(), false);
     }
 };
 
