@@ -7,8 +7,9 @@ import Salvor
 Rectangle {
     id: status
     signal grantAdmin()
-    // A running job was clicked: show its drive (a scan) or its folder (saving).
-    signal showJob(string path)
+    // A running job was clicked: show its drive's tab (a scan, or the Files tab's jobs) or
+    // its folder (saving).
+    signal showJob(string path, string tab)
     implicitHeight: 30
     color: Theme.panel
 
@@ -54,8 +55,8 @@ Rectangle {
             Accessible.role: Accessible.Button
             Accessible.name: scanText.text
             onClicked: {
-                if (status.runningJob.kind === "deep-scan")
-                    status.showJob(status.runningJob.path)
+                if (status.runningJob.kind === "deep-scan" || Theme.isFilesJob(status.runningJob))
+                    status.showJob(status.runningJob.path, status.runningJob.kind === "deep-scan" ? "deep-scan" : "files")
                 else
                     Desktop.openFolder(status.runningJob.params.destination)
             }
@@ -78,6 +79,8 @@ Rectangle {
                         const p = job.progress || {}
                         const percent = p.total > 0 ? Math.floor(p.done / p.total * 100) + "%" : "…"
                         const name = Desktop.fileName(job.path) || job.path
+                        if (Theme.isFilesJob(job))
+                            return Theme.filesJobTitle(job) + " · " + Theme.filesJobProgress(job)
                         if (job.kind !== "deep-scan")
                             return job.state === "stopping" ? qsTr("Stopping saving")
                                 : qsTr("Saving %1 files · %2").arg((job.params.files || []).length).arg(percent)

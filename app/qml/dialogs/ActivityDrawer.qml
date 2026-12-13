@@ -8,8 +8,8 @@ import Salvor
 
 Drawer {
     id: drawer
-    // A scan's Show was pressed: go to its drive's Deep scan tab.
-    signal showJob(string path)
+    // A job's Show was pressed: go to its drive's tab (Deep scan, or Files).
+    signal showJob(string path, string tab)
     readonly property var running: Engine.jobs.filter(job => job.state !== "finished" && job.kind !== "preview")
     function note(text) {
         const now = new Date()
@@ -141,7 +141,8 @@ Drawer {
                             glow: false
                         }
                         Text {
-                            text: job.modelData.kind === "deep-scan"
+                            text: Theme.isFilesJob(job.modelData) ? Theme.filesJobTitle(job.modelData)
+                                : job.modelData.kind === "deep-scan"
                                 ? qsTr("Deep scan · %1").arg(Desktop.fileName(job.modelData.path) || job.modelData.path)
                                 : qsTr("Saving %1 files · %2").arg((job.modelData.params.files || []).length)
                                       .arg(Desktop.fileName(job.modelData.params.destination) || job.modelData.params.destination)
@@ -155,6 +156,8 @@ Drawer {
                         Layout.fillWidth: true
                         text: {
                             const p = job.progress
+                            if (Theme.isFilesJob(job.modelData))
+                                return Theme.filesJobProgress(job.modelData)
                             if (job.modelData.state === "stopping")
                                 return qsTr("Stopping…")
                             if (!(p.total > 0))
@@ -183,10 +186,10 @@ Drawer {
                         Layout.topMargin: 4
                         spacing: 8
                         SButton {
-                            text: job.modelData.kind === "deep-scan" ? qsTr("Show") : qsTr("Open folder")
+                            text: job.modelData.kind === "deep-scan" || Theme.isFilesJob(job.modelData) ? qsTr("Show") : qsTr("Open folder")
                             onClicked: {
-                                if (job.modelData.kind === "deep-scan") {
-                                    drawer.showJob(job.modelData.path)
+                                if (job.modelData.kind === "deep-scan" || Theme.isFilesJob(job.modelData)) {
+                                    drawer.showJob(job.modelData.path, job.modelData.kind === "deep-scan" ? "deep-scan" : "files")
                                     drawer.close()
                                 } else {
                                     Desktop.openFolder(job.modelData.params.destination)

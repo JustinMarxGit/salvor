@@ -337,19 +337,24 @@ features:
   title: Browse files and folders
   place: Files
   milestone: M3
-  status: planned
+  status: in-progress
+  engine: list_dir
+  test: tests/engine/test_files.py
   terms: [List, list files, directory]
   up: [menu:adv.c:menuAdv:l, menu:fat1x.c:menu_fat1x:L, menu:fat32.c:menu_fat32:L,
        menu:tntfs.c:menu_ntfs:L, cmd:list, manual:testdisk:file-browser:navigate]
   note: >-
-    FAT12/16/32, exFAT, NTFS, ext2/3/4. ext on Windows only if libext2fs builds with
-    mingw (plan). Other filesystems: says why and points to Deep scan.
+    FAT12/16/32, exFAT, NTFS, ext2/3/4. On Windows only FAT and exFAT so far: NTFS and
+    ext wait for libntfs and libext2fs in the Windows build (plan, "Waiting for Justin").
+    Other filesystems: says why and points to Deep scan.
 
 - id: files.deleted
   title: Show deleted files and NTFS data streams
   place: Files → Show deleted
   milestone: M3
-  status: planned
+  status: in-progress
+  engine: list_dir (deleted, streams)
+  test: tests/engine/test_files.py
   terms: [Undelete, h, deleted files, Alternate Data Stream, ADS]
   up: [menu:adv.c:menuAdv:u, cmd:undelete, manual:testdisk:file-browser:show-deleted]
   note: >-
@@ -360,7 +365,10 @@ features:
   title: Find deleted NTFS files
   place: Files → Deleted NTFS files
   milestone: M3
-  status: planned
+  status: in-progress
+  engine: ntfs_deleted; copy_files (undelete)
+  test: tests/engine/test_files.py
+  platforms: [linux]
   terms: [Undelete, NTFS, deleted, filter, minimum size]
   up: [menu:adv.c:menuAdv:u, cmd:undelete, cmd:allundelete,
        manual:testdisk:ntfs-undelete:name-filter, manual:testdisk:ntfs-undelete:min-size,
@@ -374,7 +382,9 @@ features:
   title: Select files
   place: Files → selection
   milestone: M3
-  status: planned
+  status: in-progress
+  engine: copy_files (items)
+  test: tests/app/tst_filebrowser.cpp
   terms: [':', a, select all, F, filter, mark]
   up: [manual:testdisk:file-browser:select, manual:testdisk:file-browser:select-all,
        manual:testdisk:file-browser:mark-matching]
@@ -384,7 +394,9 @@ features:
   title: Find a file by name
   place: Files → Find
   milestone: M3
-  status: planned
+  status: in-progress
+  engine: list_dir
+  test: tests/app/tst_filebrowser.cpp
   terms: [/, f, n, N, find next, find previous]
   up: [manual:testdisk:file-browser:find]
 
@@ -392,7 +404,9 @@ features:
   title: Copy files out
   place: Files → Copy to…
   milestone: M3
-  status: planned
+  status: in-progress
+  engine: copy_files
+  test: tests/engine/test_files.py
   terms: [c, C, copy, copy selected, recover files]
   up: [manual:testdisk:file-browser:copy, manual:testdisk:file-browser:copy-selected,
        cmd:filecopy]
@@ -404,7 +418,9 @@ features:
   title: Save a list of every file
   place: Files → Save file list…
   milestone: M3
-  status: planned
+  status: in-progress
+  engine: save_file_list
+  test: tests/engine/test_files.py
   terms: [recursive, full path, file list]
   up: [cmd:recursive, cmd:fullpathname]
   note: Upstream /cmd lists a whole partition recursively, optionally with full paths (dirpart.c).
@@ -413,7 +429,10 @@ features:
   title: Show NTFS system files
   place: Files → View → System files
   milestone: M3
-  status: planned
+  status: in-progress
+  engine: list_dir (system)
+  test: tests/engine/test_files.py
+  platforms: [linux]
   expert: true
   terms: [$MFT, metadata files]
   up: [manual:testdisk:file-browser:system-files]
@@ -423,7 +442,9 @@ features:
   title: Treat as another filesystem
   place: Files and Repair → Treat as…
   milestone: M3
-  status: planned
+  status: in-progress
+  engine: list_dir, copy_files, ntfs_deleted, save_file_list (treat_as)
+  test: tests/engine/test_files.py
   terms: [Type, change type, not saved on disk]
   up: [menu:adv.c:menuAdv:t, cmd:type]
   note: Temporary. Affects listing and repair only, never written ("not saved on disk").

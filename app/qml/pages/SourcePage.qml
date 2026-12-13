@@ -264,6 +264,18 @@ Rectangle {
                 onIdentify: paths => page.identify(paths)
             }
 
+            FilesTab {
+                Layout.fillWidth: true
+                visible: page.tab === "files" && page.result !== null
+                path: page.path
+                result: page.result
+                selectedIndex: page.selectedIndex
+                highlight: page.highlight
+                onSelect: index => page.selectedIndex = index
+                onOpenTab: tab => page.tabChosen(tab)
+                onReopen: page.retry()
+            }
+
             DiskToolsTab {
                 Layout.fillWidth: true
                 visible: page.tab === "disk-tools"
@@ -273,7 +285,7 @@ Rectangle {
 
             ComingTab {
                 Layout.fillWidth: true
-                visible: page.tab !== "overview" && page.tab !== "deep-scan" && page.tab !== "disk-tools"
+                visible: ["overview", "files", "deep-scan", "disk-tools"].indexOf(page.tab) < 0
                 tab: Theme.tab(page.tab)
                 highlight: page.highlight
             }

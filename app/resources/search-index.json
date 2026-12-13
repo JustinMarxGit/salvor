@@ -474,7 +474,7 @@
    "title": "Browse files and folders",
    "place": "Files",
    "milestone": "M3",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -492,7 +492,7 @@
    "title": "Show deleted files and NTFS data streams",
    "place": "Files → Show deleted",
    "milestone": "M3",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -512,12 +512,11 @@
    "title": "Find deleted NTFS files",
    "place": "Files → Deleted NTFS files",
    "milestone": "M3",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
-    "linux",
-    "windows"
+    "linux"
    ],
    "terms": [
     "Undelete",
@@ -532,7 +531,7 @@
    "title": "Select files",
    "place": "Files → selection",
    "milestone": "M3",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -553,7 +552,7 @@
    "title": "Find a file by name",
    "place": "Files → Find",
    "milestone": "M3",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -574,7 +573,7 @@
    "title": "Copy files out",
    "place": "Files → Copy to…",
    "milestone": "M3",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -594,7 +593,7 @@
    "title": "Save a list of every file",
    "place": "Files → Save file list…",
    "milestone": "M3",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -612,12 +611,11 @@
    "title": "Show NTFS system files",
    "place": "Files → View → System files",
    "milestone": "M3",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": true,
    "platforms": [
-    "linux",
-    "windows"
+    "linux"
    ],
    "terms": [
     "$MFT",
@@ -629,7 +627,7 @@
    "title": "Treat as another filesystem",
    "place": "Files and Repair → Treat as…",
    "milestone": "M3",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [

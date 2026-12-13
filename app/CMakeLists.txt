@@ -111,6 +111,7 @@ qt_add_qml_module(salvor
     qml/dialogs/ActivityDrawer.qml
     qml/dialogs/IdentifyDialog.qml
     qml/dialogs/TableTypeDialog.qml
+    qml/dialogs/TreatAsDialog.qml
     qml/dialogs/SettingsDialog.qml
     qml/found/FoundFileRow.qml
     qml/found/FoundFilesView.qml
@@ -133,6 +134,7 @@ qt_add_qml_module(salvor
     qml/pages/DeepScanSignatures.qml
     qml/pages/DeepScanTypes.qml
     qml/pages/DiskToolsTab.qml
+    qml/pages/FilesTab.qml
     qml/pages/photorec.mjs
     qml/pages/OverviewTab.qml
     qml/pages/PickSourcePage.qml

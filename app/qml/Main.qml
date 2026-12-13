@@ -269,6 +269,12 @@ ApplicationWindow {
                     activityDrawer.note(qsTr("Couldn't read a found file from %1: %2").arg(name).arg(f.message || f.result || ""))
                 return
             }
+            if (Theme.isFilesJob(job)) {
+                text = Theme.filesJobEnded(job)
+                activityDrawer.note(text)
+                toast.show(text)
+                return
+            }
             if (job.kind === "save") {
                 const asked = (job.params.files || []).length
                 text = f.result === "completed" ? (f.files === 1 ? qsTr("Saved 1 file in %1").arg(f.destination)
@@ -307,7 +313,10 @@ ApplicationWindow {
                 Searches.discard(params.destination)
             const name = Desktop.fileName(path) || path
             activityDrawer.note(kind === "deep-scan" ? qsTr("Deep scan of %1 didn't start: %2").arg(name).arg(message)
-                                                     : qsTr("Files from %1 weren't saved: %2").arg(name).arg(message))
+                                : kind === "copy" ? qsTr("Files from %1 weren't copied: %2").arg(name).arg(message)
+                                : kind === "ntfs-deleted" ? qsTr("Finding deleted files on %1 didn't start: %2").arg(name).arg(message)
+                                : kind === "file-list" ? qsTr("The list of files on %1 wasn't saved: %2").arg(name).arg(message)
+                                : qsTr("Files from %1 weren't saved: %2").arg(name).arg(message))
         }
         function onAdminFailed(message) {
             sources.adminMessage = message
@@ -378,19 +387,19 @@ ApplicationWindow {
         value: Engine.jobRunning
     }
 
-    // A running scan's drive, on its Deep scan tab.
-    function showJob(path) {
+    // A running job's drive, on its tab: Deep scan, or Files.
+    function showJob(path, tab) {
         if (path === window.currentPath && window.view === "source") {
-            window.tab = "deep-scan"
+            window.tab = tab
         } else {
-            window.pendingTab = "deep-scan"
+            window.pendingTab = tab
             window.openSource(path)
         }
     }
 
     footer: StatusBar {
         onGrantAdmin: window.grantAdmin()
-        onShowJob: path => window.showJob(path)
+        onShowJob: (path, tab) => window.showJob(path, tab)
     }
 
     // Closing while a scan runs: the engine stops it (PhotoRec notes where), so ask.
@@ -406,9 +415,14 @@ ApplicationWindow {
         id: quitDialog
         anchors.centerIn: parent
         modal: true
-        // A search, or files being saved.
-        readonly property bool scanning: Engine.jobs.some(j => j.state !== "finished" && j.kind === "deep-scan")
-        title: scanning ? qsTr("A deep scan is running") : qsTr("Salvor is saving files")
+        // A search; files being saved or copied; or a partition being read (deleted NTFS
+        // files, a list of every file).
+        readonly property var kinds: Engine.jobs.filter(j => j.state !== "finished" && j.kind !== "preview").map(j => j.kind)
+        readonly property bool scanning: kinds.indexOf("deep-scan") >= 0
+        readonly property string doing: scanning ? "scan" : kinds.indexOf("save") >= 0 ? "save"
+                                      : kinds.indexOf("copy") >= 0 ? "copy" : "read"
+        title: doing === "scan" ? qsTr("A deep scan is running") : doing === "save" ? qsTr("Salvor is saving files")
+             : doing === "copy" ? qsTr("Salvor is copying files") : qsTr("Salvor is reading a partition")
         padding: 20
         width: Math.min(460, window.width - 40)
         background: Rectangle {
@@ -427,8 +441,10 @@ ApplicationWindow {
             color: Theme.text
         }
         contentItem: Text {
-            text: quitDialog.scanning ? qsTr("Closing Salvor stops it. The files it found so far are kept.")
-                                      : qsTr("Closing Salvor stops it. The files saved so far are kept.")
+            text: quitDialog.doing === "scan" ? qsTr("Closing Salvor stops it. The files it found so far are kept.")
+                : quitDialog.doing === "save" ? qsTr("Closing Salvor stops it. The files saved so far are kept.")
+                : quitDialog.doing === "copy" ? qsTr("Closing Salvor stops it. The files copied so far are kept.")
+                : qsTr("Closing Salvor stops it.")
             font.family: Theme.sans
             font.pixelSize: 14
             color: Theme.text2
@@ -441,7 +457,8 @@ ApplicationWindow {
             spacing: 10
             layoutDirection: Qt.RightToLeft
             SButton {
-                text: quitDialog.scanning ? qsTr("Stop the scan and close") : qsTr("Stop saving and close")
+                text: quitDialog.doing === "scan" ? qsTr("Stop the scan and close") : quitDialog.doing === "save" ? qsTr("Stop saving and close")
+                    : quitDialog.doing === "copy" ? qsTr("Stop copying and close") : qsTr("Stop and close")
                 onClicked: {
                     window.closeAnyway = true
                     quitDialog.close()
@@ -450,7 +467,8 @@ ApplicationWindow {
             }
             SButton {
                 kind: "quiet"
-                text: quitDialog.scanning ? qsTr("Keep scanning") : qsTr("Keep saving")
+                text: quitDialog.doing === "scan" ? qsTr("Keep scanning") : quitDialog.doing === "save" ? qsTr("Keep saving")
+                    : quitDialog.doing === "copy" ? qsTr("Keep copying") : qsTr("Keep going")
                 onClicked: quitDialog.close()
             }
         }
@@ -537,7 +555,7 @@ ApplicationWindow {
     }
     ActivityDrawer {
         id: activityDrawer
-        onShowJob: path => window.showJob(path)
+        onShowJob: (path, tab) => window.showJob(path, tab)
         y: window.header.height
         height: window.height - window.header.height - window.footer.height
     }

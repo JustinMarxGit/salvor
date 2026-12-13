@@ -231,6 +231,60 @@ QtObject {
         return "#" + index
     }
 
+    // ---- the Files tab's jobs: copy, ntfs-deleted and file-list -----------------------------
+    function isFilesJob(job) {
+        return job !== null && job !== undefined && (job.kind === "copy" || job.kind === "ntfs-deleted" || job.kind === "file-list")
+    }
+    function filesJobTitle(job) {
+        const name = Desktop.fileName(job.path) || job.path
+        switch (job.kind) {
+        case "copy": return qsTr("Copying files · %1").arg(name)
+        case "ntfs-deleted": return qsTr("Finding deleted files · %1").arg(name)
+        default: return qsTr("Listing every file · %1").arg(name)
+        }
+    }
+    function filesJobProgress(job) {
+        const p = job.progress || {}
+        if (job.state === "stopping")
+            return qsTr("Stopping…")
+        switch (job.kind) {
+        case "copy":
+            if (p.phase !== "copying")
+                return qsTr("Counting what to copy…")
+            return (p.bytes > 0 ? Math.floor(p.bytes_done / p.bytes * 100) + "%" : "…") + " · "
+                + qsTr("%1 of %2 files").arg(grouped(p.files_done || 0)).arg(grouped(p.files || 0))
+        case "ntfs-deleted":
+            return p.total > 0 ? qsTr("%1% of the file records").arg(Math.floor(p.done / p.total * 100)) : qsTr("Starting…")
+        default:
+            return qsTr("%1 files in %2 folders").arg(grouped(p.files || 0)).arg(grouped(p.folders || 0))
+        }
+    }
+    // What happened, for Activity and the note at the bottom of the window.
+    function filesJobEnded(job) {
+        const f = job.finished || {}
+        const name = Desktop.fileName(job.path) || job.path
+        const why = f.message || f.result || ""
+        switch (job.kind) {
+        case "copy":
+            if (f.result === "completed")
+                return f.copied === 1 ? qsTr("Copied 1 file from %1 to %2").arg(name).arg(f.destination)
+                                      : qsTr("Copied %1 files from %2 to %3").arg(grouped(f.copied || 0)).arg(name).arg(f.destination)
+            if (f.result === "stopped")
+                return qsTr("Copying from %1 stopped: %2 of %3 files copied").arg(name).arg(grouped(f.copied || 0)).arg(grouped(f.files || 0))
+            return qsTr("Copying from %1 ended: %2 of %3 files copied, %4").arg(name).arg(grouped(f.copied || 0)).arg(grouped(f.files || 0)).arg(why)
+        case "ntfs-deleted":
+            if (f.result === "completed")
+                return f.count === 1 ? qsTr("Found 1 deleted file on %1").arg(name) : qsTr("Found %1 deleted files on %2").arg(grouped(f.count || 0)).arg(name)
+            if (f.result === "stopped")
+                return qsTr("Finding deleted files on %1 stopped: %2 found").arg(name).arg(grouped(f.count || 0))
+            return qsTr("Couldn't look for deleted files on %1: %2").arg(name).arg(why)
+        default:
+            if (f.result === "completed" || f.result === "stopped")
+                return qsTr("Listed %1 files from %2 in %3").arg(grouped(f.files || 0)).arg(name).arg(f.file)
+            return qsTr("The list of files on %1 wasn't saved: %2").arg(name).arg(why)
+        }
+    }
+
     // The tabs on a drive's page, in order. "place" is how docs/feature-map.yaml
     // names the tab; "tool" is the TestDisk or PhotoRec name shown beside it.
     readonly property var tabs: [

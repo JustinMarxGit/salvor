@@ -20,6 +20,11 @@ Dialog {
     property bool always: false
     // Bumped to look at the folder again.
     property int look: 0
+    // Another title than "Save N files" (the Files tab's "Copy …"), and choices of its
+    // own above "Save here every time".
+    property string heading: ""
+    property alias options: optionsColumn.data
+    property bool showOptions: optionsColumn.children.length > 0
     signal save(string folder, bool always)
 
     parent: Overlay.overlay
@@ -27,7 +32,7 @@ Dialog {
     modal: true
     padding: 22
     width: Math.min(560, (parent ? parent.width : 600) - 40)
-    title: count === 1 ? qsTr("Save 1 file") : qsTr("Save %1 files").arg(Theme.grouped(count))
+    title: heading.length > 0 ? heading : count === 1 ? qsTr("Save 1 file") : qsTr("Save %1 files").arg(Theme.grouped(count))
 
     readonly property var info: look >= 0 && folder.length > 0 ? Desktop.folderInfo(folder, sourcePath) : null
     readonly property string problem: {
@@ -132,6 +137,13 @@ Dialog {
                 color: dialog.problem.length > 0 ? Theme.text : Theme.text2
                 wrapMode: Text.Wrap
             }
+        }
+        ColumnLayout {
+            id: optionsColumn
+            Layout.fillWidth: true
+            Layout.topMargin: 4
+            visible: dialog.showOptions
+            spacing: 10
         }
         SCheck {
             Layout.topMargin: 4

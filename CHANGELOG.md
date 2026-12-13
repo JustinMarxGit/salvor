@@ -5,6 +5,28 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Files tab: browse a partition and copy files out** (TestDisk's List). Pick a FAT,
+  exFAT, NTFS or ext2/3/4 partition and move through its folders as its filesystem has
+  them, with sizes and dates. Tick files and folders in as many folders as you like, by
+  hand, all at once, or by name (`*.jpg`), and copy them to another drive: their folders
+  are kept unless you say otherwise, nothing is written over, and the copy can be
+  stopped. Find a name in a long folder, order by name, size or date, and use TestDisk's
+  keys (Space, a, /, n, c, C). On Windows, FAT and exFAT for now.
+- **Deleted files in the Files tab.** On FAT, exFAT and ext, Show deleted files lists
+  what the filesystem still remembers, and copies it like any other file. On NTFS, Find
+  deleted files reads the partition's file records (the MFT) for files that were deleted
+  but whose data is still there, with a name filter and a minimum size, and brings them
+  back with TestDisk's NTFS undelete. NTFS's data streams can be shown too, and in Expert
+  mode its own system files.
+- **Treat as…** (Files): read a partition as FAT, exFAT, NTFS or ext whatever its boot
+  sector says, when that's wrong or gone (TestDisk's Type). Nothing is written.
+- **Save file list…** (Files): every file and folder on a partition, with its size, date
+  and whether it was deleted, in a CSV file a spreadsheet opens.
+- **Fix: FAT and exFAT times on Windows** were eight hours off in the engine (TestDisk
+  read the time zone from a variable Windows hadn't set yet).
+- **Fix: an NTFS folder listed only up to a broken entry.** A name in a folder whose
+  file record can't be opened ended TestDisk's listing of that folder there; the rest of
+  the folder is now listed.
 - **Carry on a stopped scan.** When a deep scan stops (you pressed Stop, the folder
   filled up, or Salvor closed), PhotoRec notes where it was, and the Deep scan tab now
   offers to carry on from there with the same settings, right away or the next time you
