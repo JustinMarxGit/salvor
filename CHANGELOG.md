@@ -35,6 +35,13 @@ tags ending in `-test.N` are test builds.
   folder picker (KDE's, GNOME's, or the GTK one on Hyprland). Where a desktop has
   none, Qt's own picker is shown in Salvor's colours, light or dark; before, it mixed
   the desktop's colours with Salvor's, and some of its text was white on white.
+- The Linux AppImage is built with Qt 6.11.3, the current long-term version, instead of
+  6.8.3. Its fallback folder picker had a white bar at the top in dark mode, with the
+  folder names in white. It still runs on the same Linux versions.
+- Windows still says "Unknown publisher" for Salvor's installer and for Salvor itself,
+  because Salvor isn't code-signed yet. On "Windows protected your PC", choose **More
+  info**, then **Run anyway**; when it asks whether to let the app make changes, choose
+  **Yes**.
 
 ## 0.1.0-test.5 (2026-12-12)
 

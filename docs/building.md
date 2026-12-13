@@ -45,7 +45,8 @@ CMake must be 3.25 or newer, and Qt 6.8 or newer: Debian 13 and Ubuntu 25.04 hav
 older releases, run `pip install cmake aqtinstall`, then
 `aqt install-qt linux desktop 6.8.3 linux_gcc_64 --outputdir ~/Qt` and add
 `-DCMAKE_PREFIX_PATH=~/Qt/6.8.3/gcc_64` to the configure command. That is what CI does on
-Ubuntu 22.04, the base of the AppImage.
+Ubuntu 22.04, the base of the AppImage, to check that Qt 6.8 still builds Salvor. The AppImage
+itself is built there with Qt 6.11.3.
 
 Then configure, build and test:
 

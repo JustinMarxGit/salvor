@@ -9,10 +9,11 @@ with menus to memorise and a few hidden keys. Salvor gives every one of their fe
 desktop interface, and it writes nothing to your drive until you press a clearly marked
 **Write** button.
 
-> **Status: early development.** The first test build opens drives and disk images and shows
-> their partitions and any warnings. The recovery tools arrive over the next test builds. If you
-> need to recover data today, use
-> [TestDisk or PhotoRec](https://www.cgsecurity.org/wiki/TestDisk_Download) directly.
+> **Status: early development.** The test builds open drives and disk images, show their
+> partitions and any warnings, and run PhotoRec's deep scan: it lists the files it finds, and
+> you choose, rename and save the ones you want. A guide takes people new to data recovery
+> through it step by step. The other recovery tools arrive over the next test builds; until
+> then, use [TestDisk](https://www.cgsecurity.org/wiki/TestDisk_Download) directly for those.
 
 ## What it will do
 
@@ -51,9 +52,15 @@ by its TestDisk or PhotoRec name.
 
 ## Installing
 
-Not yet. When the first version is out it will be available as a Windows installer, a portable
-Windows zip, a Linux AppImage, and packages for Arch (AUR), Debian, Ubuntu, Fedora and openSUSE.
-Every copy can update itself to the newest release.
+There is no finished version yet. Test builds are on the
+[Releases](https://github.com/JustinMarxGit/salvor/releases) page: a Windows installer, a
+portable Windows zip and a Linux AppImage. Every copy can update itself to the newest release.
+Windows says "Unknown publisher" for them, because Salvor isn't code-signed yet. On "Windows
+protected your PC", choose **More info**, then **Run anyway**; when it asks whether to let the
+app make changes, choose **Yes**.
+
+When the first version is out, there will also be packages for Arch (AUR), Debian, Ubuntu,
+Fedora and openSUSE.
 
 To build from source, see [docs/building.md](docs/building.md).
 

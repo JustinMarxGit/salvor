@@ -44,7 +44,11 @@ jobs:
     timeout-minutes: 45
     env:
       DEBIAN_FRONTEND: noninteractive
-      QT_VERSION: 6.8.3
+      # The AppImage brings its own Qt, so it can be newer than the oldest the app builds
+      # with (6.8, which CI keeps checking). 6.11 is the current long-term one, and its
+      # folder picker takes its colours from Salvor; 6.8's has a white bar in dark mode.
+      # Its Linux build is made on RHEL 9.6, with an older glibc than Ubuntu 22.04's.
+      QT_VERSION: 6.11.3
       # No FUSE in the container: the linuxdeploy AppImages unpack themselves instead.
       APPIMAGE_EXTRACT_AND_RUN: 1
     steps:
