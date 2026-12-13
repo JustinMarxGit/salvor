@@ -193,6 +193,8 @@ ColumnLayout {
         font.family: Theme.sans
         font.pixelSize: 13
         color: Theme.text
+        selectionColor: Theme.accent
+        selectedTextColor: "#FFFFFF"
         leftPadding: 10
         onTextChanged: picker.filter = text
         Accessible.name: qsTr("Find a file type")

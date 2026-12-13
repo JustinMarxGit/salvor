@@ -31,6 +31,10 @@ tags ending in `-test.N` are test builds.
 - The guided recovery has five steps: the "Where to save" step before the search is
   gone, because files are now saved from the list at the end.
 - The Deep scan tab can still save every file as it's found, PhotoRec's way.
+- **The folder picker is readable.** On Linux the AppImage now opens the desktop's own
+  folder picker (KDE's, GNOME's, or the GTK one on Hyprland). Where a desktop has
+  none, Qt's own picker is shown in Salvor's colours, light or dark; before, it mixed
+  the desktop's colours with Salvor's, and some of its text was white on white.
 
 ## 0.1.0-test.5 (2026-12-12)
 

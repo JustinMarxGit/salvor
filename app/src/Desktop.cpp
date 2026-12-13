@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QPalette>
 #include <QStorageInfo>
 
 #include <algorithm>
@@ -89,6 +90,32 @@ void Desktop::openLogFolder() const
 void Desktop::openFolder(const QString &folder) const
 {
     QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+}
+
+void Desktop::shareColours(QObject *palette) const
+{
+    // A QML palette's colour roles, by their names there.
+    static const QList<QPair<const char *, QPalette::ColorRole>> roles{
+        {"window", QPalette::Window},           {"windowText", QPalette::WindowText},
+        {"base", QPalette::Base},               {"alternateBase", QPalette::AlternateBase},
+        {"text", QPalette::Text},               {"button", QPalette::Button},
+        {"buttonText", QPalette::ButtonText},   {"brightText", QPalette::BrightText},
+        {"highlight", QPalette::Highlight},     {"highlightedText", QPalette::HighlightedText},
+        {"placeholderText", QPalette::PlaceholderText},
+        {"toolTipBase", QPalette::ToolTipBase}, {"toolTipText", QPalette::ToolTipText},
+        {"light", QPalette::Light},             {"midlight", QPalette::Midlight},
+        {"mid", QPalette::Mid},                 {"dark", QPalette::Dark},
+        {"shadow", QPalette::Shadow},           {"link", QPalette::Link},
+        {"linkVisited", QPalette::LinkVisited}, {"accent", QPalette::Accent}};
+    if (!palette)
+        return;
+    QPalette shared = QGuiApplication::palette();
+    for (const auto &[name, role] : roles) {
+        const QColor colour = palette->property(name).value<QColor>();
+        if (colour.isValid())
+            shared.setColor(role, colour);
+    }
+    QGuiApplication::setPalette(shared);
 }
 
 QString Desktop::homeFolder() const

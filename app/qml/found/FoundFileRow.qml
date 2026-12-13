@@ -150,6 +150,7 @@ Rectangle {
                     font.pixelSize: 13
                     color: Theme.text
                     selectionColor: Theme.accent
+                    selectedTextColor: "#FFFFFF"
                     leftPadding: 6
                     rightPadding: 6
                     topPadding: 3

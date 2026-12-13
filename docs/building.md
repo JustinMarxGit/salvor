@@ -162,18 +162,18 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
 
 | Variable | |
 |---|---|
-| `SALVOR_SCREENSHOT` | Save the window to this PNG file once it has settled, then quit. |
+| `SALVOR_SCREENSHOT` | Save the window to this PNG file once it has settled, then quit. Other windows open then, such as Qt's own folder picker, are saved beside it as `<name>-2.png`, `<name>-3.png`, ... |
 | `SALVOR_SCREENSHOT_DELAY` | How long to wait first, in milliseconds (default 3000). |
 | `SALVOR_DEV_THEME` | `light` or `dark`, whatever the setting says. |
 | `SALVOR_DEV_TAB` | The tab to show for the drive or image named on the command line, e.g. `partitions`. |
-| `SALVOR_DEV_PANEL` | `activity`, `help`, or `settings:<category>`, e.g. `settings:about`. |
+| `SALVOR_DEV_PANEL` | `activity`, `help`, or `settings:<category>`, e.g. `settings:about`; `settings:deep-scan:pick` also opens the save folder's picker. |
 | `SALVOR_DEV_SEARCH` | Type this into the search box. |
 | `SALVOR_DEV_UPDATE` | Show an update state for a made-up version 9.9.0: `available`, `downloading`, `ready`, `installing`, `rolledback`, `failed` or `disabled`. Uses throwaway settings. |
 | `SALVOR_DEV_SIZE` | The window's size, e.g. `1280x1600` for a long page. |
 | `SALVOR_DEV_DEEPSCAN_FOLDER` | Where searches keep their lists (`<folder>/searches`, instead of Salvor's cache), and the folder a Deep scan that saves every file saves into. It must be on a drive, not in memory: Salvor refuses a tmpfs folder such as `/tmp` on many Linux systems. |
 | `SALVOR_DEV_DEEPSCAN_START` | `1` starts the scan as soon as it can. |
 | `SALVOR_DEV_GUIDE` | The guided recovery at a step: `<step>[:<situation>[:<kinds>]]`, with the image on the command line as its drive. Steps `situation`, `drive`, `kinds`, `search`; situations and kinds as in `app/qml/guide/guide.mjs`, e.g. `search:deleted:photos,video`. With `SALVOR_DEV_DEEPSCAN_START=1` the search runs and the guide moves on to the files found. |
-| `SALVOR_DEV_FOUND` | Steps for the found-files list once it has files, separated by `;`: `select:<row>`, `choose:<row>`, `rename:<row>:<new name>` (without the extension), `show:<row>` (a copy in the details pane), `ask` (Save, as the button does) or `save:<folder>` (save the chosen files there without asking). E.g. `rename:0:Holiday at the lake;choose:2;ask`. |
+| `SALVOR_DEV_FOUND` | Steps for the found-files list once it has files, separated by `;`: `select:<row>`, `choose:<row>`, `rename:<row>:<new name>` (without the extension), `show:<row>` (a copy in the details pane), `ask` (Save, as the button does), `pick` (the save dialog's folder picker) or `save:<folder>` (save the chosen files there without asking). E.g. `rename:0:Holiday at the lake;choose:2;ask`. |
 
 A screenshot run reads your settings as usual but throws away whatever it changes, so a
 development aid never becomes your own setting. For runs that don't depend on your settings,

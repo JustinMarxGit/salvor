@@ -98,6 +98,7 @@ Rectangle {
                     placeholderTextColor: Theme.text3
                     color: Theme.text
                     selectionColor: Theme.accent
+                    selectedTextColor: "#FFFFFF"
                     font.family: Theme.sans
                     font.pixelSize: 13
                     background: null

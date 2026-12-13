@@ -237,8 +237,8 @@ ColumnLayout {
     }
 
     // Screenshot aid: SALVOR_DEV_FOUND=<steps>, run once the list has files, separated by
-    // ";": select:<row>, choose:<row>, rename:<row>:<name>, ask (Save…), save:<folder>,
-    // show:<row> (Show it).
+    // ";": select:<row>, choose:<row>, rename:<row>:<name>, ask (Save…), pick (its folder
+    // picker), save:<folder>, show:<row> (Show it).
     property bool devDone: false
     function devRun() {
         const spec = Desktop.devOption("found")
@@ -256,6 +256,8 @@ ColumnLayout {
                 found.rename(row, bits.slice(2).join(":"))
             else if (bits[0] === "ask")
                 save()
+            else if (bits[0] === "pick")
+                saveDialog.pickFolder()
             else if (bits[0] === "save")
                 startSave(bits.slice(1).join(":"), false)
             else if (bits[0] === "show")
@@ -305,6 +307,7 @@ ColumnLayout {
             font.pixelSize: 13
             color: Theme.text
             selectionColor: Theme.accent
+            selectedTextColor: "#FFFFFF"
             leftPadding: 10
             onTextChanged: found.search = text.trim()
             Accessible.name: qsTr("Find a found file by name")

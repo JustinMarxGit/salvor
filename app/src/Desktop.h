@@ -36,6 +36,10 @@ public:
     Q_INVOKABLE void openLog() const;
     Q_INVOKABLE void openLogFolder() const;
     Q_INVOKABLE void openFolder(const QString &folder) const;
+    // Gives the application the main window's colours (its palette), so windows Salvor
+    // doesn't draw itself, such as Qt's own folder picker where the desktop has none,
+    // match it rather than mixing the desktop's colours with Salvor's.
+    Q_INVOKABLE void shareColours(QObject *palette) const;
     Q_INVOKABLE QString homeFolder() const;
     // A folder inside another, with the platform's separators.
     Q_INVOKABLE QString joinPath(const QString &folder, const QString &name) const;

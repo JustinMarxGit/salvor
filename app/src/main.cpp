@@ -12,6 +12,7 @@
 
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
@@ -102,7 +103,8 @@ int main(int argc, char *argv[])
     }
 
     // Development aid: SALVOR_SCREENSHOT=file.png saves the window once it has
-    // settled (SALVOR_SCREENSHOT_DELAY ms, default 3000), then quits.
+    // settled (SALVOR_SCREENSHOT_DELAY ms, default 3000), then quits. Other windows
+    // open then, such as Qt's own folder picker, go beside it: file-2.png, ...
     const QString screenshot = qEnvironmentVariable("SALVOR_SCREENSHOT");
     if (!screenshot.isEmpty()) {
         const int delay = qEnvironmentVariableIsSet("SALVOR_SCREENSHOT_DELAY")
@@ -114,6 +116,16 @@ int main(int argc, char *argv[])
             const int code = !window ? 2 : (image.isNull() ? 3 : (image.save(screenshot) ? 0 : 4));
             if (code != 0)
                 AppLog::write(QStringLiteral("screenshot failed (%1)").arg(code));
+            const QFileInfo first(screenshot);
+            int n = 1;
+            for (QWindow *other : QGuiApplication::topLevelWindows()) {
+                auto *quick = qobject_cast<QQuickWindow *>(other);
+                if (!quick || quick == window || !quick->isVisible())
+                    continue;
+                const QString name = first.dir().filePath(
+                    QStringLiteral("%1-%2.%3").arg(first.completeBaseName()).arg(++n).arg(first.suffix()));
+                quick->grabWindow().save(name);
+            }
             QCoreApplication::exit(code);
         });
     }

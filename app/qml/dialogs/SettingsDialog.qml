@@ -15,6 +15,10 @@ Popup {
             category = name
         open()
     }
+    // Screenshot aid (SALVOR_DEV_PANEL=settings:deep-scan:pick): the folder picker.
+    function pickSaveFolder() {
+        saveFolderDialog.open()
+    }
 
     modal: true
     focus: true
@@ -68,6 +72,7 @@ Popup {
         font.pixelSize: 12
         color: Theme.text
         selectionColor: Theme.accent
+        selectedTextColor: "#FFFFFF"
         wrapMode: TextEdit.WrapAnywhere
     }
     // What's planned for this category but not built yet.

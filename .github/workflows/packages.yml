@@ -140,11 +140,19 @@ jobs:
           QT_QUICK_BACKEND=software SALVOR_SCREENSHOT="$PWD/screenshots/linux.png" \
             xvfb-run -a -s "-screen 0 1280x900x24" ./"$APPIMAGE_FILE"
           test -s screenshots/linux.png
+          # Qt's own folder picker, as people see it where the desktop has no portal for
+          # one (none runs here): in Salvor's colours, in both themes (picker-*-2.png).
+          for theme in dark light; do
+            QT_QUICK_BACKEND=software SALVOR_DEV_THEME="$theme" SALVOR_DEV_PANEL=settings:deep-scan:pick \
+              SALVOR_SCREENSHOT="$PWD/screenshots/picker-$theme.png" \
+              xvfb-run -a -s "-screen 0 1280x900x24" ./"$APPIMAGE_FILE"
+            test -s "screenshots/picker-$theme-2.png"
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screenshot-linux
-          path: screenshots/linux.png
+          path: screenshots/*.png
           retention-days: ${{ inputs.retention-days }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

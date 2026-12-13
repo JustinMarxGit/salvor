@@ -30,7 +30,9 @@ ApplicationWindow {
     palette.buttonText: Theme.text
     palette.brightText: "#FFFFFF"
     palette.highlight: Theme.accent
-    palette.highlightedText: "#FFFFFF"
+    // Qt's own windows (its folder picker) show a chosen row as this on a light tint of
+    // the accent; Salvor's text fields set white on solid orange for themselves.
+    palette.highlightedText: Theme.text
     palette.placeholderText: Theme.text3
     palette.toolTipBase: Theme.dark ? "#ECE9E2" : "#1F1E1B"
     palette.toolTipText: Theme.dark ? "#1F1E1B" : "#FAF9F6"
@@ -57,6 +59,7 @@ ApplicationWindow {
     property string startupPath: Desktop.startupPath
 
     Component.onCompleted: {
+        shareColours()
         // Searches' lists older than two weeks go (SearchFolders).
         Searches.tidy([])
         view = AppSettings.startScreen === "drives" || startupPath.length > 0 ? "pick" : "guide"
@@ -81,10 +84,26 @@ ApplicationWindow {
             activityDrawer.open()
         else if (panel === "help")
             topBar.showHelp()
-        else if (panel.startsWith("settings"))
+        else if (panel.startsWith("settings")) {
+            // settings:<category>[:pick], pick opening the save folder's picker.
             settingsDialog.show(panel.split(":")[1] || "general")
+            if (panel.split(":")[2] === "pick")
+                settingsDialog.pickSaveFolder()
+        }
         if (Desktop.devOption("search").length > 0)
             topBar.search(Desktop.devOption("search"))
+    }
+
+    // Windows Salvor doesn't draw itself take its colours too (Desktop.shareColours),
+    // again whenever the theme changes, once the palette above has followed it.
+    function shareColours() {
+        Desktop.shareColours(palette)
+    }
+    Connections {
+        target: Theme
+        function onDarkChanged() {
+            Qt.callLater(window.shareColours)
+        }
     }
 
     function openStartupPath() {

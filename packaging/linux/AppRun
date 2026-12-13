@@ -18,4 +18,9 @@ case "${QT_QPA_PLATFORM:-}" in
     "" | *xcb*) ;;
     *) export QT_QPA_PLATFORM="$QT_QPA_PLATFORM;xcb" ;;
 esac
+# Folder and file pickers: the desktop's own (KDE's, GNOME's, the GTK one on Hyprland),
+# through its portal. Qt's portal plugin is bundled; its KDE and GTK plugins can't be,
+# so without this Qt draws its own picker. It still does where there's no portal, in
+# Salvor's colours. Colours, fonts and dark mode still come from the desktop as before.
+export QT_QPA_PLATFORMTHEME=xdgdesktopportal
 exec "$HERE/usr/bin/salvor" "$@"

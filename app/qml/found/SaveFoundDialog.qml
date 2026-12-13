@@ -174,6 +174,11 @@ Dialog {
         }
     }
 
+    // The folder picker: the desktop's own, or Qt's where it has none.
+    function pickFolder() {
+        folderPicker.open()
+    }
+
     FolderDialog {
         id: folderPicker
         title: qsTr("Where should the files go?")
