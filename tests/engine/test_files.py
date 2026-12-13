@@ -172,7 +172,7 @@ class Engine:
                                      stderr=subprocess.DEVNULL)
         self.next_id = 1
         self.events = []
-        self.call("hello", protocol=1)
+        self.libraries = self.call("hello", protocol=1)["result"]["libraries"]
 
     def call(self, method, **params):
         request_id = self.next_id
@@ -366,8 +366,12 @@ class FatTests(unittest.TestCase):
         # Read as what it is: the same folders. As ext4, it isn't one.
         self.assertEqual({e["name"] for e in self.ls(treat_as="fat16")["entries"]}, {"DCIM", "notes.txt", "EMPTY"})
         reply = self.engine.call("list_dir", path=self.image, partition=self.partition, treat_as="ext4")
-        self.assertEqual(reply["error"]["code"], "damaged", reply)
-        self.assertIn("you chose", reply["error"]["message"])
+        if self.engine.libraries.get("ext2fs", "none") == "none":
+            # A build without libext2fs (Windows, so far) can't read ext at all.
+            self.assertEqual(reply["error"]["code"], "not_built", reply)
+        else:
+            self.assertEqual(reply["error"]["code"], "damaged", reply)
+            self.assertIn("you chose", reply["error"]["message"])
         reply = self.engine.call("list_dir", path=self.image, partition=self.partition, treat_as="xfs")
         self.assertEqual(reply["error"]["code"], "bad_params", reply)
 

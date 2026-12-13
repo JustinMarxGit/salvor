@@ -18,6 +18,7 @@ behave exactly as before unless a front end turns the new code on.
 | fidentify --json | One JSON object per file, for programs; a broken file keeps the type its start shows | Not yet |
 | NTFS undelete | The deleted-file scan and undelete without ncurses, to a folder the caller gives, with progress and Stop | Not yet |
 | Fix: NTFS listing stops early | A name whose MFT record can't be opened ended the folder's listing there; it's now skipped | Not yet |
+| Fix: FAT times on Windows | FAT and exFAT times were read eight hours off on Windows: the time zone came from a variable that can still hold its default | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 partition search without the text interface, and fixes found on the way.
@@ -152,6 +153,15 @@ longer in use, or is damaged), `ntfs_td_list_entry()` returned -1, and `ntfs_rea
 stops at the first callback that fails. Every name after that one was left out of the
 listing, in TestDisk too, with only "ntfs_readdir failed" in the log. Such a name is now
 logged and skipped, and the rest of the folder is listed.
+
+## Fix: FAT times on Windows
+
+FAT and exFAT keep local time, and `set_secwest()` (`common.c`) works out how far this
+computer's zone is from UTC to turn it into Unix time. Where `struct tm` has no
+`tm_gmtoff`, as with mingw, it read the C library's `timezone` variable, which on Windows
+can still hold its default of 28800 (eight hours west) at that point: every FAT time came
+out eight hours off from what Windows itself shows. With mingw it now reads UTC's clock
+time as local time with `mktime()` and takes the difference, daylight saving included.
 
 ## log_set_handler
 

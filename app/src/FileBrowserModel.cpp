@@ -1,11 +1,52 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "FileBrowserModel.h"
 
-#include <QCollator>
 #include <QDateTime>
 #include <QRegularExpression>
 
 #include <algorithm>
+
+// Names as people read them, the same in every locale: case doesn't matter, and numbers
+// go by their value, so IMG_9 comes before IMG_10. Ties go by case, so the order is fixed.
+static int naturalCompare(const QString &a, const QString &b)
+{
+    const QString x = a.toCaseFolded();
+    const QString y = b.toCaseFolded();
+    qsizetype i = 0;
+    qsizetype j = 0;
+    while (i < x.size() && j < y.size()) {
+        if (x.at(i).isDigit() && y.at(j).isDigit()) {
+            qsizetype ei = i;
+            qsizetype ej = j;
+            while (ei < x.size() && x.at(ei).isDigit())
+                ei++;
+            while (ej < y.size() && y.at(ej).isDigit())
+                ej++;
+            // Leading zeros don't change the value.
+            qsizetype si = i;
+            qsizetype sj = j;
+            while (si < ei - 1 && x.at(si) == u'0')
+                si++;
+            while (sj < ej - 1 && y.at(sj) == u'0')
+                sj++;
+            if (ei - si != ej - sj)
+                return ei - si < ej - sj ? -1 : 1;
+            const int digits = QStringView(x).mid(si, ei - si).compare(QStringView(y).mid(sj, ej - sj));
+            if (digits != 0)
+                return digits;
+            i = ei;
+            j = ej;
+            continue;
+        }
+        if (x.at(i) != y.at(j))
+            return x.at(i) < y.at(j) ? -1 : 1;
+        i++;
+        j++;
+    }
+    if (i < x.size() || j < y.size())
+        return i < x.size() ? 1 : -1;
+    return a.compare(b);
+}
 
 // What a tick is kept by: the path from the root, or for a deleted NTFS file the
 // record it's in (two deleted files can have had the same name).
@@ -123,9 +164,6 @@ void FileBrowserModel::setSort(const QString &sort)
 
 void FileBrowserModel::arrange()
 {
-    QCollator collator;
-    collator.setNumericMode(true);
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
     const QString sort = m_sort;
     std::stable_sort(m_rows.begin(), m_rows.end(), [&](const QVariantMap &a, const QVariantMap &b) {
         const bool fa = a.value(QStringLiteral("kind")) == QLatin1String("folder");
@@ -143,7 +181,7 @@ void FileBrowserModel::arrange()
             if (ta != tb)
                 return ta > tb;
         }
-        return collator.compare(a.value(QStringLiteral("name")).toString(), b.value(QStringLiteral("name")).toString()) < 0;
+        return naturalCompare(a.value(QStringLiteral("name")).toString(), b.value(QStringLiteral("name")).toString()) < 0;
     });
 }
 
