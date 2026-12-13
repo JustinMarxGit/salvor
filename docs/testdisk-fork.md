@@ -15,6 +15,7 @@ behave exactly as before unless a front end turns the new code on.
 | PhotoRec file handler | A front end hears about each file PhotoRec keeps: its final name, size and blocks | Not yet |
 | PhotoRec questions | "Unformat a FAT filesystem?" and "Save leftover data?" through `ui_ask` (`photorec.unformat`, `photorec.leftover`) | Not yet |
 | Fix: unformat hang | After a FAT unformat that finds no cluster size, the next pass stepped 0 bytes at a time, forever | Not yet |
+| fidentify --json | One JSON object per file, for programs; a broken file keeps the type its start shows | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 partition search without the text interface, and fixes found on the way.
@@ -108,6 +109,23 @@ Trying the first showed an upstream hang: `fat_unformat()` sets the block size t
 it can't find the cluster size, `photorec()` restores the one known before the pass (0
 too, unless free space only set one), and the next pass never moves on. It now falls back
 to the sector size, as `params_reset_aux()` does.
+
+## fidentify --json
+
+salvor-engine builds upstream's `fidentify.c` as it is, with its `main()` renamed, for
+`salvor-engine fidentify`: the same command line, output and `fidentify.log`. Identify
+files in the app adds `--json`, which prints one object per file:
+
+```json
+{"file": "recup_dir.1/f0002048.png", "extension": "png", "description": "Portable/JPEG/Multiple-Image Network Graphics", "size": 5120, "file_size": 5120, "time": 1765609920}
+```
+
+`size` and `file_size` come with `--check` (where the format says the file ends, 0 when
+it's broken, and the file's own size); `time` with `--time`. `extension` is null for a
+file of no known type, with `"empty": true` for an empty one; a file that can't be opened
+gives `"unreadable": true`. Where the text output calls a broken file "unknown", the JSON
+keeps the type its start shows. Each line is flushed as it's written, and no
+`fidentify.log` is made.
 
 ## log_set_handler
 

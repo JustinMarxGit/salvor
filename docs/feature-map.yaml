@@ -931,34 +931,44 @@ features:
 # ---- Identify files (fidentify) -----------------------------------------------------
 - id: identify.run
   title: Identify files
-  place: Disk tools → Identify files (also offered after a Deep scan)
+  place: Disk tools → Identify files (also after a Deep scan, Check the recovered files)
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: salvor-engine fidentify --json
+  test: tests/engine/test_identify.py
   terms: [fidentify, file type, check recovered files]
-  up: [manual:fidentify:args:files]
-  note: Pick files or a folder; shows the detected type of each.
+  up: [manual:fidentify:args:files, flag:fidentify:json]
+  note: >-
+    Pick files or a folder; shows the type of each by its contents. Runs as the user,
+    not through the admin engine. App side: tests/app/tst_identify.cpp.
 
 - id: identify.check
   title: Check whole files
-  place: Disk tools → Identify files → Options
+  place: Disk tools → Identify files → Check each file is whole
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: salvor-engine fidentify --check
+  test: tests/engine/test_identify.py
   terms: [--check]
   up: [flag:fidentify:check]
 
 - id: identify.time
   title: Show the date inside each file
-  place: Disk tools → Identify files → Options
+  place: Disk tools → Identify files → Show the date inside each file
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: salvor-engine fidentify --time
+  test: tests/engine/test_identify.py
   terms: [--time, date, timestamp]
   up: [flag:fidentify:time]
 
 - id: identify.only-formats
   title: Limit to chosen formats
-  place: Disk tools → Identify files → Options
+  place: Disk tools → Identify files → Only these types
   milestone: M2
-  status: planned
+  status: in-progress
+  engine: salvor-engine fidentify +ext
+  test: tests/engine/test_identify.py
   terms: [+ext]
   up: [manual:fidentify:args:+ext]
 

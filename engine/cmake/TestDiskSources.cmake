@@ -5,7 +5,8 @@
 # ncurses, minus the files that can't share one executable:
 #   testdisk.c, phmain.c  both define main() and need_to_stop (engine/src/main.c does)
 #   partgptro.c           PhotoRec's read-only GPT writer; we keep testdisk's partgptw.c
-# fidentify.c is not in either list; the engine gets its own fidentify mode later.
+# fidentify.c is not in either list: engine/CMakeLists.txt builds it on its own, with
+# its main() renamed, for salvor-engine fidentify.
 
 # Value of make variable NAME in CONTENT, with $(OTHER) references expanded.
 # An undefined variable expands to nothing, as in make.

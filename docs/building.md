@@ -167,7 +167,7 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
 | `SALVOR_SCREENSHOT_DELAY` | How long to wait first, in milliseconds (default 3000). |
 | `SALVOR_DEV_THEME` | `light` or `dark`, whatever the setting says. |
 | `SALVOR_DEV_TAB` | The tab to show for the drive or image named on the command line, e.g. `partitions`. |
-| `SALVOR_DEV_PANEL` | `activity`, `help`, or `settings:<category>`, e.g. `settings:about`; `settings:deep-scan:pick` also opens the save folder's picker. |
+| `SALVOR_DEV_PANEL` | `activity`, `help`, or `settings:<category>`, e.g. `settings:about`; `settings:deep-scan:pick` also opens the save folder's picker; `identify:<folder>` runs Identify files on a folder. |
 | `SALVOR_DEV_SEARCH` | Type this into the search box. |
 | `SALVOR_DEV_UPDATE` | Show an update state for a made-up version 9.9.0: `available`, `downloading`, `ready`, `installing`, `rolledback`, `failed` or `disabled`. Uses throwaway settings. |
 | `SALVOR_DEV_PARTITION` | Pick this partition (its number on the map) once the drive or image is open. |

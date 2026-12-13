@@ -81,6 +81,9 @@ public:
     // A request that isn't a job (e.g. trim_check): callback(result, error), with error
     // {code, message} when it failed, and empty when it didn't.
     Q_INVOKABLE void call(const QString &method, const QVariantMap &params, const QJSValue &callback);
+    // salvor-engine: beside the app, in its engine folder, or (in development) the
+    // build's; SALVOR_ENGINE overrides it.
+    static QString enginePath();
     // Takes a finished job off the list.
     Q_INVOKABLE void forgetJob(int id);
 
@@ -121,7 +124,6 @@ private:
         bool stopWanted = false;
     };
 
-    QString enginePath() const;
     int startJob(const QString &method, const QString &kind, const QVariantMap &params);
     void watchJobs(EngineConnection *engine);
     void jobEvent(EngineConnection *engine, const QJsonObject &event);

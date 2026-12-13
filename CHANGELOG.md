@@ -24,6 +24,12 @@ tags ending in `-test.N` are test builds.
   to another; set the block size and where blocks start, when PhotoRec's own guess is
   wrong; try to unformat a FAT partition first; scan one ext2/3/4 block group, or the
   group of one inode; and keep the data no file claimed (image_remaining.dd).
+- **Identify files** (Disk tools, or Check the recovered files after a scan that saves
+  every file): PhotoRec's fidentify tells what each file really is from what's inside it,
+  whatever its name says. It can check each file is whole, show the date inside it, and
+  keep to some types; your own signatures count too. It runs without admin access and
+  works on any files on the computer. The engine also runs fidentify from the command
+  line: `salvor-engine fidentify`.
 - Fixed in Salvor's copy of PhotoRec: a FAT unformat could hang for ever while working
   out the block size.
 

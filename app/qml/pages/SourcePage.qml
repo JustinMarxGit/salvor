@@ -22,6 +22,8 @@ Rectangle {
     signal tabChosen(string tab)
     signal copied()
     signal retry()
+    // Identify files, on these files or folders (none: the person chooses).
+    signal identify(var paths)
     color: Theme.surface
 
     readonly property var source: result ? result.source : listed
@@ -252,11 +254,19 @@ Rectangle {
                 selectedIndex: page.selectedIndex
                 highlight: page.highlight
                 onSelect: index => page.selectedIndex = index
+                onIdentify: paths => page.identify(paths)
+            }
+
+            DiskToolsTab {
+                Layout.fillWidth: true
+                visible: page.tab === "disk-tools"
+                highlight: page.highlight
+                onIdentify: paths => page.identify(paths)
             }
 
             ComingTab {
                 Layout.fillWidth: true
-                visible: page.tab !== "overview" && page.tab !== "deep-scan"
+                visible: page.tab !== "overview" && page.tab !== "deep-scan" && page.tab !== "disk-tools"
                 tab: Theme.tab(page.tab)
                 highlight: page.highlight
             }

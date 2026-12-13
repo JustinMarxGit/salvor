@@ -89,6 +89,10 @@ ApplicationWindow {
             settingsDialog.show(panel.split(":")[1] || "general")
             if (panel.split(":")[2] === "pick")
                 settingsDialog.pickSaveFolder()
+        } else if (panel.startsWith("identify:")) {
+            // identify:<folder>: Identify files on that folder, run at once.
+            identifyDialog.show([panel.slice("identify:".length)])
+            identifyDialog.run()
         }
         if (Desktop.devOption("search").length > 0)
             topBar.search(Desktop.devOption("search"))
@@ -164,6 +168,11 @@ ApplicationWindow {
     function goToFeature(feature) {
         const place = feature.place
         const tabId = Theme.tabForPlace(place)
+        // Identify files needs no drive: its window opens wherever you are.
+        if (feature.id.startsWith("identify.")) {
+            identifyDialog.show([])
+            return
+        }
         if (tabId.length > 0) {
             highlight = feature.id
             if (view === "source") {
@@ -493,6 +502,7 @@ ApplicationWindow {
                 }
                 onCopied: toast.show(qsTr("Drive report copied"))
                 onRetry: window.openSource(window.currentPath)
+                onIdentify: paths => identifyDialog.show(paths)
             }
         }
     }
@@ -513,6 +523,7 @@ ApplicationWindow {
     }
 
     SettingsDialog { id: settingsDialog }
+    IdentifyDialog { id: identifyDialog }
     ActivityDrawer {
         id: activityDrawer
         onShowJob: path => window.showJob(path)

@@ -11,6 +11,9 @@
  *   salvor-engine job deep-scan  a worker the engine starts for a deep scan; it
  *                                talks to the engine, never to a person
  *   salvor-engine job recover-found  the same for saving files a deep scan listed
+ *   salvor-engine fidentify [--check] [--time] [--json] [+ext] [folder|file]...
+ *                                PhotoRec's fidentify: what each file is, by what's
+ *                                inside it (--json: a JSON object per file)
  *   salvor-engine --version      versions of the engine, core and libraries
  *   salvor-engine --list-disks   one JSON object per line for each disk the
  *                                core can open read-only
@@ -111,7 +114,8 @@ static int usage(const char *argv0)
   fprintf(stderr,
       "usage: %s serve [--log FILE]\n"
       "       %s serve --pipe NAME --gui-pid PID --token TOKEN [--log FILE]   (Windows)\n"
-      "       %s --version | --list-disks\n", argv0, argv0, argv0);
+      "       %s fidentify [--check] [--time] [--json] [+ext] [folder|file]...\n"
+      "       %s --version | --list-disks\n", argv0, argv0, argv0, argv0);
   return 2;
 }
 
@@ -151,6 +155,9 @@ static int run_serve(int argc, char **argv)
   return serve(&p);
 }
 
+/* Upstream's fidentify.c, built with its main() renamed (engine/CMakeLists.txt). */
+int fidentify_main(int argc, char **argv);
+
 int main(int argc, char **argv)
 {
   const char *argv0 = argc > 0 ? argv[0] : "salvor-engine";
@@ -160,6 +167,15 @@ int main(int argc, char **argv)
     return deep_scan_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "recover-found") == 0)
     return recover_found_worker();
+  if(argc >= 2 && strcmp(argv[1], "fidentify") == 0)
+  {
+    /* Each line as soon as it's known: the app shows them as they come. (--json
+       flushes each line itself; Windows has no line buffering.) */
+#ifndef _WIN32
+    setvbuf(stdout, NULL, _IOLBF, 0);
+#endif
+    return fidentify_main(argc - 1, argv + 1);
+  }
   if(argc == 2 && strcmp(argv[1], "--version") == 0)
     return print_version();
   if(argc == 2 && strcmp(argv[1], "--list-disks") == 0)

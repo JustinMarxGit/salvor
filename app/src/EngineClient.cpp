@@ -21,7 +21,7 @@ EngineClient::EngineClient(QObject *parent) : QObject(parent)
 
 EngineClient::~EngineClient() = default;
 
-QString EngineClient::enginePath() const
+QString EngineClient::enginePath()
 {
 #ifdef Q_OS_WIN
     const QString exe = QStringLiteral("salvor-engine.exe");

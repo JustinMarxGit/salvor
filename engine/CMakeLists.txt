@@ -31,6 +31,13 @@ endif()
 # Upstream's ~1,400 warnings would bury ours; they're upstream's to fix.
 target_compile_options(testdisk_core PRIVATE -w)
 
+# fidentify, upstream's own, for salvor-engine fidentify (and Identify files in the app):
+# its main() is renamed so it can share the executable.
+add_library(testdisk_fidentify OBJECT "${TD_SRC}/fidentify.c")
+target_link_libraries(testdisk_fidentify PRIVATE testdisk_core)
+target_compile_definitions(testdisk_fidentify PRIVATE main=fidentify_main)
+target_compile_options(testdisk_fidentify PRIVATE -w)
+
 # cJSON (MIT), vendored in third_party/cjson.
 add_library(cjson STATIC "${PROJECT_SOURCE_DIR}/third_party/cjson/cJSON.c")
 target_include_directories(cjson PUBLIC "${PROJECT_SOURCE_DIR}/third_party/cjson")
@@ -48,7 +55,7 @@ endif()
 add_executable(salvor-engine
   src/main.c src/deepscan.c src/found.c src/hooks.c src/jobs.c src/protocol.c src/serve.c src/sources.c
   ${_engine_platform})
-target_link_libraries(salvor-engine PRIVATE testdisk_core cjson ${TD_LIBRARIES} ${_engine_threads})
+target_link_libraries(salvor-engine PRIVATE testdisk_core testdisk_fidentify cjson ${TD_LIBRARIES} ${_engine_threads})
 target_compile_definitions(salvor-engine PRIVATE
   "SALVOR_VERSION=\"${SALVOR_VERSION}\"" "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")
 target_compile_options(salvor-engine PRIVATE -Wall -Wextra)
@@ -63,6 +70,10 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   add_test(NAME engine-protocol
     COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_protocol.py"
+            "$<TARGET_FILE:salvor-engine>")
+  # salvor-engine fidentify, as upstream's and with --json.
+  add_test(NAME engine-identify
+    COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_identify.py"
             "$<TARGET_FILE:salvor-engine>")
   # Deep scans of images made in the test, in worker processes, with Stop.
   add_test(NAME engine-deepscan

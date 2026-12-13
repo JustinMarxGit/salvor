@@ -21,6 +21,8 @@ ColumnLayout {
     // A feature chosen in search.
     property string highlight: ""
     signal select(int index)
+    // Identify files on a scan's folder.
+    signal identify(var paths)
     spacing: 18
 
     readonly property var source: result ? result.source : null
@@ -1753,6 +1755,12 @@ ColumnLayout {
                         deepScan.refusal = ""
                         Engine.forgetJob(deepScan.job.id)
                     }
+                }
+                SButton {
+                    kind: "quiet"
+                    text: qsTr("Check the recovered files…")
+                    visible: finishedView.files > 0 && !finishedView.listed && (finishedView.done.destination || "").length > 0
+                    onClicked: deepScan.identify([finishedView.done.destination])
                 }
                 Text {
                     text: qsTr("Report and log: report.xml and photorec.log, beside the files.")

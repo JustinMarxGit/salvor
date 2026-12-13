@@ -57,6 +57,7 @@ qt_add_executable(salvor WIN32
   src/EngineConnection.cpp src/EngineConnection.h
   src/FormatCatalog.cpp src/FormatCatalog.h
   src/FoundFilesModel.cpp src/FoundFilesModel.h
+  src/Identifier.cpp src/Identifier.h
   src/SearchFolders.cpp src/SearchFolders.h
   src/SearchIndex.cpp src/SearchIndex.h
   src/updater/SameDrive.cpp src/updater/SameDrive.h
@@ -107,6 +108,7 @@ qt_add_qml_module(salvor
     qml/components/TopBar.qml
     qml/components/UpdateBanner.qml
     qml/dialogs/ActivityDrawer.qml
+    qml/dialogs/IdentifyDialog.qml
     qml/dialogs/SettingsDialog.qml
     qml/found/FoundFileRow.qml
     qml/found/FoundFilesView.qml
@@ -128,6 +130,7 @@ qt_add_qml_module(salvor
     qml/pages/DeepScanMap.qml
     qml/pages/DeepScanSignatures.qml
     qml/pages/DeepScanTypes.qml
+    qml/pages/DiskToolsTab.qml
     qml/pages/photorec.mjs
     qml/pages/OverviewTab.qml
     qml/pages/PickSourcePage.qml
@@ -298,4 +301,20 @@ if(TARGET salvor-engine)
   endif()
   add_dependencies(tst_jobs salvor-engine)
   add_test(NAME app-jobs COMMAND tst_jobs)
+
+  # Identify files through Identifier and the real engine's fidentify.
+  qt_add_executable(tst_identify "${PROJECT_SOURCE_DIR}/tests/app/tst_identify.cpp"
+    src/AppLog.cpp src/AppSettings.cpp src/EngineClient.cpp src/EngineConnection.cpp src/FormatCatalog.cpp
+    src/Identifier.cpp)
+  target_include_directories(tst_identify PRIVATE src)
+  target_compile_definitions(tst_identify PRIVATE
+    "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\""
+    "SALVOR_ENGINE_RELATIVE_DIR=\".\""
+    "SALVOR_ENGINE_PATH=\"$<TARGET_FILE:salvor-engine>\"")
+  target_link_libraries(tst_identify PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
+  if(WIN32)
+    target_link_libraries(tst_identify PRIVATE shell32)
+  endif()
+  add_dependencies(tst_identify salvor-engine)
+  add_test(NAME app-identify COMMAND tst_identify)
 endif()
