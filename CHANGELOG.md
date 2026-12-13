@@ -5,6 +5,8 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+## 0.1.0-test.6 (2026-12-13)
+
 - **Search first, then choose.** A search no longer copies every file it finds: it makes
   a list, and nothing is copied off the drive until you say so. The list shows each file
   with its photo thumbnail, kind, size and the date inside it; sort it by name, size or
