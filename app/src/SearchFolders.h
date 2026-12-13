@@ -36,18 +36,29 @@ public:
     Q_INVOKABLE QVariantMap placeInfo(const QString &place, const QString &source) const;
     // Where searches are kept: root(), then the places chosen instead of it.
     QStringList places() const;
+    // The search folder path is in (or is), or "": a folder Salvor removes later with
+    // everything in it, so nothing may be saved there.
+    static QString holding(const QString &path);
     // Makes the folder for a new search of the drive at source, called name ("name (2)"
-    // when taken), in place (root() when empty), and notes the drive in search.json.
-    // A place other than root() is remembered. The drive's other searches go, except
-    // the folders in keep (searches still running). Returns the folder, or "" when it
-    // can't be made.
+    // when taken), in place (root() when empty), and notes in search.json which drive
+    // it is: its path and name, and from drive (open_source's Source) its size, model
+    // and serial number. A place other than root() is remembered. Returns the folder,
+    // or "" when it can't be made.
     Q_INVOKABLE QString create(const QString &place, const QString &name, const QString &source,
-                               const QString &sourceName, const QStringList &keep = {}) const;
-    // Notes how a search ended (its job_finished), for latest().
-    Q_INVOKABLE void finish(const QString &folder, const QVariantMap &finished) const;
-    // The newest search of the drive at source that left a list of files: {folder,
-    // catalogue, started (a date), files, result}; empty when there's none.
-    Q_INVOKABLE QVariantMap latest(const QString &source) const;
+                               const QString &sourceName, const QVariantMap &drive = {}) const;
+    // Notes how a search ended (its job_finished), for latest(). A search that listed
+    // files replaces the drive's other searches, except the folders in keep (searches
+    // still running); one that listed none is removed, and the others stay.
+    Q_INVOKABLE void finish(const QString &folder, const QVariantMap &finished, const QStringList &keep = {}) const;
+    // Removes a search that never started (the engine refused it): only a folder of
+    // Salvor's with no files listed.
+    Q_INVOKABLE void discard(const QString &folder) const;
+    // The newest search of this drive that listed files: {folder, catalogue,
+    // started (a date), files, result}; empty when there's none. A search is of the
+    // drive when its serial number (with its size and model) is the drive's, wherever
+    // the drive is now, or else when it has the same path and nothing says it's
+    // another drive: another drive can take a path such as /dev/sdb.
+    Q_INVOKABLE QVariantMap latest(const QString &source, const QVariantMap &drive = {}) const;
     // Removes the searches started more than kKeepDays ago, except the folders in keep,
     // and forgets chosen places that no longer hold a search. Returns how many went.
     Q_INVOKABLE int tidy(const QStringList &keep = {}) const;

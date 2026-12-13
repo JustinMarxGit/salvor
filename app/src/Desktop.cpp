@@ -2,6 +2,7 @@
 #include "Desktop.h"
 
 #include "AppLog.h"
+#include "SearchFolders.h"
 #include "updater/SameDrive.h"
 
 #include <QClipboard>
@@ -157,6 +158,10 @@ QVariantMap Desktop::inspectFolder(const QString &folder, const QString &source)
     if (sameDrive)
         problem = tr("This folder is on the drive you're recovering from. Saving there could overwrite the "
                      "files you want back: choose a folder on another drive.");
+    // Salvor removes a search's folder later, with everything in it.
+    else if (!SearchFolders::holding(path).isEmpty())
+        problem = tr("This folder belongs to one of Salvor's searches, which Salvor removes later with "
+                     "everything in it. Choose a folder outside it.");
     // /tmp on many Linux systems: kept in memory, so the files would go at the next restart,
     // and a scan can fill the memory long before a drive would fill.
     else if (storage.isValid() && (storage.fileSystemType() == "tmpfs" || storage.fileSystemType() == "ramfs"))

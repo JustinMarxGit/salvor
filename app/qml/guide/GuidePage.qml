@@ -46,7 +46,7 @@ Rectangle {
     // ---- the margin notes ------------------------------------------------------------------
     readonly property var notes: [
         [{ title: qsTr("Salvor only reads"),
-           text: qsTr("It never changes the drive you're recovering from. What it finds is copied to a different drive.") },
+           text: qsTr("It never changes the drive you're recovering from. The files you choose from what it finds are saved to a different drive.") },
          { title: qsTr("Act soon"),
            text: qsTr("Every file saved onto that drive from now on can land on top of the ones you want back.") }],
         [{ title: qsTr("Can't see your drive?"),

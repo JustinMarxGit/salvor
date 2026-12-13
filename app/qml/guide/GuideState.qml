@@ -236,8 +236,7 @@ Item {
         }
         // Named after the drive, or an image file without its extension.
         const name = Plan.runFolderName(driveSource && driveSource.image ? driveName.replace(/\.[^.]{1,5}$/, "") : driveName, new Date())
-        const busy = Engine.jobs.filter(j => j.state !== "finished" && j.kind === "deep-scan").map(j => j.params.destination)
-        const folder = Searches.create(searchPlace, name, drivePath, driveName, busy)
+        const folder = Searches.create(searchPlace, name, drivePath, driveName, driveSource || {})
         if (folder.length === 0) {
             refusal = qsTr("Salvor couldn't make a folder for the search in %1. Choose another place for it.")
                 .arg(placeInfo ? placeInfo.folder : searchPlace)
@@ -316,8 +315,9 @@ Item {
             wizard.driveError = message
             wizard.noted(qsTr("Guided recovery couldn't read %1: %2").arg(path).arg(message))
         }
-        function onJobRefused(path, message, kind, id) {
-            if (kind !== "deep-scan" || path !== wizard.drivePath || !(wizard.starting || id === wizard.jobId))
+        function onJobRefused(path, message, kind, id, params) {
+            // Refused as it was asked for (id 0, while starting), or by the engine later.
+            if (kind !== "deep-scan" || path !== wizard.drivePath || !(wizard.starting || (id > 0 && id === wizard.jobId)))
                 return
             wizard.refusal = message
             wizard.searchState = "ready"

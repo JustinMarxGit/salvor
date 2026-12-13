@@ -235,13 +235,28 @@ int platform_is_file(const char *path)
   return wide_stat_mode(path, _S_IFREG);
 }
 
-FILE *platform_open_to_read(const char *path)
+static FILE *open_wide(const char *path, const wchar_t *mode)
 {
   wchar_t *wide = wide_path(path);
   FILE *f;
   if(wide == NULL)
     return NULL;
-  f = _wfopen(wide, L"rb");
+  f = _wfopen(wide, mode);
   free(wide);
   return f;
+}
+
+FILE *platform_open_to_read(const char *path)
+{
+  return open_wide(path, L"rb");
+}
+
+FILE *platform_open_to_write(const char *path)
+{
+  return open_wide(path, L"wb");
+}
+
+FILE *platform_open_to_append(const char *path)
+{
+  return open_wide(path, L"ab");
 }

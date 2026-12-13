@@ -61,6 +61,28 @@ private slots:
 #endif
     }
 
+    // Salvor removes a search's folder with everything in it later (SearchFolders), so
+    // files may not be saved inside one.
+    void aFolderInsideASearchIsRefused()
+    {
+        QTemporaryDir dir(onADrive());
+        QVERIFY(dir.isValid());
+        if (QStorageInfo(dir.path()).fileSystemType() == "tmpfs")
+            QSKIP("the build folder is in memory");
+        const QString search = dir.filePath(QStringLiteral("Card 2026-12-12 10.00"));
+        QVERIFY(QDir().mkpath(search + QStringLiteral("/copies")));
+        QFile note(search + QStringLiteral("/search.json"));
+        QVERIFY(note.open(QIODevice::WriteOnly));
+        note.write(R"({"salvor":"search","source":"/dev/sdz","started":"2026-12-12T08:00:00Z"})");
+        note.close();
+        for (const QString &folder : {search, search + QStringLiteral("/copies")}) {
+            const QString problem = Desktop().folderInfo(folder, QString()).value(QStringLiteral("problem")).toString();
+            QVERIFY2(problem.contains(QStringLiteral("Salvor's searches")), qPrintable(folder + QStringLiteral(": ") + problem));
+        }
+        // Beside it is fine.
+        QVERIFY(!Desktop().folderInfo(dir.path(), QString()).contains(QStringLiteral("problem")));
+    }
+
     void foldersAreMadeAndNamed()
     {
         QTemporaryDir dir(onADrive());

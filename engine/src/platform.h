@@ -39,5 +39,8 @@ int platform_set_file_time(int fd, time_t when);
 int platform_is_folder(const char *path);
 int platform_is_file(const char *path);
 FILE *platform_open_to_read(const char *path);
+/* Opened to write from the start ("wb"), or to add to the end ("ab"). */
+FILE *platform_open_to_write(const char *path);
+FILE *platform_open_to_append(const char *path);
 
 #endif

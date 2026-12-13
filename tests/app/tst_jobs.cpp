@@ -203,6 +203,13 @@ private slots:
         QCOMPARE(result.value(QStringLiteral("saved")).toList().size(), 2);
         QCOMPARE(contents(out + QStringLiteral("/Holiday.png")), png(1));
         QCOMPARE(contents(out + QStringLiteral("/f0004096.png")), png(3));
+        // Noted beside the list, for the found-files list to show after a restart.
+        const QString noted = search + QStringLiteral("/saved.jsonl");
+        QList<QJsonObject> lines = listed(noted);
+        QCOMPARE(lines.size(), 2);
+        QCOMPARE(lines.at(0).value(QStringLiteral("id")).toInt(), first);
+        QCOMPARE(lines.at(0).value(QStringLiteral("name")).toString(), QStringLiteral("Holiday.png"));
+        QCOMPARE(QDir::fromNativeSeparators(lines.at(0).value(QStringLiteral("folder")).toString()), QDir::fromNativeSeparators(out));
 
         // Saved again into the same folder: nothing is written over.
         ended.clear();
@@ -210,29 +217,35 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000);
         QCOMPARE(contents(out + QStringLiteral("/Holiday (2).png")), png(1));
         QCOMPARE(contents(out + QStringLiteral("/f0004096 (2).png")), png(3));
+        QCOMPARE(listed(noted).size(), 4);
 
-        // A copy to look at: the same job, kept out of the Activity panel.
+        // A copy to look at: the same job, kept out of the Activity panel, and not
+        // noted as saved (copy: true).
         const QString copies = newFolder(QStringLiteral("search/copies"));
         ended.clear();
         QVERIFY(client.saveFound({{QStringLiteral("path"), m_small},
                                   {QStringLiteral("catalogue"), catalogue},
                                   {QStringLiteral("destination"), copies},
+                                  {QStringLiteral("copy"), true},
                                   {QStringLiteral("files"), QVariantList{QVariantMap{{QStringLiteral("id"), second}}}}},
                                  true) > 0);
         QCOMPARE(client.jobs().last().toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("preview"));
         QTRY_COMPARE_WITH_TIMEOUT(ended.size(), 1, 60000);
         QCOMPARE(ended.first().first().toMap().value(QStringLiteral("kind")).toString(), QStringLiteral("preview"));
         QCOMPARE(contents(copies + QStringLiteral("/f0004096.png")), png(3));
+        QCOMPARE(listed(noted).size(), 4);
     }
 
-    // A save the engine refuses says which job it was.
+    // A save the engine refuses says which job it was, and what it was asked to do: the
+    // found-files list knows its own by the list it saves from.
     void aRefusedSaveSaysSo()
     {
         EngineClient client;
         QTRY_COMPARE_WITH_TIMEOUT(client.state(), EngineClient::Ready, 20000);
         QSignalSpy refused(&client, &EngineClient::jobRefused);
+        const QString catalogue = m_dir.filePath(QStringLiteral("no-such-list.jsonl"));
         const int id = client.saveFound({{QStringLiteral("path"), m_small},
-                                         {QStringLiteral("catalogue"), m_dir.filePath(QStringLiteral("no-such-list.jsonl"))},
+                                         {QStringLiteral("catalogue"), catalogue},
                                          {QStringLiteral("destination"), newFolder(QStringLiteral("refused"))},
                                          {QStringLiteral("files"), QVariantList{QVariantMap{{QStringLiteral("id"), 1}}}}});
         QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 20000);
@@ -240,6 +253,7 @@ private slots:
         QVERIFY(!refused.first().at(1).toString().isEmpty());
         QCOMPARE(refused.first().at(2).toString(), QStringLiteral("save"));
         QCOMPARE(refused.first().at(3).toInt(), id);
+        QCOMPARE(refused.first().at(4).toMap().value(QStringLiteral("catalogue")).toString(), catalogue);
         QVERIFY(client.jobs().isEmpty());
     }
 
@@ -248,10 +262,13 @@ private slots:
         EngineClient client;
         QTRY_COMPARE_WITH_TIMEOUT(client.state(), EngineClient::Ready, 20000);
         QSignalSpy refused(&client, &EngineClient::jobRefused);
-        client.startDeepScan(scan(m_small, m_dir.filePath(QStringLiteral("no-such-folder"))));
+        const QString folder = m_dir.filePath(QStringLiteral("no-such-folder"));
+        client.startDeepScan(scan(m_small, folder));
         QTRY_COMPARE_WITH_TIMEOUT(refused.size(), 1, 20000);
         QCOMPARE(refused.first().at(0).toString(), m_small);
         QVERIFY(!refused.first().at(1).toString().isEmpty());
+        // Its destination, for the window to remove the search folder it made.
+        QCOMPARE(refused.first().at(4).toMap().value(QStringLiteral("destination")).toString(), folder);
         QVERIFY(client.jobs().isEmpty());
         QVERIFY(!client.jobRunning());
     }

@@ -259,3 +259,13 @@ FILE *platform_open_to_read(const char *path)
 {
   return fopen(path, "rb");
 }
+
+FILE *platform_open_to_write(const char *path)
+{
+  return fopen(path, "wb");
+}
+
+FILE *platform_open_to_append(const char *path)
+{
+  return fopen(path, "ab");
+}

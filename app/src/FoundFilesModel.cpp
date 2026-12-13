@@ -6,8 +6,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 #include <QUrl>
 
 #include <algorithm>
@@ -29,6 +31,20 @@ const QStringList FoundFilesModel::kinds{QStringLiteral("photos"), QStringLitera
 FoundFilesModel::FoundFilesModel(QObject *parent) : QAbstractListModel(parent)
 {
     m_kindCounts.fill(0, kinds.size());
+    m_writeChoices.setSingleShot(true);
+    m_writeChoices.setInterval(400);
+    connect(&m_writeChoices, &QTimer::timeout, this, &FoundFilesModel::saveChoices);
+}
+
+FoundFilesModel::~FoundFilesModel()
+{
+    if (m_choicesChanged)
+        saveChoices();
+}
+
+QString FoundFilesModel::beside(const QString &name) const
+{
+    return m_folder.isEmpty() ? QString() : QDir(m_folder).filePath(name);
 }
 
 int FoundFilesModel::rowCount(const QModelIndex &parent) const
@@ -42,7 +58,7 @@ QHash<int, QByteArray> FoundFilesModel::roleNames() const
             {ExtRole, "ext"},         {FoundNameRole, "foundName"}, {RenamedRole, "renamed"},
             {SizeRole, "size"},       {DateRole, "date"},       {KindRole, "kind"},
             {ChosenRole, "chosen"},   {BrokenRole, "broken"},   {PreviewRole, "preview"},
-            {SavedAsRole, "savedAs"}, {DamagedRole, "damaged"}};
+            {SavedAsRole, "savedAs"}, {DamagedRole, "damaged"}, {SavedInRole, "savedIn"}};
 }
 
 QString FoundFilesModel::foundStem(const Entry &entry)
@@ -79,6 +95,7 @@ QVariant FoundFilesModel::data(const QModelIndex &index, int role) const
         return e.preview.isEmpty() ? QUrl() : QUrl::fromLocalFile(QDir(m_folder).filePath(e.preview));
     case SavedAsRole: return e.savedAs;
     case DamagedRole: return e.damaged;
+    case SavedInRole: return e.savedIn;
     default: return {};
     }
 }
@@ -100,6 +117,9 @@ void FoundFilesModel::setCatalogue(const QString &catalogue)
 {
     if (catalogue == m_catalogue)
         return;
+    // The choices made in the list shown until now.
+    if (m_choicesChanged)
+        saveChoices();
     m_catalogue = catalogue;
     m_folder = catalogue.isEmpty() ? QString() : QFileInfo(catalogue).absolutePath();
     read(true);
@@ -111,12 +131,31 @@ void FoundFilesModel::refresh()
     read(false);
 }
 
+int FoundFilesModel::rowOfId(int id) const
+{
+    const auto at = m_byId.constFind(quint32(id));
+    return at == m_byId.cend() ? -1 : int(m_shown.indexOf(at.value()));
+}
+
 void FoundFilesModel::read(bool fromStart)
 {
     QFile file(m_catalogue);
     const bool open = !m_catalogue.isEmpty() && file.open(QIODevice::ReadOnly);
     // A list shorter than what was read has been replaced.
-    if (fromStart || (open && file.size() < m_offset)) {
+    const bool replaced = !fromStart && open && file.size() < m_offset;
+    if (fromStart || replaced) {
+        m_wantChosen.clear();
+        m_wantNames.clear();
+        m_choicesSaw = 0;
+        if (fromStart) {
+            m_savedOffset = 0;
+            m_choicesChanged = false;
+            loadChoices();
+        } else {
+            // What was chosen and saved was in the old list.
+            m_savedOffset = QFileInfo(beside(QStringLiteral("saved.jsonl"))).size();
+            choicesChanged();
+        }
         beginResetModel();
         m_all.clear();
         m_shown.clear();
@@ -131,7 +170,15 @@ void FoundFilesModel::read(bool fromStart)
         emit countsChanged();
         emit chosenChanged();
     }
-    if (!open || !file.seek(m_offset))
+    if (!open)
+        return;
+    readFound(file);
+    readSaved();
+}
+
+void FoundFilesModel::readFound(QFile &file)
+{
+    if (!file.seek(m_offset))
         return;
     const QByteArray data = file.readAll();
     // Only whole lines: the search may be writing the next one.
@@ -157,6 +204,15 @@ void FoundFilesModel::read(bool fromStart)
         e.format = o.value(QStringLiteral("format")).toInt(-1);
         e.broken = o.value(QStringLiteral("broken")).toBool();
         e.kind = kindOf(e);
+        // As the person left it.
+        const QString stem = m_wantNames.take(e.id);
+        if (!stem.isEmpty() && nameProblem(e.ext.isEmpty() ? stem : stem + u'.' + e.ext).isEmpty())
+            e.stem = stem;
+        if (m_wantChosen.remove(e.id)) {
+            e.chosen = true;
+            m_chosenCount++;
+            m_chosenBytes += double(e.size);
+        }
         m_byId.insert(e.id, int(m_all.size()));
         m_kindCounts[e.kind]++;
         m_totalBytes += double(e.size);
@@ -371,6 +427,7 @@ void FoundFilesModel::setChosen(int row, bool chosen)
     m_chosenBytes += chosen ? double(e.size) : -double(e.size);
     emit dataChanged(index(row), index(row), {ChosenRole});
     emit chosenChanged();
+    choicesChanged();
 }
 
 void FoundFilesModel::chooseShown(bool chosen)
@@ -386,6 +443,7 @@ void FoundFilesModel::chooseShown(bool chosen)
     if (!m_shown.isEmpty())
         emit dataChanged(index(0), index(int(m_shown.size()) - 1), {ChosenRole});
     emit chosenChanged();
+    choicesChanged();
 }
 
 void FoundFilesModel::chooseNone()
@@ -397,6 +455,7 @@ void FoundFilesModel::chooseNone()
     if (!m_shown.isEmpty())
         emit dataChanged(index(0), index(int(m_shown.size()) - 1), {ChosenRole});
     emit chosenChanged();
+    choicesChanged();
 }
 
 QString FoundFilesModel::nameProblem(const QString &name)
@@ -455,6 +514,7 @@ QString FoundFilesModel::rename(int row, const QString &stem)
     emit dataChanged(index(row), index(row), roles);
     if (roles.contains(ChosenRole))
         emit chosenChanged();
+    choicesChanged();
     return {};
 }
 
@@ -472,9 +532,18 @@ QVariantList FoundFilesModel::chosenFiles() const
     return files;
 }
 
-void FoundFilesModel::markSaved(const QVariantList &saved)
+void FoundFilesModel::markSaved(const QVariantList &saved, const QString &folder)
+{
+    // The engine has noted them in saved.jsonl too: read that first, so choices.json
+    // knows they're taken in.
+    readSaved();
+    mark(saved, folder, true);
+}
+
+void FoundFilesModel::mark(const QVariantList &saved, const QString &folder, bool unchoose)
 {
     bool changed = false;
+    bool unchosen = false;
     for (const QVariant &item : saved) {
         const QVariantMap s = item.toMap();
         const auto at = m_byId.constFind(quint32(s.value(QStringLiteral("id")).toUInt()));
@@ -485,16 +554,107 @@ void FoundFilesModel::markSaved(const QVariantList &saved)
             m_savedCount++;
         e.savedAs = s.value(QStringLiteral("name")).toString();
         e.damaged = s.value(QStringLiteral("damaged")).toBool();
-        if (e.chosen) {
+        const QString in = s.value(QStringLiteral("folder"), folder).toString();
+        if (!in.isEmpty())
+            e.savedIn = in;
+        if (unchoose && e.chosen) {
             e.chosen = false;
             m_chosenCount--;
             m_chosenBytes -= double(e.size);
+            unchosen = true;
         }
         changed = true;
     }
     if (!changed)
         return;
     if (!m_shown.isEmpty())
-        emit dataChanged(index(0), index(int(m_shown.size()) - 1), {ChosenRole, SavedAsRole, DamagedRole});
+        emit dataChanged(index(0), index(int(m_shown.size()) - 1), {ChosenRole, SavedAsRole, DamagedRole, SavedInRole});
     emit chosenChanged();
+    if (unchosen)
+        choicesChanged();
+}
+
+// ---- what's kept beside the list ------------------------------------------------------------
+
+void FoundFilesModel::readSaved()
+{
+    if (m_folder.isEmpty())
+        return;
+    QFile file(beside(QStringLiteral("saved.jsonl")));
+    if (!file.open(QIODevice::ReadOnly) || file.size() <= m_savedOffset || !file.seek(m_savedOffset))
+        return;
+    const QByteArray data = file.readAll();
+    const qsizetype end = data.lastIndexOf('\n');
+    if (end < 0)
+        return;
+    // Saves choices.json already took in only mark the files; newer ones unchoose them.
+    QVariantList known;
+    QVariantList newer;
+    qint64 at = m_savedOffset;
+    for (const QByteArray &line : data.left(end).split('\n')) {
+        at += line.size() + 1;
+        const QJsonObject o = QJsonDocument::fromJson(line).object();
+        if (o.value(QStringLiteral("id")).toDouble() > 0)
+            (at <= m_choicesSaw ? known : newer) << o.toVariantMap();
+    }
+    m_savedOffset += end + 1;
+    mark(known, {}, false);
+    mark(newer, {}, true);
+    if (!newer.isEmpty())
+        choicesChanged();
+}
+
+void FoundFilesModel::loadChoices()
+{
+    if (m_folder.isEmpty())
+        return;
+    QFile file(beside(QStringLiteral("choices.json")));
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 64 * 1024 * 1024)
+        return;
+    const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
+    m_choicesSaw = qint64(o.value(QStringLiteral("saved")).toDouble());
+    for (const QJsonValue v : o.value(QStringLiteral("chosen")).toArray()) {
+        if (v.toDouble() > 0)
+            m_wantChosen.insert(quint32(v.toDouble()));
+    }
+    const QJsonObject names = o.value(QStringLiteral("names")).toObject();
+    for (auto it = names.begin(); it != names.end(); ++it) {
+        if (it.key().toUInt() > 0 && !it.value().toString().isEmpty())
+            m_wantNames.insert(it.key().toUInt(), it.value().toString());
+    }
+}
+
+void FoundFilesModel::choicesChanged()
+{
+    m_choicesChanged = true;
+    m_writeChoices.start();
+}
+
+void FoundFilesModel::saveChoices()
+{
+    m_writeChoices.stop();
+    if (!m_choicesChanged || m_folder.isEmpty())
+        return;
+    m_choicesChanged = false;
+    QJsonArray chosen;
+    QJsonObject names;
+    for (const Entry &e : std::as_const(m_all)) {
+        if (e.chosen)
+            chosen.append(double(e.id));
+        if (!e.stem.isEmpty())
+            names.insert(QString::number(e.id), e.stem);
+    }
+    // Choices for files not read again yet stay.
+    for (const quint32 id : std::as_const(m_wantChosen))
+        chosen.append(double(id));
+    for (auto it = m_wantNames.cbegin(); it != m_wantNames.cend(); ++it)
+        names.insert(QString::number(it.key()), it.value());
+    QSaveFile out(beside(QStringLiteral("choices.json")));
+    if (out.open(QIODevice::WriteOnly)) {
+        out.write(QJsonDocument(QJsonObject{{QStringLiteral("chosen"), chosen},
+                                            {QStringLiteral("names"), names},
+                                            {QStringLiteral("saved"), double(m_savedOffset)}})
+                      .toJson(QJsonDocument::Compact));
+        out.commit();
+    }
 }

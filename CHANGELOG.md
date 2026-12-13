@@ -17,11 +17,17 @@ tags ending in `-test.N` are test builds.
 - A search needs room for one file at a time, not for everything it finds. Its list is
   kept in Salvor's own folder (or a place you choose, when that is on the drive being
   searched), so the files can still be saved after Salvor restarts: the Deep scan tab
-  offers a drive's latest search. A drive's older searches are removed when it's
-  searched again, and any search after 14 days.
+  offers a drive's latest search, with the files you ticked, the names you gave and
+  what you've already saved. A drive is known by its serial number, size and model, so
+  its search is found again when it comes back as another device (/dev/sdc instead of
+  /dev/sdb), and another drive given its old name never is: Salvor won't read files
+  from a drive other than the one that was searched. A drive's older searches are
+  removed once a new search of it has found something, and any search after 14 days.
+  Files can't be saved into one of Salvor's search folders, which it removes later.
 - When the drive can't read part of a file being saved, Salvor reads that part again a
   little at a time, so a bad sector costs only that piece; what still can't be read is
-  left as zeros, and the file is marked "Saved, with gaps".
+  left as zeros, and the file is marked "Saved, with gaps". Across a long unreadable
+  stretch it stops retrying piece by piece and tries once per megabyte.
 - The guided recovery has five steps: the "Where to save" step before the search is
   gone, because files are now saved from the list at the end.
 - The Deep scan tab can still save every file as it's found, PhotoRec's way.

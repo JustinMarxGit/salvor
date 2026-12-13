@@ -71,6 +71,36 @@ QList<QPair<QString, QJsonObject>> searches(const QStringList &places)
 // How many places chosen for searches Salvor remembers.
 constexpr int kPlaces = 10;
 
+QString text(const QVariant &value)
+{
+    return value.isNull() ? QString() : value.toString().trimmed();
+}
+
+// Whether a search (its note) is of this drive: see SearchFolders::latest().
+bool ofDrive(const QJsonObject &note, const QString &source, const QVariantMap &drive)
+{
+    const double size = drive.value(QStringLiteral("size")).toDouble();
+    const double noted = note.value(QStringLiteral("size")).toDouble();
+    if (size > 0 && noted > 0 && size != noted)
+        return false;
+    const QString model = text(drive.value(QStringLiteral("model")));
+    const QString notedModel = note.value(QStringLiteral("model")).toString();
+    if (!model.isEmpty() && !notedModel.isEmpty() && model != notedModel)
+        return false;
+    const QString serial = text(drive.value(QStringLiteral("serial")));
+    const QString notedSerial = note.value(QStringLiteral("serial")).toString();
+    if (!serial.isEmpty() && !notedSerial.isEmpty())
+        return serial == notedSerial;
+    return note.value(QStringLiteral("source")).toString() == source;
+}
+
+// Whether a search listed any files: a found.jsonl with something in it.
+bool listedAny(const QString &folder)
+{
+    QFile file(QDir(folder).filePath(kCatalogue));
+    return file.open(QIODevice::ReadOnly) && file.size() > 0;
+}
+
 bool remove(const QString &folder, const QString &why)
 {
     const bool gone = QDir(folder).removeRecursively();
@@ -106,6 +136,21 @@ QStringList SearchFolders::places() const
     return all;
 }
 
+QString SearchFolders::holding(const QString &path)
+{
+    if (path.isEmpty())
+        return {};
+    QString folder = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    for (;;) {
+        if (!readNote(folder).isEmpty())
+            return QDir::toNativeSeparators(folder);
+        const QString up = QFileInfo(folder).path();
+        if (up == folder)
+            return {};
+        folder = up;
+    }
+}
+
 QVariantMap SearchFolders::placeInfo(const QString &place, const QString &source) const
 {
     const QString folder = place.isEmpty() ? root() : place;
@@ -128,7 +173,7 @@ QVariantMap SearchFolders::placeInfo(const QString &place, const QString &source
 }
 
 QString SearchFolders::create(const QString &place, const QString &name, const QString &source,
-                              const QString &sourceName, const QStringList &keep) const
+                              const QString &sourceName, const QVariantMap &drive) const
 {
     const QDir base(place.isEmpty() ? root() : place);
     if (!base.mkpath(QStringLiteral("."))) {
@@ -141,10 +186,17 @@ QString SearchFolders::create(const QString &place, const QString &name, const Q
         if (!QFileInfo::exists(candidate) && QDir().mkdir(candidate))
             folder = candidate;
     }
-    const QJsonObject note{{QStringLiteral("salvor"), QStringLiteral("search")},
-                           {QStringLiteral("source"), source},
-                           {QStringLiteral("source_name"), sourceName},
-                           {QStringLiteral("started"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
+    QJsonObject note{{QStringLiteral("salvor"), QStringLiteral("search")},
+                     {QStringLiteral("source"), source},
+                     {QStringLiteral("source_name"), sourceName},
+                     {QStringLiteral("started"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
+    if (drive.value(QStringLiteral("size")).toDouble() > 0)
+        note.insert(QStringLiteral("size"), drive.value(QStringLiteral("size")).toDouble());
+    for (const char *key : {"model", "serial"}) {
+        const QString value = text(drive.value(QString::fromLatin1(key)));
+        if (!value.isEmpty())
+            note.insert(QString::fromLatin1(key), value);
+    }
     if (folder.isEmpty() || !writeNote(folder, note)) {
         AppLog::write(QStringLiteral("couldn't make a search folder in %1").arg(base.path()));
         if (!folder.isEmpty())
@@ -160,20 +212,21 @@ QString SearchFolders::create(const QString &place, const QString &name, const Q
             chosen.removeLast();
         settings.setSearchPlaces(chosen);
     }
-    // The drive's earlier searches, which this one replaces.
-    for (const auto &[other, otherNote] : searches(places())) {
-        if (!same(other, folder) && !kept(other, keep) && otherNote.value(QStringLiteral("source")).toString() == source)
-            remove(other, QStringLiteral("the drive is being searched again"));
-    }
     AppLog::write(QStringLiteral("search folder %1").arg(folder));
     return QDir::toNativeSeparators(folder);
 }
 
-void SearchFolders::finish(const QString &folder, const QVariantMap &finished) const
+void SearchFolders::finish(const QString &folder, const QVariantMap &finished, const QStringList &keep) const
 {
     QJsonObject note = readNote(folder);
     if (note.isEmpty())
         return;
+    // A search that found nothing (or couldn't start) leaves nothing to come back to,
+    // and the drive's earlier searches, which may have found something, stay.
+    if (!listedAny(folder)) {
+        remove(folder, QStringLiteral("nothing was found"));
+        return;
+    }
     QJsonObject end;
     for (const char *key : {"result", "files", "bytes", "elapsed"}) {
         const QString k = QString::fromLatin1(key);
@@ -183,18 +236,31 @@ void SearchFolders::finish(const QString &folder, const QVariantMap &finished) c
     note.insert(QStringLiteral("finished"), end);
     if (!writeNote(folder, note))
         AppLog::write(QStringLiteral("couldn't note the end of the search in %1").arg(folder));
+    // The drive's earlier searches, which this one replaces.
+    const QString source = note.value(QStringLiteral("source")).toString();
+    const QVariantMap drive = note.toVariantMap();
+    for (const auto &[other, otherNote] : searches(places())) {
+        if (!same(other, folder) && !kept(other, keep) && ofDrive(otherNote, source, drive))
+            remove(other, QStringLiteral("the drive was searched again"));
+    }
 }
 
-QVariantMap SearchFolders::latest(const QString &source) const
+void SearchFolders::discard(const QString &folder) const
+{
+    if (!readNote(folder).isEmpty() && !listedAny(folder))
+        remove(folder, QStringLiteral("the search didn't start"));
+}
+
+QVariantMap SearchFolders::latest(const QString &source, const QVariantMap &drive) const
 {
     QVariantMap best;
     QDateTime bestStart;
     for (const auto &[folder, note] : searches(places())) {
-        if (note.value(QStringLiteral("source")).toString() != source)
+        if (!ofDrive(note, source, drive))
             continue;
         const QString catalogue = QDir(folder).filePath(kCatalogue);
         const QDateTime when = started(note);
-        if (!QFileInfo(catalogue).isFile() || !when.isValid() || (bestStart.isValid() && when <= bestStart))
+        if (!listedAny(folder) || !when.isValid() || (bestStart.isValid() && when <= bestStart))
             continue;
         const QJsonObject end = note.value(QStringLiteral("finished")).toObject();
         bestStart = when;

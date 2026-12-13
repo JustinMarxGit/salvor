@@ -93,7 +93,7 @@ signals:
     void jobsChanged();
     void formatsChanged();
     // A job didn't start: id is 0 when it never got one.
-    void jobRefused(const QString &path, const QString &message, const QString &kind, int id);
+    void jobRefused(const QString &path, const QString &message, const QString &kind, int id, const QVariantMap &params);
     void jobEnded(const QVariantMap &job);
 
 private:

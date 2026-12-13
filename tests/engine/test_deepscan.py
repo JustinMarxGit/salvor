@@ -357,9 +357,12 @@ class DeepScanTests(unittest.TestCase):
                     image.seek(start)
                     pieces.append(image.read(length))
                 self.assertEqual(b"".join(pieces), data, entry["name"])
-        # Nothing of the files is kept: only the list, PhotoRec's log and the previews.
-        self.assertEqual(sorted(os.listdir(self.out)), ["found.jsonl", "photorec.log", "previews"])
+        # Nothing of the files is kept: only the list, which drive it is of, PhotoRec's
+        # log and the previews.
+        self.assertEqual(sorted(os.listdir(self.out)), ["drive.json", "found.jsonl", "photorec.log", "previews"])
         self.assertEqual(os.listdir(os.path.join(self.out, "previews")), [])
+        with open(os.path.join(self.out, "drive.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"size": os.path.getsize(self.small)})
 
     def test_a_second_search_in_the_same_folder_adds_to_the_list(self):
         self.engine.until_finished(self.scan(self.small, save="list"))
@@ -402,6 +405,36 @@ class DeepScanTests(unittest.TestCase):
         self.assertEqual(sorted(file_sha256(os.path.join(target, n)) for n in os.listdir(target)),
                          sorted(sha256(d) for d in SAMPLES.values()))
         self.assertEqual(done["bytes"], sum(len(d) for d in SAMPLES.values()))
+
+    def test_files_are_never_read_from_another_drive(self):
+        # Another drive can take the name of the one searched (/dev/sdb). Here, another
+        # image at the same path: a different size, so not the drive the list is of.
+        image = os.path.join(self.dir, "renamed.img")
+        raw_image(image, 8 * MIB, list(SAMPLES.values()))
+        self.assertEqual(self.engine.until_finished(self.scan(image, save="list"))["result"], "completed")
+        raw_image(image, 16 * MIB, list(SAMPLES.values()))
+        target = tempfile.mkdtemp(prefix="saved-", dir=self.dir)
+        done = self.recover(path=image, destination=target, files=[{"id": 1}])
+        self.assertEqual(done["result"], "failed", done)
+        self.assertIn("isn't the drive", done["message"])
+        self.assertEqual(os.listdir(target), [])
+        # Nor is another drive's search added to the list.
+        again = self.engine.until_finished(self.scan(image, save="list"))
+        self.assertEqual(again["result"], "failed", again)
+        self.assertEqual(len(self.found()), len(SAMPLES))
+
+    def test_what_was_saved_is_noted_beside_the_list(self):
+        self.engine.until_finished(self.scan(self.small, save="list"))
+        target = tempfile.mkdtemp(prefix="saved-", dir=self.dir)
+        self.recover(destination=target, files=[{"id": 1, "name": "Holiday.png"}, {"id": 3}])
+        # A copy to look at isn't noted.
+        copies = tempfile.mkdtemp(prefix="copies-", dir=self.dir)
+        copy = self.recover(destination=copies, files=[{"id": 2}], copy=True)
+        self.assertEqual(copy["result"], "completed", copy)
+        with open(os.path.join(self.out, "saved.jsonl"), encoding="utf-8") as f:
+            saved = [json.loads(line) for line in f]
+        self.assertEqual(saved, [{"id": 1, "name": "Holiday.png", "folder": target},
+                                 {"id": 3, "name": "f0006144.bmp", "folder": target}])
 
     def test_what_the_drive_cant_read_is_zeros_and_the_rest_is_kept(self):
         # A file whose second half lies past the end of the image, as a bad patch on a

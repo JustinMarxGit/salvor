@@ -246,8 +246,10 @@ ApplicationWindow {
                 toast.show(text)
                 return
             }
+            // Searches still going aren't removed with the drive's older ones.
             if (listed)
-                Searches.finish(job.params.destination, f)
+                Searches.finish(job.params.destination, f,
+                                Engine.jobs.filter(j => j.kind === "deep-scan" && j.state !== "finished").map(j => j.params.destination))
             switch (f.result) {
             case "completed":
                 text = listed ? (f.files === 1 ? qsTr("Deep scan of %1 finished: 1 file found").arg(name)
@@ -265,7 +267,10 @@ ApplicationWindow {
             activityDrawer.note(text)
             toast.show(text)
         }
-        function onJobRefused(path, message, kind) {
+        function onJobRefused(path, message, kind, id, params) {
+            // The folder made for a search that didn't start.
+            if (kind === "deep-scan" && params && params.save === "list")
+                Searches.discard(params.destination)
             const name = Desktop.fileName(path) || path
             activityDrawer.note(kind === "deep-scan" ? qsTr("Deep scan of %1 didn't start: %2").arg(name).arg(message)
                                                      : qsTr("Files from %1 weren't saved: %2").arg(name).arg(message))

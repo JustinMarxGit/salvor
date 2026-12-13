@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The files a search found (found.jsonl, docs/protocol.md) as the found-files list
 // shows them: filtered by kind and name, sorted, with the files chosen to save and the
-// names they'll be saved under. It reads the list again as the search adds to it.
+// names they'll be saved under. It reads the list again as the search adds to it, and
+// what has been saved from saved.jsonl, which the engine writes beside it. The files
+// chosen and their new names are kept beside the list too (choices.json), so they're
+// still there when the person comes back to the search.
 #pragma once
 
 #include <QAbstractListModel>
+#include <QFile>
 #include <QHash>
+#include <QSet>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
@@ -57,12 +63,14 @@ public:
         PreviewRole,    // a file URL of its thumbnail, or empty
         SavedAsRole,    // the name it was last saved under, or empty
         DamagedRole,    // the drive couldn't read all of it when it was saved
+        SavedInRole,    // the folder it was last saved in, or empty
     };
     Q_ENUM(Role)
 
     static const QStringList kinds;
 
     explicit FoundFilesModel(QObject *parent = nullptr);
+    ~FoundFilesModel() override;
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -91,8 +99,10 @@ public:
     bool allShownChosen() const;
     int savedCount() const { return m_savedCount; }
 
-    // Reads the lines the search has added since the last read.
+    // Reads the lines the search has added since the last read, and the files saved.
     Q_INVOKABLE void refresh();
+    // The row a file is shown in, by its id; -1 when it isn't shown.
+    Q_INVOKABLE int rowOfId(int id) const;
     Q_INVOKABLE void setChosen(int row, bool chosen);
     // Chooses, or unchooses, every file shown.
     Q_INVOKABLE void chooseShown(bool chosen);
@@ -105,9 +115,12 @@ public:
     Q_INVOKABLE static QString nameProblem(const QString &name);
     // The chosen files for recover_found: [{id, name}], name only when renamed.
     Q_INVOKABLE QVariantList chosenFiles() const;
-    // After recover_found: its saved list ([{id, name, damaged}]). Those files are
-    // marked and no longer chosen.
-    Q_INVOKABLE void markSaved(const QVariantList &saved);
+    // After recover_found: its saved list ([{id, name, damaged}]) and the folder they
+    // went to (saved.jsonl's lines give their own). Those files are marked and no
+    // longer chosen.
+    Q_INVOKABLE void markSaved(const QVariantList &saved, const QString &folder = QString());
+    // Writes choices.json now rather than in a moment.
+    Q_INVOKABLE void saveChoices();
     // A row as a map with the roles' names, for the preview.
     Q_INVOKABLE QVariantMap file(int row) const;
 
@@ -127,6 +140,7 @@ private:
         QString stem;     // the name chosen, without the extension; empty: as found
         QString preview;  // its thumbnail, from the search folder
         QString savedAs;
+        QString savedIn;
         qint64 size = 0;
         qint64 time = 0;  // seconds since the epoch, 0 when unknown
         int format = -1;
@@ -144,10 +158,25 @@ private:
     void rebuild();
     void reclassify();
     void read(bool fromStart);
+    void readFound(QFile &file);
+    void readSaved();
+    void mark(const QVariantList &saved, const QString &folder, bool unchoose);
+    void loadChoices();
+    void choicesChanged();
+    QString beside(const QString &name) const;
 
     QString m_catalogue;
     QString m_folder;
     qint64 m_offset = 0;
+    qint64 m_savedOffset = 0;
+    // How much of saved.jsonl choices.json had taken in when it was written: files saved
+    // up to there and chosen again since stay chosen.
+    qint64 m_choicesSaw = 0;
+    // From choices.json, for files not read yet.
+    QSet<quint32> m_wantChosen;
+    QHash<quint32, QString> m_wantNames;
+    bool m_choicesChanged = false;
+    QTimer m_writeChoices;
     QList<Entry> m_all;
     QList<int> m_shown;  // indexes into m_all, in the order shown
     QHash<quint32, int> m_byId;

@@ -265,6 +265,15 @@ JPEG's own thumbnail, which PhotoRec saves beside it, is kept as `previews/<id>.
 At the end the `recup_dir.N` folders go, with PhotoRec's report; `photorec.log` stays.
 A second search into the same folder adds to the list, numbering on from the last.
 
+The engine notes which drive the list is of in `drive.json` beside it:
+`{"size": 64021856256, "model": "SanDisk Ultra", "serial": "4C530001"}` (model and
+serial only when the drive reports them). A list-mode search into a folder whose
+`drive.json` is another drive's (a different size, model or serial number) ends at
+once, `failed`, with a message: the ids would mix two drives' files. `recover_found`
+checks the same note, and writes `saved.jsonl` beside the list (below). The app keeps its own
+`choices.json` there too: the files chosen and the names given, while nothing is saved
+yet.
+
 `found.jsonl` has one JSON object per line, in the order found:
 
 ```json
@@ -297,6 +306,13 @@ runs and writes it under the name asked for. It only reads the source.
 | `catalogue` | The search's `found.jsonl`. |
 | `destination` | An existing folder, never on the source. |
 | `files` | `[{"id": n, "name": "Holiday.jpg"}, ...]`: the ids from the list, each at most once, and the names to save them under. A file without `name` keeps the one it was found with. |
+| `copy` | Optional, `true` for a copy to look at rather than a save: it isn't noted in `saved.jsonl`. |
+
+The source must be the drive the list was made from: when the list's `drive.json`
+gives a size, model or serial number the source doesn't have, the job ends at once,
+`failed`, with "This isn't the drive these files were found on…", and nothing is read.
+A drive found at another path (`/dev/sdc` today, `/dev/sdb` when it was searched) is
+still the same drive. Lists made before `drive.json` existed aren't checked.
 
 Names are checked before anything starts, by rules that work on Linux and Windows: not
 empty, at most 240 bytes (room for " (2)"), not `.` or `..`, no `/ \ : * ? " < > |`
@@ -308,9 +324,15 @@ without an extension). The app's rename field uses the same rules.
 - Files are saved in the order they lie on the source, which a spinning drive reads
   fastest, and get their `time` as their modification time.
 - What the source can't read is written as zeros, and the file is reported `damaged`.
-  A chunk the drive can't read whole is read again 4 KiB at a time, so a bad sector
-  costs only that piece; after 16 bad pieces in a row the rest of the chunk is taken
-  as unreadable too, so a dead patch can't stall the save for hours.
+  Files are read 1 MiB at a time. A chunk the drive can't read whole is read again
+  4 KiB at a time (or a sector, if that's bigger), so a bad sector costs only that
+  piece. After 16 bad pieces in a row, counted across the file's chunks, pieces
+  aren't read any more: each next chunk is tried once, whole, and the first that
+  reads starts the count again. A long dead patch then costs one failed read per MiB
+  rather than 256, though each can still take the drive seconds.
+- Each file saved is noted in `saved.jsonl` beside the list as it's done, one line
+  each, flushed: `{"id": 1, "name": "Holiday.jpg", "folder": "/media/me/Backup"}`,
+  with `"damaged": true` when it has gaps. Not for `copy: true`.
 - On Linux through pkexec, the list is read and the files written as the user who asked,
   as with `deep_scan`.
 - A file that isn't saved whole (stopped, or no room) is removed.

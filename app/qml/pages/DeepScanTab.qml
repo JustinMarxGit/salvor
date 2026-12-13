@@ -48,7 +48,7 @@ ColumnLayout {
 
     Connections {
         target: Engine
-        function onJobRefused(path, message, kind) {
+        function onJobRefused(path, message, kind, id, params) {
             if (path === deepScan.path && kind === "deep-scan")
                 deepScan.refusal = message
         }
@@ -110,7 +110,7 @@ ColumnLayout {
     readonly property var placeInfo: placeLook >= 0 && path.length > 0 ? Searches.placeInfo(searchPlace, path) : null
     readonly property string placeProblem: placeInfo && placeInfo.problem ? placeInfo.problem : ""
     // The newest earlier search of this drive with a list, offered in the setup.
-    readonly property var lastSearch: view === "setup" && placeLook >= 0 && path.length > 0 ? Searches.latest(path) : ({})
+    readonly property var lastSearch: view === "setup" && placeLook >= 0 && path.length > 0 ? Searches.latest(path, source || {}) : ({})
 
     // ---- where the files go ----------------------------------------------------------------
     property string folder: AppSettings.recoveryFolder
@@ -182,8 +182,7 @@ ColumnLayout {
         if (listing) {
             const drive = source ? Theme.sourceName(source) : Desktop.fileName(path)
             const name = Plan.runFolderName(source && source.image ? drive.replace(/\.[^.]{1,5}$/, "") : drive, new Date())
-            const busy = Engine.jobs.filter(j => j.state !== "finished" && j.kind === "deep-scan").map(j => j.params.destination)
-            destination = Searches.create(searchPlace, name, path, drive, busy)
+            destination = Searches.create(searchPlace, name, path, drive, source || {})
             if (destination.length === 0) {
                 refusal = qsTr("Salvor couldn't make a folder for the search in %1. Choose another place for its list.")
                     .arg(placeInfo ? placeInfo.folder : searchPlace)

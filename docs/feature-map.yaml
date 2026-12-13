@@ -654,10 +654,13 @@ features:
     photo's thumbnail. Files are ticked, renamed in place (double-click or F2) and
     saved, as often as needed, to a folder asked for each time
     (settings.save-folder). The engine reads each file from the drive at the places
-    the list gives, in disk order; it never writes over a file (" (2)"), keeps the
-    file's date, and writes what the drive can't read as zeros, retrying a bad
-    chunk 4 KiB at a time ("Saved, with gaps"). Also the guided recovery's last
-    step, and offered again for a drive's latest search.
+    the list gives, in disk order, and only from the drive the list was made of
+    (drive.json); it never writes over a file (" (2)"), keeps the file's date, and
+    writes what the drive can't read as zeros, retrying a bad chunk 4 KiB at a time
+    ("Saved, with gaps"). What was saved (saved.jsonl), ticked and renamed
+    (choices.json) is kept beside the list, so it's all still there after a restart.
+    Also the guided recovery's last step, and offered again for a drive's latest
+    search.
 
 - id: deep-scan.found-preview
   title: Look at a found file before saving it
@@ -1270,9 +1273,12 @@ features:
     Salvor's own. Each listing search gets a folder in Salvor's cache (beside a
     portable copy), or in a place the person chooses when the cache is on the drive
     being searched, in memory or short of room; Salvor remembers such places. It
-    keeps the newest search of each drive, so its files can be saved later, and
-    removes a drive's earlier searches when it's searched again, and any search after
-    14 days. Only folders with its own search.json are ever removed.
+    keeps the newest search of each drive (known by its serial number, size and
+    model where the drive gives them, not only its path), so its files can be saved
+    later. A drive's earlier searches go once a new search of it has listed files; a
+    search that lists nothing, or doesn't start, goes itself. Any search goes after 14
+    days. Only folders with its own search.json are ever removed, and files can't be
+    saved inside one.
 
 - id: settings.read-only
   title: Read-only mode

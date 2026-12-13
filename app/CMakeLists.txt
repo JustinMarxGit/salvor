@@ -239,7 +239,7 @@ add_test(NAME app-guide COMMAND tst_guide)
 
 # Where recovered files may go, and the folders the guide makes.
 qt_add_executable(tst_desktop "${PROJECT_SOURCE_DIR}/tests/app/tst_desktop.cpp"
-  src/AppLog.cpp src/AppSettings.cpp src/Desktop.cpp src/updater/SameDrive.cpp)
+  src/AppLog.cpp src/AppSettings.cpp src/Desktop.cpp src/SearchFolders.cpp src/updater/SameDrive.cpp)
 target_include_directories(tst_desktop PRIVATE src)
 target_compile_definitions(tst_desktop PRIVATE "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")
 target_link_libraries(tst_desktop PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
@@ -262,11 +262,12 @@ add_test(NAME app-searches COMMAND tst_searches)
 # another (Qt 6.8 refused a cycle between two guide types that 6.12 allowed), and the
 # packages' start checks would otherwise be the first to see it. A new copy opens on the
 # guided recovery; the run saves a screenshot and quits (0), or exits 1 if the window
-# doesn't load. Its settings and log stay in the build folder.
+# doesn't load. Its settings, log and cache (where searches are tidied) stay in the
+# build folder.
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/app-starts")
 add_test(NAME app-starts COMMAND salvor)
 set_tests_properties(app-starts PROPERTIES ENVIRONMENT
-  "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;SALVOR_SCREENSHOT=${CMAKE_CURRENT_BINARY_DIR}/app-starts/window.png;SALVOR_SCREENSHOT_DELAY=1500;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/data")
+  "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;SALVOR_SCREENSHOT=${CMAKE_CURRENT_BINARY_DIR}/app-starts/window.png;SALVOR_SCREENSHOT_DELAY=1500;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/data;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/cache")
 
 # A deep scan through EngineClient and the real engine: jobs, their end, Stop.
 if(TARGET salvor-engine)

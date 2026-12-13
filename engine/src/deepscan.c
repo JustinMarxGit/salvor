@@ -36,6 +36,7 @@
 #include "hooks.h"
 #include "child.h"
 #include "deepscan.h"
+#include "found.h"
 
 extern const arch_fnct_t arch_none;
 extern file_enable_t array_file_enable[];
@@ -989,6 +990,9 @@ static void run(const cJSON *request)
 {
   const char *path = text_param(request, "path");
   const char *destination = text_param(request, "destination");
+  uint64_t drive_size;
+  char drive_model[256];
+  char drive_serial[256];
   char error[512];
   disk_t *disk;
   FILE *log_copy;
@@ -1001,6 +1005,10 @@ static void run(const cJSON *request)
         "and that Salvor has admin access.", NULL);
     return;
   }
+  /* Which drive this is, as recover_found will see it when it opens it again. */
+  drive_size = disk->disk_size;
+  snprintf(drive_model, sizeof(drive_model), "%s", disk->model != NULL ? disk->model : "");
+  snprintf(drive_serial, sizeof(drive_serial), "%s", disk->serial_no != NULL ? disk->serial_no : "");
   hd_update_geometry(disk, 0);
   disk = new_diskcache(disk, SCAN_MODE);
   autodetect_arch(disk, &arch_none);
@@ -1025,7 +1033,17 @@ static void run(const cJSON *request)
   remove(".salvor-write-check");
   if(is_text(request, "save", "list"))
   {
-    /* A list from an earlier search in this folder is added to, not replaced. */
+    /* A list from an earlier search in this folder is added to, not replaced; but
+       only a list of this drive's files, which recover_found reads from one drive. */
+    if(!found_same_drive("drive.json", drive_size, drive_model, drive_serial))
+    {
+      finished("failed", "This folder holds the list of a search of another drive. Choose an empty folder "
+          "for this search.", NULL);
+      disk->clean(disk);
+      return;
+    }
+    if(found_note_drive("drive.json", drive_size, drive_model, drive_serial) < 0)
+      log_warning("Couldn't note which drive this is in drive.json: %s\n", strerror(errno));
     found_count = count_lines("found.jsonl");
     found_first = found_count;
     found_bytes = 0;

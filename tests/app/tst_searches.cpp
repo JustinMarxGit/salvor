@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Search folders (SearchFolders): each search gets a folder with a note of the drive; a
-// drive's new search replaces its old ones; searches older than 14 days are tidied;
-// folders Salvor didn't make are left alone; a drive's newest search is found again;
-// and a place chosen instead of Salvor's own folder is looked after the same way.
+// drive's new search replaces its old ones once it has listed files, and goes itself if
+// it listed none; searches belong to a drive by its serial number, not the path it had;
+// searches older than 14 days are tidied; folders Salvor didn't make are left alone; a
+// drive's newest search is found again; a folder inside a search is known as one; and a
+// place chosen instead of Salvor's own folder is looked after the same way.
 #include "AppSettings.h"
 #include "SearchFolders.h"
 
@@ -15,6 +17,8 @@
 #include <QStorageInfo>
 #include <QTemporaryDir>
 #include <QtTest>
+
+using namespace Qt::StringLiterals;
 
 namespace {
 
@@ -47,6 +51,9 @@ bool writeList(const QString &folder)
     return write(QDir(folder).filePath(QStringLiteral("found.jsonl")),
                  QByteArrayLiteral("{\"id\":1,\"name\":\"f0002048.jpg\",\"size\":300,\"runs\":[[1048576,300]]}\n"));
 }
+
+// A job_finished of a search that listed files.
+const QVariantMap kListed{{u"result"_s, u"completed"_s}, {u"files"_s, 1}};
 
 } // namespace
 
@@ -103,20 +110,101 @@ private slots:
         QVERIFY(qAbs(started.secsTo(QDateTime::currentDateTimeUtc())) < 60);
     }
 
-    // A drive searched again (twice in a minute here, so "(2)"): its earlier search goes,
-    // other drives' stay, and so does a search still running.
-    void aDrivesNewSearchReplacesItsOld()
+    // A drive searched again (twice in a minute here, so "(2)"). Starting removes nothing,
+    // since the engine may still refuse the search. A search that lists nothing goes
+    // itself, and the drive's earlier one stays; one that lists files replaces it. Other
+    // drives' searches stay, and so does a search still running.
+    void aDrivesNewSearchReplacesItsOldOnceItListsFiles()
     {
         const SearchFolders searches;
-        const QString first = searches.create({}, QStringLiteral("Card"), QStringLiteral("/dev/sdz"), QStringLiteral("Card"));
-        const QString other = searches.create({}, QStringLiteral("Stick"), QStringLiteral("/dev/sdy"), QStringLiteral("Stick"));
-        const QString second = searches.create({}, QStringLiteral("Card"), QStringLiteral("/dev/sdz"), QStringLiteral("Card"));
-        QCOMPARE(plain(second), m_root + QStringLiteral("/Card (2)"));
+        const QString first = searches.create({}, u"Card"_s, u"/dev/sdz"_s, u"Card"_s);
+        QVERIFY(writeList(first));
+        const QString other = searches.create({}, u"Stick"_s, u"/dev/sdy"_s, u"Stick"_s);
+        QVERIFY(writeList(other));
+        const QString empty = searches.create({}, u"Card"_s, u"/dev/sdz"_s, u"Card"_s);
+        QCOMPARE(plain(empty), m_root + u"/Card (2)"_s);
+        QVERIFY(QFileInfo::exists(first));
+        searches.finish(empty, {{u"result"_s, u"completed"_s}, {u"files"_s, 0}});
+        QVERIFY(!QFileInfo::exists(empty));
+        QVERIFY(QFileInfo::exists(first));
+
+        const QString again = searches.create({}, u"Card"_s, u"/dev/sdz"_s, u"Card"_s);
+        const QString running = searches.create({}, u"Card"_s, u"/dev/sdz"_s, u"Card"_s);
+        QVERIFY(writeList(again));
+        searches.finish(again, kListed, {running});
         QVERIFY(!QFileInfo::exists(first));
+        QVERIFY(QFileInfo::exists(again));
+        QVERIFY(QFileInfo::exists(running));
         QVERIFY(QFileInfo::exists(other));
-        const QString third = searches.create({}, QStringLiteral("Card"), QStringLiteral("/dev/sdz"), QStringLiteral("Card"), {second});
-        QCOMPARE(plain(third), m_root + QStringLiteral("/Card"));
-        QVERIFY(QFileInfo::exists(second));
+    }
+
+    // A drive's searches follow its serial number to wherever the drive is now, and
+    // another drive given the same path (/dev/sdz, say) isn't taken for it.
+    void searchesBelongToTheDriveNotThePath()
+    {
+        const SearchFolders searches;
+        const QVariantMap card{{u"size"_s, 64e9}, {u"model"_s, u"SanDisk Ultra"_s}, {u"serial"_s, u"AA11"_s}};
+        const QVariantMap stick{{u"size"_s, 32e9}, {u"model"_s, u"Kingston"_s}, {u"serial"_s, u"BB22"_s}};
+        const QString cardSearch = searches.create({}, u"Card"_s, u"/dev/sdz"_s, u"Card"_s, card);
+        QVERIFY(writeList(cardSearch));
+        const QJsonObject n = note(cardSearch);
+        QCOMPARE(n.value(u"size"_s).toDouble(), 64e9);
+        QCOMPARE(n.value(u"model"_s).toString(), u"SanDisk Ultra"_s);
+        QCOMPARE(n.value(u"serial"_s).toString(), u"AA11"_s);
+
+        // The card at another path, and another drive at its path.
+        QCOMPARE(plain(searches.latest(u"/dev/sdy"_s, card).value(u"folder"_s).toString()), plain(cardSearch));
+        QVERIFY(searches.latest(u"/dev/sdz"_s, stick).isEmpty());
+        // Without a serial number: the path, unless the size or model says otherwise.
+        QVERIFY(!searches.latest(u"/dev/sdz"_s, {{u"size"_s, 64e9}}).isEmpty());
+        QVERIFY(searches.latest(u"/dev/sdz"_s, {{u"size"_s, 16e9}}).isEmpty());
+        QVERIFY(searches.latest(u"/dev/sdz"_s, {{u"model"_s, u"Kingston"_s}}).isEmpty());
+        QVERIFY(!searches.latest(u"/dev/sdz"_s).isEmpty());
+        QVERIFY(searches.latest(u"/dev/sdy"_s).isEmpty());
+
+        // The stick, searched at the card's old path, leaves the card's search alone; the
+        // card, searched again at a new path, replaces it.
+        const QString stickSearch = searches.create({}, u"Stick"_s, u"/dev/sdz"_s, u"Stick"_s, stick);
+        QVERIFY(writeList(stickSearch));
+        searches.finish(stickSearch, kListed);
+        QVERIFY(QFileInfo::exists(cardSearch));
+        const QString again = searches.create({}, u"Card"_s, u"/dev/sdx"_s, u"Card"_s, card);
+        QVERIFY(writeList(again));
+        searches.finish(again, kListed);
+        QVERIFY(!QFileInfo::exists(cardSearch));
+        QVERIFY(QFileInfo::exists(stickSearch));
+    }
+
+    // Salvor removes a search folder with everything in it, so nothing may be saved in
+    // one (Desktop::folderInfo asks holding()).
+    void aFolderInsideASearchIsKnown()
+    {
+        const SearchFolders searches;
+        const QString folder = searches.create({}, u"Card"_s, u"/dev/sdz"_s, u"Card"_s);
+        QVERIFY(QDir(folder).mkpath(u"copies/deeper"_s));
+        QCOMPARE(plain(SearchFolders::holding(folder)), plain(folder));
+        QCOMPARE(plain(SearchFolders::holding(folder + u"/copies/deeper"_s)), plain(folder));
+        QCOMPARE(plain(SearchFolders::holding(folder + u"/not made yet"_s)), plain(folder));
+        QVERIFY(SearchFolders::holding(m_root).isEmpty());
+        QVERIFY(SearchFolders::holding(m_dir.path()).isEmpty());
+        QVERIFY(SearchFolders::holding({}).isEmpty());
+    }
+
+    // The engine refused the search: its folder goes, but never one with a list or one
+    // Salvor didn't make.
+    void aSearchThatDidntStartIsRemoved()
+    {
+        const SearchFolders searches;
+        const QString refused = searches.create({}, u"Card"_s, u"/dev/sdz"_s, u"Card"_s);
+        searches.discard(refused);
+        QVERIFY(!QFileInfo::exists(refused));
+        const QString listed = searches.create({}, u"Card"_s, u"/dev/sdz"_s, u"Card"_s);
+        QVERIFY(writeList(listed));
+        searches.discard(listed);
+        QVERIFY(QFileInfo::exists(listed));
+        QVERIFY(QDir(m_root).mkpath(u"Mine"_s));
+        searches.discard(m_root + u"/Mine"_s);
+        QVERIFY(QFileInfo::exists(m_root + u"/Mine"_s));
     }
 
     void foldersSalvorDidntMakeAreLeftAlone()
@@ -139,17 +227,21 @@ private slots:
         const QString sdz = QStringLiteral("/dev/sdz");
         QVERIFY(searches.latest(sdz).isEmpty());
         const QString older = searches.create({}, QStringLiteral("Card"), sdz, QStringLiteral("Card"));
-        const QString newer = searches.create({}, QStringLiteral("Card"), sdz, QStringLiteral("Card"), {older});
-        // No list yet: nothing to come back to.
+        const QString newer = searches.create({}, QStringLiteral("Card"), sdz, QStringLiteral("Card"));
+        // No list yet, or an empty one: nothing to come back to.
+        QVERIFY(searches.latest(sdz).isEmpty());
+        QVERIFY(write(QDir(older).filePath(u"found.jsonl"_s), {}));
         QVERIFY(searches.latest(sdz).isEmpty());
         QVERIFY(writeList(older));
         QVERIFY(writeList(newer));
         QVERIFY(setStarted(older, QDateTime::currentDateTimeUtc().addSecs(-3600)));
+        // (The older one is kept here, as if it were still running.)
         searches.finish(newer, {{QStringLiteral("result"), QStringLiteral("stopped")},
                                 {QStringLiteral("files"), 3},
                                 {QStringLiteral("bytes"), 4096},
                                 {QStringLiteral("elapsed"), 12},
-                                {QStringLiteral("message"), QStringLiteral("not kept")}});
+                                {QStringLiteral("message"), QStringLiteral("not kept")}},
+                        {older});
         const QVariantMap latest = searches.latest(sdz);
         QCOMPARE(plain(latest.value(QStringLiteral("folder")).toString()), plain(newer));
         QCOMPARE(plain(latest.value(QStringLiteral("catalogue")).toString()), plain(newer) + QStringLiteral("/found.jsonl"));
@@ -189,17 +281,21 @@ private slots:
         const SearchFolders searches;
         const QString laptop = QStringLiteral("/dev/nvme0n1");
         const QString inRoot = searches.create({}, QStringLiteral("Laptop"), laptop, QStringLiteral("Laptop"));
+        QVERIFY(writeList(inRoot));
         const QString there = searches.create(place, QStringLiteral("Laptop"), laptop, QStringLiteral("Laptop"));
         QCOMPARE(plain(there), place + QStringLiteral("/Laptop"));
-        QVERIFY(!QFileInfo::exists(inRoot));
         QCOMPARE(searches.places().size(), 2);
         QVERIFY(writeList(there));
+        searches.finish(there, kListed);
+        QVERIFY(!QFileInfo::exists(inRoot));
         QCOMPARE(plain(searches.latest(laptop).value(QStringLiteral("folder")).toString()), plain(there));
 
         // Searched again in Salvor's own folder: the search in the chosen place goes,
         // the place itself (the person's folder) stays, and once it holds no search,
         // Salvor forgets it.
-        QVERIFY(!searches.create({}, QStringLiteral("Laptop"), laptop, QStringLiteral("Laptop")).isEmpty());
+        const QString back = searches.create({}, QStringLiteral("Laptop"), laptop, QStringLiteral("Laptop"));
+        QVERIFY(writeList(back));
+        searches.finish(back, kListed);
         QVERIFY(!QFileInfo::exists(there));
         QVERIFY(QFileInfo(place).isDir());
         QCOMPARE(searches.tidy(), 0);

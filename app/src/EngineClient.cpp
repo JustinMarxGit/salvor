@@ -305,11 +305,11 @@ int EngineClient::startJob(const QString &method, const QString &kind, const QVa
 {
     const QString path = params.value(QStringLiteral("path")).toString();
     if (!m_engine || m_state != Ready) {
-        emit jobRefused(path, m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem, kind, 0);
+        emit jobRefused(path, m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem, kind, 0, params);
         return 0;
     }
     if (m_elevating) {
-        emit jobRefused(path, tr("Salvor is asking for admin access. Try again once that's done."), kind, 0);
+        emit jobRefused(path, tr("Salvor is asking for admin access. Try again once that's done."), kind, 0, params);
         return 0;
     }
     Job job;
@@ -340,9 +340,10 @@ int EngineClient::startJob(const QString &method, const QString &kind, const QVa
         if (!error.isEmpty()) {
             const QString path = started->path;
             const QString kind = started->kind;
+            const QVariantMap params = started->params;
             m_jobs.removeIf([id](const Job &j) { return j.id == id; });
             jobsUpdated();
-            emit jobRefused(path, error.value(QStringLiteral("message")).toString(), kind, id);
+            emit jobRefused(path, error.value(QStringLiteral("message")).toString(), kind, id, params);
             return;
         }
         started->engineJob = reply.value(QStringLiteral("result")).toObject().value(QStringLiteral("job")).toInt();

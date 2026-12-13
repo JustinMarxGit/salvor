@@ -33,8 +33,9 @@
 /* A chunk the drive can't read whole is read again this much at a time, so a bad
    sector costs a piece of a file rather than a whole chunk. */
 #define PIECE 4096
-/* After this many bad pieces in a row, the rest of the chunk is taken as unreadable
-   too: a failing drive can spend seconds on each read it can't do. */
+/* After this many bad pieces in a row, counted across a file's chunks, pieces aren't
+   read any more: each next chunk is tried once, whole, until one reads. A failing
+   drive can spend seconds on each read it can't do. */
 #define BAD_PIECES_IN_A_ROW 16
 /* Longer names are refused: filesystems allow 255 bytes, and Salvor may add " (2)". */
 #define NAME_MAX_BYTES 240
@@ -201,6 +202,85 @@ int recover_found_check(const cJSON *params, const char **error)
   return 0;
 }
 
+/* ---- which drive a list belongs to ---------------------------------------------------------- */
+
+/* A small JSON file, or NULL. */
+static cJSON *read_note(const char *path)
+{
+  char text[4096];
+  size_t len;
+  FILE *f = platform_open_to_read(path);
+  if(f == NULL)
+    return NULL;
+  len = fread(text, 1, sizeof(text) - 1, f);
+  fclose(f);
+  text[len] = '\0';
+  return cJSON_Parse(text);
+}
+
+int found_note_drive(const char *path, const uint64_t size, const char *model, const char *serial)
+{
+  cJSON *note = cJSON_CreateObject();
+  char *text;
+  FILE *f;
+  int result = -1;
+  cJSON_AddNumberToObject(note, "size", (double)size);
+  if(model != NULL && model[0] != '\0')
+    cJSON_AddItemToObject(note, "model", proto_text(model));
+  if(serial != NULL && serial[0] != '\0')
+    cJSON_AddItemToObject(note, "serial", proto_text(serial));
+  text = cJSON_PrintUnformatted(note);
+  cJSON_Delete(note);
+  if(text == NULL)
+    return -1;
+  f = platform_open_to_write(path);
+  if(f != NULL)
+  {
+    result = fputs(text, f) >= 0 && fputc('\n', f) != EOF ? 0 : -1;
+    if(fclose(f) != 0)
+      result = -1;
+  }
+  free(text);
+  return result;
+}
+
+/* The note's text under key and the drive's own: different only when both have one. */
+static int same_text(const cJSON *note, const char *key, const char *now)
+{
+  const cJSON *then = cJSON_GetObjectItemCaseSensitive(note, key);
+  cJSON *mine;
+  int same;
+  if(!cJSON_IsString(then) || now == NULL || now[0] == '\0')
+    return 1;
+  mine = proto_text(now);
+  same = cJSON_IsString(mine) && strcmp(mine->valuestring, then->valuestring) == 0;
+  cJSON_Delete(mine);
+  return same;
+}
+
+int found_same_drive(const char *path, const uint64_t size, const char *model, const char *serial)
+{
+  cJSON *note = read_note(path);
+  const cJSON *then;
+  int same;
+  if(note == NULL)
+    return 1;
+  then = cJSON_GetObjectItemCaseSensitive(note, "size");
+  same = (!cJSON_IsNumber(then) || (uint64_t)then->valuedouble == size)
+    && same_text(note, "model", model) && same_text(note, "serial", serial);
+  cJSON_Delete(note);
+  return same;
+}
+
+/* The file called name in the folder that holds path. */
+static void beside(const char *path, const char *name, char *out, const size_t size)
+{
+  size_t folder = strlen(path);
+  while(folder > 0 && path[folder - 1] != '/' && path[folder - 1] != '\\')
+    folder--;
+  snprintf(out, size, "%.*s%s", (int)folder, path, name);
+}
+
 /* ---- the worker ------------------------------------------------------------------------ */
 
 static void finished(const char *result, const char *message, cJSON *details)
@@ -359,19 +439,19 @@ static int write_all(const int fd, const char *data, size_t len)
 enum { SAVED, STOPPED, FAILED, NO_SPACE };
 
 /* The drive gave only got bytes (or none, -1) of a chunk: the rest is read again a
-   piece at a time, and what can't be read is zeros. Returns how many bytes are zeros. */
+   piece at a time, and what can't be read is zeros. *bad counts the bad pieces in a
+   row, across the file's chunks. Returns how many bytes are zeros. */
 static unsigned int read_around(disk_t *disk, char *buffer, const unsigned int count, const uint64_t offset,
-    const int got)
+    const int got, unsigned int *bad)
 {
   const unsigned int piece = disk->sector_size > PIECE ? disk->sector_size : PIECE;
   unsigned int at = got > 0 ? (unsigned int)got : 0;
   unsigned int missing = 0;
-  unsigned int bad = 0;
   while(at < count)
   {
     const unsigned int n = count - at > piece ? piece : count - at;
     int done = -1;
-    if(bad < BAD_PIECES_IN_A_ROW && !stopping() && offset + at + n <= disk->disk_size)
+    if(*bad < BAD_PIECES_IN_A_ROW && !stopping() && offset + at + n <= disk->disk_size)
       done = disk->pread(disk, buffer + at, n, offset + at);
     if(done < (int)n)
     {
@@ -379,10 +459,11 @@ static unsigned int read_around(disk_t *disk, char *buffer, const unsigned int c
         done = 0;
       memset(buffer + at + done, 0, n - (unsigned int)done);
       missing += n - (unsigned int)done;
-      bad++;
+      if(*bad < BAD_PIECES_IN_A_ROW)
+        (*bad)++;
     }
     else
-      bad = 0;
+      *bad = 0;
     at += n;
   }
   return missing;
@@ -399,6 +480,7 @@ static int save_one(disk_t *disk, const char *destination, const wanted_t *w, ch
   const cJSON *when = cJSON_GetObjectItemCaseSensitive(entry, "time");
   const cJSON *run;
   uint64_t left = (uint64_t)cJSON_GetObjectItemCaseSensitive(entry, "size")->valuedouble;
+  unsigned int bad = 0;
   int fd;
   *damaged = 0;
   if(!usable_name(name))
@@ -437,9 +519,11 @@ static int save_one(disk_t *disk, const char *destination, const wanted_t *w, ch
       }
       if(offset + count <= disk->disk_size)
         got = disk->pread(disk, buffer, count, offset);
-      if(got < (int)count)
+      if(got == (int)count)
+        bad = 0;
+      else
       {
-        const unsigned int missing = read_around(disk, buffer, count, offset, got);
+        const unsigned int missing = read_around(disk, buffer, count, offset, got, &bad);
         if(missing > 0)
         {
           *damaged = 1;
@@ -496,9 +580,11 @@ static void run(const cJSON *request)
   wanted_t *wanted;
   progress_t pr;
   char error[512];
+  char note[4400];
   char *buffer;
   disk_t *disk;
   FILE *list;
+  FILE *saved_list = NULL;
   const cJSON *f;
   size_t count = 0;
   size_t i;
@@ -520,12 +606,31 @@ static void run(const cJSON *request)
     disk->clean(disk);
     return;
   }
+  beside(catalogue, "drive.json", note, sizeof(note));
+  if(!found_same_drive(note, disk->disk_size, disk->model, disk->serial_no))
+  {
+    finished("failed", "This isn't the drive these files were found on: its size, model or serial number is "
+        "different. Connect the drive that was searched, choose it, and save the files from there.", NULL);
+    disk->clean(disk);
+    return;
+  }
+  /* What was saved, beside the list, so the app can show it later. Not for a copy to
+     look at. */
+  if(!cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(request, "copy")))
+  {
+    beside(catalogue, "saved.jsonl", note, sizeof(note));
+    saved_list = platform_open_to_append(note);
+    if(saved_list == NULL)
+      log_warning("Couldn't note the files saved in %s: %s\n", note, strerror(errno));
+  }
   list = platform_open_to_read(catalogue);
   wanted = calloc((size_t)cJSON_GetArraySize(files), sizeof(*wanted));
   buffer = malloc(CHUNK);
   if(list == NULL || wanted == NULL || buffer == NULL)
   {
     finished("failed", list == NULL ? "Salvor couldn't read its list of found files." : "Out of memory.", NULL);
+    if(saved_list != NULL)
+      fclose(saved_list);
     if(list != NULL)
       fclose(list);
     free(wanted);
@@ -593,6 +698,22 @@ static void run(const cJSON *request)
       cJSON_AddItemToObject(item, "name", proto_text(base));
       if(damaged)
         cJSON_AddBoolToObject(item, "damaged", 1);
+      if(saved_list != NULL)
+      {
+        /* The same, with where it went. */
+        cJSON *line = cJSON_Duplicate(item, 1);
+        char *text;
+        cJSON_AddItemToObject(line, "folder", proto_text(destination));
+        text = cJSON_PrintUnformatted(line);
+        if(text != NULL)
+        {
+          fputs(text, saved_list);
+          fputc('\n', saved_list);
+          fflush(saved_list);
+          free(text);
+        }
+        cJSON_Delete(line);
+      }
       cJSON_AddItemToArray(saved, item);
       saved_count++;
       saved_bytes += cJSON_GetObjectItemCaseSensitive(w->entry, "size")->valuedouble;
@@ -614,6 +735,8 @@ static void run(const cJSON *request)
     send_progress(&pr, 0);
   }
   send_progress(&pr, 1);
+  if(saved_list != NULL)
+    fclose(saved_list);
   cJSON_AddItemToObject(details, "destination", proto_text(destination));
   cJSON_AddNumberToObject(details, "files", saved_count);
   cJSON_AddNumberToObject(details, "bytes", saved_bytes);

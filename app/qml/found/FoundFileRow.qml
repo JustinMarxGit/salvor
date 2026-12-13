@@ -25,9 +25,9 @@ Rectangle {
     required property bool damaged
 
     // The browser: FoundFilesView.
-    property var view
-    readonly property bool current: view.currentRow === index
-    readonly property bool editing: view.editRow === index
+    property var browser
+    readonly property bool current: browser.currentRow === index
+    readonly property bool editing: browser.editId === fileId
     implicitHeight: 34
     color: current ? Theme.selected : (hover.hovered ? Theme.hover : "transparent")
     Accessible.role: Accessible.ListItem
@@ -36,8 +36,8 @@ Rectangle {
 
     HoverHandler { id: hover }
     TapHandler {
-        onTapped: row.view.select(row.index)
-        onDoubleTapped: row.view.startRename(row.index)
+        onTapped: row.browser.select(row.index)
+        onDoubleTapped: row.browser.startRename(row.index)
     }
 
     Rectangle {
@@ -62,7 +62,7 @@ Rectangle {
             Accessible.role: Accessible.CheckBox
             Accessible.name: qsTr("Choose %1").arg(row.name)
             Accessible.checked: row.chosen
-            onClicked: row.view.files.setChosen(row.index, !row.chosen)
+            onClicked: row.browser.files.setChosen(row.index, !row.chosen)
             background: Item {}
             contentItem: Item {
                 Rectangle {
@@ -146,7 +146,6 @@ Rectangle {
                 TextField {
                     id: field
                     Layout.fillWidth: true
-                    text: row.stem
                     font.family: Theme.mono
                     font.pixelSize: 13
                     color: Theme.text
@@ -156,16 +155,21 @@ Rectangle {
                     topPadding: 3
                     bottomPadding: 3
                     Accessible.name: qsTr("New name for %1").arg(row.foundName)
+                    // What was typed before the list moved, or the name as it is.
                     Component.onCompleted: {
+                        const draft = row.browser.editDraft
+                        text = draft !== null ? draft : row.stem
                         forceActiveFocus()
-                        selectAll()
+                        if (draft === null)
+                            selectAll()
                     }
-                    Keys.onReturnPressed: row.view.finishRename(row.index, text)
-                    Keys.onEnterPressed: row.view.finishRename(row.index, text)
-                    Keys.onEscapePressed: row.view.cancelRename()
+                    onTextEdited: row.browser.editDraft = text
+                    Keys.onReturnPressed: row.browser.finishRename(row.fileId, text, true)
+                    Keys.onEnterPressed: row.browser.finishRename(row.fileId, text, true)
+                    Keys.onEscapePressed: row.browser.cancelRename()
                     onActiveFocusChanged: {
                         if (!activeFocus && row.editing)
-                            row.view.finishRename(row.index, text)
+                            row.browser.finishRename(row.fileId, text, false)
                     }
                     background: Rectangle {
                         radius: 3
@@ -195,7 +199,7 @@ Rectangle {
         }
         Text {
             Layout.preferredWidth: 150
-            visible: row.view.wideRows
+            visible: row.browser.wideRows
             text: Theme.typeName(row.ext) || row.ext.toUpperCase()
             font.family: Theme.sans
             font.pixelSize: 12
@@ -212,7 +216,7 @@ Rectangle {
         }
         Text {
             Layout.preferredWidth: 96
-            visible: row.view.wideRows
+            visible: row.browser.wideRows
             text: row.date ? row.date.toLocaleDateString(Qt.locale(), "d MMM yyyy") : "–"
             font.family: Theme.mono
             font.pixelSize: 12

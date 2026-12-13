@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The found-files list (FoundFilesModel) over a found.jsonl written here: each file's
 // kind, the filters and orders, renaming and the names it refuses, the files chosen
-// for saving, what was saved, and a list read again as a search adds to it.
+// for saving, what was saved (also as the engine notes it in saved.jsonl), the choices
+// kept in choices.json, and a list read again as a search adds to it.
 #include "FoundFilesModel.h"
 
 #include <QCollator>
@@ -16,6 +17,8 @@
 #include <QTimeZone>
 #include <QUrl>
 #include <QtTest>
+
+using namespace Qt::StringLiterals;
 
 namespace {
 
@@ -90,12 +93,21 @@ class FoundTest : public QObject
 {
     Q_OBJECT
 
-    QTemporaryDir m_dir;
+    // Beside the test, on a drive: QTemporaryDir's own default, /tmp, may be in memory.
+    QTemporaryDir m_dir{QDir::currentPath() + QStringLiteral("/found-XXXXXX")};
 
+    // Each list in a folder of its own, as each search has: what's kept beside it
+    // (saved.jsonl, choices.json) is that list's.
     QString catalogue(const QString &name, const QByteArray &data)
     {
-        const QString path = m_dir.filePath(name);
-        return write(path, data) ? path : QString();
+        const QString folder = m_dir.filePath(name.section(u'.', 0, 0));
+        const QString path = QDir(folder).filePath(u"found.jsonl"_s);
+        return QDir().mkpath(folder) && write(path, data) ? path : QString();
+    }
+
+    static QString besideIt(const QString &catalogue, const QString &name)
+    {
+        return QDir(QFileInfo(catalogue).path()).filePath(name);
     }
 
     // A model as the found-files list sets it up.
@@ -115,7 +127,8 @@ private slots:
     void readsEachFile()
     {
         FoundFilesModel model;
-        setUp(model, catalogue(QStringLiteral("read.jsonl"), sixFiles()));
+        const QString path = catalogue(QStringLiteral("read.jsonl"), sixFiles());
+        setUp(model, path);
         QCOMPARE(model.total(), 6);
         QCOMPARE(model.count(), 6);
         QCOMPARE(model.totalBytes(), 8150.0);
@@ -131,7 +144,7 @@ private slots:
         QVERIFY(!model.data(first, FoundFilesModel::ChosenRole).toBool());
         // The thumbnail is in the search folder, beside the list.
         QCOMPARE(model.data(first, FoundFilesModel::PreviewRole).toUrl(),
-                 QUrl::fromLocalFile(m_dir.filePath(QStringLiteral("previews/1.jpg"))));
+                 QUrl::fromLocalFile(besideIt(path, QStringLiteral("previews/1.jpg"))));
         // No date or thumbnail: nothing, rather than 1970 or a broken picture.
         QVERIFY(!model.data(model.index(1), FoundFilesModel::DateRole).isValid());
         QVERIFY(model.data(model.index(1), FoundFilesModel::PreviewRole).toUrl().isEmpty());
@@ -410,6 +423,147 @@ private slots:
         QCOMPARE(model.total(), 1);
         QCOMPARE(model.chosenCount(), 0);
         QCOMPARE(model.data(model.index(0), FoundFilesModel::NameRole).toString(), QStringLiteral("f0099999.gif"));
+    }
+
+    void aFileIsFoundByItsId()
+    {
+        FoundFilesModel model;
+        setUp(model, catalogue(u"ids"_s, sixFiles()));
+        model.setSort(u"size"_s);
+        for (int id = 1; id <= 6; ++id)
+            QCOMPARE(model.rowOfId(id), rowOf(model, id));
+        // Not shown, or not there.
+        model.setKind(u"photos"_s);
+        QCOMPARE(model.rowOfId(2), -1);
+        QCOMPARE(model.rowOfId(99), -1);
+    }
+
+    // The engine notes each file it saves in saved.jsonl, beside the list, with the
+    // folder it went to: the list shows those as saved, and no longer chosen, whenever
+    // it's read. Only whole lines count.
+    void whatWasSavedIsReadFromBesideTheList()
+    {
+        const QString path = catalogue(u"saved"_s, sixFiles());
+        const QString saved = besideIt(path, u"saved.jsonl"_s);
+        {
+            FoundFilesModel model;
+            setUp(model, path);
+            model.setChosen(rowOf(model, 1), true);
+            model.setChosen(rowOf(model, 4), true);
+            QVERIFY(write(saved, R"({"id":1,"name":"Holiday.jpg","folder":"/media/stick/Photos"})"
+                                 "\n"
+                                 R"({"id":4,"na)"));
+            model.refresh();
+            QCOMPARE(model.savedCount(), 1);
+            const QModelIndex one = model.index(rowOf(model, 1));
+            QCOMPARE(model.data(one, FoundFilesModel::SavedAsRole).toString(), u"Holiday.jpg"_s);
+            QCOMPARE(model.data(one, FoundFilesModel::SavedInRole).toString(), u"/media/stick/Photos"_s);
+            QVERIFY(!model.data(one, FoundFilesModel::ChosenRole).toBool());
+            QCOMPARE(model.chosenCount(), 1);
+            QVERIFY(write(saved, R"(me":"f0008192.pdf","damaged":true,"folder":"/media/stick/Photos"})"
+                                 "\n",
+                          QIODevice::Append));
+            model.refresh();
+            QCOMPARE(model.savedCount(), 2);
+            QCOMPARE(model.chosenCount(), 0);
+            QVERIFY(model.data(model.index(rowOf(model, 4)), FoundFilesModel::DamagedRole).toBool());
+        }
+        // Read again, as after a restart.
+        FoundFilesModel again;
+        setUp(again, path);
+        QCOMPARE(again.savedCount(), 2);
+        QCOMPARE(again.chosenCount(), 0);
+        QCOMPARE(again.data(again.index(rowOf(again, 1)), FoundFilesModel::SavedAsRole).toString(), u"Holiday.jpg"_s);
+    }
+
+    // The files chosen and their new names are kept beside the list (choices.json),
+    // written a moment after a change and when the list goes, so they're there when
+    // the search is looked at again.
+    void choicesAreKeptBesideTheList()
+    {
+        const QString path = catalogue(u"choices"_s, sixFiles());
+        const QString choices = besideIt(path, u"choices.json"_s);
+        {
+            FoundFilesModel model;
+            setUp(model, path);
+            model.setChosen(rowOf(model, 2), true);
+            QTRY_VERIFY(QFile::exists(choices));
+            QCOMPARE(model.rename(rowOf(model, 4), u"Tax return"_s), QString());
+        }
+        FoundFilesModel again;
+        setUp(again, path);
+        QCOMPARE(again.chosenCount(), 2);
+        QCOMPARE(again.data(again.index(again.rowOfId(4)), FoundFilesModel::NameRole).toString(), u"Tax return.pdf"_s);
+        QCOMPARE(again.chosenFiles(),
+                 (QVariantList{QVariantMap{{u"id"_s, 2u}}, QVariantMap{{u"id"_s, 4u}, {u"name"_s, u"Tax return.pdf"_s}}}));
+        again.chooseNone();
+        again.saveChoices();
+        FoundFilesModel cleared;
+        setUp(cleared, path);
+        QCOMPARE(cleared.chosenCount(), 0);
+        // The name stays.
+        QCOMPARE(cleared.data(cleared.index(cleared.rowOfId(4)), FoundFilesModel::NameRole).toString(), u"Tax return.pdf"_s);
+    }
+
+    // Choices for files a list doesn't have yet (the search hadn't listed them when it
+    // was read) wait for them, and aren't lost when the choices are written meanwhile.
+    // A name that won't do is left out.
+    void choicesWaitForTheirFiles()
+    {
+        const QByteArray all = sixFiles();
+        // Three whole lines, and part of the fourth.
+        const qsizetype half = all.indexOf("f0008192.pdf");
+        const QString path = catalogue(u"waiting"_s, all.left(half));
+        QVERIFY(write(besideIt(path, u"choices.json"_s),
+                      R"({"chosen":[2,5],"names":{"5":"Old letters","6":"bad/name"},"saved":0})"));
+        FoundFilesModel model;
+        setUp(model, path);
+        QCOMPARE(model.total(), 3);
+        QCOMPARE(model.chosenCount(), 1);
+        model.setChosen(rowOf(model, 1), true);
+        model.saveChoices();
+        QVERIFY(write(path, all.mid(half), QIODevice::Append));
+        model.refresh();
+        QCOMPARE(model.total(), 6);
+        QCOMPARE(ids(model), (QList<int>{1, 2, 3, 4, 5, 6}));
+        QCOMPARE(model.chosenCount(), 3);
+        QCOMPARE(model.data(model.index(rowOf(model, 5)), FoundFilesModel::NameRole).toString(), u"Old letters.zip"_s);
+        QCOMPARE(model.data(model.index(rowOf(model, 6)), FoundFilesModel::NameRole).toString(), u"f0000010.png"_s);
+    }
+
+    // A file saved and then chosen again, to save another copy somewhere else, stays
+    // chosen when the list is read again; a save the choices never took in (Salvor quit
+    // while saving) still unchooses its files.
+    void aSavedFileChosenAgainStaysChosen()
+    {
+        const QString path = catalogue(u"again"_s, sixFiles());
+        const QString saved = besideIt(path, u"saved.jsonl"_s);
+        {
+            FoundFilesModel model;
+            setUp(model, path);
+            model.setChosen(rowOf(model, 1), true);
+            QVERIFY(write(saved, R"({"id":1,"name":"f0002048.jpg","folder":"/media/a"})"
+                                 "\n"));
+            model.markSaved({QVariantMap{{u"id"_s, 1.0}, {u"name"_s, u"f0002048.jpg"_s}}}, u"/media/a"_s);
+            QCOMPARE(model.chosenCount(), 0);
+            QCOMPARE(model.data(model.index(rowOf(model, 1)), FoundFilesModel::SavedInRole).toString(), u"/media/a"_s);
+            model.setChosen(rowOf(model, 1), true);
+            model.setChosen(rowOf(model, 3), true);
+        }
+        {
+            FoundFilesModel again;
+            setUp(again, path);
+            QCOMPARE(again.savedCount(), 1);
+            QCOMPARE(again.chosenCount(), 2);
+        }
+        QVERIFY(write(saved, R"({"id":3,"name":"f0006144.wav","folder":"/media/b"})"
+                             "\n",
+                      QIODevice::Append));
+        FoundFilesModel later;
+        setUp(later, path);
+        QCOMPARE(later.savedCount(), 2);
+        QCOMPARE(later.chosenCount(), 1);
+        QVERIFY(later.data(later.index(rowOf(later, 1)), FoundFilesModel::ChosenRole).toBool());
     }
 
     // Lines that aren't a file's are left out, not shown as nameless rows.

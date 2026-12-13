@@ -24,7 +24,10 @@ ColumnLayout {
     readonly property alias files: found
     readonly property string searchFolder: catalogue.length > 0 ? Desktop.parentFolder(catalogue) : ""
     property alias currentRow: list.currentIndex
-    property int editRow: -1
+    // The file whose name is being changed, and what's typed so far: kept by the file,
+    // so the field stays with it as the search adds files or the list is sorted again.
+    property int editId: 0
+    property var editDraft: null
     property string renameProblem: ""
     readonly property bool wideRows: listFrame.width >= 640
     readonly property bool wide: width >= 960
@@ -35,9 +38,14 @@ ColumnLayout {
         formats: Engine.formats
         savedTypes: Theme.savedTypes
         kindOrder: view.kindOrder
+        // The same file stays chosen in the list when it's made again.
+        onModelAboutToBeReset: view.keepId = view.current ? view.current.fileId : 0
         onModelReset: {
-            view.currentRow = -1
-            view.editRow = -1
+            view.currentRow = view.keepId > 0 ? found.rowOfId(view.keepId) : -1
+            if (view.editId > 0 && found.rowOfId(view.editId) < 0) {
+                view.editId = 0
+                view.editDraft = null
+            }
             view.changes = view.changes + 1
         }
         onDataChanged: view.changes = view.changes + 1
@@ -45,6 +53,7 @@ ColumnLayout {
     }
     // Bumped when the model changes, so the details of the file shown are read again.
     property int changes: 0
+    property int keepId: 0
     readonly property var current: changes >= 0 && currentRow >= 0 && currentRow < found.count ? found.file(currentRow) : null
 
     Timer {
@@ -55,52 +64,78 @@ ColumnLayout {
     }
     // The last lines, once the search has ended.
     onLiveChanged: found.refresh()
+    // Another search's list: what was shown for this one goes.
     onCatalogueChanged: {
         lastSave = null
         saveRefusal = ""
         pictureShown = ""
+        pictureShownId = 0
         previewProblem = ""
+        previewJobId = 0
+        previewFor = null
+        editId = 0
+        editDraft = null
+        renameProblem = ""
     }
 
     function select(row) {
+        if (editId > 0 && found.rowOfId(editId) !== row)
+            leaveRename()
         currentRow = row
         list.forceActiveFocus()
     }
     function startRename(row) {
+        if (row < 0)
+            return
+        if (editId > 0 && found.rowOfId(editId) !== row)
+            leaveRename()
         renameProblem = ""
         currentRow = row
-        editRow = row
+        editDraft = null
+        editId = found.file(row).fileId
     }
-    function finishRename(row, text) {
-        if (editRow !== row)
+    // Enter, or the field losing focus (takeFocus false: it went somewhere on purpose).
+    function finishRename(id, text, takeFocus) {
+        if (editId !== id)
             return
-        const problem = found.rename(row, text)
+        const problem = found.rename(found.rowOfId(id), text)
         renameProblem = problem
         if (problem.length > 0)
             return
-        editRow = -1
-        list.forceActiveFocus()
+        editId = 0
+        editDraft = null
+        if (takeFocus)
+            list.forceActiveFocus()
     }
     function cancelRename() {
         renameProblem = ""
-        editRow = -1
+        editId = 0
+        editDraft = null
         list.forceActiveFocus()
+    }
+    // Moving on to another file keeps a new name that's allowed and drops one that isn't.
+    function leaveRename() {
+        if (editDraft !== null)
+            found.rename(found.rowOfId(editId), editDraft)
+        renameProblem = ""
+        editId = 0
+        editDraft = null
     }
 
     // ---- saving ----------------------------------------------------------------------------
-    property int saveJobId: 0
-    property bool startingSave: false
+    // Saves are known by the list they save from, so one still going when another
+    // search's list is shown stays with its own.
     property string saveRefusal: ""
     // The last save, once it has ended (its job).
     property var lastSave: null
     readonly property var saveJob: {
         for (const j of Engine.jobs) {
-            if (j.id === saveJobId)
+            if (j.kind === "save" && j.state !== "finished" && j.params.catalogue === catalogue)
                 return j
         }
         return null
     }
-    readonly property bool saving: saveJob !== null && saveJob.state !== "finished"
+    readonly property bool saving: saveJob !== null
 
     function folderTakes(folder) {
         const info = Desktop.folderInfo(folder, sourcePath)
@@ -122,11 +157,7 @@ ColumnLayout {
             return
         lastSave = null
         saveRefusal = ""
-        startingSave = true
-        const id = Engine.saveFound({ path: sourcePath, catalogue: catalogue, destination: folder, files: chosen })
-        startingSave = false
-        if (id > 0)
-            saveJobId = id
+        Engine.saveFound({ path: sourcePath, catalogue: catalogue, destination: folder, files: chosen })
     }
 
     // ---- a copy to look at -------------------------------------------------------------------
@@ -170,28 +201,31 @@ ColumnLayout {
             return
         }
         previewFor = { file: file, folder: folder, inPane: inPane }
-        startingSave = true
-        previewJobId = Engine.saveFound({ path: sourcePath, catalogue: catalogue, destination: folder,
+        // A copy to look at isn't noted as saved (copy: true).
+        previewJobId = Engine.saveFound({ path: sourcePath, catalogue: catalogue, destination: folder, copy: true,
                                           files: [{ id: file.fileId, name: copyName(file) }] }, true)
-        startingSave = false
     }
 
     Connections {
         target: Engine
-        function onJobRefused(path, message, kind, id) {
-            if (path !== view.sourcePath)
+        function onJobRefused(path, message, kind, id, params) {
+            if (!params || params.catalogue !== view.catalogue)
                 return
-            if (kind === "save" && (view.startingSave || id === view.saveJobId))
+            if (kind === "save") {
                 view.saveRefusal = message
-            else if (kind === "preview" && (view.startingSave || id === view.previewJobId))
+            } else if (kind === "preview") {
                 view.previewProblem = message
+                view.previewFor = null
+            }
         }
         function onJobEnded(job) {
             const f = job.finished || {}
-            if (job.id === view.saveJobId) {
+            if (!job.params || job.params.catalogue !== view.catalogue)
+                return
+            if (job.kind === "save") {
                 view.lastSave = job
-                found.markSaved(f.saved || [])
-            } else if (job.id === view.previewJobId && view.previewFor !== null) {
+                found.markSaved(f.saved || [], f.destination || job.params.destination)
+            } else if (job.kind === "preview" && job.id === view.previewJobId && view.previewFor !== null) {
                 const saved = f.saved || []
                 if (saved.length > 0)
                     view.showCopy(view.previewFor.file, Desktop.joinPath(view.previewFor.folder, saved[0].name), view.previewFor.inPane)
@@ -398,7 +432,7 @@ ColumnLayout {
                     ScrollBar.vertical: ScrollBar { policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                     delegate: FoundFileRow {
                         width: list.width - (list.contentHeight > list.height ? 10 : 0)
-                        view: view
+                        browser: view
                     }
                     Keys.onSpacePressed: {
                         if (view.currentRow >= 0)
