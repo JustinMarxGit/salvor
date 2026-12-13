@@ -17,6 +17,7 @@ behave exactly as before unless a front end turns the new code on.
 | Fix: unformat hang | After a FAT unformat that finds no cluster size, the next pass stepped 0 bytes at a time, forever | Not yet |
 | fidentify --json | One JSON object per file, for programs; a broken file keeps the type its start shows | Not yet |
 | NTFS undelete | The deleted-file scan and undelete without ncurses, to a folder the caller gives, with progress and Stop | Not yet |
+| Fix: NTFS listing stops early | A name whose MFT record can't be opened ended the folder's listing there; it's now skipped | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 partition search without the text interface, and fixes found on the way.
@@ -143,6 +144,14 @@ end, on a `dir_data_t` that `dir_partition_ntfs_init()` opened:
 Both return -2 when built without ntfs-3g or ntfsprogs. `undelete_file()`'s path buffer
 grew from 256 to 4096 bytes, so a long output folder isn't cut short. salvor-engine uses
 them for `ntfs_deleted` and for `copy_files` items with `undelete` (`engine/src/files.c`).
+
+## Fix: NTFS listing stops early
+
+When a folder's index names a file whose MFT record can't be opened (the record is no
+longer in use, or is damaged), `ntfs_td_list_entry()` returned -1, and `ntfs_readdir()`
+stops at the first callback that fails. Every name after that one was left out of the
+listing, in TestDisk too, with only "ntfs_readdir failed" in the log. Such a name is now
+logged and skipped, and the rest of the folder is listed.
 
 ## log_set_handler
 

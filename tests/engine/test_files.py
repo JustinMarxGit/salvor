@@ -485,9 +485,10 @@ class Ext4Tests(unittest.TestCase):
 
 
 def ntfs_delete(image, name):
-    """Deletes name from an NTFS image the way Windows leaves a deleted file: its MFT
-    record no longer in use, in the record and in $MFT's bitmap. Its name stays in the
-    folder's index; NTFS undelete reads records, not the index. Returns the record."""
+    """Deletes name from an NTFS image as far as NTFS undelete can tell: its MFT record
+    no longer in use, in the record and in $MFT's bitmap. Windows would also take the
+    name out of the folder's index; here it stays, as in a damaged folder, so the
+    listing must step over a name whose record can't be opened. Returns the record."""
     with open(image, "r+b") as f:
         boot = f.read(512)
         sector = struct.unpack_from("<H", boot, 0x0B)[0]
@@ -591,6 +592,10 @@ class NtfsTests(unittest.TestCase):
             self.assertIn("result", reply, reply)
             entries = {e["name"]: e for e in reply["result"]["entries"]}
             self.assertEqual(reply["result"]["can_show"], {"deleted": False, "streams": True})
+            # "Old notes.txt" is still in the folder's index but its record isn't in use:
+            # it's left out, and the names after it are still listed.
+            self.assertNotIn("Old notes.txt", entries)
+            self.assertIn("Quarterly report.docx", entries, sorted(entries))
             report = entries["Quarterly report.docx"]
             self.assertEqual(report["size"], len(CLIP))
             # NTFS's own files ($MFT…) only in Expert mode.
