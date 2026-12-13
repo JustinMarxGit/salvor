@@ -469,15 +469,49 @@ static unsigned int read_around(disk_t *disk, char *buffer, const unsigned int c
   return missing;
 }
 
+/* A rebuilt file's new header (deep_scan's rebuild: "head" in its line, a file in the
+   search folder's rebuilt/), written before its runs. Its length, or -1. */
+static int64_t write_head(const int fd, const char *catalogue, const char *head, char *buffer)
+{
+  char path[4400];
+  char expected[64];
+  int64_t total = 0;
+  unsigned int id;
+  FILE *f;
+  size_t n;
+  /* Only the name the scan gives it, so a list can't point anywhere else. */
+  if(sscanf(head, "rebuilt/%u.head", &id) != 1)
+    return -1;
+  snprintf(expected, sizeof(expected), "rebuilt/%u.head", id);
+  if(strcmp(head, expected) != 0)
+    return -1;
+  beside(catalogue, head, path, sizeof(path));
+  f = platform_open_to_read(path);
+  if(f == NULL)
+    return -1;
+  while((n = fread(buffer, 1, CHUNK, f)) > 0)
+  {
+    if(write_all(fd, buffer, n) < 0)
+    {
+      fclose(f);
+      return -1;
+    }
+    total += (int64_t)n;
+  }
+  fclose(f);
+  return total;
+}
+
 /* Saves one file. Parts the disk can't read are written as zeros, and *damaged is
    set. On FAILED and NO_SPACE, *why says why; a file not saved whole is removed. */
-static int save_one(disk_t *disk, const char *destination, const wanted_t *w, char *buffer,
+static int save_one(disk_t *disk, const char *catalogue, const char *destination, const wanted_t *w, char *buffer,
     progress_t *pr, char *path, const size_t path_size, int *damaged, const char **why)
 {
   const cJSON *entry = w->entry;
   const char *name = w->name != NULL ? w->name : cJSON_GetObjectItemCaseSensitive(entry, "name")->valuestring;
   const cJSON *runs = cJSON_GetObjectItemCaseSensitive(entry, "runs");
   const cJSON *when = cJSON_GetObjectItemCaseSensitive(entry, "time");
+  const cJSON *head = cJSON_GetObjectItemCaseSensitive(entry, "head");
   const cJSON *run;
   uint64_t left = (uint64_t)cJSON_GetObjectItemCaseSensitive(entry, "size")->valuedouble;
   unsigned int bad = 0;
@@ -494,6 +528,27 @@ static int save_one(disk_t *disk, const char *destination, const wanted_t *w, ch
     const int e = errno;
     *why = strerror(e);
     return e == ENOSPC ? NO_SPACE : FAILED;
+  }
+  if(cJSON_IsString(head))
+  {
+    int64_t written;
+    errno = 0;
+    written = write_head(fd, catalogue, head->valuestring, buffer);
+    if(written < 0 || (uint64_t)written > left)
+    {
+      const int e = errno;
+      close(fd);
+      platform_remove_file(path);
+      if(e == ENOSPC)
+      {
+        *why = strerror(e);
+        return NO_SPACE;
+      }
+      *why = "The new header made for this video is missing from the search folder.";
+      return FAILED;
+    }
+    left -= (uint64_t)written;
+    pr->done += (uint64_t)written;
   }
   cJSON_ArrayForEach(run, runs)
   {
@@ -682,7 +737,7 @@ static void run(const cJSON *request)
       cJSON_AddItemToArray(failed, item);
       continue;
     }
-    status = save_one(disk, destination, w, buffer, &pr, out, sizeof(out), &damaged, &why);
+    status = save_one(disk, catalogue, destination, w, buffer, &pr, out, sizeof(out), &damaged, &why);
     if(status == STOPPED)
     {
       result = "stopped";

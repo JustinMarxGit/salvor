@@ -127,9 +127,9 @@ exactly one `job_finished`, even when its process crashes.
 
 | Field | |
 |---|---|
-| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files) or `unformat` (FAT unformat). |
+| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files), `unformat` (FAT unformat), or with `rebuild`: `rebuild` (reading the space again for pieces of videos) and `joining` (putting them together). |
 | `pass` | PhotoRec's pass number: 0 finds the block size, 1 is the main search. |
-| `done`, `total` | Bytes into the partition, and its size. In `bruteforce` the position moves back and forth. |
+| `done`, `total` | Bytes into the partition, and its size. In `bruteforce` the position moves back and forth. In `rebuild`, bytes read of the space searched; in `joining`, runs of pieces looked at, of all of them. |
 | `files` | Files saved so far (in `blocksize`: file headers seen, nothing is saved). |
 | `elapsed` | Seconds since the scan started. |
 | `eta` | Seconds the pass may still take; left out when it can't be told. |
@@ -152,6 +152,7 @@ exactly one `job_finished`, even when its process crashes.
 | `session_saved` | The scan left PhotoRec's session (`photorec.ses`) in the destination, to carry on from later (`resume_from`): after Stop, and when the destination filled up. A scan that finished removes it. |
 | `leftover` | With `leftover`: `{"file": "image_remaining.dd", "bytes": n}`, the data no recovered file claimed, in the destination. |
 | `map`, `map_types`, `newest`, `saved` | As in `job_progress`, final: the map with `map_cells`, `newest` and `saved` always (empty when nothing was saved). |
+| `rebuilt` | With `rebuild`, once it has run (not after Stop in PhotoRec's pass): `files` (videos put together from joined pieces), `pieces` (runs of Clusters joined to nothing but at least 10 s long, listed on their own; shorter ones aren't), `proven` and `likely` joins, `unjoined` (runs that end where nothing could be proven to follow), `headerless` (videos left out: no header of their own and none to borrow), `copies` (pieces dropped as copies of a reference file), `clusters` and `headers` found, and `out_of_memory: true` when it couldn't finish. |
 
 The engine stops every running job when it exits (after `shutdown`, or when the app
 closes the channel) and waits for each to finish. A worker whose engine has gone stops
@@ -267,6 +268,8 @@ Starts a deep scan (PhotoRec) as a job. It only reads the source.
 | `log_name` | The log's file name, `photorec.log` unless given (TestDisk's `/logname`): a name ending in `.log`, without a folder. The log is only ever written into the destination. |
 | `table` | The table type chosen for the drive, as for `open_source`, so `partition` is looked for among the same partitions the app listed. Left out, TestDisk's (with `none` when it finds no table). |
 | `signatures` | The text of a `photorec.sig`: PhotoRec's "own custom signatures" (format `custom`), one per line, e.g. `rm 0 0x2e524d46` or `txt 0 "-----BEGIN"`. They are used only when `formats` includes `custom` (or is left out). |
+| `rebuild` | After PhotoRec's pass, put Matroska videos (MKV, WebM) that are in pieces back together and list them too (below). Needs `save: "list"`. Default false. |
+| `references` | With `rebuild`: up to 64 paths of working videos from the same app or camera. A video whose own header is gone borrows one from them, and pieces that are copies of them are dropped. |
 
 The engine checks the params before starting anything and answers `bad_params` with a
 message when they won't do; what depends on the drive (a region past its end, a block
@@ -317,6 +320,34 @@ yet.
 Lines are written whole and flushed one at a time, so a reader can follow the list
 while the search runs: it should read whole lines only.
 
+**Rebuilt videos** (`rebuild: true`). Once PhotoRec's pass is done, the engine reads
+the space it searched again and catalogues every Matroska Cluster in it, whole or cut
+where a piece of the file ends, and every video header. Clusters that lie one after
+another form runs; a run is joined to the one that follows it in the file only when
+the blocks line up and the timestamps fit, and the join is *proven* when the Cluster
+it cuts in two then passes its own CRC-32, or *likely* when the video has no CRC-32
+(the join then rests on alignment and timing, and the one candidate there is). Each
+video put together this way is listed like PhotoRec's files, named `r<sector>.mkv` (or
+`.webm`) from where it starts, with:
+
+```json
+{"id": 12, "name": "r40960.mkv", "ext": "mkv", "format": 197, "size": 52428800,
+ "time": 1765584000, "head": "rebuilt/12.head", "runs": [[20971520, 8388608], [41943040, 44040192]],
+ "rebuilt": {"header": "own", "pieces": 2, "proven": 1, "likely": 0, "start": 0, "end": 60.0, "duration": 60.0}}
+```
+
+| Field | |
+|---|---|
+| `head` | A new header for the file, relative to the list, written before its runs when it is saved: the video's own header made to fit what follows (no index of the old file, its length unknown to players, the duration set to what was found), or a borrowed one. |
+| `runs` | The pieces after the header, in playing order (not disk order). |
+| `rebuilt.header` | `own` (its first piece holds it) or `borrowed` (from a reference file, else from another video found with the same tracks). |
+| `rebuilt.pieces`, `proven`, `likely` | Pieces, and how each join between them was made. A video with `pieces` 1 and no joins is a run of Clusters on its own at least 10 s long, with no header of its own. |
+| `rebuilt.start`, `end` | The first and last moments it holds, in seconds of the original recording. |
+| `rebuilt.duration` | What its own header said the recording lasted; left out when it said nothing. |
+
+A video PhotoRec found whole is listed by PhotoRec as usual; a rebuilt one whose
+pieces are a reference file's copy isn't listed.
+
 ### trim_check
 
 Reads 64 samples, spread evenly, of the space a partition's filesystem doesn't use (FAT,
@@ -362,6 +393,7 @@ or control characters, not ending in a dot or a space, and not a name Windows ke
 for devices (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, with or
 without an extension). The app's rename field uses the same rules.
 
+- A rebuilt video (with `head` in the list) is written as its header, then its runs.
 - Nothing is written over: a name that's taken becomes `Holiday (2).jpg`, `(3)`, ...
 - Files are saved in the order they lie on the source, which a spinning drive reads
   fastest, and get their `time` as their modification time.

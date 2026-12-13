@@ -39,6 +39,7 @@
 #include "child.h"
 #include "deepscan.h"
 #include "found.h"
+#include "rebuild.h"
 #include "sources.h"
 
 extern const arch_fnct_t arch_none;
@@ -181,6 +182,26 @@ static int expert_check(const cJSON *params, const char **error)
   {
     *error = "Leftover data is saved with every file (save: everything), not with a list.";
     return -1;
+  }
+  if(is_set(params, "rebuild") && !is_text(params, "save", "list"))
+  {
+    *error = "Rebuilt videos are listed with the files found (save: list), not saved as they're found.";
+    return -1;
+  }
+  {
+    const cJSON *references = cJSON_GetObjectItemCaseSensitive(params, "references");
+    const cJSON *ref;
+    if(references != NULL && (!cJSON_IsArray(references) || cJSON_GetArraySize(references) > 64))
+    {
+      *error = "references must list at most 64 files.";
+      return -1;
+    }
+    cJSON_ArrayForEach(ref, references)
+      if(!cJSON_IsString(ref) || stat(ref->valuestring, &st) != 0 || !S_ISREG(st.st_mode))
+      {
+        *error = "A reference file isn't there any more.";
+        return -1;
+      }
   }
   if(signatures != NULL && !(cJSON_IsString(signatures) && strlen(signatures->valuestring) <= 65536))
   {
@@ -1238,6 +1259,255 @@ static partition_t *pick_partition(disk_t *disk, list_part_t *list_part, partiti
   return found;
 }
 
+/* ---- Rebuild (deep_scan's rebuild: true, in list mode) ------------------------------------
+   After PhotoRec's pass, Matroska videos in pieces are put back together (rebuild.c,
+   docs/research/rebuild-fragmented-files.md) and listed in found.jsonl like PhotoRec's
+   files. A rebuilt file's new header is kept in rebuilt/<id>.head and written first
+   when it is saved; its runs follow. */
+typedef struct
+{
+  disk_t *disk;
+  time_t start;
+  time_t sent;
+  const char *phase;
+  int format;
+} rebuild_ctx_t;
+
+static int disk_read(void *source, void *buffer, unsigned int n, uint64_t offset)
+{
+  disk_t *disk = (disk_t *)source;
+  return disk->pread(disk, buffer, n, offset);
+}
+
+static int rebuild_stop(void *ctx)
+{
+  (void)ctx;
+  return __atomic_load_n(&need_to_stop, __ATOMIC_SEQ_CST) != 0;
+}
+
+static void rebuild_progress(void *ctx, const char *phase, uint64_t done, uint64_t total)
+{
+  rebuild_ctx_t *rc = (rebuild_ctx_t *)ctx;
+  const time_t now = time(NULL);
+  cJSON *msg;
+  if(now == rc->sent && rc->phase != NULL && strcmp(rc->phase, phase) == 0)
+    return;
+  if(rc->phase == NULL || strcmp(rc->phase, phase) != 0)
+    rc->start = now;
+  rc->sent = now;
+  rc->phase = phase;
+  msg = cJSON_CreateObject();
+  cJSON_AddStringToObject(msg, "event", "job_progress");
+  cJSON_AddStringToObject(msg, "phase", phase);
+  cJSON_AddNumberToObject(msg, "done", (double)done);
+  cJSON_AddNumberToObject(msg, "total", (double)total);
+  cJSON_AddNumberToObject(msg, "files", found_count - found_first);
+  cJSON_AddNumberToObject(msg, "elapsed", (double)(now - rc->start));
+  if(done > 0 && done <= total && now > rc->start)
+    cJSON_AddNumberToObject(msg, "eta", (double)((total - done) * (double)(now - rc->start) / done));
+  /* What the search has listed so far, as PhotoRec's own progress gives it. */
+  if(found_types != NULL)
+    cJSON_AddItemToObject(msg, "types", cJSON_Duplicate(found_types, 1));
+  hooks_flush();
+  proto_send(&worker, msg);
+}
+
+static void rebuild_file(void *ctx, const rebuild_file_t *file)
+{
+  const rebuild_ctx_t *rc = (const rebuild_ctx_t *)ctx;
+  const unsigned int id = found_count + 1;
+  cJSON *entry;
+  cJSON *runs;
+  cJSON *info;
+  cJSON *count;
+  char head[64];
+  char name[64];
+  char *text;
+  FILE *f;
+  unsigned int i;
+  snprintf(head, sizeof(head), "rebuilt/%u.head", id);
+  f = fopen(head, "wb");
+  if(f == NULL || fwrite(file->head, 1, file->head_size, f) != file->head_size)
+  {
+    log_warning("Rebuild: couldn't write %s: %s\n", head, strerror(errno));
+    if(f != NULL)
+    {
+      fclose(f);
+      remove(head);
+    }
+    return;
+  }
+  if(fclose(f) != 0)
+  {
+    remove(head);
+    return;
+  }
+  found_count = id;
+  /* PhotoRec's way of naming what it finds, from the sector the file starts at. */
+  snprintf(name, sizeof(name), "r%llu.%s", (long long unsigned)(file->first_offset / rc->disk->sector_size), file->ext);
+  entry = cJSON_CreateObject();
+  cJSON_AddNumberToObject(entry, "id", id);
+  cJSON_AddStringToObject(entry, "name", name);
+  cJSON_AddStringToObject(entry, "ext", file->ext);
+  cJSON_AddNumberToObject(entry, "format", rc->format);
+  cJSON_AddNumberToObject(entry, "size", (double)file->size);
+  if(file->time > 0)
+    cJSON_AddNumberToObject(entry, "time", (double)file->time);
+  cJSON_AddStringToObject(entry, "head", head);
+  runs = cJSON_AddArrayToObject(entry, "runs");
+  for(i = 0; i < file->piece_count; i++)
+  {
+    cJSON *run = cJSON_CreateArray();
+    cJSON_AddItemToArray(run, cJSON_CreateNumber((double)file->pieces[i].offset));
+    cJSON_AddItemToArray(run, cJSON_CreateNumber((double)file->pieces[i].length));
+    cJSON_AddItemToArray(runs, run);
+  }
+  info = cJSON_AddObjectToObject(entry, "rebuilt");
+  cJSON_AddStringToObject(info, "header", file->header);
+  cJSON_AddNumberToObject(info, "pieces", file->piece_count);
+  cJSON_AddNumberToObject(info, "proven", file->proven);
+  cJSON_AddNumberToObject(info, "likely", file->likely);
+  cJSON_AddNumberToObject(info, "start", file->start);
+  cJSON_AddNumberToObject(info, "end", file->end);
+  if(file->duration > 0)
+    cJSON_AddNumberToObject(info, "duration", file->duration);
+  text = cJSON_PrintUnformatted(entry);
+  if(text != NULL)
+  {
+    fputs(text, found_list);
+    fputc('\n', found_list);
+    fflush(found_list);
+    free(text);
+  }
+  cJSON_Delete(entry);
+  found_bytes += (double)file->size;
+  count = cJSON_GetObjectItemCaseSensitive(found_types, file->ext);
+  if(count != NULL)
+    cJSON_SetNumberValue(count, count->valuedouble + 1);
+  else
+    cJSON_AddNumberToObject(found_types, file->ext, 1);
+}
+
+/* The space the scan searched, read again for pieces of videos. Its blocks are the
+   filesystem's when PhotoRec can read its free space (every free range starts on one),
+   else PhotoRec's own block size counted from the partition's start. */
+static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *partition,
+    const struct ph_param *params, int *stopped)
+{
+  const cJSON *refs = cJSON_GetObjectItemCaseSensitive(request, "references");
+  alloc_data_t free_space = { .list = TD_LIST_HEAD_INIT(free_space.list) };
+  alloc_data_t whole = { .list = TD_LIST_HEAD_INIT(whole.list) };
+  const alloc_data_t *space;
+  const struct td_list_head *walker;
+  rebuild_range_t *ranges;
+  const char **references = NULL;
+  rebuild_stats_t stats;
+  rebuild_ctx_t rc;
+  rebuild_out_t out;
+  unsigned int count = 0;
+  unsigned int fs_block;
+  unsigned int block;
+  uint64_t origin = partition->part_offset;
+  cJSON *result;
+  int failed;
+  unsigned int i;
+  init_search_space(&free_space, disk, partition);
+  fs_block = remove_used_space(disk, partition, &free_space);
+  if(fs_block > 0)
+  {
+    block = fs_block;
+    if(!td_list_empty(&free_space.list))
+      origin = td_list_first_entry(&free_space.list, alloc_data_t, list)->start;
+  }
+  else
+  {
+    /* Not PhotoRec's own guess: from a few files it can come out larger than the
+       blocks really are, and joins would be looked for in the wrong places. */
+    const cJSON *chosen = cJSON_GetObjectItemCaseSensitive(request, "blocksize");
+    const cJSON *offset = cJSON_GetObjectItemCaseSensitive(request, "block_offset");
+    block = cJSON_IsNumber(chosen) ? (unsigned int)chosen->valuedouble : disk->sector_size;
+    if(cJSON_IsNumber(offset))
+      origin += (uint64_t)offset->valuedouble;
+  }
+  if(params->carve_free_space_only && fs_block > 0)
+    space = &free_space;
+  else
+  {
+    init_search_space(&whole, disk, partition);
+    space = &whole;
+  }
+  td_list_for_each(walker, &space->list)
+    count++;
+  ranges = malloc((count + 1) * sizeof(*ranges));
+  if(cJSON_IsArray(refs) && cJSON_GetArraySize(refs) > 0)
+    references = calloc((size_t)cJSON_GetArraySize(refs) + 1, sizeof(*references));
+  if(ranges == NULL || (cJSON_IsArray(refs) && cJSON_GetArraySize(refs) > 0 && references == NULL))
+  {
+    free(ranges);
+    free(references);
+    free_list_search_space(&free_space);
+    free_list_search_space(&whole);
+    return NULL;
+  }
+  count = 0;
+  td_list_for_each(walker, &space->list)
+  {
+    const alloc_data_t *range = td_list_entry_const(walker, const alloc_data_t, list);
+    ranges[count].start = range->start;
+    ranges[count].end = range->end;
+    count++;
+  }
+  if(references != NULL)
+  {
+    const cJSON *ref;
+    i = 0;
+    cJSON_ArrayForEach(ref, refs)
+      references[i++] = ref->valuestring;
+  }
+  memset(&rc, 0, sizeof(rc));
+  rc.disk = disk;
+  rc.start = time(NULL);
+  rc.format = -1;
+  for(i = 0; array_file_enable[i].file_hint != NULL; i++)
+    if(strcmp(array_file_enable[i].file_hint->extension, "mkv") == 0)
+    {
+      rc.format = (int)i;
+      break;
+    }
+  out.file = rebuild_file;
+  out.progress = rebuild_progress;
+  out.stop = rebuild_stop;
+  out.ctx = &rc;
+  make_folder("rebuilt");
+  log_info("Rebuild: Matroska videos in %u ranges, %u-byte blocks from %llu\n", count, block, (long long unsigned)origin);
+  failed = rebuild_matroska(disk_read, disk, disk->disk_size, ranges, count, block, origin,
+      references, &out, &stats) < 0;
+  log_info("Rebuild: %llu whole Clusters, %llu cut, %u headers, %u runs; joins %u proven, %u likely, "
+      "%u runs end with nothing proven to follow; %u files, %u pieces on their own, %u short pieces left out, "
+      "%u without a header to use, %u copies of reference files%s%s\n",
+      (long long unsigned)stats.clusters, (long long unsigned)stats.cut, stats.headers, stats.runs, stats.proven,
+      stats.likely, stats.unjoined, stats.files, stats.pieces, stats.short_pieces, stats.headerless, stats.copies,
+      stats.stopped ? ", stopped" : "", failed ? ", out of memory" : "");
+  free(ranges);
+  free(references);
+  free_list_search_space(&free_space);
+  free_list_search_space(&whole);
+  *stopped = stats.stopped;
+  result = cJSON_CreateObject();
+  cJSON_AddNumberToObject(result, "files", stats.files);
+  cJSON_AddNumberToObject(result, "pieces", stats.pieces);
+  cJSON_AddNumberToObject(result, "proven", stats.proven);
+  cJSON_AddNumberToObject(result, "likely", stats.likely);
+  cJSON_AddNumberToObject(result, "unjoined", stats.unjoined);
+  cJSON_AddNumberToObject(result, "headerless", stats.headerless);
+  cJSON_AddNumberToObject(result, "copies", stats.copies);
+  cJSON_AddNumberToObject(result, "clusters", (double)stats.clusters);
+  cJSON_AddNumberToObject(result, "headers", stats.headers);
+  if(failed)
+    cJSON_AddBoolToObject(result, "out_of_memory", 1);
+  return result;
+}
+
 static const char *result_name(const int status)
 {
   switch(status)
@@ -1277,6 +1547,7 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
   int insert_error = 0;
   int status;
   cJSON *details;
+  cJSON *rebuilt = NULL;
   const char *message = NULL;
 
   list_part = disk->arch->read_part(disk, 0, 0);
@@ -1435,6 +1706,13 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
   photorec_set_file_saved_handler(NULL);
   hooks_set_progress(NULL);
   scan = NULL;
+  if(found_list != NULL && is_set(request, "rebuild") && status == PSTATUS_OK)
+  {
+    int stopped = 0;
+    rebuilt = rebuild_found(request, disk, partition, &params, &stopped);
+    if(stopped)
+      status = PSTATUS_STOP;
+  }
   drop_signatures();
   log_info("Deep scan ended: %s\n", result_name(status));
   /* Carried on in another folder (the first one filled up): the session there is
@@ -1465,6 +1743,8 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
     cJSON_AddItemToObject(details, "types", found_types);
     found_types = NULL;
     cJSON_AddStringToObject(details, "catalogue", "found.jsonl");
+    if(rebuilt != NULL)
+      cJSON_AddItemToObject(details, "rebuilt", rebuilt);
     tidy_search_folder(recup_dir, first_folder, params.dir_num);
   }
   else

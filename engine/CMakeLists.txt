@@ -53,7 +53,7 @@ else()
   set(_engine_threads Threads::Threads)
 endif()
 add_executable(salvor-engine
-  src/main.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/protocol.c src/serve.c src/sources.c
+  src/main.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/protocol.c src/rebuild.c src/serve.c src/sources.c
   ${_engine_platform})
 target_link_libraries(salvor-engine PRIVATE testdisk_core testdisk_fidentify cjson ${TD_LIBRARIES} ${_engine_threads})
 target_compile_definitions(salvor-engine PRIVATE
@@ -78,6 +78,10 @@ if(Python3_FOUND)
   # Deep scans of images made in the test, in worker processes, with Stop.
   add_test(NAME engine-deepscan
     COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_deepscan.py"
+            "$<TARGET_FILE:salvor-engine>")
+  # Rebuild: Matroska videos in shuffled pieces, put back together after a deep scan.
+  add_test(NAME engine-rebuild
+    COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_rebuild.py"
             "$<TARGET_FILE:salvor-engine>")
   # Files: folders listed and files copied out of FAT, ext4 and NTFS images.
   add_test(NAME engine-files

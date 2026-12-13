@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+"""Rebuild fragmented files (deep_scan's rebuild, docs/research/rebuild-fragmented-files.md):
+Matroska videos in pieces, put back together after PhotoRec's pass.
+
+    python3 -I tests/engine/test_rebuild.py path/to/salvor-engine
+
+The Matroska files are made here, byte by byte, as ffmpeg's muxer writes them (a CRC-32
+at the start of every Cluster, unless a test leaves it out): PCM audio, so ffmpeg can
+decode what comes back. Each file is cut into pieces at block boundaries, and the pieces
+are written to an image in a shuffled order with other data between them, as a
+filesystem leaves a large file that was written while the disk was nearly full. What
+comes back must be the original's Clusters byte for byte, under its own header made fit
+for them. The test with a FAT filesystem needs mkfs.vfat, and the decoding checks need
+ffmpeg; each is skipped without it.
+"""
+import json
+import os
+import random
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import zlib
+
+ENGINE = None
+MIB = 1024 * 1024
+BLOCK = 4096
+
+
+# ---- Matroska, as ffmpeg writes it ----------------------------------------------------------
+
+def vint(n, length=None):
+    if length is None:
+        length = 1
+        while n >= (1 << (7 * length)) - 1:
+            length += 1
+    return ((1 << (7 * length)) | n).to_bytes(length, "big")
+
+
+def element(eid, payload):
+    return eid + vint(len(payload)) + payload
+
+
+def uint(v, length=None):
+    return v.to_bytes(length or max(1, (v.bit_length() + 7) // 8), "big")
+
+
+class Video:
+    """A Matroska file: seconds of PCM noise (from seed), a Cluster a second of 20 blocks."""
+
+    def __init__(self, seed, seconds=60, crc=True, rate=48000):
+        rnd = random.Random(seed)
+        ebml = element(b"\x1a\x45\xdf\xa3",
+                       element(b"\x42\x86", uint(1)) + element(b"\x42\xf7", uint(1)) +
+                       element(b"\x42\xf2", uint(4)) + element(b"\x42\xf3", uint(8)) +
+                       element(b"\x42\x82", b"matroska") + element(b"\x42\x87", uint(4)) +
+                       element(b"\x42\x85", uint(2)))
+        self.duration = seconds * 1000.0
+        info = element(b"\x15\x49\xa9\x66",
+                       element(b"\x2a\xd7\xb1", uint(1000000)) + element(b"\x4d\x80", b"salvor-test") +
+                       element(b"\x57\x41", b"salvor-test") + element(b"\x44\x89", struct.pack(">d", self.duration)) +
+                       element(b"\x44\x61", struct.pack(">q", (seed * 86400 + 3600) * 10 ** 9)))
+        audio = element(b"\xe1", element(b"\xb5", struct.pack(">d", float(rate))) + element(b"\x9f", uint(1)) +
+                        element(b"\x62\x64", uint(16)))
+        tracks = element(b"\x16\x54\xae\x6b", element(
+            b"\xae", element(b"\xd7", uint(1)) + element(b"\x73\xc5", uint(1000 + seed, 8)) +
+            element(b"\x83", uint(2)) + element(b"\x86", b"A_PCM/INT/LIT") + audio))
+        clusters = []
+        samples = rate // 20
+        for second in range(seconds):
+            body = element(b"\xe7", uint(second * 1000))
+            for b in range(20):
+                body += element(b"\xa3", b"\x81" + struct.pack(">h", b * 50) + b"\x80" + rnd.randbytes(samples * 2))
+            if crc:
+                body = element(b"\xbf", struct.pack("<I", zlib.crc32(body))) + body
+            clusters.append(element(b"\x1f\x43\xb6\x75", body))
+        # A SeekHead pointing at Info, Tracks and Cues, as ffmpeg writes one; offsets are
+        # from the start of the Segment's contents, 8 bytes each so its size is fixed.
+        def seekhead(positions):
+            return element(b"\x11\x4d\x9b\x74", b"".join(
+                element(b"\x4d\xbb", element(b"\x53\xab", eid) + element(b"\x53\xac", uint(pos, 8)))
+                for eid, pos in positions))
+        head_len = len(seekhead([(b"\x15\x49\xa9\x66", 0), (b"\x16\x54\xae\x6b", 0), (b"\x1c\x53\xbb\x6b", 0)]))
+        info_at = head_len
+        tracks_at = info_at + len(info)
+        clusters_at = tracks_at + len(tracks)
+        cues = b""
+        at = clusters_at
+        for second, cluster in enumerate(clusters):
+            cues += element(b"\xbb", element(b"\xb3", uint(second * 1000)) +
+                            element(b"\xb7", element(b"\xf7", uint(1)) + element(b"\xf1", uint(at, 8))))
+            at += len(cluster)
+        cues = element(b"\x1c\x53\xbb\x6b", cues)
+        contents = (seekhead([(b"\x15\x49\xa9\x66", info_at), (b"\x16\x54\xae\x6b", tracks_at),
+                              (b"\x1c\x53\xbb\x6b", at)]) + info + tracks + b"".join(clusters) + cues)
+        segment = b"\x18\x53\x80\x67" + vint(len(contents), 8) + contents
+        self.data = ebml + segment
+        self.first_cluster = len(ebml) + 12 + clusters_at
+        self.clusters_end = self.first_cluster + sum(len(c) for c in clusters)
+        # Where each Cluster starts in the file.
+        self.cluster_starts = []
+        at = self.first_cluster
+        for cluster in clusters:
+            self.cluster_starts.append(at)
+            at += len(cluster)
+
+    def body(self):
+        """What a rebuilt copy must hold after its header: every Cluster, none of the index."""
+        return self.data[self.first_cluster:self.clusters_end]
+
+    def cluster_at(self, offset):
+        """The start and end of the Cluster holding the file's byte at offset."""
+        for i, start in enumerate(self.cluster_starts):
+            end = self.cluster_starts[i + 1] if i + 1 < len(self.cluster_starts) else self.clusters_end
+            if start <= offset < end:
+                return start, end
+        return None
+
+
+def cut(data, seed, smallest=64, largest=160):
+    """data in pieces of smallest to largest blocks: (offset in the file, bytes)."""
+    rnd = random.Random(seed)
+    pieces = []
+    at = 0
+    while at < len(data):
+        n = rnd.randint(smallest, largest) * BLOCK
+        pieces.append((at, data[at:at + n]))
+        at += n
+    return pieces
+
+
+def scatter(image, pieces, seed, start=MIB, base=0):
+    """Writes the pieces to the image at block boundaries (counted from base), shuffled,
+    with other data between them. Returns where each piece went, in the file's order."""
+    rnd = random.Random(seed)
+    order = list(range(len(pieces)))
+    rnd.shuffle(order)
+    where = [0] * len(pieces)
+    at = start
+    with open(image, "r+b") as f:
+        for i in order:
+            gap = rnd.randint(1, 8) * BLOCK
+            f.seek(at)
+            f.write(rnd.randbytes(gap))
+            at += gap
+            at += (base - at) % BLOCK
+            where[i] = at
+            f.seek(at)
+            f.write(pieces[i][1])
+            at += len(pieces[i][1])
+    return where
+
+
+def blank_image(path, size):
+    with open(path, "wb") as f:
+        f.truncate(size)
+
+
+def decodes(path):
+    """ffmpeg's errors while decoding the whole file ("" when there are none)."""
+    run = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-f", "null", "-"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120)
+    return run.stderr.decode(errors="replace") + ("" if run.returncode == 0 else f"exit {run.returncode}")
+
+
+def duration(path):
+    run = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
+    return float(run.stdout.decode().strip())
+
+
+class Engine:
+    def __init__(self):
+        self.proc = subprocess.Popen([ENGINE, "serve"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.next_id = 1
+        self.events = []
+        self.call("hello", protocol=1)
+
+    def call(self, method, **params):
+        request = {"id": self.next_id, "method": method, "params": params}
+        self.next_id += 1
+        self.proc.stdin.write(json.dumps(request).encode() + b"\n")
+        self.proc.stdin.flush()
+        while True:
+            line = self.proc.stdout.readline()
+            if not line:
+                raise EOFError("the engine closed its output")
+            message = json.loads(line)
+            if "event" in message:
+                self.events.append(message)
+            elif message.get("id") == request["id"]:
+                return message
+
+    def until_finished(self, job, timeout=300):
+        deadline = time.monotonic() + timeout
+        for event in self.events:
+            if event.get("job") == job and event["event"] == "job_finished":
+                return event
+        while time.monotonic() < deadline:
+            line = self.proc.stdout.readline()
+            if not line:
+                raise EOFError("the engine closed its output")
+            message = json.loads(line)
+            if "event" not in message:
+                continue
+            self.events.append(message)
+            if message.get("job") == job and message["event"] == "job_finished":
+                return message
+        raise TimeoutError("the job didn't finish")
+
+    def close(self):
+        if self.proc.poll() is None:
+            try:
+                self.call("shutdown")
+            except (BrokenPipeError, EOFError, OSError):
+                pass
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass
+        self.proc.wait(timeout=60)
+        self.proc.stdout.close()
+
+
+class RebuildTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-rebuild-")
+        cls.video = Video(1)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.engine = Engine()
+        self.out = tempfile.mkdtemp(prefix="search-", dir=self.dir)
+        self.image = os.path.join(self.out + ".img")
+
+    def tearDown(self):
+        self.engine.close()
+
+    def image_with(self, video, seed=7):
+        blank_image(self.image, 32 * MIB)
+        pieces = cut(video.data, seed)
+        where = scatter(self.image, pieces, seed)
+        return pieces, where
+
+    def scan(self, **params):
+        settings = {"path": self.image, "destination": self.out, "partition": None, "space": "whole",
+                    "filesystem": "other", "save": "list", "rebuild": True, "blocksize": BLOCK, "expert": True}
+        settings.update(params)
+        reply = self.engine.call("deep_scan", **settings)
+        self.assertIn("result", reply, reply)
+        finished = self.engine.until_finished(reply["result"]["job"])
+        self.assertEqual(finished["result"], "completed", finished)
+        return finished
+
+    def rebuilt(self):
+        with open(os.path.join(self.out, "found.jsonl"), encoding="utf-8") as f:
+            return [e for e in (json.loads(line) for line in f if line.strip()) if "rebuilt" in e]
+
+    def save(self, entries):
+        target = tempfile.mkdtemp(prefix="saved-", dir=self.dir)
+        reply = self.engine.call("recover_found", path=self.image, catalogue=os.path.join(self.out, "found.jsonl"),
+                                 destination=target, files=[{"id": e["id"]} for e in entries])
+        self.assertIn("result", reply, reply)
+        done = self.engine.until_finished(reply["result"]["job"])
+        self.assertEqual(done["result"], "completed", done)
+        self.assertEqual(done["failed"], [])
+        saved = {}
+        for item in done["saved"]:
+            with open(os.path.join(target, item["name"]), "rb") as f:
+                saved[item["id"]] = (os.path.join(target, item["name"]), f.read())
+        return saved
+
+    def assert_whole(self, video, data, path):
+        """data is the video rebuilt: its own header, made fit, then every Cluster."""
+        body = video.body()
+        self.assertEqual(data[len(data) - len(body):], body, "the Clusters aren't the original's")
+        head = data[:len(data) - len(body)]
+        self.assertEqual(len(head), video.first_cluster)
+        self.assertEqual(head[:4], b"\x1a\x45\xdf\xa3")
+        # The Segment's size unknown; its index blanked; its length what the file now has.
+        segment = head.index(b"\x18\x53\x80\x67")
+        self.assertEqual(head[segment + 4:segment + 12], b"\x01" + b"\xff" * 7)
+        self.assertEqual(head[segment + 12], 0xEC, "the SeekHead isn't blanked")
+        self.assertIn(b"\x44\x89\x88" + struct.pack(">d", 59950.0), head)
+        if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+            self.assertEqual(decodes(path), "")
+            self.assertAlmostEqual(duration(path), 60.0, delta=0.1)
+
+    def test_pieces_are_joined_back_into_the_video(self):
+        before = None
+        pieces, where = self.image_with(self.video)
+        with open(self.image, "rb") as f:
+            before = f.read()
+        finished = self.scan()
+        with open(self.image, "rb") as f:
+            self.assertEqual(f.read(), before, "the scan changed the image")
+        entries = self.rebuilt()
+        self.assertEqual(len(entries), 1, entries)
+        entry = entries[0]
+        info = entry["rebuilt"]
+        # Every cut fell inside a Cluster, and each join is proven by its CRC-32.
+        self.assertEqual(info["proven"], len(pieces) - 1)
+        self.assertEqual(info["likely"], 0)
+        self.assertEqual(info["pieces"], len(pieces))
+        self.assertEqual(info["header"], "own")
+        self.assertAlmostEqual(info["start"], 0)
+        self.assertAlmostEqual(info["end"], 59.95)
+        self.assertAlmostEqual(info["duration"], 60.0)
+        self.assertEqual(entry["ext"], "mkv")
+        self.assertEqual(entry["name"], f"r{where[0] // 512}.mkv")
+        self.assertEqual(entry["head"], f"rebuilt/{entry['id']}.head")
+        self.assertEqual(entry["size"], self.video.clusters_end)
+        self.assertEqual(entry["time"], 978307200 + 86400 + 3600)
+        self.assertEqual(finished["rebuilt"]["files"], 1)
+        self.assertEqual(finished["rebuilt"]["proven"], len(pieces) - 1)
+        self.assertEqual(finished["rebuilt"]["unjoined"], 0)
+        # The rebuild said how far it had got as it read and joined.
+        phases = {e.get("phase") for e in self.engine.events if e.get("event") == "job_progress"}
+        self.assertTrue({"rebuild", "joining"} <= phases, phases)
+        path, data = self.save(entries)[entry["id"]]
+        self.assert_whole(self.video, data, path)
+
+    def test_without_crc_joins_are_only_likely(self):
+        video = Video(3, crc=False)
+        pieces, _ = self.image_with(video, seed=11)
+        self.scan()
+        entries = self.rebuilt()
+        self.assertEqual(len(entries), 1, entries)
+        self.assertEqual(entries[0]["rebuilt"]["proven"], 0)
+        self.assertEqual(entries[0]["rebuilt"]["likely"], len(pieces) - 1)
+        path, data = self.save(entries)[entries[0]["id"]]
+        # Without a checksum, where a cut inside a frame's data was made can't be told,
+        # so a few blocks of one frame at a join may come from the wrong place. Nothing
+        # else may differ: every Cluster is where it was, and the right length.
+        body = video.body()
+        got = data[len(data) - len(body):]
+        self.assertEqual(len(data) - len(body), video.first_cluster)
+        wrong = [i for i in range(0, len(body), BLOCK // 4) if got[i:i + BLOCK // 4] != body[i:i + BLOCK // 4]]
+        cuts = [off - video.first_cluster for off, _ in pieces[1:]]
+        for i in wrong:
+            self.assertTrue(any(abs(i - c) <= 3 * BLOCK for c in cuts), f"{i} is far from every join")
+        for start in video.cluster_starts:
+            self.assertEqual(got[start - video.first_cluster:start - video.first_cluster + 4], b"\x1f\x43\xb6\x75")
+        if shutil.which("ffmpeg"):
+            self.assertEqual(decodes(path), "")
+
+    def test_a_changed_byte_across_a_join_is_refused(self):
+        pieces, where = self.image_with(self.video)
+        # A piece that starts with the rest of a Cluster cut in two, a long way from both ends.
+        for i in range(2, len(pieces) - 2):
+            start, end = self.video.cluster_at(pieces[i][0])
+            if start < pieces[i][0] and end - pieces[i][0] > 1000:
+                break
+        else:
+            self.fail("no piece starts inside a Cluster")
+        with open(self.image, "r+b") as f:
+            f.seek(where[i] + 500)
+            byte = f.read(1)
+            f.seek(where[i] + 500)
+            f.write(bytes([byte[0] ^ 0x01]))
+        finished = self.scan()
+        entries = sorted(self.rebuilt(), key=lambda e: e["rebuilt"]["start"])
+        self.assertEqual(finished["rebuilt"]["proven"], len(pieces) - 2)
+        self.assertEqual(finished["rebuilt"]["unjoined"], 1)
+        # The video comes back in two parts, each of them a true part of the original:
+        # up to the changed Cluster, and from the first whole Cluster after it.
+        self.assertEqual(len(entries), 2, entries)
+        self.assertEqual([e["rebuilt"]["header"] for e in entries], ["own", "borrowed"])
+        saved = self.save(entries)
+        first = saved[entries[0]["id"]][1]
+        second = saved[entries[1]["id"]][1]
+        body = self.video.body()
+        self.assertEqual(first[len(first) - (start - self.video.first_cluster):],
+                         body[:start - self.video.first_cluster])
+        self.assertEqual(second[len(second) - (self.video.clusters_end - end):],
+                         body[end - self.video.first_cluster:])
+
+    def test_a_copy_of_a_reference_file_is_dropped(self):
+        self.image_with(self.video)
+        reference = os.path.join(self.dir, "still there.mkv")
+        with open(reference, "wb") as f:
+            f.write(self.video.data)
+        finished = self.scan(references=[reference])
+        self.assertEqual(self.rebuilt(), [])
+        self.assertEqual(finished["rebuilt"]["copies"], 1)
+
+    def test_a_header_is_borrowed_when_its_own_is_gone(self):
+        pieces, where = self.image_with(self.video)
+        # The first piece, with the header, is overwritten.
+        with open(self.image, "r+b") as f:
+            f.seek(where[0])
+            f.write(random.Random(5).randbytes(len(pieces[0][1])))
+        finished = self.scan()
+        self.assertEqual(self.rebuilt(), [])
+        self.assertEqual(finished["rebuilt"]["headerless"], 1)
+        # Another recording from the same app lends its header.
+        other = os.path.join(self.dir, "another recording.mkv")
+        with open(other, "wb") as f:
+            f.write(Video(2, seconds=5).data)
+        os.remove(os.path.join(self.out, "found.jsonl"))
+        self.scan(references=[other])
+        entries = self.rebuilt()
+        self.assertEqual(len(entries), 1, entries)
+        self.assertEqual(entries[0]["rebuilt"]["header"], "borrowed")
+        self.assertEqual(entries[0]["rebuilt"]["proven"], len(pieces) - 2)
+        path, data = self.save(entries)[entries[0]["id"]]
+        first = min(s for s in self.video.cluster_starts if s >= pieces[1][0])
+        tail = self.video.data[first:self.video.clusters_end]
+        self.assertEqual(data[len(data) - len(tail):], tail)
+        if shutil.which("ffmpeg"):
+            self.assertEqual(decodes(path), "")
+
+    def test_settings_it_needs(self):
+        blank_image(self.image, MIB)
+        for params, why in (({"save": "everything"}, "list"), ({"references": "x.mkv"}, "references"),
+                            ({"references": [os.path.join(self.dir, "not there.mkv")]}, "reference")):
+            with self.subTest(params=params):
+                settings = {"path": self.image, "destination": self.out, "save": "list", "rebuild": True}
+                settings.update(params)
+                reply = self.engine.call("deep_scan", **settings)
+                self.assertEqual(reply["error"]["code"], "bad_params", reply)
+                self.assertIn(why, reply["error"]["message"])
+
+
+@unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
+class FreeSpaceTests(unittest.TestCase):
+    def test_pieces_in_a_filesystems_free_space(self):
+        out = tempfile.mkdtemp(prefix="salvor-rebuild-fat-")
+        engine = Engine()
+        try:
+            image = os.path.join(out, "card.img")
+            blank_image(image, 48 * MIB)
+            subprocess.run(["mkfs.vfat", "-F", "16", "-s", "4", "-n", "CARD", image],
+                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            with open(image, "rb") as f:
+                boot = f.read(512)
+            sector, _, reserved, fats, root_entries = struct.unpack_from("<HBHBH", boot, 11)
+            fat_size = struct.unpack_from("<H", boot, 22)[0]
+            data_start = (reserved + fats * fat_size) * sector + root_entries * 32
+            video = Video(4)
+            pieces = cut(video.data, 13)
+            scatter(image, pieces, 13, start=data_start + MIB, base=data_start)
+            search = os.path.join(out, "search")
+            os.mkdir(search)
+            # No block size given: the filesystem's own clusters (2 KiB here).
+            reply = engine.call("deep_scan", path=image, destination=search, partition=None, space="free",
+                                filesystem="other", save="list", rebuild=True)
+            self.assertIn("result", reply, reply)
+            finished = engine.until_finished(reply["result"]["job"])
+            self.assertEqual(finished["result"], "completed", finished)
+            self.assertEqual(finished["rebuilt"]["files"], 1, finished["rebuilt"])
+            self.assertEqual(finished["rebuilt"]["proven"], len(pieces) - 1)
+        finally:
+            engine.close()
+            shutil.rmtree(out, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit("usage: test_rebuild.py path/to/salvor-engine")
+    ENGINE = os.path.abspath(sys.argv.pop(1))
+    unittest.main(verbosity=2)
