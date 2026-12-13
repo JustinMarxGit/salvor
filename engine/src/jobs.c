@@ -99,6 +99,135 @@ static void tidy(void)
   }
 }
 
+/* ---- requests answered by a worker ---------------------------------------------------- */
+
+typedef struct call call_t;
+struct call
+{
+  proto_t *p;
+  cJSON *id;
+  child_t *child;
+  salvor_thread_t *reader;
+  char crashed[300];
+  int done;
+  call_t *next;
+};
+
+static call_t *calls = NULL;
+
+static void answer_call(void *arg)
+{
+  call_t *call = arg;
+  char *line;
+  int replied = 0;
+  while((line = child_read_line(call->child)) != NULL)
+  {
+    cJSON *msg = cJSON_Parse(line);
+    const cJSON *event = cJSON_GetObjectItemCaseSensitive(msg, "event");
+    free(line);
+    if(!cJSON_IsObject(msg) || !cJSON_IsString(event))
+    {
+      cJSON_Delete(msg);
+      continue;
+    }
+    if(strcmp(event->valuestring, "reply") == 0)
+    {
+      const cJSON *error = cJSON_GetObjectItemCaseSensitive(msg, "error");
+      if(!replied && cJSON_IsObject(error))
+      {
+        const cJSON *code = cJSON_GetObjectItemCaseSensitive(error, "code");
+        const cJSON *message = cJSON_GetObjectItemCaseSensitive(error, "message");
+        proto_error(call->p, call->id, cJSON_IsString(code) ? code->valuestring : "failed",
+            cJSON_IsString(message) ? message->valuestring : "");
+      }
+      else if(!replied)
+        proto_reply(call->p, call->id, cJSON_DetachItemFromObjectCaseSensitive(msg, "result"));
+      replied = 1;
+      cJSON_Delete(msg);
+    }
+    else
+      proto_send(call->p, msg);
+  }
+  child_wait(call->child);
+  if(!replied)
+    proto_error(call->p, call->id, "worker_failed", call->crashed);
+  mutex_lock(lock);
+  call->done = 1;
+  mutex_unlock(lock);
+}
+
+static void free_call(call_t *call)
+{
+  thread_join(call->reader);
+  child_free(call->child);
+  cJSON_Delete(call->id);
+  free(call);
+}
+
+static void tidy_calls(void)
+{
+  call_t **link = &calls;
+  while(*link != NULL)
+  {
+    call_t *call = *link;
+    int done;
+    mutex_lock(lock);
+    done = call->done;
+    mutex_unlock(lock);
+    if(done)
+    {
+      *link = call->next;
+      free_call(call);
+    }
+    else
+      link = &call->next;
+  }
+}
+
+void jobs_call(proto_t *p, const cJSON *id, const char *kind, const cJSON *params, const char *crashed)
+{
+  const char *args[] = { "job", kind, NULL };
+  call_t *call;
+  char *text;
+  if(lock == NULL)
+    lock = mutex_new();
+  tidy_calls();
+  call = calloc(1, sizeof(*call));
+  text = cJSON_PrintUnformatted(params);
+  if(call == NULL || text == NULL)
+  {
+    free(call);
+    cJSON_free(text);
+    proto_error(p, id, "worker_failed", "Out of memory.");
+    return;
+  }
+  call->child = child_start(args);
+  if(call->child == NULL)
+  {
+    free(call);
+    cJSON_free(text);
+    proto_error(p, id, "worker_failed", "Salvor couldn't start the process that reads it.");
+    return;
+  }
+  if(child_write(call->child, text, strlen(text)) == 0)
+    child_write(call->child, "\n", 1);
+  cJSON_free(text);
+  call->p = p;
+  call->id = cJSON_Duplicate(id, 1);
+  snprintf(call->crashed, sizeof(call->crashed), "%s", crashed);
+  call->reader = thread_start(answer_call, call);
+  if(call->reader == NULL)
+  {
+    child_free(call->child);
+    cJSON_Delete(call->id);
+    free(call);
+    proto_error(p, id, "worker_failed", "Salvor couldn't follow the process that reads it.");
+    return;
+  }
+  call->next = calls;
+  calls = call;
+}
+
 void jobs_start(proto_t *p, const cJSON *id, const char *kind, const cJSON *params)
 {
   const char *args[] = { "job", kind, NULL };
@@ -201,5 +330,12 @@ void jobs_shutdown(void)
     job = jobs;
     jobs = job->next;
     free_job(job);
+  }
+  /* Requests still being answered end on their own, soon. */
+  while(calls != NULL)
+  {
+    call_t *call = calls;
+    calls = call->next;
+    free_call(call);
   }
 }

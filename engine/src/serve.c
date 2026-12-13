@@ -25,6 +25,7 @@
 #include "hooks.h"
 #include "platform.h"
 #include "sources.h"
+#include "files.h"
 #include "deepscan.h"
 #include "found.h"
 #include "jobs.h"
@@ -156,6 +157,23 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
       proto_error(p, id, "bad_params", error != NULL ? error : "recover_found needs params.");
     else
       jobs_start(p, id, "recover-found", params);
+  }
+  else if(strcmp(method, "list_dir") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || files_list_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "list_dir needs params.");
+    else
+      jobs_call(p, id, "list-dir", params, "Salvor stopped while reading this folder: that part of the "
+          "filesystem may be damaged. Deep scan can still find files on it.");
+  }
+  else if(strcmp(method, "copy_files") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || files_copy_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "copy_files needs params.");
+    else
+      jobs_start(p, id, "copy-files", params);
   }
   else if(strcmp(method, "job_stop") == 0)
   {

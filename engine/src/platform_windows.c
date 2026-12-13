@@ -4,6 +4,7 @@
  * Copyright (C) 2026 Justin Marx
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
+#include <direct.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <io.h>
@@ -202,6 +203,45 @@ int platform_remove_file(const char *path)
     return -1;
   result = _wunlink(wide);
   free(wide);
+  return result;
+}
+
+int platform_make_folder(const char *path)
+{
+  wchar_t *wide = wide_path(path);
+  int result;
+  if(wide == NULL)
+    return -1;
+  result = _wmkdir(wide);
+  free(wide);
+  return result;
+}
+
+int platform_remove_folder(const char *path)
+{
+  wchar_t *wide = wide_path(path);
+  int result;
+  if(wide == NULL)
+    return -1;
+  result = _wrmdir(wide);
+  free(wide);
+  return result;
+}
+
+int platform_move_over(const char *from, const char *to)
+{
+  wchar_t *wide_from = wide_path(from);
+  wchar_t *wide_to = wide_path(to);
+  int result = -1;
+  if(wide_from != NULL && wide_to != NULL)
+  {
+    if(MoveFileExW(wide_from, wide_to, MOVEFILE_REPLACE_EXISTING))
+      result = 0;
+    else
+      errno = GetLastError() == ERROR_ACCESS_DENIED ? EACCES : EIO;
+  }
+  free(wide_from);
+  free(wide_to);
   return result;
 }
 

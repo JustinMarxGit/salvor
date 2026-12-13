@@ -401,6 +401,90 @@ list couldn't be read), with `message` for the last two.
 `saved` has each file's name as saved, from the destination; `failed` each file that
 wasn't, with why.
 
+### list_dir
+
+Lists one folder of a partition's filesystem, read by TestDisk's own code for it: FAT12,
+FAT16, FAT32, exFAT, NTFS and ext2/3/4 (TestDisk's List). ReiserFS isn't browsed. Runs
+in a worker process, like a job, so a damaged filesystem that crashes the core ends
+only that request; the reply comes when the folder has been read. It only reads.
+
+| Param | |
+|---|---|
+| `path` | The drive or image. |
+| `partition` | `{"start": sector, "size": bytes}` from `open_source`. |
+| `table` | As for `deep_scan`. |
+| `inode` | Optional: the folder, by the `inode` its entry had. Left out, the root. |
+| `deleted` | Optional, `true` to list deleted files and folders too, where the filesystem keeps them (FAT, exFAT, ext2/3/4: `can_show.deleted`). |
+| `streams` | Optional, `true` to list NTFS's alternate data streams (`can_show.streams`). |
+| `system` | Optional, `true` to list NTFS's own files (`$MFT`, `$Bitmap`…): Expert mode. |
+
+```json
+{"root": 0, "inode": 0, "can_show": {"deleted": true, "streams": false},
+ "entries": [{"name": "DCIM", "inode": 2, "kind": "folder", "size": 0, "time": 1720942242, "mode": 16877},
+             {"name": "_LDPIC.JPG", "inode": 11, "kind": "file", "size": 4089, "time": 1720942242,
+              "mode": 33261, "deleted": true}]}
+```
+
+`kind` is `folder`, `file`, `link` or `other`; `time` the modification time (Unix
+seconds; FAT keeps local time, which is read as this computer's time zone) and left out
+when the filesystem has none; `mode` the Unix mode TestDisk gives; `stream` is
+`true` for an alternate data stream (its `name` is `file:stream`). `.` and `..` are
+left out. `root` is the root folder's inode (0 on FAT12/16). A deleted FAT entry's first letter is gone, and TestDisk shows `_`.
+
+Errors: `bad_params`; `open_failed` (the drive or image can't be opened);
+`no_partition` (no partition at that start and size: open the source again);
+`unsupported` (a filesystem Salvor doesn't browse, or none: the message points to
+Deep scan); `not_built` (this build hasn't the library for it, e.g. ext on Windows);
+`damaged` (the filesystem or the folder can't be read); `worker_failed` (the worker
+ended without answering).
+
+### copy_files
+
+Copies files and folders out of a partition, as a job (TestDisk's copy, `c` and `C`).
+It only reads the source.
+
+| Param | |
+|---|---|
+| `path`, `partition`, `table` | As for `list_dir`. |
+| `deleted`, `streams`, `system` | As for `list_dir`: what a folder's copy takes in. |
+| `destination` | An existing folder. |
+| `keep_folders` | Optional, default `true`: each item goes under its path from the partition's root (`/DCIM/100CANON/IMG_0001.JPG` → `DCIM/100CANON/IMG_0001.JPG` in the destination). `false` puts each item straight in the destination. |
+| `items` | `[{"inode": n, "name": "...", "path": "/DCIM/100CANON", "kind": "file" or "folder", "size": n, "time": t, "mode": m, "deleted": true}]`: entries from `list_dir`, with their `path` from the root (starting with `/`). `size`, `time`, `mode` and `deleted` are optional. |
+
+- A folder is copied with everything in it. A folder that leads back to one it's
+  inside is skipped, and folders more than 64 deep are reported `too_deep`.
+- Nothing is written over: a name that's taken becomes `notes (2).txt`, `(3)`, …;
+  a folder that's already there is used.
+- Names are made safe for Linux and Windows on any filesystem: `< > : " / \ | ? *`
+  and control characters become `_`, no name ends in a dot or a space, Windows' device
+  names (`CON`, `NUL`, `COM1`…) get a `_` in front, and long names are cut at a whole
+  character (240 bytes).
+- Each file gets its modification time. A file is written in a hidden
+  `.salvor-copying-<n>` folder in the destination and moved into place when done, so a
+  half-written file never has the real name; the folder is removed at the end.
+- On Linux through pkexec, files are written as the user who asked.
+
+Progress, about once a second; the job counts what it will copy first:
+
+```json
+{"event": "job_progress", "job": 3, "phase": "copying", "files": 2, "bytes": 12392,
+ "files_done": 1, "bytes_done": 5000, "current": "/DCIM/100CANON/IMG_0001.JPG"}
+```
+
+**job_finished**: `result` is `completed`, `stopped`, `no_space` (the destination
+filled up), `cannot_write` (a file or folder couldn't be created there) or `failed`
+(the source couldn't be read), with `message` for the last three.
+
+```json
+{"event": "job_finished", "job": 3, "result": "completed", "copied": 2, "partial": 0,
+ "failures": 0, "files": 2, "bytes": 12392, "destination": "/home/me/Recovered", "failed": []}
+```
+
+`partial` counts files copied with parts the drive couldn't read (kept, and in
+`failed`). `failed` lists at most 100: `{"path": "/DCIM/x.jpg", "reason": r}`, `r`
+one of `partly_read`, `unreadable` (a folder that couldn't be read), `too_deep`,
+`no_space` and `cannot_write`.
+
 ### job_stop
 
 | Param | |

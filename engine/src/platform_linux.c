@@ -237,6 +237,21 @@ int platform_remove_file(const char *path)
   return unlink(path);
 }
 
+int platform_make_folder(const char *path)
+{
+  return mkdir(path, 0755);
+}
+
+int platform_remove_folder(const char *path)
+{
+  return rmdir(path);
+}
+
+int platform_move_over(const char *from, const char *to)
+{
+  return rename(from, to);
+}
+
 int platform_set_file_time(int fd, time_t when)
 {
   const struct timespec times[2] = { { when, 0 }, { when, 0 } };

@@ -33,6 +33,14 @@ void platform_device_extra(const char *device, device_extra_t *extra);
    errno EEXIST if the name is taken; the result is a file descriptor, or -1. */
 int platform_create_file(const char *path);
 int platform_remove_file(const char *path);
+/* Makes a folder; 0 when it was made, -1 with errno (EEXIST when something has that
+   name already). */
+int platform_make_folder(const char *path);
+/* Removes an empty folder. */
+int platform_remove_folder(const char *path);
+/* Moves a file to a name in the same filesystem, replacing what has that name: only
+   used for a name just reserved with platform_create_file. */
+int platform_move_over(const char *from, const char *to);
 /* The file's modified (and accessed) time. 0, or -1. */
 int platform_set_file_time(int fd, time_t when);
 /* By UTF-8 path: 1 if it is a folder (or a file), else 0; a file opened to read. */

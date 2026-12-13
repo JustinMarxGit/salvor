@@ -11,6 +11,8 @@
  *   salvor-engine job deep-scan  a worker the engine starts for a deep scan; it
  *                                talks to the engine, never to a person
  *   salvor-engine job recover-found  the same for saving files a deep scan listed
+ *   salvor-engine job list-dir   the same for listing one folder of a partition
+ *   salvor-engine job copy-files  the same for copying files out of a partition
  *   salvor-engine fidentify [--check] [--time] [--json] [+ext] [folder|file]...
  *                                PhotoRec's fidentify: what each file is, by what's
  *                                inside it (--json: a JSON object per file)
@@ -39,6 +41,7 @@
 #include "protocol.h"
 #include "deepscan.h"
 #include "found.h"
+#include "files.h"
 #include "serve.h"
 
 /* PhotoRec's stop flag. Upstream defines it beside main() in phmain.c and
@@ -167,6 +170,10 @@ int main(int argc, char **argv)
     return deep_scan_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "recover-found") == 0)
     return recover_found_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "list-dir") == 0)
+    return files_list_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "copy-files") == 0)
+    return files_copy_worker();
   if(argc >= 2 && strcmp(argv[1], "fidentify") == 0)
   {
     /* Each line as soon as it's known: the app shows them as they come. (--json
