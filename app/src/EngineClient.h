@@ -33,7 +33,8 @@ class EngineClient : public QObject
     Q_PROPERTY(bool listing READ listing NOTIFY sourcesChanged)
     // Jobs this session, oldest first (docs/protocol.md, "Jobs"). Each is a map: id
     // (the app's number), kind (deep-scan; save, saving found files; preview, one found
-    // file to look at), path, params, state (starting, running, stopping or finished),
+    // file to look at; copy, ntfs-deleted and file-list, from the Files tab), path,
+    // params, state (starting, running, stopping or finished),
     // progress (the last job_progress), phases (those seen, in order), finished (the
     // job_finished) and started (ms since the epoch).
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
@@ -88,8 +89,14 @@ public:
     // Params as for recover_found: saves files a search found. With preview, it's one
     // file saved into the search folder to look at, which the Activity panel leaves out.
     Q_INVOKABLE int saveFound(const QVariantMap &params, bool preview = false);
+    // Files tab (docs/protocol.md): copy_files, ntfs_deleted and save_file_list, as jobs
+    // of kind copy, ntfs-deleted and file-list. The drive's chosen table type is added.
+    Q_INVOKABLE int copyFiles(const QVariantMap &params);
+    Q_INVOKABLE int findNtfsDeleted(const QVariantMap &params);
+    Q_INVOKABLE int saveFileList(const QVariantMap &params);
     Q_INVOKABLE void stopJob(int id);
-    // A request that isn't a job (e.g. trim_check): callback(result, error), with error
+    // A request that isn't a job (e.g. trim_check, list_dir; both get the drive's chosen
+    // table type): callback(result, error), with error
     // {code, message} when it failed, and empty when it didn't.
     Q_INVOKABLE void call(const QString &method, const QVariantMap &params, const QJSValue &callback);
     // salvor-engine: beside the app, in its engine folder, or (in development) the

@@ -305,7 +305,8 @@ void EngineClient::call(const QString &method, const QVariantMap &params, const 
                     {QStringLiteral("message"), m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem}});
         return;
     }
-    const QVariantMap sent = method == QLatin1String("trim_check") ? withTable(params) : params;
+    const QVariantMap sent = method == QLatin1String("trim_check") || method == QLatin1String("list_dir")
+        ? withTable(params) : params;
     m_engine->request(method, QJsonObject::fromVariantMap(sent), [answer](const QJsonObject &reply) {
         answer(reply.value(QStringLiteral("result")).toObject().toVariantMap(),
                reply.value(QStringLiteral("error")).toObject().toVariantMap());
@@ -398,6 +399,21 @@ int EngineClient::saveFound(const QVariantMap &params, bool preview)
     return startJob(QStringLiteral("recover_found"), preview ? QStringLiteral("preview") : QStringLiteral("save"), params);
 }
 
+int EngineClient::copyFiles(const QVariantMap &params)
+{
+    return startJob(QStringLiteral("copy_files"), QStringLiteral("copy"), withTable(params));
+}
+
+int EngineClient::findNtfsDeleted(const QVariantMap &params)
+{
+    return startJob(QStringLiteral("ntfs_deleted"), QStringLiteral("ntfs-deleted"), withTable(params));
+}
+
+int EngineClient::saveFileList(const QVariantMap &params)
+{
+    return startJob(QStringLiteral("save_file_list"), QStringLiteral("file-list"), withTable(params));
+}
+
 int EngineClient::startJob(const QString &method, const QString &kind, const QVariantMap &params)
 {
     const QString path = params.value(QStringLiteral("path")).toString();
@@ -423,6 +439,13 @@ int EngineClient::startJob(const QString &method, const QString &kind, const QVa
     if (kind == QStringLiteral("deep-scan"))
         AppLog::write(QStringLiteral("deep scan of %1 into %2, %3")
                           .arg(path, destination, params.value(QStringLiteral("save"), QStringLiteral("everything")).toString()));
+    else if (kind == QStringLiteral("copy"))
+        AppLog::write(QStringLiteral("copying %1 items from %2 into %3")
+                          .arg(params.value(QStringLiteral("items")).toList().size()).arg(path, destination));
+    else if (kind == QStringLiteral("ntfs-deleted"))
+        AppLog::write(QStringLiteral("looking for deleted NTFS files on %1").arg(path));
+    else if (kind == QStringLiteral("file-list"))
+        AppLog::write(QStringLiteral("listing every file on %1 into %2").arg(path, params.value(QStringLiteral("file")).toString()));
     else
         AppLog::write(QStringLiteral("%1 of %2 found files from %3 into %4")
                           .arg(kind).arg(params.value(QStringLiteral("files")).toList().size()).arg(path, destination));

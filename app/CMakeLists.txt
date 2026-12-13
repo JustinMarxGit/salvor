@@ -55,6 +55,7 @@ qt_add_executable(salvor WIN32
   src/Desktop.cpp src/Desktop.h
   src/EngineClient.cpp src/EngineClient.h
   src/EngineConnection.cpp src/EngineConnection.h
+  src/FileBrowserModel.cpp src/FileBrowserModel.h
   src/FormatCatalog.cpp src/FormatCatalog.h
   src/FoundFilesModel.cpp src/FoundFilesModel.h
   src/Identifier.cpp src/Identifier.h
@@ -268,6 +269,13 @@ qt_add_executable(tst_found "${PROJECT_SOURCE_DIR}/tests/app/tst_found.cpp" src/
 target_include_directories(tst_found PRIVATE src)
 target_link_libraries(tst_found PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
 add_test(NAME app-found COMMAND tst_found)
+
+# The Files tab's list: sorting, ticks kept across folders, find, tick by pattern.
+qt_add_executable(tst_filebrowser "${PROJECT_SOURCE_DIR}/tests/app/tst_filebrowser.cpp"
+  src/FileBrowserModel.cpp src/FileBrowserModel.h)
+target_include_directories(tst_filebrowser PRIVATE src)
+target_link_libraries(tst_filebrowser PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
+add_test(NAME app-filebrowser COMMAND tst_filebrowser)
 
 qt_add_executable(tst_searches "${PROJECT_SOURCE_DIR}/tests/app/tst_searches.cpp"
   src/AppLog.cpp src/AppSettings.cpp src/Desktop.cpp src/SearchFolders.cpp src/updater/SameDrive.cpp)
