@@ -16,6 +16,7 @@ behave exactly as before unless a front end turns the new code on.
 | PhotoRec questions | "Unformat a FAT filesystem?" and "Save leftover data?" through `ui_ask` (`photorec.unformat`, `photorec.leftover`) | Not yet |
 | Fix: unformat hang | After a FAT unformat that finds no cluster size, the next pass stepped 0 bytes at a time, forever | Not yet |
 | fidentify --json | One JSON object per file, for programs; a broken file keeps the type its start shows | Not yet |
+| NTFS undelete | The deleted-file scan and undelete without ncurses, to a folder the caller gives, with progress and Stop | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 partition search without the text interface, and fixes found on the way.
@@ -126,6 +127,22 @@ file of no known type, with `"empty": true` for an empty one; a file that can't 
 gives `"unreadable": true`. Where the text output calls a broken file "unknown", the JSON
 keeps the type its start shows. Each line is flushed as it's written, and no
 `fidentify.log` is made.
+
+## NTFS undelete
+
+TestDisk finds deleted NTFS files by reading every MFT record that's no longer in use
+(`ntfs_udl.c`), but only behind its ncurses menu or `/cmd … allundelete`, which writes
+everything to the current folder. Two functions in `ntfs_udl.h` give the same to a front
+end, on a `dir_data_t` that `dir_partition_ntfs_init()` opened:
+
+| Call | Does |
+|---|---|
+| `ntfs_udl_scan(dir_data, dir_list)` | Adds each deleted file with data left to `dir_list`, one entry per data stream, named `parent/name[:stream]`, as TestDisk lists them. Reports `ui_progress("ntfs_udl.scan", record, records)` every 4096 records and stops when `ui_stop_requested("ntfs_udl.scan")` says so |
+| `ntfs_udl_undelete(dir_data, inode, dest)` | Writes the record's data streams into `dest`, as `dest/parent/name` and `name:stream`, with the file's date |
+
+Both return -2 when built without ntfs-3g or ntfsprogs. `undelete_file()`'s path buffer
+grew from 256 to 4096 bytes, so a long output folder isn't cut short. salvor-engine uses
+them for `ntfs_deleted` and for `copy_files` items with `undelete` (`engine/src/files.c`).
 
 ## log_set_handler
 

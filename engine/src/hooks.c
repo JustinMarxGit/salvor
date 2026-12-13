@@ -146,7 +146,7 @@ void hooks_set_answer(const char *site, const int answer)
 static struct ui_hooks engine_hooks = {
   on_ask,   /* ask */
   NULL,     /* progress: set by the job that reports it (hooks_set_progress) */
-  NULL,     /* stop_requested: jobs stop through need_to_stop */
+  NULL,     /* stop_requested: PhotoRec stops through need_to_stop; others set it (hooks_set_stop) */
   on_message
 };
 
@@ -160,6 +160,11 @@ void hooks_install(proto_t *p)
 void hooks_set_progress(void (*progress)(const char *site, uint64_t done, uint64_t total))
 {
   engine_hooks.progress = progress;
+}
+
+void hooks_set_stop(int (*stop_requested)(const char *site))
+{
+  engine_hooks.stop_requested = stop_requested;
 }
 
 void hooks_copy_log(FILE *f)

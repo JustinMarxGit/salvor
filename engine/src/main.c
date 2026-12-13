@@ -13,6 +13,8 @@
  *   salvor-engine job recover-found  the same for saving files a deep scan listed
  *   salvor-engine job list-dir   the same for listing one folder of a partition
  *   salvor-engine job copy-files  the same for copying files out of a partition
+ *   salvor-engine job ntfs-deleted  the same for finding an NTFS partition's deleted files
+ *   salvor-engine job file-list  the same for saving a list of every file on a partition
  *   salvor-engine fidentify [--check] [--time] [--json] [+ext] [folder|file]...
  *                                PhotoRec's fidentify: what each file is, by what's
  *                                inside it (--json: a JSON object per file)
@@ -174,6 +176,10 @@ int main(int argc, char **argv)
     return files_list_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "copy-files") == 0)
     return files_copy_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "ntfs-deleted") == 0)
+    return files_ntfs_deleted_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "file-list") == 0)
+    return files_save_list_worker();
   if(argc >= 2 && strcmp(argv[1], "fidentify") == 0)
   {
     /* Each line as soon as it's known: the app shows them as they come. (--json

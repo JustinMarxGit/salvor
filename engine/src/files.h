@@ -20,4 +20,12 @@ int files_list_worker(void);
 /* `salvor-engine job copy-files`: copies files and folders out, as a job. */
 int files_copy_worker(void);
 
+/* ntfs_deleted's params; `salvor-engine job ntfs-deleted`: NTFS's deleted files. */
+int files_ntfs_deleted_check(const cJSON *params, const char **error);
+int files_ntfs_deleted_worker(void);
+
+/* save_file_list's params; `salvor-engine job file-list`: every file, in a CSV file. */
+int files_save_list_check(const cJSON *params, const char **error);
+int files_save_list_worker(void);
+
 #endif

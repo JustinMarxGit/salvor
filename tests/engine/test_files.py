@@ -8,6 +8,7 @@ The FAT images are made here, byte by byte (fat16_image), so these tests need no
 filesystem tools and run on Windows too. ext4 and NTFS images need mkfs.ext4 (-d) and
 mkntfs with ntfscp, and are skipped without them.
 """
+import csv
 import datetime
 import hashlib
 import json
@@ -25,6 +26,13 @@ MIB = 1024 * 1024
 
 def have(*tools):
     return all(shutil.which(t) for t in tools)
+
+
+def needs(*tools):
+    """Skips a test class whose filesystem tools aren't here; with SALVOR_TEST_REQUIRE_TOOLS
+    set (Linux CI), runs it anyway, so a missing tool fails rather than hides the tests."""
+    return unittest.skipUnless(have(*tools) or os.environ.get("SALVOR_TEST_REQUIRE_TOOLS"),
+                               "needs " + " and ".join(tools))
 
 
 def sha256(path):
@@ -193,6 +201,13 @@ class Engine:
             if msg.get("job") == job and msg.get("event") == "job_finished":
                 return msg
 
+    def job(self, method, **params):
+        """Starts a job and waits for its job_finished."""
+        reply = self.call(method, **params)
+        if "error" in reply:
+            raise AssertionError(reply)
+        return self.until_finished(reply["result"]["job"])
+
     def close(self):
         self.proc.stdin.close()
         self.proc.wait(timeout=30)
@@ -216,6 +231,7 @@ def digest(data):
 PHOTO = os.urandom(5000)
 CLIP = os.urandom(3 * CLUSTER + 100)
 NOTES = b"Shopping: bread, milk\n"
+OLD_NOTES = b"Minutes of the meeting, 3 March: nothing decided.\n" * 4
 GONE = os.urandom(2 * CLUSTER - 7)
 TREE = {
     "DCIM": {"100CANON": {"IMG_0001.JPG": PHOTO, "Holiday at the lake.mov": CLIP}},
@@ -346,6 +362,44 @@ class FatTests(unittest.TestCase):
         self.assertEqual(finished["result"], "completed", finished)
         self.assertEqual(list(every_file(out).values()), [digest(GONE)])
 
+    def test_treat_as(self):
+        # Read as what it is: the same folders. As ext4, it isn't one.
+        self.assertEqual({e["name"] for e in self.ls(treat_as="fat16")["entries"]}, {"DCIM", "notes.txt", "EMPTY"})
+        reply = self.engine.call("list_dir", path=self.image, partition=self.partition, treat_as="ext4")
+        self.assertEqual(reply["error"]["code"], "damaged", reply)
+        self.assertIn("you chose", reply["error"]["message"])
+        reply = self.engine.call("list_dir", path=self.image, partition=self.partition, treat_as="xfs")
+        self.assertEqual(reply["error"]["code"], "bad_params", reply)
+
+    def test_a_list_of_every_file(self):
+        out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+        listed = os.path.join(out, "card files.csv")
+        finished = self.engine.job("save_file_list", path=self.image, partition=self.partition, file=listed,
+                                   deleted=True)
+        self.assertEqual(finished["result"], "completed", finished)
+        self.assertEqual((finished["files"], finished["folders"]), (4, 3))
+        with open(listed, encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.reader(f))
+        self.assertEqual(rows[0], ["Path", "Size", "Modified", "Kind", "Deleted"])
+        by_path = {r[0]: r for r in rows[1:]}
+        self.assertEqual(set(by_path), {"/DCIM", "/DCIM/100CANON", "/DCIM/100CANON/IMG_0001.JPG",
+                                        "/DCIM/100CANON/Holiday at the lake.mov", "/notes.txt", "/EMPTY",
+                                        "/_LDPIC.JPG"})
+        self.assertEqual(by_path["/DCIM/100CANON/IMG_0001.JPG"][1:5],
+                         [str(len(PHOTO)), WHEN.strftime("%Y-%m-%d %H:%M:%S"), "file", ""])
+        self.assertEqual(by_path["/DCIM"][1], "")
+        self.assertEqual(by_path["/DCIM"][3], "folder")
+        self.assertEqual(by_path["/_LDPIC.JPG"][4], "yes")
+        # It goes where it's asked, and nowhere that doesn't exist.
+        reply = self.engine.call("save_file_list", path=self.image, partition=self.partition,
+                                 file=os.path.join(out, "missing", "x.csv"))
+        self.assertEqual(reply["error"]["code"], "bad_params", reply)
+
+    def test_ntfs_deleted_is_only_for_ntfs(self):
+        finished = self.engine.job("ntfs_deleted", path=self.image, partition=self.partition)
+        self.assertEqual(finished["result"], "failed", finished)
+        self.assertIn("only works on NTFS", finished["message"])
+
     def test_mistakes_are_refused(self):
         for params in ({}, {"path": self.image}, {"path": self.image, "partition": {"start": 0}},
                        {"path": self.image, "partition": self.partition, "inode": -1},
@@ -383,7 +437,7 @@ class FatTests(unittest.TestCase):
         self.assertIn("Deep scan", reply["error"]["message"])
 
 
-@unittest.skipUnless(have("mkfs.ext4"), "needs mkfs.ext4")
+@needs("mkfs.ext4")
 class Ext4Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -430,7 +484,78 @@ class Ext4Tests(unittest.TestCase):
                                            "home/sam/plan_ v2_.txt": digest(NOTES)})
 
 
-@unittest.skipUnless(have("mkntfs", "ntfscp"), "needs mkntfs and ntfscp")
+def ntfs_delete(image, name):
+    """Deletes name from an NTFS image the way Windows leaves a deleted file: its MFT
+    record no longer in use, in the record and in $MFT's bitmap. Its name stays in the
+    folder's index; NTFS undelete reads records, not the index. Returns the record."""
+    with open(image, "r+b") as f:
+        boot = f.read(512)
+        sector = struct.unpack_from("<H", boot, 0x0B)[0]
+        cluster = sector * boot[0x0D]
+        mft = struct.unpack_from("<Q", boot, 0x30)[0] * cluster
+        mirror = struct.unpack_from("<Q", boot, 0x38)[0] * cluster
+        per = struct.unpack_from("<b", boot, 0x40)[0]
+        size = per * cluster if per > 0 else 1 << -per
+
+        def record(n):
+            f.seek(mft + n * size)
+            raw = bytearray(f.read(size))
+            # The update sequence: the real last two bytes of each sector.
+            usa, count = struct.unpack_from("<HH", raw, 4)
+            for i in range(1, count):
+                raw[i * sector - 2:i * sector] = raw[usa + 2 * i:usa + 2 * i + 2]
+            return raw
+
+        def attributes(raw):
+            at = struct.unpack_from("<H", raw, 0x14)[0]
+            while at + 8 <= len(raw):
+                kind, length = struct.unpack_from("<II", raw, at)
+                if kind == 0xFFFFFFFF or length == 0:
+                    return
+                yield at, kind
+                at += length
+
+        def clear_bit(where, bit):
+            f.seek(where)
+            byte = f.read(1)[0]
+            f.seek(where)
+            f.write(bytes([byte & ~(1 << bit) & 0xFF]))
+
+        target = None
+        for n in range(16, 512):
+            raw = record(n)
+            if raw[:4] != b"FILE" or not struct.unpack_from("<H", raw, 0x16)[0] & 1:
+                continue
+            for at, kind in attributes(raw):
+                if kind == 0x30 and raw[at + 8] == 0:
+                    value = at + struct.unpack_from("<H", raw, at + 0x14)[0]
+                    length = raw[value + 0x40]
+                    if raw[value + 0x42:value + 0x42 + 2 * length].decode("utf-16-le") == name:
+                        target = n
+            if target is not None:
+                break
+        assert target is not None, "no record for " + name
+        clear_bit(mft + target * size + 0x16, 0)
+        raw = record(0)
+        for at, kind in attributes(raw):
+            if kind != 0xB0:
+                continue
+            if raw[at + 8] == 0:
+                # In $MFT's own record, which $MFTMirr copies.
+                offset = at + struct.unpack_from("<H", raw, at + 0x14)[0] + target // 8
+                assert offset % sector < sector - 2
+                for base in (mft, mirror):
+                    clear_bit(base + offset, target % 8)
+            else:
+                runs = at + struct.unpack_from("<H", raw, at + 0x20)[0]
+                lengths, offsets = raw[runs] & 0xF, raw[runs] >> 4
+                lcn = int.from_bytes(raw[runs + 1 + lengths:runs + 1 + lengths + offsets], "little", signed=True)
+                clear_bit(lcn * cluster + target // 8, target % 8)
+            break
+        return target
+
+
+@needs("mkntfs", "ntfscp")
 class NtfsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -445,6 +570,13 @@ class NtfsTests(unittest.TestCase):
             f.write(CLIP)
         subprocess.run(["ntfscp", "-q", cls.image, source, "Quarterly report.docx"], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Small enough to live in its MFT record, so its data survives the delete whole.
+        small = os.path.join(cls.dir, "old.txt")
+        with open(small, "wb") as f:
+            f.write(OLD_NOTES)
+        subprocess.run(["ntfscp", "-q", cls.image, small, "Old notes.txt"], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        ntfs_delete(cls.image, "Old notes.txt")
 
     @classmethod
     def tearDownClass(cls):
@@ -472,6 +604,29 @@ class NtfsTests(unittest.TestCase):
             finished = engine.until_finished(reply["result"]["job"])
             self.assertEqual(finished["result"], "completed", finished)
             self.assertEqual(every_file(out), {"Quarterly report.docx": digest(CLIP)})
+        finally:
+            engine.close()
+
+    def test_deleted_files_found_and_recovered(self):
+        engine = Engine()
+        try:
+            (part,) = engine.call("open_source", path=self.image)["result"]["partitions"]
+            partition = {"start": part["start"], "size": part["size"]}
+            finished = engine.job("ntfs_deleted", path=self.image, partition=partition)
+            self.assertEqual(finished["result"], "completed", finished)
+            found = [e for e in finished["entries"] if e["name"] == "Old notes.txt"]
+            self.assertEqual(len(found), 1, finished["entries"])
+            old = found[0]
+            self.assertEqual((old["kind"], old["size"]), ("file", len(OLD_NOTES)))
+            self.assertNotIn("Quarterly report.docx", [e["name"] for e in finished["entries"]])
+            out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+            finished = engine.job("copy_files", path=self.image, partition=partition, destination=out,
+                                  keep_folders=False,
+                                  items=[{"inode": old["inode"], "name": old["name"], "kind": "file",
+                                          "path": "/" + old["name"], "size": old["size"], "undelete": True}])
+            self.assertEqual(finished["result"], "completed", finished)
+            self.assertEqual(finished["copied"], 1, finished)
+            self.assertEqual(every_file(out), {"Old notes.txt": digest(OLD_NOTES)})
         finally:
             engine.close()
 

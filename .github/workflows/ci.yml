@@ -53,6 +53,9 @@ jobs:
         run: cmake --build --preset ci
       - name: Test
         run: ctest --preset ci
+        # The filesystem tools are installed above: a test that needs one fails, never skips.
+        env:
+          SALVOR_TEST_REQUIRE_TOOLS: "1"
 
       # The build skips a line it can't read as a key, so a damaged key would go unnoticed.
       - name: Every key in packaging/update-keys.txt can be read
@@ -136,6 +139,9 @@ jobs:
         run: cmake --build --preset ci
       - name: Test
         run: ctest --preset ci
+        # The filesystem tools are installed above: a test that needs one fails, never skips.
+        env:
+          SALVOR_TEST_REQUIRE_TOOLS: "1"
 
       - name: config.h matches TestDisk's own autotools build
         run: |

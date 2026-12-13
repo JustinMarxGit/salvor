@@ -338,6 +338,9 @@ hooks:
     stop_requested: dimage.c:disk_image
   display_message:
     message: intrfn.c:display_message
+  ntfs_udl.scan:
+    progress: ntfs_udl.c:scan_disk
+    stop_requested: ntfs_udl.c:scan_disk
   photorec.blocksize:
     progress: phbs.c:photorec_find_blocksize
   photorec.bruteforce:

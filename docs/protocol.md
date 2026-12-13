@@ -417,6 +417,7 @@ only that request; the reply comes when the folder has been read. It only reads.
 | `deleted` | Optional, `true` to list deleted files and folders too, where the filesystem keeps them (FAT, exFAT, ext2/3/4: `can_show.deleted`). |
 | `streams` | Optional, `true` to list NTFS's alternate data streams (`can_show.streams`). |
 | `system` | Optional, `true` to list NTFS's own files (`$MFT`, `$Bitmap`…): Expert mode. |
+| `treat_as` | Optional: read the partition as this filesystem whatever its boot sector says (TestDisk's Type, "not saved on disk"): `fat12`, `fat16`, `fat32`, `exfat`, `ntfs`, `ext2`, `ext3` or `ext4`, as `open_source` names them in `fs`. Nothing is written. |
 
 ```json
 {"root": 0, "inode": 0, "can_show": {"deleted": true, "streams": false},
@@ -435,8 +436,8 @@ Errors: `bad_params`; `open_failed` (the drive or image can't be opened);
 `no_partition` (no partition at that start and size: open the source again);
 `unsupported` (a filesystem Salvor doesn't browse, or none: the message points to
 Deep scan); `not_built` (this build hasn't the library for it, e.g. ext on Windows);
-`damaged` (the filesystem or the folder can't be read); `worker_failed` (the worker
-ended without answering).
+`damaged` (the filesystem or the folder can't be read, or isn't the one `treat_as`
+chose); `worker_failed` (the worker ended without answering).
 
 ### copy_files
 
@@ -445,11 +446,11 @@ It only reads the source.
 
 | Param | |
 |---|---|
-| `path`, `partition`, `table` | As for `list_dir`. |
+| `path`, `partition`, `table`, `treat_as` | As for `list_dir`. |
 | `deleted`, `streams`, `system` | As for `list_dir`: what a folder's copy takes in. |
 | `destination` | An existing folder. |
 | `keep_folders` | Optional, default `true`: each item goes under its path from the partition's root (`/DCIM/100CANON/IMG_0001.JPG` → `DCIM/100CANON/IMG_0001.JPG` in the destination). `false` puts each item straight in the destination. |
-| `items` | `[{"inode": n, "name": "...", "path": "/DCIM/100CANON", "kind": "file" or "folder", "size": n, "time": t, "mode": m, "deleted": true}]`: entries from `list_dir`, with their `path` from the root (starting with `/`). `size`, `time`, `mode` and `deleted` are optional. |
+| `items` | `[{"inode": n, "name": "...", "path": "/DCIM/100CANON", "kind": "file" or "folder", "size": n, "time": t, "mode": m, "deleted": true}]`: entries from `list_dir`, with their `path` from the root (starting with `/`). `size`, `time`, `mode` and `deleted` are optional. A file from `ntfs_deleted` has `"undelete": true`: TestDisk's NTFS undelete recovers it, with each named data stream beside it as `name_stream`. |
 
 - A folder is copied with everything in it. A folder that leads back to one it's
   inside is skipped, and folders more than 64 deep are reported `too_deep`.
@@ -482,8 +483,58 @@ filled up), `cannot_write` (a file or folder couldn't be created there) or `fail
 
 `partial` counts files copied with parts the drive couldn't read (kept, and in
 `failed`). `failed` lists at most 100: `{"path": "/DCIM/x.jpg", "reason": r}`, `r`
-one of `partly_read`, `unreadable` (a folder that couldn't be read), `too_deep`,
-`no_space` and `cannot_write`.
+one of `partly_read`, `unreadable` (a folder that couldn't be read, or a deleted NTFS
+file with nothing left to recover), `too_deep`, `not_built`, `no_space` and
+`cannot_write`.
+
+### ntfs_deleted
+
+Finds an NTFS partition's deleted files, as a job (TestDisk's Undelete on NTFS,
+`ntfs_udl.c`): every MFT record no longer in use whose file still has data that no other
+file has taken. Only reads.
+
+| Param | |
+|---|---|
+| `path`, `partition`, `table`, `treat_as` | As for `list_dir`. |
+
+Progress: `{"event": "job_progress", "job": 4, "phase": "scanning", "done": 4096, "total": 65536}`,
+in MFT records.
+
+**job_finished**: `result` is `completed`, `stopped` (with what was found so far) or
+`failed` (not NTFS, or its records can't be read; with `message`).
+
+```json
+{"event": "job_finished", "job": 4, "result": "completed", "count": 1,
+ "entries": [{"inode": 64, "name": "Old notes.txt", "folder": "Documents", "kind": "file",
+              "size": 204, "time": 1720942242, "streams": 1}]}
+```
+
+`folder` is the name of the folder the file was in, when the record still says (not its
+whole path); `streams` counts named data streams, when there are any. `size` is the
+file's main data. To recover entries, give them to `copy_files` with `"undelete": true`.
+
+### save_file_list
+
+Writes a list of every file and folder on a partition to a CSV file, as a job (TestDisk's
+`/cmd … list,recursive,fullpathname`). Only reads the source.
+
+| Param | |
+|---|---|
+| `path`, `partition`, `table`, `treat_as` | As for `list_dir`. |
+| `deleted`, `streams`, `system` | As for `list_dir`: what the list takes in. |
+| `file` | The CSV file to write, in a folder that exists. A file there already is replaced. |
+
+The file is UTF-8 with a byte order mark, so spreadsheet programs read it right: a header
+line `Path,Size,Modified,Kind,Deleted`, then one line per entry, e.g.
+`"/DCIM/IMG_0001.JPG",5000,2024-07-14 09:30:42,file,`. The modified time is in this
+computer's time zone; `Kind` is as for `list_dir`, or `stream`; `Deleted` is `yes` or empty.
+Folders have no size.
+
+Progress: `{"event": "job_progress", "job": 5, "phase": "listing", "files": 120, "folders": 9, "current": "/DCIM"}`.
+
+**job_finished**: `result` is `completed`, `stopped` (the list so far is kept),
+`no_space`, `cannot_write` or `failed`, with `files`, `folders`, `unreadable` (folders
+that couldn't be read) and `file`.
 
 ### job_stop
 

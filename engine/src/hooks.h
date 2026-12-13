@@ -24,6 +24,8 @@ void hooks_flush(void);
 /* A job's progress (ui_progress sites, e.g. photorec.search); NULL for none.
    Needs "types.h" (uint64_t) first. */
 void hooks_set_progress(void (*progress)(const char *site, uint64_t done, uint64_t total));
+/* Set by a job whose TestDisk code checks ui_stop_requested; NULL: never stop. */
+void hooks_set_stop(int (*stop_requested)(const char *site));
 
 /* Also writes every log line to f, until called again (NULL stops). */
 void hooks_copy_log(FILE *f);

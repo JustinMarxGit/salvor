@@ -175,6 +175,22 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
     else
       jobs_start(p, id, "copy-files", params);
   }
+  else if(strcmp(method, "ntfs_deleted") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || files_ntfs_deleted_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "ntfs_deleted needs params.");
+    else
+      jobs_start(p, id, "ntfs-deleted", params);
+  }
+  else if(strcmp(method, "save_file_list") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || files_save_list_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "save_file_list needs params.");
+    else
+      jobs_start(p, id, "file-list", params);
+  }
   else if(strcmp(method, "job_stop") == 0)
   {
     const cJSON *job = cJSON_GetObjectItemCaseSensitive(params, "job");
