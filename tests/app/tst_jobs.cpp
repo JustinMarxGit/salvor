@@ -114,6 +114,10 @@ private slots:
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);
+        // Without these, QSettings on Windows (the registry) reads and writes nothing:
+        // the table type and log settings these tests choose would be lost.
+        QCoreApplication::setOrganizationName(QStringLiteral("SalvorTests"));
+        QCoreApplication::setApplicationName(QStringLiteral("tst_jobs"));
         qputenv("SALVOR_ENGINE", SALVOR_ENGINE_PATH);
         QVERIFY(m_dir.isValid());
         m_small = m_dir.filePath(QStringLiteral("small.img"));
