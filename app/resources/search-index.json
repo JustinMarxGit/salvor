@@ -678,9 +678,9 @@
   {
    "id": "deep-scan.region",
    "title": "Scan a region you mark out",
-   "place": "Deep scan → Scan → Custom region…",
+   "place": "Deep scan → Expert → Scan only part of the drive",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": true,
    "platforms": [
@@ -754,9 +754,9 @@
   {
    "id": "deep-scan.file-types-default",
    "title": "Save file types as the default",
-   "place": "Deep scan → File types → Save as default",
+   "place": "Deep scan → File types → Keep this as your usual · Read photorec.cfg… · Save as photorec.cfg…",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -772,9 +772,9 @@
   {
    "id": "deep-scan.custom-signatures",
    "title": "Custom file signatures",
-   "place": "Deep scan → File types → Custom signatures…",
+   "place": "Deep scan → File types → Your own signatures",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -844,9 +844,9 @@
   {
    "id": "deep-scan.block-size",
    "title": "Block size and offset",
-   "place": "Deep scan → Options → Block size",
+   "place": "Deep scan → Expert → Block size",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": true,
    "platforms": [
@@ -862,9 +862,9 @@
   {
    "id": "deep-scan.fat-unformat",
    "title": "Unformat a FAT filesystem",
-   "place": "Deep scan → Options",
+   "place": "Deep scan → Expert → Try to unformat FAT first",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": true,
    "platforms": [
@@ -880,9 +880,9 @@
   {
    "id": "deep-scan.ext-group",
    "title": "Limit to one ext block group",
-   "place": "Deep scan → Options",
+   "place": "Deep scan → Expert → ext2/3/4 (every block group, one, or an inode's)",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": true,
    "platforms": [
@@ -899,9 +899,9 @@
   {
    "id": "deep-scan.leftover-data",
    "title": "Save leftover data (image_remaining.dd)",
-   "place": "Deep scan → Options",
+   "place": "Deep scan → Expert → Keep what no file claimed",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": true,
    "platforms": [
@@ -1041,9 +1041,9 @@
   {
    "id": "deep-scan.resume",
    "title": "Resume an interrupted scan",
-   "place": "Deep scan → Resume (listed per drive)",
+   "place": "Deep scan → Carry on (the drive's stopped scan, or after Stop)",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1078,9 +1078,9 @@
   {
    "id": "deep-scan.trim-check",
    "title": "Check whether deleted data was already erased (TRIM)",
-   "place": "Deep scan → before a scan (and Overview → Warnings)",
+   "place": "Deep scan → What to scan (a partition, before a scan)",
    "milestone": "M2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
