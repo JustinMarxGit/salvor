@@ -16,6 +16,10 @@ cJSON *formats_list(void);
    message for the app. */
 int deep_scan_check(const cJSON *params, const char **error);
 
+/* trim_check: samples of a partition's free space, to tell whether deleted files are
+   likely to have been erased (docs/protocol.md). NULL with *error when it can't. */
+cJSON *trim_check(const cJSON *params, const char **error);
+
 /* `salvor-engine job deep-scan`: the worker. Reads the request's params as one JSON
    line on stdin, scans, and writes job_progress and job_finished events (and log
    lines) to stdout. "stop" on stdin, or the end of it, stops the scan; a stopped

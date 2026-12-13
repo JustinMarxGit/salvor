@@ -102,12 +102,45 @@ static void on_message(const char *site, const char *text)
   send_event("message", "site", site, trimmed);
 }
 
+/* Answers a job gave before it started (hooks_set_answer), by site. */
+#define ANSWERS_MAX 8
+static struct
+{
+  char site[48];
+  int answer;
+} answers[ANSWERS_MAX];
+static unsigned int answer_count = 0;
+
 /* Questions arrive in the app with the jobs that ask them (milestone M4 and on).
-   Until then nothing is confirmed on the user's behalf: the answer is No. */
+   Until then nothing is confirmed on the user's behalf: the answer is No, unless the
+   request already said (hooks_set_answer). */
 static int on_ask(const char *site, const char *question)
 {
+  unsigned int i;
+  for(i = 0; i < answer_count; i++)
+  {
+    if(strcmp(answers[i].site, site) == 0)
+    {
+      log_info("%s: %s %s\n", site, question, answers[i].answer ? "Yes, as asked" : "No, as asked");
+      return answers[i].answer;
+    }
+  }
   log_warning("Salvor answered No to a question it can't show yet (%s): %s\n", site, question);
   return 0;
+}
+
+void hooks_set_answer(const char *site, const int answer)
+{
+  unsigned int i;
+  for(i = 0; i < answer_count; i++)
+    if(strcmp(answers[i].site, site) == 0)
+      break;
+  if(i == ANSWERS_MAX || strlen(site) >= sizeof(answers[0].site))
+    return;
+  snprintf(answers[i].site, sizeof(answers[i].site), "%s", site);
+  answers[i].answer = answer != 0;
+  if(i == answer_count)
+    answer_count++;
 }
 
 static struct ui_hooks engine_hooks = {

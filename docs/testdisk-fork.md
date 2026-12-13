@@ -13,6 +13,8 @@ behave exactly as before unless a front end turns the new code on.
 | PhotoRec progress | Each PhotoRec pass reports its progress through `ui_progress` | Not yet |
 | photorec() result | `photorec()` returns how the recovery ended instead of always 0 | Not yet |
 | PhotoRec file handler | A front end hears about each file PhotoRec keeps: its final name, size and blocks | Not yet |
+| PhotoRec questions | "Unformat a FAT filesystem?" and "Save leftover data?" through `ui_ask` (`photorec.unformat`, `photorec.leftover`) | Not yet |
+| Fix: unformat hang | After a FAT unformat that finds no cluster size, the next pass stepped 0 bytes at a time, forever | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 partition search without the text interface, and fixes found on the way.
@@ -93,6 +95,19 @@ final and before they are freed. NULL, the default, calls nothing. It sits in
 `photorec.c`, not `ui_hooks.c`, because QPhotoRec links `photorec.c` without the ncurses
 files `ui_hooks.c` needs. salvor-engine draws the sector map and lists the newest files
 with it (`engine/src/deepscan.c`).
+
+## PhotoRec questions, and the unformat hang
+
+Two expert choices were only offered through ncurses: trying to unformat a FAT filesystem
+before the search, and saving the data no file claimed (`image_remaining.dd`) at the end.
+Both now ask through `ui_ask`, and `gen_image()` is built without ncurses. salvor-engine
+answers from the request (`unformat`, `leftover`; `hooks_set_answer`), and answers
+"leftover" No once a scan is stopped: what it hasn't searched yet isn't leftover.
+
+Trying the first showed an upstream hang: `fat_unformat()` sets the block size to 0 when
+it can't find the cluster size, `photorec()` restores the one known before the pass (0
+too, unless free space only set one), and the next pass never moves on. It now falls back
+to the sector size, as `params_reset_aux()` does.
 
 ## log_set_handler
 

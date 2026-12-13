@@ -119,7 +119,8 @@ sites:
     status: todo
   fat_unformat.c:fat_unformat_aux:check_enter_key_or_s#1:
     status: waived
-    reason: Key check beside the ncurses progress. Progress goes through ui_progress (photorec.unformat); Stop sets need_to_stop, checked just below.
+    reason: Key check beside the ncurses progress. Progress goes through ui_progress (photorec.unformat);
+      Stop sets need_to_stop, checked just below.
   geometryn.c:change_geometry_ncurses:get_string#1:
     status: todo
   geometryn.c:change_geometry_ncurses:get_string#2:
@@ -258,7 +259,8 @@ sites:
     status: todo
   phnc.c:photorec_progressbar:check_enter_key_or_s#1:
     status: waived
-    reason: The ncurses progress bar. Every pass reports through ui_progress (photorec.*) beside it, and Stop sets need_to_stop, which every pass checks.
+    reason: The ncurses progress bar. Every pass reports through ui_progress (photorec.*) beside it, and
+      Stop sets need_to_stop, which every pass checks.
   phrecn.c:interface_cannot_create_file:wmenuSelect_ext#1:
     status: todo
   phrecn.c:interface_file_select_ncurses:wmenuSelect#1:
@@ -266,17 +268,17 @@ sites:
   phrecn.c:interface_options_photorec_ncurses:wmenuSelect_ext#1:
     status: todo
   phrecn.c:photorec:ask_confirmation#1:
-    status: todo
+    status: waived
+    reason: Asked when photorec.ses can't be saved after a stop. In Salvor Stop means stop; the failure
+      is logged as an error.
   phrecn.c:photorec:ask_confirmation#2:
     status: waived
-    reason: Asked when photorec.ses can't be saved after a stop. In Salvor Stop means stop; the failure is logged as an error.
-  phrecn.c:photorec:ask_confirmation#3:
-    status: waived
-    reason: "Asks whether to really quit after a stop. Salvor stops through need_to_stop, which skips the question."
-  phrecn.c:photorec:ask_confirmation#4:
-    status: todo
+    reason: Asks whether to really quit after a stop. Salvor stops through need_to_stop, which skips the
+      question.
   phrecn.c:photorec:ask_location#1:
-    status: todo
+    status: waived
+    reason: Asks for another folder when the destination is full. The scan ends no_space with its session
+      saved instead, and the app offers another folder to carry on in (deep_scan's resume_from).
   phrecn.c:recovery_finished:wgetch#1:
     status: waived
     reason: The end screen. photorec() returns how the recovery ended, and the engine reports it (job_finished).
@@ -340,7 +342,10 @@ hooks:
     progress: phbs.c:photorec_find_blocksize
   photorec.bruteforce:
     progress: phbf.c:photorec_bf_frag
+  photorec.leftover:
+    ask: phrecn.c:photorec
   photorec.search:
     progress: psearchn.c:photorec_aux
   photorec.unformat:
     progress: fat_unformat.c:fat_unformat_aux
+    ask: phrecn.c:photorec

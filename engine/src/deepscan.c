@@ -31,6 +31,8 @@
 #include "photorec.h"
 #include "phrecn.h"
 #include "phcfg.h"
+#include "sessionp.h"
+#include "ext2grp.h"
 #include "log.h"
 #include "protocol.h"
 #include "hooks.h"
@@ -103,6 +105,100 @@ static int is_text(const cJSON *params, const char *name, const char *value)
   return cJSON_IsString(item) && strcmp(item->valuestring, value) == 0;
 }
 
+static int whole_number(const cJSON *item, const double most)
+{
+  return cJSON_IsNumber(item) && item->valuedouble >= 0 && item->valuedouble <= most &&
+    item->valuedouble == (double)(uint64_t)item->valuedouble;
+}
+
+/* The expert settings (docs/protocol.md, deep_scan): what each needs. */
+static int expert_check(const cJSON *params, const char **error)
+{
+  const cJSON *region = cJSON_GetObjectItemCaseSensitive(params, "region");
+  const cJSON *partition = cJSON_GetObjectItemCaseSensitive(params, "partition");
+  const cJSON *blocksize = cJSON_GetObjectItemCaseSensitive(params, "blocksize");
+  const cJSON *offset = cJSON_GetObjectItemCaseSensitive(params, "block_offset");
+  const cJSON *group = cJSON_GetObjectItemCaseSensitive(params, "ext_group");
+  const cJSON *inode = cJSON_GetObjectItemCaseSensitive(params, "ext_inode");
+  const cJSON *signatures = cJSON_GetObjectItemCaseSensitive(params, "signatures");
+  const char *resume_from = text_param(params, "resume_from");
+  struct stat st;
+  if(region != NULL && !cJSON_IsNull(region))
+  {
+    if(!cJSON_IsObject(region) ||
+        !whole_number(cJSON_GetObjectItemCaseSensitive(region, "start"), 9.0e15) ||
+        !whole_number(cJSON_GetObjectItemCaseSensitive(region, "size"), 9.0e15) ||
+        cJSON_GetObjectItemCaseSensitive(region, "size")->valuedouble < 1)
+    {
+      *error = "region must have a start (a sector) and a size (bytes).";
+      return -1;
+    }
+    if(cJSON_IsObject(partition))
+    {
+      *error = "Give a partition or a region, not both.";
+      return -1;
+    }
+    if(is_text(params, "space", "free"))
+    {
+      *error = "Free space only needs a filesystem: a region is searched whole.";
+      return -1;
+    }
+  }
+  if(blocksize != NULL)
+  {
+    const double b = cJSON_IsNumber(blocksize) ? blocksize->valuedouble : 0;
+    if(!whole_number(blocksize, 1048576) || b < 1 || ((uint64_t)b & ((uint64_t)b - 1)) != 0)
+    {
+      *error = "blocksize must be a power of two, up to 1048576 bytes.";
+      return -1;
+    }
+  }
+  if(offset != NULL && !(blocksize != NULL && whole_number(offset, blocksize->valuedouble - 1)))
+  {
+    *error = "block_offset needs a blocksize, and must be smaller than it.";
+    return -1;
+  }
+  if((group != NULL && !whole_number(group, 4294967295.0)) || (inode != NULL && !whole_number(inode, 4294967295.0)))
+  {
+    *error = "ext_group and ext_inode must be whole numbers.";
+    return -1;
+  }
+  if(group != NULL && inode != NULL)
+  {
+    *error = "Give ext_group or ext_inode, not both.";
+    return -1;
+  }
+  if((is_set(params, "unformat") || is_set(params, "leftover")) && !is_set(params, "expert"))
+  {
+    *error = "unformat and leftover are expert settings: they need expert.";
+    return -1;
+  }
+  if(is_set(params, "leftover") && is_text(params, "save", "list"))
+  {
+    *error = "Leftover data is saved with every file (save: everything), not with a list.";
+    return -1;
+  }
+  if(signatures != NULL && !(cJSON_IsString(signatures) && strlen(signatures->valuestring) <= 65536))
+  {
+    *error = "signatures must be the text of a photorec.sig file, at most 64 KiB.";
+    return -1;
+  }
+  if(resume_from != NULL)
+  {
+    if(stat(resume_from, &st) != 0 || !S_ISDIR(st.st_mode))
+    {
+      *error = "The folder of the search to carry on doesn't exist.";
+      return -1;
+    }
+    if(is_text(params, "save", "list") && strcmp(resume_from, text_param(params, "destination")) != 0)
+    {
+      *error = "A list-mode search carries on in its own folder: resume_from must be the destination.";
+      return -1;
+    }
+  }
+  return 0;
+}
+
 int deep_scan_check(const cJSON *params, const char **error)
 {
   const cJSON *partition = cJSON_GetObjectItemCaseSensitive(params, "partition");
@@ -173,7 +269,125 @@ int deep_scan_check(const cJSON *params, const char **error)
       }
     }
   }
-  return 0;
+  return expert_check(params, error);
+}
+
+/* ---- trim_check -------------------------------------------------------------------------- */
+
+static partition_t *pick_partition(disk_t *disk, list_part_t *list_part, partition_t *whole,
+    const cJSON *wanted);
+
+#define TRIM_SAMPLES 64
+#define TRIM_SAMPLE_SIZE 4096
+
+/* What a drive returns where nothing is kept: zeros (or ones, on some flash). */
+static int blank(const unsigned char *data, const unsigned int size)
+{
+  unsigned int i;
+  for(i = 1; i < size; i++)
+    if(data[i] != data[0])
+      return 0;
+  return data[0] == 0x00 || data[0] == 0xff;
+}
+
+/* Samples, spread evenly, of the space the partition's filesystem doesn't use: where
+   deleted files were. All blank on an SSD usually means it has erased them (TRIM). */
+cJSON *trim_check(const cJSON *params, const char **error)
+{
+  const char *path = text_param(params, "path");
+  const cJSON *wanted = cJSON_GetObjectItemCaseSensitive(params, "partition");
+  alloc_data_t space = { .list = TD_LIST_HEAD_INIT(space.list) };
+  unsigned char data[TRIM_SAMPLE_SIZE];
+  list_part_t *list_part;
+  partition_t *whole;
+  partition_t *partition;
+  cJSON *result;
+  disk_t *disk;
+  int insert_error = 0;
+  if(path == NULL || !cJSON_IsObject(wanted) ||
+      !whole_number(cJSON_GetObjectItemCaseSensitive(wanted, "start"), 9.0e15) ||
+      !whole_number(cJSON_GetObjectItemCaseSensitive(wanted, "size"), 9.0e15))
+  {
+    *error = "trim_check needs a path and a partition with a start and a size.";
+    return NULL;
+  }
+  disk = file_test_availability(path, 0, SCAN_MODE);
+  if(disk == NULL)
+  {
+    *error = "Salvor couldn't open the drive or image.";
+    return NULL;
+  }
+  hd_update_geometry(disk, 0);
+  disk = new_diskcache(disk, SCAN_MODE);
+  autodetect_arch(disk, &arch_none);
+  list_part = disk->arch->read_part(disk, 0, 0);
+  whole = new_whole_disk(disk);
+  list_part = insert_new_partition(list_part, whole, 0, &insert_error);
+  if(insert_error > 0)
+  {
+    free(whole);
+    whole = NULL;
+  }
+  partition = pick_partition(disk, list_part, whole, wanted);
+  if(partition == NULL)
+  {
+    *error = "That partition isn't on the drive any more.";
+    part_free_list(list_part);
+    disk->clean(disk);
+    return NULL;
+  }
+  result = cJSON_CreateObject();
+  init_search_space(&space, disk, partition);
+  if(remove_used_space(disk, partition, &space) == 0)
+    cJSON_AddBoolToObject(result, "free_known", 0);
+  else
+  {
+    const struct td_list_head *walker;
+    uint64_t free_bytes = 0;
+    unsigned int samples;
+    unsigned int blanks = 0;
+    unsigned int unreadable = 0;
+    unsigned int i;
+    td_list_for_each(walker, &space.list)
+    {
+      const alloc_data_t *part = td_list_entry_const(walker, const alloc_data_t, list);
+      free_bytes += part->end - part->start + 1;
+    }
+    samples = free_bytes / TRIM_SAMPLE_SIZE < TRIM_SAMPLES ? (unsigned int)(free_bytes / TRIM_SAMPLE_SIZE) : TRIM_SAMPLES;
+    for(i = 0; i < samples; i++)
+    {
+      /* The middle of each of samples equal shares of the free space. */
+      uint64_t left = free_bytes / samples * i + free_bytes / samples / 2;
+      td_list_for_each(walker, &space.list)
+      {
+        const alloc_data_t *part = td_list_entry_const(walker, const alloc_data_t, list);
+        const uint64_t size = part->end - part->start + 1;
+        if(left < size)
+        {
+          uint64_t at = (part->start + left) / disk->sector_size * disk->sector_size;
+          unsigned int len;
+          if(at < part->start)
+            at = part->start;
+          len = part->end - at + 1 < TRIM_SAMPLE_SIZE ? (unsigned int)(part->end - at + 1) : TRIM_SAMPLE_SIZE;
+          if(disk->pread(disk, data, len, at) != (int)len)
+            unreadable++;
+          else if(blank(data, len))
+            blanks++;
+          break;
+        }
+        left -= size;
+      }
+    }
+    cJSON_AddBoolToObject(result, "free_known", 1);
+    cJSON_AddNumberToObject(result, "free", (double)free_bytes);
+    cJSON_AddNumberToObject(result, "samples", samples);
+    cJSON_AddNumberToObject(result, "blank", blanks);
+    cJSON_AddNumberToObject(result, "unreadable", unreadable);
+  }
+  free_list_search_space(&space);
+  part_free_list(list_part);
+  disk->clean(disk);
+  return result;
 }
 
 /* ---- the worker ------------------------------------------------------------------------ */
@@ -696,7 +910,9 @@ static void watch_for_stop(void *arg)
     if(stop)
       break;
   }
-  /* Stop, or the engine has gone: either way the scan ends and saves its session. */
+  /* Stop, or the engine has gone: either way the scan ends and saves its session. What
+     a stopped scan hasn't searched yet isn't leftover data. */
+  hooks_set_answer("photorec.leftover", 0);
   __atomic_store_n(&need_to_stop, 1, __ATOMIC_SEQ_CST);
 }
 
@@ -806,6 +1022,154 @@ static void tidy_search_folder(const char *recup_dir, unsigned int first, unsign
   }
 }
 
+/* ---- expert settings and carrying on ------------------------------------------------------ */
+
+/* region: {"start": sector, "size": bytes}, searched as if it were a partition (PhotoRec's
+   hidden A key). NULL when it isn't on the drive. */
+static partition_t *make_region(const disk_t *disk, const cJSON *region)
+{
+  const uint64_t start = (uint64_t)cJSON_GetObjectItemCaseSensitive(region, "start")->valuedouble * disk->sector_size;
+  const uint64_t size = (uint64_t)cJSON_GetObjectItemCaseSensitive(region, "size")->valuedouble /
+    disk->sector_size * disk->sector_size;
+  partition_t *part;
+  if(size == 0 || start >= disk->disk_size || size > disk->disk_size - start)
+    return NULL;
+  part = partition_new(disk->arch);
+  part->part_offset = start;
+  part->part_size = size;
+  part->upart_type = UP_UNK;
+  part->order = NO_ORDER;
+  return part;
+}
+
+/* A block size chosen by hand, with its offset: the search starts at the first byte at
+   that offset, and PhotoRec lines up every other part of the search on the same blocks
+   (update_blocksize), as it does after its expert menu. */
+static void start_at_offset(alloc_data_t *space, const unsigned int blocksize, const uint64_t offset)
+{
+  while(!td_list_empty(&space->list))
+  {
+    alloc_data_t *first = td_list_first_entry(&space->list, alloc_data_t, list);
+    const uint64_t aligned = first->start + (offset % blocksize + blocksize - first->start % blocksize) % blocksize;
+    if(aligned <= first->end)
+    {
+      first->start = aligned;
+      return;
+    }
+    td_list_del(&first->list);
+    free(first);
+  }
+}
+
+/* Carrying on: what PhotoRec saved in folder's photorec.ses (sessionp.c) when the search
+   stopped, and every few minutes before: the space still to search, now in bytes, the
+   block size it had found, and the pass it had reached ("status=..." for photorec()).
+   The drive must be the one the session names, unless drive.json beside it already
+   said so. Returns what's wrong, or NULL. */
+static const char *load_session(const char *folder, const char *destination, const disk_t *disk,
+    const partition_t *partition, const int drive_known, alloc_data_t *space,
+    unsigned int *blocksize, char *status, const size_t status_size)
+{
+  char *device = NULL;
+  char *cmd = NULL;
+  const char *problem = NULL;
+  struct td_list_head *walker;
+  if(chdir(folder) != 0)
+    return "Salvor can't open the folder of the search to carry on.";
+  /* session_load writes an empty session where there is none. */
+  if(!exists("photorec.ses"))
+    problem = "There's no stopped search to carry on in that folder.";
+  else
+    session_load(&device, &cmd, space);
+  if(chdir(destination) != 0 && problem == NULL)
+    problem = "Salvor can't save files in the destination folder.";
+  if(problem == NULL && (device == NULL || cmd == NULL || td_list_empty(&space->list)))
+    problem = "The notes of the stopped search (photorec.ses) are empty or damaged. Start a new search.";
+  if(problem == NULL && !drive_known && strcmp(device, disk->device) != 0)
+    problem = "That stopped search was of another drive.";
+  if(problem == NULL)
+  {
+    td_list_for_each(walker, &space->list)
+    {
+      alloc_data_t *part = td_list_entry(walker, alloc_data_t, list);
+      part->start *= disk->sector_size;
+      part->end = part->end * disk->sector_size + disk->sector_size - 1;
+      if(part->start < partition->part_offset || part->end >= partition->part_offset + partition->part_size)
+        problem = "That stopped search was of another part of the drive.";
+    }
+  }
+  if(problem == NULL)
+  {
+    const char *b = strstr(cmd, "blocksize,");
+    const char *st = strstr(cmd, "status=");
+    size_t len = 0;
+    *blocksize = b != NULL ? (unsigned int)strtoul(b + strlen("blocksize,"), NULL, 10) : 0;
+    if(st != NULL)
+      while(st[len] != '\0' && st[len] != ',')
+        len++;
+    snprintf(status, status_size, "%.*s", (int)len, st != NULL ? st : "");
+    log_info("Carrying on: %s %s\n", device, cmd);
+  }
+  free(device);
+  free(cmd);
+  if(problem != NULL)
+    free_list_search_space(space);
+  return problem;
+}
+
+static void set_env(const char *name, const char *value)
+{
+#ifdef __MINGW32__
+  char text[4200];
+  snprintf(text, sizeof(text), "%s=%s", name, value != NULL ? value : "");
+  _putenv(text);
+#else
+  if(value != NULL)
+    setenv(name, value, 1);
+  else
+    unsetenv(name);
+#endif
+}
+
+/* PhotoRec's "own custom signatures" (file_sig.c) come from the request only, never
+   from root's or anyone's .photorec.sig: they go into a folder of their own in the
+   destination, which PhotoRec is told is home. */
+#define SIG_FOLDER ".salvor-signatures"
+#ifdef __MINGW32__
+#define SIG_FILE SIG_FOLDER "\\photorec.sig"
+#else
+#define SIG_FILE SIG_FOLDER "/.photorec.sig"
+#endif
+
+static int use_signatures(const char *text, const char *destination)
+{
+  char home[4200];
+  FILE *f;
+  set_env("HOME", NULL);
+  set_env("USERPROFILE", NULL);
+  set_env("HOMEPATH", NULL);
+  if(text == NULL)
+    return 0;
+  snprintf(home, sizeof(home), "%s/%s", destination, SIG_FOLDER);
+  make_folder(SIG_FOLDER);
+#ifdef __MINGW32__
+  set_env("USERPROFILE", home);
+#else
+  set_env("HOME", home);
+#endif
+  f = fopen(SIG_FILE, "wb");
+  if(f == NULL)
+    return -1;
+  fputs(text, f);
+  return fclose(f);
+}
+
+static void drop_signatures(void)
+{
+  remove(SIG_FILE);
+  rmdir(SIG_FOLDER);
+}
+
 /* From PhotoRec's own list for the disk (its partitions, then the whole disk): the
    one the app chose, by where it starts and its size, or the whole disk. A drive
    with a filesystem and no partition table has both at the same place; a chosen
@@ -845,11 +1209,21 @@ static const char *result_name(const int status)
 }
 
 /* Scans the disk as the request says, writing into the current folder (the
-   destination), and reports how it ended. */
-static void scan_disk(const cJSON *request, disk_t *disk, const char *destination)
+   destination), and reports how it ended. drive_known: a drive note (drive.json) beside
+   the session to carry on from has said this is its drive. */
+static void scan_disk(const cJSON *request, disk_t *disk, const char *destination, const int drive_known)
 {
   const cJSON *formats = cJSON_GetObjectItemCaseSensitive(request, "formats");
   const cJSON *paranoid = cJSON_GetObjectItemCaseSensitive(request, "paranoid");
+  const cJSON *region = cJSON_GetObjectItemCaseSensitive(request, "region");
+  const cJSON *user_blocksize = cJSON_GetObjectItemCaseSensitive(request, "blocksize");
+  const cJSON *user_offset = cJSON_GetObjectItemCaseSensitive(request, "block_offset");
+  const cJSON *ext_group = cJSON_GetObjectItemCaseSensitive(request, "ext_group");
+  const cJSON *ext_inode = cJSON_GetObjectItemCaseSensitive(request, "ext_inode");
+  const cJSON *signatures = cJSON_GetObjectItemCaseSensitive(request, "signatures");
+  const char *resume_from = text_param(request, "resume_from");
+  partition_t *own_region = NULL;
+  char status_text[64] = "";
   alloc_data_t list_search_space = { .list = TD_LIST_HEAD_INIT(list_search_space.list) };
   struct ph_options options;
   struct ph_param params;
@@ -876,12 +1250,16 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
       if(element->part->part_offset == 0 && element->part->part_size == disk->disk_size)
         whole = element->part;
   }
-  partition = pick_partition(disk, list_part, whole, cJSON_GetObjectItemCaseSensitive(request, "partition"));
+  if(cJSON_IsObject(region))
+    partition = own_region = make_region(disk, region);
+  else
+    partition = pick_partition(disk, list_part, whole, cJSON_GetObjectItemCaseSensitive(request, "partition"));
   recup_dir = malloc(strlen(destination) + 1 + strlen(DEFAULT_RECUP_DIR) + 1);
   if(partition == NULL || recup_dir == NULL)
   {
-    finished("failed", partition == NULL ? "That partition isn't on the drive any more. Open the drive "
-        "again and choose what to scan." : "Out of memory.", NULL);
+    finished("failed", recup_dir == NULL ? "Out of memory." : own_region == NULL && cJSON_IsObject(region) ?
+        "The region you marked isn't inside the drive." : "That partition isn't on the drive any more. "
+        "Open the drive again and choose what to scan.", NULL);
     free(recup_dir);
     part_free_list(list_part);
     return;
@@ -891,7 +1269,7 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
   memset(&options, 0, sizeof(options));
   options.paranoid = paranoid != NULL ? paranoid->valueint : 1;
   options.keep_corrupted_file = is_set(request, "keep_corrupted");
-  options.mode_ext2 = is_text(request, "filesystem", "ext");
+  options.mode_ext2 = is_text(request, "filesystem", "ext") || ext_group != NULL || ext_inode != NULL;
   options.expert = is_set(request, "expert");
   options.lowmem = is_set(request, "lowmem");
   options.verbose = 0;
@@ -916,18 +1294,96 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
   params.blocksize = 0;
   log_info("Deep scan: %s, into %s\n", params.carve_free_space_only ? "free space only" : "the whole partition",
       destination);
-  init_search_space(&list_search_space, disk, partition);
-  if(params.carve_free_space_only)
+  hooks_set_answer("photorec.unformat", is_set(request, "unformat"));
+  hooks_set_answer("photorec.leftover", is_set(request, "leftover"));
+  if(resume_from != NULL)
   {
-    /* As PhotoRec's scripted mode does; 0 means PhotoRec can't read this
-       filesystem's free space, and everything is searched. */
-    params.blocksize = remove_used_space(disk, partition, &list_search_space);
-    if(params.blocksize == 0)
-      log_warning("Free space only: PhotoRec can't read this filesystem's free space, "
-          "so the whole partition is searched.\n");
+    const char *problem = load_session(resume_from, destination, disk, partition, drive_known,
+        &list_search_space, &params.blocksize, status_text, sizeof(status_text));
+    if(problem != NULL)
+    {
+      finished("failed", problem, NULL);
+      free(own_region);
+      free(recup_dir);
+      part_free_list(list_part);
+      return;
+    }
+    /* photorec() reads the pass to carry on with from here (phrecn.c). */
+    params.cmd_run = status_text;
   }
+  else if(ext_group != NULL || ext_inode != NULL)
+  {
+    /* As PhotoRec's scripted mode does (phcli.c): the group's number, which
+       ext2_fix_group turns into where that group lies. */
+    alloc_data_t *group = (alloc_data_t *)MALLOC(sizeof(*group));
+    group->start = group->end = (uint64_t)(ext_group != NULL ? ext_group : ext_inode)->valuedouble;
+    group->file_stat = NULL;
+    group->data = 1;
+    td_list_add_tail(&group->list, &list_search_space.list);
+    params.blocksize = ext_group != NULL ? ext2_fix_group(&list_search_space, disk, partition) :
+      ext2_fix_inode(&list_search_space, disk, partition);
+    if(params.blocksize == 0)
+    {
+      finished("failed", ext_group != NULL ? "This isn't an ext2, ext3 or ext4 filesystem, or it has no "
+          "block group with that number." : "This isn't an ext2, ext3 or ext4 filesystem, or it has no "
+          "inode with that number.", NULL);
+      free_list_search_space(&list_search_space);
+      free(own_region);
+      free(recup_dir);
+      part_free_list(list_part);
+      return;
+    }
+    if(params.carve_free_space_only)
+      params.blocksize = remove_used_space(disk, partition, &list_search_space);
+  }
+  else
+  {
+    init_search_space(&list_search_space, disk, partition);
+    if(params.carve_free_space_only)
+    {
+      /* As PhotoRec's scripted mode does; 0 means PhotoRec can't read this
+         filesystem's free space, and everything is searched. */
+      params.blocksize = remove_used_space(disk, partition, &list_search_space);
+      if(params.blocksize == 0)
+        log_warning("Free space only: PhotoRec can't read this filesystem's free space, "
+            "so the whole partition is searched.\n");
+    }
+  }
+  if(user_blocksize != NULL && resume_from == NULL)
+  {
+    const unsigned int blocksize = (unsigned int)user_blocksize->valuedouble;
+    const uint64_t offset = user_offset != NULL ? (uint64_t)user_offset->valuedouble : 0;
+    if(blocksize < disk->sector_size || offset % disk->sector_size != 0)
+    {
+      char problem[200];
+      snprintf(problem, sizeof(problem), "This drive's sectors are %u bytes: the block size can't be smaller, "
+          "and the offset must be a whole number of sectors.", disk->sector_size);
+      finished("failed", problem, NULL);
+      free_list_search_space(&list_search_space);
+      free(own_region);
+      free(recup_dir);
+      part_free_list(list_part);
+      return;
+    }
+    params.blocksize = blocksize;
+    start_at_offset(&list_search_space, blocksize, offset);
+    log_info("Block size %u, offset %llu, as chosen\n", blocksize, (long long unsigned)offset);
+  }
+  if(use_signatures(cJSON_IsString(signatures) ? signatures->valuestring : NULL, destination) < 0)
+    log_warning("Couldn't write the custom signatures: %s\n", strerror(errno));
   first_folder = first_free_folder(recup_dir);
-  map_start(request, partition, &list_search_space, destination);
+  if(resume_from != NULL)
+  {
+    /* The map shows the whole search, not just what is left of it. */
+    alloc_data_t all = { .list = TD_LIST_HEAD_INIT(all.list) };
+    init_search_space(&all, disk, partition);
+    if(params.carve_free_space_only)
+      remove_used_space(disk, partition, &all);
+    map_start(request, partition, &all, destination);
+    free_list_search_space(&all);
+  }
+  else
+    map_start(request, partition, &list_search_space, destination);
   scan = &params;
   hooks_set_progress(on_progress);
   photorec_set_file_saved_handler(on_file_saved);
@@ -937,13 +1393,29 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
   photorec_set_file_saved_handler(NULL);
   hooks_set_progress(NULL);
   scan = NULL;
+  drop_signatures();
   log_info("Deep scan ended: %s\n", result_name(status));
+  /* Carried on in another folder (the first one filled up): the session there is
+     out of date now. */
+  if(resume_from != NULL && strcmp(resume_from, destination) != 0)
+  {
+    char old_session[4200];
+    snprintf(old_session, sizeof(old_session), "%s/photorec.ses", resume_from);
+    remove(old_session);
+  }
   details = cJSON_CreateObject();
   cJSON_AddItemToObject(details, "destination", proto_text(destination));
   cJSON_AddNumberToObject(details, "first_folder", first_folder);
   cJSON_AddNumberToObject(details, "last_folder", params.dir_num);
   cJSON_AddNumberToObject(details, "elapsed", (double)(time(NULL) - params.real_start_time));
   cJSON_AddBoolToObject(details, "session_saved", exists("photorec.ses"));
+  if(is_set(request, "leftover") && exists("image_remaining.dd"))
+  {
+    struct stat st;
+    cJSON *leftover = cJSON_AddObjectToObject(details, "leftover");
+    cJSON_AddStringToObject(leftover, "file", "image_remaining.dd");
+    cJSON_AddNumberToObject(leftover, "bytes", stat("image_remaining.dd", &st) == 0 ? (double)st.st_size : 0);
+  }
   if(found_list != NULL)
   {
     cJSON_AddNumberToObject(details, "files", found_count - found_first);
@@ -969,6 +1441,7 @@ static void scan_disk(const cJSON *request, disk_t *disk, const char *destinatio
       "software that checks every new file can cause this.";
   finished(result_name(status), message, details);
   part_free_list(list_part);
+  free(own_region);
   free(recup_dir);
 }
 
@@ -994,6 +1467,7 @@ static void run(const cJSON *request)
   char drive_model[256];
   char drive_serial[256];
   char error[512];
+  int drive_known = 0;
   disk_t *disk;
   FILE *log_copy;
   FILE *probe;
@@ -1031,6 +1505,26 @@ static void run(const cJSON *request)
   }
   fclose(probe);
   remove(".salvor-write-check");
+  {
+    /* Carrying on: the drive must be the one searched. Its note says so even when
+       the drive has come back at another path (/dev/sdc, not /dev/sdb). */
+    const char *resume_from = text_param(request, "resume_from");
+    if(resume_from != NULL)
+    {
+      char note[4200];
+      snprintf(note, sizeof(note), "%s/drive.json", resume_from);
+      if(exists(note))
+      {
+        if(!found_same_drive(note, drive_size, drive_model, drive_serial))
+        {
+          finished("failed", "That stopped search was of another drive.", NULL);
+          disk->clean(disk);
+          return;
+        }
+        drive_known = 1;
+      }
+    }
+  }
   if(is_text(request, "save", "list"))
   {
     /* A list from an earlier search in this folder is added to, not replaced; but
@@ -1042,8 +1536,6 @@ static void run(const cJSON *request)
       disk->clean(disk);
       return;
     }
-    if(found_note_drive("drive.json", drive_size, drive_model, drive_serial) < 0)
-      log_warning("Couldn't note which drive this is in drive.json: %s\n", strerror(errno));
     found_count = count_lines("found.jsonl");
     found_first = found_count;
     found_bytes = 0;
@@ -1060,11 +1552,14 @@ static void run(const cJSON *request)
       return;
     }
   }
+  /* Which drive this is, for recover_found and for carrying on later. */
+  if(found_note_drive("drive.json", drive_size, drive_model, drive_serial) < 0)
+    log_warning("Couldn't note which drive this is in drive.json: %s\n", strerror(errno));
   /* PhotoRec's log, beside what it saves, as PhotoRec itself keeps photorec.log. */
   log_copy = fopen("photorec.log", "a");
   if(log_copy != NULL)
     hooks_copy_log(log_copy);
-  scan_disk(request, disk, destination);
+  scan_disk(request, disk, destination, drive_known);
   hooks_copy_log(NULL);
   if(log_copy != NULL)
     fclose(log_copy);

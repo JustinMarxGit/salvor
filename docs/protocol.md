@@ -149,7 +149,8 @@ exactly one `job_finished`, even when its process crashes.
 | `catalogue` | List mode only: `found.jsonl`, the list in the destination. |
 | `destination`, `first_folder`, `last_folder` | The files are in `recup_dir.<first>` to `recup_dir.<last>` in the destination. A second scan into the same folder starts at the next free number. In list mode those folders are gone by the end. |
 | `elapsed` | Seconds. |
-| `session_saved` | A stopped scan left PhotoRec's session (`photorec.ses`) in the destination, to carry on from later. |
+| `session_saved` | The scan left PhotoRec's session (`photorec.ses`) in the destination, to carry on from later (`resume_from`): after Stop, and when the destination filled up. A scan that finished removes it. |
+| `leftover` | With `leftover`: `{"file": "image_remaining.dd", "bytes": n}`, the data no recovered file claimed, in the destination. |
 | `map`, `map_types`, `newest`, `saved` | As in `job_progress`, final: the map with `map_cells`, `newest` and `saved` always (empty when nothing was saved). |
 
 The engine stops every running job when it exits (after `shutdown`, or when the app
@@ -252,10 +253,24 @@ Starts a deep scan (PhotoRec) as a job. It only reads the source.
 | `expert` | PhotoRec's expert mode. Default false. |
 | `formats` | Indexes from `list_formats` to search for; left out, PhotoRec's defaults. |
 | `map_cells` | How many equal parts the sector map has, up to 4096; 0 or left out sends no map. |
+| `resume_from` | Carry on a scan that stopped: the folder holding its `photorec.ses`. Usually the destination; another folder when the first filled up (`no_space`), and then the old notes are removed once the scan ends. In list mode only the search's own folder. Everything else in the request should be as it was the first time. |
+| `region` | Expert: `{"start": sector, "size": bytes}`, any stretch of the drive, searched as if it were a partition (PhotoRec's hidden A key). Not with `partition`, nor with `space: "free"`. |
+| `blocksize`, `block_offset` | Expert: PhotoRec looks for the start of a file only at the start of a block. A power of two from the drive's sector size to 1048576 bytes, and where blocks start, from 0 to the block size less a sector, in whole sectors. Left out, PhotoRec finds them. |
+| `unformat` | Expert: try to unformat a FAT filesystem first (FAT only). Needs `expert`. |
+| `ext_group`, `ext_inode` | Expert, ext2/3/4 only: search only one block group, or the group of one inode (by number). Not both. |
+| `leftover` | Expert: once the scan has finished, save the data no recovered file claimed as `image_remaining.dd` in the destination. Needs `expert` and `save: "everything"`; not after Stop. |
+| `signatures` | The text of a `photorec.sig`: PhotoRec's "own custom signatures" (format `custom`), one per line, e.g. `rm 0 0x2e524d46` or `txt 0 "-----BEGIN"`. They are used only when `formats` includes `custom` (or is left out). |
 
 The engine checks the params before starting anything and answers `bad_params` with a
-message when they won't do. Result: `{"job": n}`. PhotoRec's own settings file
-(`~/.photorec.cfg`) is never read: as root it would be root's.
+message when they won't do; what depends on the drive (a region past its end, a block
+size smaller than its sectors, a filesystem that isn't ext for `ext_group`) ends the job
+at once, `failed`, with a message. Result: `{"job": n}`. PhotoRec's own settings file
+(`~/.photorec.cfg`) is never read, nor any `.photorec.sig` in a home folder: as root
+they would be root's. Custom signatures come only from `signatures`.
+
+A scan notes which drive it is of in `drive.json` in the destination (below), in both
+modes: carrying on is refused, `failed`, when `resume_from`'s note names another drive,
+or (without a note) when its session names another device.
 
 **List mode** (`save: "list"`). PhotoRec still writes each file it finds into the
 destination, because its checks read the file back. Once PhotoRec has finished with a
@@ -294,6 +309,25 @@ yet.
 
 Lines are written whole and flushed one at a time, so a reader can follow the list
 while the search runs: it should read whole lines only.
+
+### trim_check
+
+Reads 64 samples, spread evenly, of the space a partition's filesystem doesn't use (FAT,
+exFAT, NTFS, ext2/3/4): where deleted files were. Free space that is blank (all zeros,
+or all ones) everywhere has nothing to find: an SSD or memory card that erases deleted
+data (TRIM) returns that. It reads 256 KiB at most and only reads.
+
+| Param | |
+|---|---|
+| `path` | The drive or image. |
+| `partition` | `{"start": sector, "size": bytes}` from `open_source`. |
+
+```json
+{"free_known": true, "free": 31744000, "samples": 64, "blank": 64, "unreadable": 0}
+```
+
+`free_known` is `false`, alone, when PhotoRec can't read the filesystem's free space
+(another filesystem, or none). Errors: `bad_params`, `open_failed`.
 
 ### recover_found
 

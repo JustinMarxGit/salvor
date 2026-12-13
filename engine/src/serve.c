@@ -118,6 +118,16 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
   }
   else if(strcmp(method, "list_formats") == 0)
     proto_reply(p, id, formats_list());
+  else if(strcmp(method, "trim_check") == 0)
+  {
+    const char *error = NULL;
+    cJSON *result = params != NULL ? trim_check(params, &error) : NULL;
+    if(result != NULL)
+      proto_reply(p, id, result);
+    else
+      proto_error(p, id, error != NULL && strncmp(error, "trim_check needs", 16) == 0 ? "bad_params" : "open_failed",
+          error != NULL ? error : "trim_check needs params.");
+  }
   else if(strcmp(method, "deep_scan") == 0)
   {
     const char *error = NULL;

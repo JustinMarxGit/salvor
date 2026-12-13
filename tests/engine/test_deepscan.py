@@ -131,10 +131,36 @@ def mbr_image(path, size, part_start, part_size, files):
             f.write(data)
 
 
+def recovered_in(out, finished):
+    """SHA-256 of every file a save-everything scan put in out, by name."""
+    found = {}
+    for n in range(finished["first_folder"], finished["last_folder"] + 1):
+        folder = os.path.join(out, f"recup_dir.{n}")
+        if not os.path.isdir(folder):
+            continue
+        for name in os.listdir(folder):
+            if name != "report.xml":
+                found[name] = file_sha256(os.path.join(folder, name))
+    return found
+
+
+def fat_image(path, size=32 * MIB):
+    """An empty FAT16 filesystem; returns where its data area starts."""
+    with open(path, "wb") as f:
+        f.truncate(size)
+    subprocess.run(["mkfs.vfat", "-F", "16", "-s", "4", "-n", "CARD", path],
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with open(path, "rb") as f:
+        boot = f.read(512)
+    sector, _, reserved, fats, root_entries = struct.unpack_from("<HBHBH", boot, 11)
+    fat_size = struct.unpack_from("<H", boot, 22)[0]
+    return (reserved + fats * fat_size) * sector + root_entries * 32
+
+
 class Engine:
-    def __init__(self):
+    def __init__(self, env=None):
         self.proc = subprocess.Popen([ENGINE, "serve"], stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
         self.next_id = 1
         self.events = []
         self.call("hello", protocol=1)
@@ -651,6 +677,342 @@ class FreeSpaceTests(unittest.TestCase):
 
     def test_whole_partition(self):
         self.assertEqual(self.found("whole"), {sha256(self.free_file), sha256(self.used_file)})
+
+
+class ResumeTests(unittest.TestCase):
+    """A stopped scan carries on from PhotoRec's own notes (photorec.ses): from where it
+    stopped, with the block size it had found, in the same folder or another."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-resume-")
+        cls.image = os.path.join(cls.dir, "spread.img")
+        cls.late = png(30, 30, 21)
+        raw_image(cls.image, 4 * GIB, list(SAMPLES.values()))
+        with open(cls.image, "r+b") as f:
+            f.seek(4 * GIB - 16 * MIB)
+            f.write(cls.late)
+        cls.every = {sha256(d) for d in list(SAMPLES.values()) + [cls.late]}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.engine = Engine()
+        self.out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+
+    def tearDown(self):
+        self.engine.close()
+
+    def scan(self, **params):
+        settings = {"path": self.image, "destination": self.out, "partition": None,
+                    "space": "whole", "filesystem": "other", "paranoid": 1}
+        settings.update(params)
+        reply = self.engine.call("deep_scan", **settings)
+        self.assertIn("result", reply, reply)
+        return self.engine.until_finished(reply["result"]["job"], getattr(self, "on_event", None))
+
+    def stop_early(self, **params):
+        progress = []
+
+        def stop(event):
+            if event["event"] == "job_progress" and not progress:
+                progress.append(event)
+                self.engine.send("job_stop", job=event["job"])
+        self.on_event = stop
+        try:
+            finished = self.scan(**params)
+        finally:
+            self.on_event = None
+        if finished["result"] == "completed":
+            self.skipTest("this computer scanned 4 GiB before the first progress report")
+        self.assertEqual(finished["result"], "stopped", finished)
+        self.assertTrue(finished["session_saved"])
+        return finished
+
+    def test_a_stopped_scan_carries_on_and_finds_the_rest(self):
+        first = self.stop_early()
+        second = self.scan(resume_from=self.out)
+        self.assertEqual(second["result"], "completed", second)
+        # Done: PhotoRec's notes go.
+        self.assertFalse(second["session_saved"])
+        self.assertGreater(second["first_folder"], first["last_folder"])
+        found = set(recovered_in(self.out, first).values()) | set(recovered_in(self.out, second).values())
+        self.assertEqual(found, self.every)
+
+    def test_a_list_carries_on_numbering_from_where_it_stopped(self):
+        self.stop_early(save="list")
+        second = self.scan(save="list", resume_from=self.out)
+        self.assertEqual(second["result"], "completed", second)
+        with open(os.path.join(self.out, "found.jsonl"), encoding="utf-8") as f:
+            entries = [json.loads(line) for line in f if line.strip()]
+        self.assertEqual([e["id"] for e in entries], list(range(1, len(entries) + 1)))
+        contents = set()
+        with open(self.image, "rb") as image:
+            for entry in entries:
+                pieces = []
+                for start, length in entry["runs"]:
+                    image.seek(start)
+                    pieces.append(image.read(length))
+                contents.add(sha256(b"".join(pieces)))
+        self.assertEqual(contents, self.every)
+
+    def test_carrying_on_in_another_folder(self):
+        # The first folder's drive filled up: the rest goes into another folder, and the
+        # first folder's notes, out of date now, go.
+        first = self.stop_early()
+        other = tempfile.mkdtemp(prefix="other-", dir=self.dir)
+        second = self.scan(destination=other, resume_from=self.out)
+        self.assertEqual(second["result"], "completed", second)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "photorec.ses")))
+        found = set(recovered_in(self.out, first).values()) | set(recovered_in(other, second).values())
+        self.assertEqual(found, self.every)
+
+    def test_only_the_drive_that_was_searched(self):
+        self.stop_early()
+        other = os.path.join(self.dir, "other.img")
+        raw_image(other, 8 * MIB, [png(9, 9, 2)])
+        finished = self.scan(path=other, resume_from=self.out)
+        self.assertEqual(finished["result"], "failed", finished)
+        self.assertIn("another drive", finished["message"])
+        self.assertTrue(os.path.exists(os.path.join(self.out, "photorec.ses")))
+
+    def test_nothing_to_carry_on(self):
+        empty = tempfile.mkdtemp(prefix="empty-", dir=self.dir)
+        finished = self.scan(destination=empty, resume_from=empty)
+        self.assertEqual(finished["result"], "failed", finished)
+        self.assertIn("no stopped search", finished["message"])
+        self.assertFalse(os.path.exists(os.path.join(empty, "photorec.ses")))
+
+    def test_a_list_carries_on_in_its_own_folder_only(self):
+        reply = self.engine.call("deep_scan", path=self.image, destination=self.out, save="list",
+                                 resume_from=self.dir)
+        self.assertEqual(reply["error"]["code"], "bad_params", reply)
+
+
+class ExpertTests(unittest.TestCase):
+    """PhotoRec's expert settings: a region marked by hand, the block size and offset,
+    custom signatures, leftover data, FAT unformat and ext block groups."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-expert-")
+        cls.small = os.path.join(cls.dir, "small.img")
+        raw_image(cls.small, 8 * MIB, list(SAMPLES.values()))
+        # The same files, each 1 KiB past a 4 KiB boundary.
+        cls.shifted = os.path.join(cls.dir, "shifted.img")
+        with open(cls.shifted, "wb") as f:
+            f.truncate(8 * MIB)
+            for i, data in enumerate(SAMPLES.values()):
+                f.seek((i + 1) * MIB + 1024)
+                f.write(data)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.engine = Engine()
+        self.out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+
+    def tearDown(self):
+        self.engine.close()
+
+    def run_scan(self, image, **params):
+        settings = {"path": image, "destination": self.out, "partition": None,
+                    "space": "whole", "filesystem": "other", "paranoid": 1}
+        settings.update(params)
+        reply = self.engine.call("deep_scan", **settings)
+        self.assertIn("result", reply, reply)
+        return self.engine.until_finished(reply["result"]["job"])
+
+    def refused(self, **params):
+        settings = {"path": self.small, "destination": self.out}
+        settings.update(params)
+        reply = self.engine.call("deep_scan", **settings)
+        self.assertEqual(reply.get("error", {}).get("code"), "bad_params", reply)
+        return reply["error"]["message"]
+
+    def formats(self, *extensions):
+        listed = self.engine.call("list_formats")["result"]["formats"]
+        return [f["index"] for f in listed if f["extension"] in extensions]
+
+    def test_a_region_marked_by_hand(self):
+        # Only the third file's mebibyte.
+        finished = self.run_scan(self.small, region={"start": 3 * MIB // 512, "size": MIB})
+        self.assertEqual(finished["result"], "completed", finished)
+        self.assertEqual(set(recovered_in(self.out, finished).values()), {sha256(SAMPLES["scan.bmp"])})
+
+    def test_a_region_must_be_on_the_drive(self):
+        finished = self.run_scan(self.small, region={"start": 16 * MIB // 512, "size": MIB})
+        self.assertEqual(finished["result"], "failed", finished)
+        self.assertIn("isn't inside the drive", finished["message"])
+        self.refused(region={"start": 0, "size": MIB}, partition={"start": 0, "size": MIB})
+        self.refused(region={"start": 0, "size": MIB}, space="free")
+        self.refused(region={"start": -1, "size": MIB})
+
+    def test_block_size_and_offset(self):
+        # PhotoRec looks for a file's start only at the start of a block: with the offset
+        # that matches where the files are, it finds them all; without, none.
+        right = self.run_scan(self.shifted, blocksize=4096, block_offset=1024)
+        self.assertEqual(right["result"], "completed", right)
+        self.assertEqual(set(recovered_in(self.out, right).values()), {sha256(d) for d in SAMPLES.values()})
+        self.out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+        wrong = self.run_scan(self.shifted, blocksize=4096, block_offset=0)
+        self.assertEqual(wrong["result"], "completed", wrong)
+        self.assertEqual(recovered_in(self.out, wrong), {})
+
+    def test_block_size_requests_that_wont_do(self):
+        self.refused(blocksize=3000)
+        self.refused(blocksize=2 * MIB)
+        self.refused(block_offset=512)
+        self.refused(blocksize=4096, block_offset=4096)
+        # Not a whole number of sectors: refused once the drive's sector size is known.
+        finished = self.run_scan(self.small, blocksize=4096, block_offset=100)
+        self.assertEqual(finished["result"], "failed", finished)
+        self.assertIn("sectors", finished["message"])
+
+    def test_own_signatures_come_from_the_request_only(self):
+        magic = b"SALVORSIG!"
+        image = os.path.join(self.dir, "custom.img")
+        raw_image(image, 4 * MIB, [magic + bytes(range(256)) * 8, png(12, 12, 4)])
+        # A .photorec.sig where PhotoRec would look by itself (the home folder) isn't read.
+        home = tempfile.mkdtemp(prefix="home-", dir=self.dir)
+        for name in (".photorec.sig", "photorec.sig"):
+            with open(os.path.join(home, name), "w", encoding="ascii") as f:
+                f.write('decoy 0 "SALVORSIG!"\n')
+        self.engine.close()
+        self.engine = Engine(env=dict(os.environ, HOME=home, USERPROFILE=home))
+        formats = self.formats("custom", "png")
+        without = self.run_scan(image, formats=formats)
+        self.assertEqual(without["result"], "completed", without)
+        self.assertEqual([n for n in recovered_in(self.out, without) if not n.endswith(".png")], [])
+        self.out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+        own = self.run_scan(image, formats=formats, signatures='salvorsig 0 "SALVORSIG!"\n')
+        self.assertEqual(own["result"], "completed", own)
+        custom = [n for n in recovered_in(self.out, own) if n.endswith(".salvorsig")]
+        self.assertEqual(len(custom), 1, recovered_in(self.out, own))
+        folder = os.path.join(self.out, f"recup_dir.{own['first_folder']}")
+        with open(os.path.join(folder, custom[0]), "rb") as f:
+            self.assertEqual(f.read(len(magic)), magic)
+        self.assertFalse(os.path.exists(os.path.join(self.out, ".salvor-signatures")))
+
+    def test_leftover_data(self):
+        finished = self.run_scan(self.small, formats=self.formats("png"), expert=True, leftover=True)
+        self.assertEqual(finished["result"], "completed", finished)
+        leftover = os.path.join(self.out, "image_remaining.dd")
+        self.assertEqual(finished["leftover"], {"file": "image_remaining.dd", "bytes": os.path.getsize(leftover)})
+        with open(leftover, "rb") as f:
+            data = f.read()
+        # What wasn't recovered is in it; the PNGs, recovered, aren't.
+        self.assertIn(SAMPLES["scan.bmp"], data)
+        self.assertNotIn(SAMPLES["photo.png"], data)
+        self.refused(leftover=True)
+        self.refused(leftover=True, expert=True, save="list")
+
+    def test_leftover_data_only_when_asked(self):
+        finished = self.run_scan(self.small, formats=self.formats("png"), expert=True)
+        self.assertNotIn("leftover", finished)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "image_remaining.dd")))
+
+    @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
+    def test_fat_unformat(self):
+        image = os.path.join(self.dir, "unformat.img")
+        fat_image(image)
+        size = os.path.getsize(image)
+
+        def passes(**params):
+            self.out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+            finished = self.run_scan(image, partition={"start": 0, "size": size}, expert=True, **params)
+            self.assertEqual(finished["result"], "completed", finished)
+            with open(os.path.join(self.out, "photorec.log"), encoding="utf-8", errors="replace") as f:
+                return f.read()
+        self.assertIn("STATUS_UNFORMAT", passes(unformat=True))
+        self.assertNotIn("STATUS_UNFORMAT", passes())
+        self.refused(unformat=True)
+
+    @unittest.skipUnless(shutil.which("mkfs.ext4"), "needs mkfs.ext4")
+    def test_one_ext_block_group(self):
+        image = os.path.join(self.dir, "ext.img")
+        with open(image, "wb") as f:
+            f.truncate(64 * MIB)
+        # 4 KiB blocks, 8192 to a group: group 0 is the first 32 MiB, group 1 the rest.
+        subprocess.run(["mkfs.ext4", "-q", "-F", "-b", "4096", "-g", "8192", "-N", "64",
+                        "-O", "^has_journal,^resize_inode", image],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        first, second = png(14, 14, 31), png(15, 15, 33)
+        with open(image, "r+b") as f:
+            f.seek(20 * MIB)
+            f.write(first)
+            f.seek(48 * MIB)
+            f.write(second)
+        size = os.path.getsize(image)
+        for group, data in ((1, second), (0, first)):
+            self.out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+            finished = self.run_scan(image, partition={"start": 0, "size": size}, ext_group=group)
+            self.assertEqual(finished["result"], "completed", finished)
+            self.assertEqual(set(recovered_in(self.out, finished).values()), {sha256(data)}, group)
+        # Not ext: said so, not searched.
+        finished = self.run_scan(self.small, ext_group=0)
+        self.assertEqual(finished["result"], "failed", finished)
+        self.assertIn("isn't an ext2", finished["message"])
+        self.refused(ext_group=1, ext_inode=1)
+
+
+@unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
+class TrimCheckTests(unittest.TestCase):
+    """trim_check reads samples of the free space: blank everywhere is what an SSD that
+    has erased deleted files (TRIM) returns."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-trim-")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.engine = Engine()
+
+    def tearDown(self):
+        self.engine.close()
+
+    def check(self, image):
+        reply = self.engine.call("trim_check", path=image, partition={"start": 0, "size": os.path.getsize(image)})
+        self.assertIn("result", reply, reply)
+        return reply["result"]
+
+    def test_blank_free_space(self):
+        image = os.path.join(self.dir, "blank.img")
+        fat_image(image)
+        before = file_sha256(image)
+        result = self.check(image)
+        self.assertTrue(result["free_known"])
+        self.assertEqual((result["samples"], result["blank"], result["unreadable"]), (64, 64, 0))
+        self.assertGreater(result["free"], 30 * MIB)
+        self.assertEqual(file_sha256(image), before)
+
+    def test_free_space_that_still_holds_data(self):
+        image = os.path.join(self.dir, "old.img")
+        data = fat_image(image)
+        with open(image, "r+b") as f:
+            f.seek(data)
+            f.write(os.urandom(os.path.getsize(image) - data))
+        result = self.check(image)
+        self.assertEqual((result["samples"], result["blank"]), (64, 0))
+
+    def test_no_filesystem_to_tell_free_space_by(self):
+        image = os.path.join(self.dir, "raw.img")
+        raw_image(image, 8 * MIB, [png(9, 9, 5)])
+        self.assertEqual(self.check(image), {"free_known": False})
+
+    def test_bad_requests(self):
+        self.assertEqual(self.engine.call("trim_check", path="x")["error"]["code"], "bad_params")
+        missing = self.engine.call("trim_check", path=os.path.join(self.dir, "missing.img"),
+                                   partition={"start": 0, "size": MIB})
+        self.assertEqual(missing["error"]["code"], "open_failed", missing)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,10 @@
    has said hello, and every question TestDisk would ask is answered No. */
 void hooks_install(proto_t *p);
 
+/* The answer to the question at site (a ui_ask site, e.g. photorec.leftover), given
+   by the request before the job started, in place of No. */
+void hooks_set_answer(const char *site, int answer);
+
 /* Sends the start of a log line that hasn't ended yet. */
 void hooks_flush(void);
 
