@@ -19,7 +19,8 @@ ColumnLayout {
     readonly property bool stopping: job !== null && job.state === "stopping"
     // The block-size pass reads the start of the drive and saves nothing; the main pass
     // then starts from the beginning, so only the main pass shows a percentage.
-    readonly property bool measured: phase === "main" && progress.total > 0
+    // The main pass and the reading for pieces of videos go front to back, so they have a percent.
+    readonly property bool measured: (phase === "main" || phase === "rebuild") && progress.total > 0
     readonly property real percent: measured ? Math.min(100, progress.done / progress.total * 100) : 0
     // By extension as saved (a riff is a .wav), so the counts match the end's; PhotoRec's
     // own format names until the first file is saved.
@@ -209,6 +210,8 @@ ColumnLayout {
                 case "main": return qsTr("Reading the drive and recognising files by what's inside them.")
                 case "bruteforce": return qsTr("Putting broken files back together, a piece at a time.")
                 case "keep_corrupted": return qsTr("Listing the files that are only partly there.")
+                case "rebuild": return qsTr("Reading the drive again for pieces of videos, to put them back together.")
+                case "joining": return qsTr("Joining the pieces of videos that belong together.")
                 default: return qsTr("Starting…")
                 }
             }
@@ -284,10 +287,11 @@ ColumnLayout {
             Layout.topMargin: 16
             cells: page.job && page.job.map ? page.job.map : []
             types: page.job && page.job.mapTypes ? page.job.mapTypes : []
-            size: page.progress.total > 0 ? page.progress.total : page.guide.searchSize
+            size: page.measured ? page.progress.total : page.guide.searchSize
             partition: page.guide.params !== null && page.guide.params.partition !== null
-            scanned: page.measured ? Math.min(map.count, Math.floor(page.progress.done / page.progress.total * map.count))
-                : (page.job && page.job.phases && (page.job.phases.indexOf("bruteforce") >= 0 || page.job.phases.indexOf("keep_corrupted") >= 0) ? map.count : 0)
+            scanned: page.measured && page.phase === "main" ? Math.min(map.count, Math.floor(page.progress.done / page.progress.total * map.count))
+                : (page.job && page.job.phases && (page.job.phases.indexOf("bruteforce") >= 0 || page.job.phases.indexOf("keep_corrupted") >= 0
+                                                     || page.job.phases.indexOf("rebuild") >= 0) ? map.count : 0)
             reading: page.measured ? Math.min(map.count - 1, Math.floor(page.progress.done / page.progress.total * map.count)) : -1
             live: true
         }

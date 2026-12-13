@@ -531,6 +531,23 @@ ColumnLayout {
                             rows.push([qsTr("Saved as"), f.savedAs + (f.damaged ? " " + qsTr("(with gaps)") : "")])
                         if (f.broken)
                             rows.push([qsTr("Note"), qsTr("Only partly recovered")])
+                        const how = f.rebuilt
+                        if (how && how.pieces !== undefined) {
+                            const joins = how.proven + how.likely
+                            rows.push([qsTr("Rebuilt"), joins === 0
+                                ? qsTr("A piece of a video on its own: nothing on the drive could be proven to come before or after it.")
+                                : how.likely === 0
+                                ? qsTr("From %n pieces scattered over the drive. Every join is proven by the video's own checksums.", "", how.pieces)
+                                : how.proven === 0
+                                ? qsTr("From %n pieces scattered over the drive. This video has no checksums, so its joins rest on its structure and timing: a frame may glitch where two pieces meet.", "", how.pieces)
+                                : qsTr("From %1 pieces scattered over the drive: %2 joins proven by the video's own checksums, %3 resting on its structure and timing, where a frame may glitch.")
+                                    .arg(how.pieces).arg(how.proven).arg(how.likely)])
+                            rows.push([qsTr("Covers"), how.duration > 0
+                                ? qsTr("%1 to %2 of a %3 recording").arg(Theme.playTime(how.start)).arg(Theme.playTime(how.end)).arg(Theme.playTime(how.duration))
+                                : qsTr("%1 to %2 of the recording").arg(Theme.playTime(how.start)).arg(Theme.playTime(how.end))])
+                            if (how.header === "borrowed")
+                                rows.push([qsTr("Header"), qsTr("Its own was gone, so it has one from another recording with the same settings.")])
+                        }
                         return rows
                     }
                     delegate: RowLayout {

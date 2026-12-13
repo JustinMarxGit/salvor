@@ -58,7 +58,8 @@ QHash<int, QByteArray> FoundFilesModel::roleNames() const
             {ExtRole, "ext"},         {FoundNameRole, "foundName"}, {RenamedRole, "renamed"},
             {SizeRole, "size"},       {DateRole, "date"},       {KindRole, "kind"},
             {ChosenRole, "chosen"},   {BrokenRole, "broken"},   {PreviewRole, "preview"},
-            {SavedAsRole, "savedAs"}, {DamagedRole, "damaged"}, {SavedInRole, "savedIn"}};
+            {SavedAsRole, "savedAs"}, {DamagedRole, "damaged"}, {SavedInRole, "savedIn"},
+            {RebuiltRole, "rebuilt"}};
 }
 
 QString FoundFilesModel::foundStem(const Entry &entry)
@@ -96,6 +97,7 @@ QVariant FoundFilesModel::data(const QModelIndex &index, int role) const
     case SavedAsRole: return e.savedAs;
     case DamagedRole: return e.damaged;
     case SavedInRole: return e.savedIn;
+    case RebuiltRole: return e.rebuilt;
     default: return {};
     }
 }
@@ -203,6 +205,7 @@ void FoundFilesModel::readFound(QFile &file)
         e.time = qint64(o.value(QStringLiteral("time")).toDouble());
         e.format = o.value(QStringLiteral("format")).toInt(-1);
         e.broken = o.value(QStringLiteral("broken")).toBool();
+        e.rebuilt = o.value(QStringLiteral("rebuilt")).toObject().toVariantMap();
         e.kind = kindOf(e);
         // As the person left it.
         const QString stem = m_wantNames.take(e.id);

@@ -64,6 +64,7 @@ public:
         SavedAsRole,    // the name it was last saved under, or empty
         DamagedRole,    // the drive couldn't read all of it when it was saved
         SavedInRole,    // the folder it was last saved in, or empty
+        RebuiltRole,    // put back together from pieces (deep_scan's rebuild): how, or an empty map
     };
     Q_ENUM(Role)
 
@@ -148,6 +149,7 @@ private:
         bool chosen = false;
         bool broken = false;
         bool damaged = false;
+        QVariantMap rebuilt;  // empty unless the scan rebuilt it from pieces
     };
 
     static QString foundStem(const Entry &entry);

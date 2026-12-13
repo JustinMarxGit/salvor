@@ -129,6 +129,24 @@ QtObject {
         return category === "photos" || category === "video" || category === "documents" ? category : "other"
     }
 
+    // A moment in a recording, as players show it: 0:07, 59:57, 1:02:03.
+    function playTime(seconds) {
+        const s = Math.max(0, Math.floor(seconds))
+        const h = Math.floor(s / 3600)
+        const m = Math.floor(s / 60) % 60
+        const rest = String(s % 60).padStart(2, "0")
+        return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + rest : m + ":" + rest
+    }
+
+    // How a video rebuilt from pieces (deep_scan's rebuild) came together, in a line.
+    function rebuiltText(how) {
+        if (!how || how.pieces === undefined)
+            return ""
+        if (how.proven + how.likely === 0)
+            return qsTr("A piece on its own, %1 to %2").arg(playTime(how.start)).arg(playTime(how.end))
+        return qsTr("Rebuilt from %n pieces", "", how.pieces)
+    }
+
     // Sizes the way drives are sold: 1.0 TB, 512.0 GB.
     function bytes(n) {
         if (n === undefined || n === null || isNaN(n))

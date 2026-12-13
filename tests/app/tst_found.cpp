@@ -156,6 +156,26 @@ private slots:
         QVERIFY(model.file(6).isEmpty());
     }
 
+    // A video the scan put back together from pieces: how, for the row and its details.
+    void readsHowAFileWasRebuilt()
+    {
+        FoundFilesModel model;
+        setUp(model, catalogue(QStringLiteral("rebuilt.jsonl"),
+            "{\"id\":1,\"name\":\"f0002048.jpg\",\"ext\":\"jpg\",\"format\":0,\"size\":300,\"runs\":[[1048576,300]]}\n"
+            "{\"id\":2,\"name\":\"r4096.mkv\",\"ext\":\"mkv\",\"format\":1,\"size\":5769659,"
+            "\"head\":\"rebuilt/2.head\",\"runs\":[[2097392,429840],[4194304,552960]],"
+            "\"rebuilt\":{\"header\":\"own\",\"pieces\":2,\"proven\":1,\"likely\":0,\"start\":0,\"end\":59.95,\"duration\":60}}\n"));
+        QCOMPARE(model.total(), 2);
+        QVERIFY(model.data(model.index(0), FoundFilesModel::RebuiltRole).toMap().isEmpty());
+        const QVariantMap how = model.data(model.index(1), FoundFilesModel::RebuiltRole).toMap();
+        QCOMPARE(how.value(QStringLiteral("header")).toString(), QStringLiteral("own"));
+        QCOMPARE(how.value(QStringLiteral("pieces")).toInt(), 2);
+        QCOMPARE(how.value(QStringLiteral("proven")).toInt(), 1);
+        QCOMPARE(how.value(QStringLiteral("end")).toDouble(), 59.95);
+        QCOMPARE(model.file(1).value(QStringLiteral("rebuilt")).toMap(), how);
+        QCOMPARE(model.data(model.index(1), FoundFilesModel::KindRole).toString(), QStringLiteral("video"));
+    }
+
     void eachFileHasOneKind()
     {
         FoundFilesModel model;

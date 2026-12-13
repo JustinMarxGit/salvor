@@ -23,6 +23,8 @@ Rectangle {
     required property url preview
     required property string savedAs
     required property bool damaged
+    required property var rebuilt
+    readonly property bool isRebuilt: rebuilt !== undefined && rebuilt.pieces !== undefined
 
     // The browser: FoundFilesView.
     property var browser
@@ -33,6 +35,7 @@ Rectangle {
     Accessible.role: Accessible.ListItem
     Accessible.name: name + ", " + Theme.typeName(ext) + ", " + Theme.bytes(size)
         + (chosen ? ", " + qsTr("chosen") : "") + (savedAs.length > 0 ? ", " + qsTr("saved") : "")
+        + (isRebuilt ? ", " + Theme.rebuiltText(rebuilt) : "")
 
     HoverHandler { id: hover }
     TapHandler {
@@ -189,14 +192,17 @@ Rectangle {
             }
         }
 
-        // Saved, or only partly there.
+        // Saved, put back together from pieces, or only partly there.
         Text {
-            visible: row.savedAs.length > 0 || row.broken
+            visible: row.savedAs.length > 0 || row.broken || row.isRebuilt
             text: row.savedAs.length > 0 ? (row.damaged ? qsTr("Saved, with gaps") : qsTr("Saved"))
-                                         : qsTr("Partly recovered")
+                : row.isRebuilt ? Theme.rebuiltText(row.rebuilt)
+                : qsTr("Partly recovered")
             font.family: Theme.sans
             font.pixelSize: 12
-            color: row.savedAs.length > 0 && !row.damaged ? Theme.ok : Theme.warn
+            color: row.savedAs.length > 0 && !row.damaged ? Theme.ok
+                 : row.isRebuilt ? (row.rebuilt.likely > 0 ? Theme.warn : Theme.text2)
+                 : Theme.warn
         }
         Text {
             Layout.preferredWidth: 150

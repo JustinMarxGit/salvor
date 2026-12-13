@@ -812,21 +812,26 @@ features:
 # format-independent part and Matroska; R2–R7 add formats alongside M3–M6.
 - id: rebuild.start
   title: Rebuild fragmented files
-  place: Deep scan → Rebuild fragmented files
+  place: Deep scan → Videos in pieces
   milestone: M2b
-  status: planned
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
   terms: [fragmented, partly deleted, partly overwritten, reassemble, split file, pieces]
   note: >-
-    Reads free space (or the whole partition), catalogues the pieces of each supported
-    format, and joins pieces only where block alignment and the format's own checks
-    agree. Works without the file's header or filesystem record, which is where PhotoRec
-    and undelete tools stop. Formats without internal checks aren't rebuilt.
+    Reads the space the scan searched again (free space or the whole partition),
+    catalogues the pieces of each supported format, and joins pieces only where block
+    alignment and the format's own checks agree. Works without the file's header or
+    filesystem record, which is where PhotoRec and undelete tools stop. Formats without
+    internal checks aren't rebuilt. Needs list mode (List them, then choose).
 
 - id: rebuild.matroska
   title: Rebuild MKV and WebM videos
-  place: Deep scan → Rebuild fragmented files → Video
+  place: Deep scan → Videos in pieces → Rebuild MKV and WebM videos found in pieces
   milestone: M2b
-  status: planned
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
   terms: [OBS, Matroska, MKV, WebM, recording, Cluster, CRC-32]
   note: >-
     Joins Clusters where block alignment, timestamps and the Cluster's CRC-32 agree
@@ -835,9 +840,11 @@ features:
 
 - id: rebuild.reference-files
   title: Use working files as a reference
-  place: Deep scan → Rebuild fragmented files → Reference files
+  place: Deep scan → Videos in pieces → Add working videos…
   milestone: M2b
-  status: planned
+  status: in-progress
+  engine: deep_scan (references)
+  test: tests/engine/test_rebuild.py
   terms: [donor header, same settings, copies, existing recordings]
   note: >-
     Files from the same app or camera that still exist. They lend a header to a file
@@ -845,9 +852,11 @@ features:
 
 - id: rebuild.report
   title: What was recovered and what is missing
-  place: Deep scan → Rebuild fragmented files → Results
+  place: Deep scan → Files found (a rebuilt video's details), and the summary when the scan ends
   milestone: M2b
-  status: planned
+  status: in-progress
+  engine: deep_scan (found.jsonl rebuilt)
+  test: tests/app/tst_found.cpp
   terms: [coverage, gaps, timeline, how much was recovered, proven, likely]
   note: >-
     Per file: the recovered and missing parts (time ranges for audio and video, pages or
@@ -856,13 +865,16 @@ features:
 
 - id: rebuild.leftover-pieces
   title: Keep pieces that couldn't be joined
-  place: Deep scan → Rebuild fragmented files → Results → Leftover pieces
+  place: Deep scan → Files found
   milestone: M2b
-  status: planned
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
   terms: [orphan, unjoined, fragments, leftovers]
   note: >-
-    Pieces of supported formats with no proven or likely neighbour are saved and listed
-    (what they hold, for example a video's time range), not thrown away.
+    Runs of a supported format with no proven or likely neighbour are listed as files of
+    their own when they are long enough to be worth having (a video: 10 seconds), with
+    what they hold (a video's time range). Shorter ones are counted, not listed.
 
 - id: rebuild.fix-video
   title: Fix a video file that won't play

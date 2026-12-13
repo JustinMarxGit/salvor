@@ -1100,9 +1100,9 @@
   {
    "id": "rebuild.start",
    "title": "Rebuild fragmented files",
-   "place": "Deep scan → Rebuild fragmented files",
+   "place": "Deep scan → Videos in pieces",
    "milestone": "M2b",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1121,9 +1121,9 @@
   {
    "id": "rebuild.matroska",
    "title": "Rebuild MKV and WebM videos",
-   "place": "Deep scan → Rebuild fragmented files → Video",
+   "place": "Deep scan → Videos in pieces → Rebuild MKV and WebM videos found in pieces",
    "milestone": "M2b",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1143,9 +1143,9 @@
   {
    "id": "rebuild.reference-files",
    "title": "Use working files as a reference",
-   "place": "Deep scan → Rebuild fragmented files → Reference files",
+   "place": "Deep scan → Videos in pieces → Add working videos…",
    "milestone": "M2b",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1162,9 +1162,9 @@
   {
    "id": "rebuild.report",
    "title": "What was recovered and what is missing",
-   "place": "Deep scan → Rebuild fragmented files → Results",
+   "place": "Deep scan → Files found (a rebuilt video's details), and the summary when the scan ends",
    "milestone": "M2b",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1183,9 +1183,9 @@
   {
    "id": "rebuild.leftover-pieces",
    "title": "Keep pieces that couldn't be joined",
-   "place": "Deep scan → Rebuild fragmented files → Results → Leftover pieces",
+   "place": "Deep scan → Files found",
    "milestone": "M2b",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [

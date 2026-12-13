@@ -5,6 +5,19 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Videos in pieces are put back together** (Deep scan → Videos in pieces). A large
+  MKV or WebM recording (OBS, ffmpeg, most screen recorders) deleted from a busy drive
+  is usually scattered in many pieces, and PhotoRec and undelete tools recover only the
+  first. After the scan, Salvor reads the space again, finds every piece, and joins two
+  pieces only where the blocks line up, the timestamps follow on, and the video's own
+  checksum (CRC-32) proves the join. Videos saved without checksums are joined on their
+  structure and timing, and marked "likely". Rebuilt videos are listed with the other
+  files found, with how many pieces they came from, how each join was made, and the part
+  of the recording they cover. Pieces at least 10 seconds long that join nothing are
+  listed too.
+- **Working videos as references.** Give Salvor videos from the same app or camera that
+  still play: a rebuilt video whose own header is gone borrows theirs, and pieces that
+  are just copies of them are left out.
 - **Files tab: browse a partition and copy files out** (TestDisk's List). Pick a FAT,
   exFAT, NTFS or ext2/3/4 partition and move through its folders as its filesystem has
   them, with sizes and dates. Tick files and folders in as many folders as you like, by

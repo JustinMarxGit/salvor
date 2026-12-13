@@ -83,6 +83,11 @@ ColumnLayout {
     property int paranoid: 1
     property bool keepCorrupted: false
     property bool lowmem: false
+    // Rebuild fragmented files (deep_scan's rebuild): videos in pieces, put back together
+    // after the scan, with working videos from the same app as references.
+    property bool rebuild: false
+    property var references: []
+    readonly property bool rebuildUsed: rebuild && listing
     readonly property real scanSize: part !== null ? part.size : (source ? source.size : 0)
 
     onPartChanged: {
@@ -293,6 +298,7 @@ ColumnLayout {
         saveMode = "list"
         searchPlace = choices.searchPlace
         placeLook = placeLook + 1
+        rebuild = choices.rebuild === true
         if (choices.formats !== null && choices.formats.length > 0) {
             const chosen = {}
             for (const i of choices.formats)
@@ -355,6 +361,11 @@ ColumnLayout {
             else
                 request.ext_inode = wholeNumber(extNumber)
         }
+        if (rebuildUsed) {
+            request.rebuild = true
+            if (references.length > 0)
+                request.references = references
+        }
         if (unformatUsed || leftoverUsed) {
             request.expert = true
             request.unformat = unformatUsed
@@ -371,7 +382,8 @@ ColumnLayout {
     function jobSize(job) {
         if (!job)
             return 0
-        if (job.progress && job.progress.total > 0)
+        // Joining counts pieces, not bytes.
+        if (job.progress && job.progress.total > 0 && job.progress.phase !== "joining")
             return job.progress.total
         if (job.params && job.params.partition)
             return job.params.partition.size
@@ -385,7 +397,7 @@ ColumnLayout {
         if (job.state === "finished" && job.finished && job.finished.result === "completed")
             return count
         const phases = job.phases || []
-        if (phases.indexOf("bruteforce") >= 0 || phases.indexOf("keep_corrupted") >= 0)
+        if (phases.indexOf("bruteforce") >= 0 || phases.indexOf("keep_corrupted") >= 0 || phases.indexOf("rebuild") >= 0)
             return count
         const p = job.progress || {}
         if (p.phase === "main" && p.total > 0)
@@ -435,6 +447,7 @@ ColumnLayout {
         case "deep-scan.paranoid": case "deep-scan.keep-corrupted": case "deep-scan.low-memory": return "options"
         case "deep-scan.region": case "deep-scan.block-size": case "deep-scan.fat-unformat":
         case "deep-scan.ext-group": case "deep-scan.leftover-data": return "expert"
+        case "rebuild.start": case "rebuild.matroska": case "rebuild.reference-files": return "rebuild"
         case "deep-scan.resume": return "resume"
         case "deep-scan.trim-check": return "scope"
         // In list mode the destination is hidden: the choice between the two shows.
@@ -942,6 +955,68 @@ ColumnLayout {
         }
 
         Section {
+            name: "rebuild"
+            title: qsTr("Videos in pieces")
+            SCheck {
+                text: qsTr("Rebuild MKV and WebM videos found in pieces")
+                description: deepScan.listing
+                    ? qsTr("For recordings from OBS, ffmpeg and most screen recorders. A large video deleted from a busy drive is usually in many pieces, and other tools recover only the first. After the scan, Salvor reads the space again, finds every piece, and joins pieces only where the video's own checksums prove they belong together. The search takes about twice as long.")
+                    : qsTr("Needs List them, then choose, below.")
+                enabled: deepScan.listing
+                checked: deepScan.rebuildUsed
+                onToggled: deepScan.rebuild = checked
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 28
+                visible: deepScan.rebuildUsed
+                spacing: 6
+                Note {
+                    text: qsTr("Working videos from the same app or camera help, if you have any. One made with the same settings lends its header to a video whose own is gone, and pieces that turn out to be copies of it are left out.")
+                    font.pixelSize: 12
+                }
+                Repeater {
+                    model: deepScan.references
+                    delegate: RowLayout {
+                        id: reference
+                        required property string modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Text {
+                            Layout.fillWidth: true
+                            text: reference.modelData
+                            font.family: Theme.mono
+                            font.pixelSize: 12
+                            color: Theme.text
+                            elide: Text.ElideMiddle
+                        }
+                        SButton {
+                            kind: "quiet"
+                            text: qsTr("Remove")
+                            Accessible.name: qsTr("Remove %1").arg(Desktop.fileName(reference.modelData))
+                            onClicked: deepScan.references = deepScan.references.filter((r, i) => i !== reference.index)
+                        }
+                    }
+                }
+                SButton {
+                    text: qsTr("Add working videos…")
+                    onClicked: referencesDialog.open()
+                }
+            }
+            FileDialog {
+                id: referencesDialog
+                title: qsTr("Choose working videos from the same app or camera")
+                fileMode: FileDialog.OpenFiles
+                nameFilters: [qsTr("Matroska videos (*.mkv *.webm *.MKV *.WEBM)"), qsTr("All files (*)")]
+                onAccepted: {
+                    const added = selectedFiles.map(url => Desktop.localPath(url)).filter(p => deepScan.references.indexOf(p) < 0)
+                    deepScan.references = deepScan.references.concat(added).slice(0, 64)
+                }
+            }
+        }
+
+        Section {
             name: "expert"
             visible: deepScan.expert
             title: qsTr("Expert")
@@ -1315,13 +1390,15 @@ ColumnLayout {
                         { id: "blocksize", title: qsTr("Block size"), wanted: true },
                         { id: "main", title: qsTr("Main pass"), wanted: true },
                         { id: "bruteforce", title: qsTr("Brute force"), wanted: running.params.paranoid === 2 },
-                        { id: "keep_corrupted", title: qsTr("Partly recovered"), wanted: running.params.keep_corrupted === true }
+                        { id: "keep_corrupted", title: qsTr("Partly recovered"), wanted: running.params.keep_corrupted === true },
+                        { id: "rebuild", title: qsTr("Videos in pieces"), wanted: running.params.rebuild === true }
                     ]
                     delegate: Rectangle {
                         id: step
                         required property var modelData
                         required property int index
-                        readonly property bool current: running.phase === modelData.id
+                        // Rebuilding reads the space, then joins the pieces: one step.
+                        readonly property bool current: running.phase === modelData.id || (modelData.id === "rebuild" && running.phase === "joining")
                         readonly property bool seen: deepScan.job !== null && deepScan.job.phases.indexOf(modelData.id) >= 0
                         readonly property string label: current ? (deepScan.job.state === "stopping" ? qsTr("Stopping…") : qsTr("Running"))
                             : seen ? qsTr("Done")
@@ -1384,7 +1461,11 @@ ColumnLayout {
                     Layout.alignment: Qt.AlignBottom
                     Layout.bottomMargin: 6
                     Layout.fillWidth: true
-                    text: running.progress.total > 0
+                    text: running.phase === "joining" && running.progress.total > 0
+                        ? qsTr("joining pieces: %1 of %2").arg(Theme.grouped(running.progress.done)).arg(Theme.grouped(running.progress.total))
+                        : running.phase === "rebuild" && running.progress.total > 0
+                        ? qsTr("reading for pieces of videos: %1 of %2").arg(Theme.bytes(running.progress.done)).arg(Theme.bytes(running.progress.total))
+                        : running.progress.total > 0
                         ? qsTr("sector %1 of %2").arg(Theme.grouped(running.progress.done / deepScan.sectorSize))
                               .arg(Theme.grouped(running.progress.total / deepScan.sectorSize))
                         : (deepScan.job && deepScan.job.state === "starting" ? qsTr("Starting PhotoRec…") : qsTr("Opening the drive…"))
@@ -1428,6 +1509,12 @@ ColumnLayout {
             Note {
                 visible: running.phase === "bruteforce"
                 text: qsTr("Brute force tries the blocks after each damaged file one at a time, so the position moves back and forth.")
+            }
+            Note {
+                visible: running.phase === "rebuild" || running.phase === "joining"
+                text: running.phase === "rebuild"
+                    ? qsTr("PhotoRec has finished. Salvor is reading the same space again for every piece of an MKV or WebM video, wherever it lies.")
+                    : qsTr("Joining pieces that belong together: each join must line up with the drive's blocks, and the video's own checksums must agree.")
             }
 
             DeepScanMap {
@@ -1634,6 +1721,38 @@ ColumnLayout {
                     if (finishedView.files === 0)
                         return qsTr("PhotoRec read everything it was asked to and found no files of the chosen types. Try the whole partition or the whole drive, or more file types.")
                     return qsTr("Open the folder to see them. Photos and documents are easiest to sort by type or date.")
+                }
+            }
+
+            Callout {
+                Layout.fillWidth: true
+                readonly property var how: finishedView.done.rebuilt || null
+                visible: how !== null
+                tone: how && how.files + how.pieces > 0 ? "ok" : "info"
+                title: !how ? ""
+                    : how.files + how.pieces === 0 ? qsTr("No videos in pieces could be rebuilt")
+                    : how.files === 1 ? qsTr("1 video rebuilt from pieces")
+                    : how.files > 0 ? qsTr("%1 videos rebuilt from pieces").arg(how.files)
+                    : qsTr("%n piece(s) of video found on their own", "", how.pieces)
+                text: {
+                    if (!how)
+                        return ""
+                    const bits = []
+                    if (how.proven + how.likely > 0)
+                        bits.push(how.likely === 0 ? qsTr("Every join is proven by the videos' own checksums.")
+                                  : qsTr("%1 joins proven by the videos' checksums, %2 resting on their structure and timing.").arg(how.proven).arg(how.likely))
+                    if (how.files > 0 && how.pieces > 0)
+                        bits.push(qsTr("%n more piece(s) couldn't be joined to anything, and are listed on their own.", "", how.pieces))
+                    if (how.headerless > 0)
+                        bits.push(qsTr("%n more had no header left to play with: add a working video from the same app and search again.", "", how.headerless))
+                    if (how.copies > 0)
+                        bits.push(qsTr("%n were copies of the working videos you gave, and are left out.", "", how.copies))
+                    if (how.files + how.pieces === 0 && how.headerless === 0 && how.copies === 0)
+                        bits.push(how.clusters > 0 ? qsTr("Pieces of video were found, but none could be proven to belong together.")
+                                                  : qsTr("No pieces of MKV or WebM video were found in the space searched."))
+                    if (how.files + how.pieces > 0)
+                        bits.push(qsTr("They're in the list below, with how each was put together."))
+                    return bits.join(" ")
                 }
             }
 

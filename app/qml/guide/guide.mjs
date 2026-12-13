@@ -110,12 +110,18 @@ export function scope(situation, part, wholeAnyway) {
     }
 }
 
+// Whether a search for these kinds also puts videos in pieces back together (deep_scan's
+// rebuild): when videos are wanted. It reads the space a second time.
+export function rebuildsVideos(chosen) {
+    return chosen.indexOf("video") >= 0 || chosen.indexOf("everything") >= 0
+}
+
 // The deep_scan request (docs/protocol.md) for a guided search: PhotoRec's usual
 // checks, and nothing kept that fails them. The search lists what it finds in its
 // search folder (destination); the person chooses what to save at the end.
-export function scanParams(path, situation, part, wholeAnyway, formatIndexes, destination, mapCells) {
+export function scanParams(path, situation, part, wholeAnyway, formatIndexes, destination, mapCells, rebuild) {
     const s = scope(situation, part, wholeAnyway)
-    return {
+    const params = {
         path: path,
         partition: s.partition,
         destination: destination,
@@ -128,6 +134,9 @@ export function scanParams(path, situation, part, wholeAnyway, formatIndexes, de
         formats: formatIndexes,
         map_cells: mapCells
     }
+    if (rebuild === true)
+        params.rebuild = true
+    return params
 }
 
 // What a search that didn't find enough can try next, narrowest first: all of the
