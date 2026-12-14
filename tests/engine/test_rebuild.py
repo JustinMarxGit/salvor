@@ -13,6 +13,7 @@ comes back must be the original's Clusters byte for byte, under its own header m
 for them. The test with a FAT filesystem needs mkfs.vfat, and the decoding checks need
 ffmpeg; each is skipped without it.
 """
+import calendar
 import io
 import json
 import os
@@ -884,6 +885,221 @@ class DocumentTests(SearchCase):
         finished = self.scan(formats=("jpg",))
         self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
         self.assertNotIn("documents", finished["rebuilt"])
+
+
+def jpeg_size(data):
+    """A JPEG's width and height, from its frame header."""
+    at = 2
+    while at < len(data):
+        marker = data[at + 1]
+        length = struct.unpack(">H", data[at + 2:at + 4])[0]
+        if 0xC0 <= marker <= 0xC2:
+            height, width = struct.unpack(">HH", data[at + 5:at + 9])
+            return width, height
+        at += 2 + length
+    raise ValueError("no frame header")
+
+
+PDF_DATE = (2023, 4, 5, 6, 7, 8)
+
+
+def pdf(seed, pages=6, text=12000, pictures=(), xref="table", update=False):
+    """A PDF as writers make them: a catalogue, pages whose text is a packed (Flate)
+    content stream, JPEG pictures (DCTDecode), information with /CreationDate, and a
+    cross-reference table, or a cross-reference stream (PDF 1.5). With update, saved
+    again over itself the way editors do: a changed information object and a new
+    section pointing back at the first (/Prev)."""
+    rnd = random.Random(seed)
+    vocabulary = words(rnd)
+    objects = {}
+    count = 3
+    kids = []
+    for page in range(pages):
+        lines = []
+        y = 800
+        size = 0
+        while size < text:
+            line = " ".join(rnd.choice(vocabulary) for _ in range(rnd.randint(6, 14)))
+            op = "BT /F1 10 Tf 40 %d Td (%s) Tj ET\n" % (y, line)
+            lines.append(op)
+            size += len(op)
+            y = y - 12 if y > 60 else 800
+        content = count + 1
+        page_obj = count + 2
+        resources = "/Font << /F1 3 0 R >>"
+        if page < len(pictures):
+            image = count + 3
+            width, height = jpeg_size(pictures[page])
+            objects[image] = (b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB "
+                              b"/BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n" % (width, height, len(pictures[page]))
+                              + pictures[page] + b"\nendstream")
+            resources += " /XObject << /Im1 %d 0 R >>" % image
+            lines.append("q 200 0 0 200 300 300 cm /Im1 Do Q\n")
+            count += 1
+        packed = zlib.compress("".join(lines).encode(), 6)
+        objects[content] = b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(packed) + packed + b"\nendstream"
+        objects[page_obj] = ("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << %s >> "
+                             "/Contents %d 0 R >>" % (resources, content)).encode()
+        kids.append(page_obj)
+        count += 2
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R >>"
+    objects[2] = ("<< /Type /Pages /Kids [%s] /Count %d >>" % (" ".join("%d 0 R" % k for k in kids), len(kids))).encode()
+    objects[3] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+    info = count + 1
+    objects[info] = b"<< /Title (Salvor test %d) /CreationDate (D:%04d%02d%02d%02d%02d%02d+02'00') >>" % ((seed,) + PDF_DATE)
+    count = info
+    out = bytearray(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n")
+    at = {}
+    for num in sorted(objects):
+        at[num] = len(out)
+        out += b"%d 0 obj\n" % num + objects[num] + b"\nendobj\n"
+
+    def section(entries, size, prev=None, root=1, info_num=info):
+        """A cross-reference section for entries {num: offset} at the end of out."""
+        trailer = "/Size %d /Root %d 0 R /Info %d 0 R" % (size, root, info_num)
+        if prev is not None:
+            trailer += " /Prev %d" % prev
+        start = len(out)
+        if xref == "table":
+            text_ = ["xref\n"]
+            nums = sorted(entries)
+            if prev is None:
+                text_.append("0 %d\n0000000000 65535 f \n" % size)
+                text_ += ["%010d 00000 n \n" % entries[n] for n in range(1, size)]
+            else:
+                for n in nums:
+                    text_.append("%d 1\n%010d 00000 n \n" % (n, entries[n]))
+            text_.append("trailer\n<< %s >>\n" % trailer)
+            out.extend("".join(text_).encode())
+        else:
+            num = size
+            entries = dict(entries)
+            entries[num] = start
+            nums = sorted(entries)
+            index = []
+            for n in nums:
+                if index and index[-1][0] + index[-1][1] == n:
+                    index[-1][1] += 1
+                else:
+                    index.append([n, 1])
+            rows = b"".join(b"\x01" + entries[n].to_bytes(4, "big") + b"\x00\x00" for n in nums)
+            if prev is None:
+                rows = b"\x00" + bytes(4) + b"\xff\xff" + rows
+                index[0:0] = [[0, 1]] if index[0][0] != 0 else []
+                if index[0] == [0, 1] and len(index) > 1 and index[1][0] == 1:
+                    index[0:2] = [[0, 1 + index[1][1]]]
+            packed = zlib.compress(rows)
+            out.extend(b"%d 0 obj\n<< /Type /XRef /Size %d /W [1 4 2] /Index [%s] %s /Filter /FlateDecode "
+                       b"/Length %d >>\nstream\n" % (num, size + 1, " ".join("%d %d" % (a, n) for a, n in index).encode(),
+                                                       trailer.replace("/Size %d " % size, "").encode(), len(packed))
+                       + packed + b"\nendstream\nendobj\n")
+        out.extend(b"startxref\n%d\n%%%%EOF\n" % start)
+        return start
+
+    first = section(at, count + 1)
+    if update:
+        # the information object saved again, newer, after the first file's end
+        at_info = len(out)
+        out += (b"%d 0 obj\n<< /Title (Salvor test %d, saved again) /CreationDate (D:%04d%02d%02d%02d%02d%02d+02'00') "
+                b"/ModDate (D:20240101000000Z) >>\nendobj\n" % ((info, seed) + PDF_DATE))
+        section({info: at_info}, (count + 2) if xref != "table" else count + 1, prev=first)
+    return bytes(out)
+
+
+class PdfTests(SearchCase):
+    """PDFs in pieces (rebuild_pdf.c): each object where the file's cross-reference table
+    says, and two pieces joined only where the object that spans the break reads right
+    across it, a packed stream through to its Adler-32."""
+
+    def scan(self, formats=("pdf",), **options):
+        return super().scan(formats=formats, **options)
+
+    def test_pdfs_in_pieces_are_joined_back(self):
+        files = [pdf(1), pdf(2, pages=4, xref="stream"), pdf(3, pages=5, update=True),
+                 pdf(4, pages=3, xref="stream", update=True)]
+        for gap in (True, False):
+            with self.subTest(gap=gap):
+                self.new_search()
+                # pieces of at least two blocks, so that no object has two breaks in it
+                where = self.lay_out(files, seed=5, gap=gap, blocks=(2, 3, 4, 6))
+                finished = self.scan()
+                rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+                self.assertEqual(len(rebuilt), len(files), rebuilt)
+                saved = self.save(list(rebuilt.values()))
+                when = calendar.timegm(PDF_DATE + (0, 0, 0))
+                for k, (data, pieces) in enumerate(zip(files, where)):
+                    entry = rebuilt[pieces[0][0]]
+                    self.assertEqual(entry["runs"], runs(pieces), k)
+                    self.assertEqual(saved[entry["id"]], data, k)
+                    self.assertEqual(entry["ext"], "pdf")
+                    self.assertEqual(entry["name"], f"r{pieces[0][0] // 512}.pdf")
+                    self.assertEqual(entry["format"], self.index["pdf"])
+                    info = entry["rebuilt"]
+                    self.assertEqual(info["pieces"], len(runs(pieces)))
+                    self.assertEqual(info["objects"], info["objects_total"], k)
+                    self.assertNotIn("blank", info)
+                    self.assertEqual(info["proven"] + info["likely"], len(runs(pieces)) - 1)
+                    # made at 06:07:08 in UTC+2
+                    self.assertEqual(entry["time"], when - 2 * 3600, k)
+                pdfs = finished["rebuilt"]["pdfs"]
+                self.assertEqual(pdfs["files"], len(files))
+                self.assertEqual(pdfs["partial"], 0)
+                self.assertEqual(pdfs["joins"], sum(len(runs(p)) - 1 for p in where))
+                self.assertNotIn("documents", finished["rebuilt"])
+
+    def test_a_picture_that_cant_be_put_back_is_left_blank(self):
+        # A piece in the middle of the picture is overwritten: the picture's object comes
+        # back as spaces, so the table still points at every other object where it is.
+        picture = photo("owl.jpg")
+        data = pdf(6, pages=3, pictures=[picture])
+        start = data.index(picture)
+        blocks = (2, 3)
+        rnd = random.Random(7)
+        ends = []
+        at = 0
+        while at < len(data):
+            at += rnd.choice(blocks) * BLOCK
+            ends.append(at)
+        lost = [k for k in range(1, len(ends)) if ends[k - 1] > start + 100 and ends[k] < start + len(picture)]
+        self.assertTrue(lost)
+        self.lay_out([data], seed=7, blocks=blocks, lost={(0, lost[0])})
+        finished = self.scan()
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual(len(rebuilt), 1, rebuilt)
+        info = rebuilt[0]["rebuilt"]
+        self.assertEqual(info["objects"], info["objects_total"] - 1)
+        self.assertGreater(info["blank"], len(picture) // 2)
+        self.assertTrue(any(run[0] == -1 for run in rebuilt[0]["runs"]))
+        back = self.save(rebuilt)[rebuilt[0]["id"]]
+        self.assertEqual(len(back), len(data))
+        # every byte is the file's own, or a space where the picture was
+        differ = [i for i in range(len(data)) if back[i] != data[i]]
+        self.assertTrue(differ)
+        self.assertTrue(all(back[i] == 0x20 for i in differ))
+        # from the picture's object header up to the next one
+        self.assertGreaterEqual(min(differ), data.rindex(b"\n", 0, data.rindex(b" 0 obj", 0, start)) + 1)
+        self.assertLess(max(differ), data.index(b"endobj\n", start) + 7)
+        self.assertEqual(finished["rebuilt"]["pdfs"]["partial"], 1)
+
+    def test_a_pdf_in_one_piece_is_photorecs(self):
+        data = pdf(10)
+        blank_image(self.image, 4 * MIB)
+        with open(self.image, "r+b") as f:
+            f.write(random.Random(2).randbytes(4 * MIB))
+            f.seek(MIB)
+            f.write(data)
+        finished = self.scan()
+        entries = self.listed()
+        self.assertEqual([e for e in entries if "rebuilt" in e], [])
+        self.assertEqual(finished["rebuilt"]["pdfs"]["files"], 0)
+        self.assertEqual(finished["rebuilt"]["pdfs"]["missed"], 0)
+        self.assertEqual(self.save(entries)[entries[0]["id"]], data)
+
+    def test_only_the_formats_searched_are_rebuilt(self):
+        self.lay_out([pdf(11)], seed=12)
+        finished = self.scan(formats=("zip",))
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        self.assertNotIn("pdfs", finished["rebuilt"])
 
 
 @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")

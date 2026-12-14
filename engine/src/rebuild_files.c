@@ -16,6 +16,7 @@ typedef struct
 {
   jpeg_ctx_t *jpeg;
   zip_ctx_t *zip;
+  pdf_ctx_t *pdf;
 } watchers_t;
 
 static void watch_chunk(void *ctx, const unsigned char *p, const size_t n, const uint64_t offset, const uint64_t range_end)
@@ -25,6 +26,8 @@ static void watch_chunk(void *ctx, const unsigned char *p, const size_t n, const
     jpeg_chunk(w->jpeg, p, n, offset, range_end);
   if(w->zip != NULL)
     zip_chunk(w->zip, p, n, offset, range_end);
+  if(w->pdf != NULL)
+    pdf_chunk(w->pdf, p, n, offset, range_end);
 }
 
 int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
@@ -36,7 +39,7 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
   const reader_t disk = { read, source, source_size };
   const unsigned int pblock = piece_block > 0 ? piece_block : (block > 0 ? block : 512);
   const uint64_t porigin = piece_block > 0 ? piece_origin : origin;
-  watchers_t w = { NULL, NULL };
+  watchers_t w = { NULL, NULL, NULL };
   rebuild_watch_t watch;
   int result;
   memset(results, 0, sizeof(*results));
@@ -54,10 +57,16 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     if(w.zip == NULL)
       results->documents.out_of_memory = 1;
   }
+  if(formats & REBUILD_PDF)
+  {
+    w.pdf = pdf_new(&disk, ranges, range_count, pblock, porigin);
+    if(w.pdf == NULL)
+      results->pdfs.out_of_memory = 1;
+  }
   watch.chunk = watch_chunk;
   watch.ctx = &w;
   result = rebuild_matroska_with(read, source, source_size, ranges, range_count, block, origin, references,
-      (formats & REBUILD_MATROSKA) != 0, w.jpeg != NULL || w.zip != NULL ? &watch : NULL, out, &results->videos);
+      (formats & REBUILD_MATROSKA) != 0, w.jpeg != NULL || w.zip != NULL || w.pdf != NULL ? &watch : NULL, out, &results->videos);
   if(w.jpeg != NULL)
   {
     if(jpeg_no_memory(w.jpeg))
@@ -77,6 +86,16 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     else if(zip_finish(w.zip, out, &results->documents) < 0)
       results->documents.out_of_memory = 1;
     zip_free(w.zip);
+  }
+  if(w.pdf != NULL)
+  {
+    if(pdf_no_memory(w.pdf))
+      results->pdfs.out_of_memory = 1;
+    else if(results->videos.stopped || results->photos.stopped || results->documents.stopped)
+      results->pdfs.stopped = 1;
+    else if(pdf_finish(w.pdf, out, &results->pdfs) < 0)
+      results->pdfs.out_of_memory = 1;
+    pdf_free(w.pdf);
   }
   return result;
 }

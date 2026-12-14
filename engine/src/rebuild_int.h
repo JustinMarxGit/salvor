@@ -91,4 +91,12 @@ int zip_finish(zip_ctx_t *zc, const rebuild_out_t *out, rebuild_zip_stats_t *sta
 int zip_no_memory(const zip_ctx_t *zc);
 void zip_free(zip_ctx_t *zc);
 
+typedef struct pdf_ctx pdf_ctx_t;
+pdf_ctx_t *pdf_new(const reader_t *disk, const rebuild_range_t *ranges, unsigned int range_count,
+    unsigned int block, uint64_t origin);
+void pdf_chunk(void *ctx, const unsigned char *p, size_t n, uint64_t offset, uint64_t range_end);
+int pdf_finish(pdf_ctx_t *pc, const rebuild_out_t *out, rebuild_pdf_stats_t *stats);
+int pdf_no_memory(const pdf_ctx_t *pc);
+void pdf_free(pdf_ctx_t *pc);
+
 #endif

@@ -19,12 +19,16 @@
 #include <stdint.h>
 #include <time.h>
 
-/* One piece of a rebuilt file: bytes at offset on the disk. */
+/* One piece of a rebuilt file: bytes at offset on the disk, or with offset REBUILD_BLANK,
+   length spaces (a PDF's object that couldn't be found: the rest stay where the file's
+   table says they are). */
 typedef struct
 {
   uint64_t offset;
   uint64_t length;
 } rebuild_piece_t;
+
+#define REBUILD_BLANK UINT64_MAX
 
 /* A file put back together. */
 typedef struct
@@ -50,7 +54,7 @@ typedef struct
      directory) for the entries it has, so it opens in the usual tools. */
   const unsigned char *tail;
   size_t tail_size;
-  unsigned int parts;               /* documents: the entries it has */
+  unsigned int parts;               /* documents: the entries (PDF: objects) it has */
   unsigned int parts_total;         /* and how many the file had, or 0 when that isn't known */
   uint64_t first_offset;            /* where it starts on the disk: its own header, or its first piece */
 } rebuild_file_t;
@@ -139,15 +143,31 @@ typedef struct
   int out_of_memory;
 } rebuild_zip_stats_t;
 
+/* What came of PDF documents. */
+typedef struct
+{
+  unsigned int found;       /* files found by their header */
+  unsigned int whole;       /* whose objects lie where their table says, unbroken */
+  unsigned int broken;      /* in pieces, or cut short */
+  unsigned int files;       /* of those, put back together with every object */
+  unsigned int partial;     /* put back together with the objects found, the rest left blank */
+  unsigned int joins;       /* joins made, each where an object reads right across it */
+  unsigned int missed;      /* whole ones the scan hadn't listed, listed here */
+  int stopped;
+  int out_of_memory;
+} rebuild_pdf_stats_t;
+
 #define REBUILD_MATROSKA 1u
 #define REBUILD_JPEG 2u
 #define REBUILD_ZIP 4u
+#define REBUILD_PDF 8u
 
 typedef struct
 {
   rebuild_stats_t videos;
   rebuild_jpeg_stats_t photos;
   rebuild_zip_stats_t documents;
+  rebuild_pdf_stats_t pdfs;
 } rebuild_results_t;
 
 /* Matroska videos (as rebuild_matroska), JPEG photos and ZIP-based files (formats:
@@ -160,8 +180,13 @@ typedef struct
    against its CRC-32, or the file's table of contents (central directory) says which
    entry comes next; one found only in part gets a new table of contents for the entries
    it has. Files whose entries lie unbroken are PhotoRec's and aren't listed.
+   A PDF in pieces is followed with its own table (cross-reference): each object where
+   the table puts it, two pieces joined only where an object reads right across the
+   break (its syntax, packed streams to their Adler-32, JPEG pictures to their coding);
+   an object that can't be found is left blank, so the rest stay where the table says.
    progress phases: "rebuild" (the read), "joining" (videos, then photos), "photos"
-   (following each photo from its header), "documents" (each ZIP-based file).
+   (following each photo from its header), "documents" (each ZIP-based file), "pdfs"
+   (each PDF).
    Photos' and documents' pieces are looked for at piece_block (from piece_origin) when
    it isn't 0: a photo is judged a block at a time, and a sector is too little to judge
    by; a document's pieces are found faster at the drive's real blocks. */

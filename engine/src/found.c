@@ -391,7 +391,8 @@ static void read_catalogue(FILE *f, wanted_t *wanted, const size_t count)
       const cJSON *runs = cJSON_GetObjectItemCaseSensitive(entry, "runs");
       const cJSON *first = cJSON_GetArrayItem(runs, 0);
       match->entry = entry;
-      match->first = cJSON_IsArray(first) ? (uint64_t)cJSON_GetArrayItem(first, 0)->valuedouble : 0;
+      match->first = cJSON_IsArray(first) && cJSON_GetArrayItem(first, 0)->valuedouble > 0
+        ? (uint64_t)cJSON_GetArrayItem(first, 0)->valuedouble : 0;
     }
     else
       cJSON_Delete(entry);
@@ -585,11 +586,14 @@ static int save_one(disk_t *disk, const char *catalogue, const char *destination
   {
     uint64_t offset;
     uint64_t len;
+    int blank;
     if(left == 0)
       break;
     if(!cJSON_IsArray(run) || !cJSON_IsNumber(cJSON_GetArrayItem(run, 0)) || !cJSON_IsNumber(cJSON_GetArrayItem(run, 1)))
       continue;
-    offset = (uint64_t)cJSON_GetArrayItem(run, 0)->valuedouble;
+    /* [-1, length]: a part of a rebuilt file that wasn't found, written as spaces */
+    blank = cJSON_GetArrayItem(run, 0)->valuedouble < 0;
+    offset = blank ? 0 : (uint64_t)cJSON_GetArrayItem(run, 0)->valuedouble;
     len = (uint64_t)cJSON_GetArrayItem(run, 1)->valuedouble;
     if(len > left)
       len = left;
@@ -603,9 +607,16 @@ static int save_one(disk_t *disk, const char *catalogue, const char *destination
         platform_remove_file(path);
         return STOPPED;
       }
-      if(offset + count <= disk->disk_size)
+      if(blank)
+      {
+        memset(buffer, ' ', count);
+        got = (int)count;
+      }
+      else if(offset + count <= disk->disk_size)
         got = disk->pread(disk, buffer, count, offset);
-      if(got == (int)count)
+      if(blank)
+        ;
+      else if(got == (int)count)
         bad = 0;
       else
       {
