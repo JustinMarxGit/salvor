@@ -24,6 +24,12 @@ tags ending in `-test.N` are test builds.
   overwritten is kept up to the break, with how much of the picture it covers. Rebuilt
   photos replace PhotoRec's copies in the list. Photos have no checksum, so the list
   says to look at them before relying on them.
+- **Documents in pieces are put back together too** (Deep scan → Files in pieces). Word,
+  Excel and PowerPoint files, OpenDocument files, EPUB books and other files built as ZIP
+  archives keep a checksum (CRC-32) for every part inside them, so Salvor joins their
+  pieces only where that checksum proves it. A document whose part can't be found (a
+  picture that was overwritten, say) comes back without it, with a new table of
+  contents, and opens with everything else. The list says how many of its parts it has.
 - **Working videos as references.** Give Salvor videos from the same app or camera that
   still play: a rebuilt video whose own header is gone borrows theirs, and pieces that
   are just copies of them are left out.

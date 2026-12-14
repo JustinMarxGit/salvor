@@ -532,7 +532,19 @@ ColumnLayout {
                         if (f.broken)
                             rows.push([qsTr("Note"), qsTr("Only partly recovered")])
                         const how = f.rebuilt
-                        if (how && how.pieces !== undefined && how.picture !== undefined) {
+                        if (how && how.pieces !== undefined && how.entries !== undefined) {
+                            const whole = how.pieces <= 1 && how.entries >= how.entries_total
+                            rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
+                                ? qsTr("In one piece, but missing from PhotoRec's own list: its check turns down a document that follows a broken one. Salvor checked every part against the checksum the document keeps for it.")
+                                : how.pieces <= 1
+                                ? qsTr("The start of a document on its own: the rest of it couldn't be found on the drive.")
+                                : qsTr("From %1 pieces scattered over the drive. Every part was checked against the checksum the document keeps for it.").arg(how.pieces)])
+                            rows.push([qsTr("Covers"), how.entries_total === undefined
+                                ? qsTr("Its first %1 parts. The rest, and the document's own list of its parts, were overwritten or are in pieces that couldn't be placed. It opens with what's there.").arg(how.entries)
+                                : how.entries < how.entries_total
+                                ? qsTr("%1 of its %2 parts. The rest were overwritten, or are in pieces that couldn't be placed. It opens without them: a picture or a page may be missing.").arg(how.entries).arg(how.entries_total)
+                                : qsTr("All %1 parts").arg(how.entries)])
+                        } else if (how && how.pieces !== undefined && how.picture !== undefined) {
                             rows.push([qsTr("Rebuilt"), how.pieces <= 1
                                 ? qsTr("The start of a photo on its own: no piece on the drive could be found to follow it.")
                                 : qsTr("From %1 pieces scattered over the drive. Photos have no checksums: each piece is the one whose first rows meet the picture above most smoothly. Look at it before relying on it.").arg(how.pieces)])

@@ -827,7 +827,7 @@ features:
 
 - id: rebuild.matroska
   title: Rebuild MKV and WebM videos
-  place: Deep scan → Files in pieces → Rebuild videos and photos found in pieces
+  place: Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces
   milestone: M2b
   status: in-progress
   engine: deep_scan (rebuild)
@@ -852,7 +852,7 @@ features:
 
 - id: rebuild.report
   title: What was recovered and what is missing
-  place: Deep scan → Files found (a rebuilt video's or photo's details), and the summary when the scan ends
+  place: Deep scan → Files found (a rebuilt video's, photo's or document's details), and the summary when the scan ends
   milestone: M2b
   status: in-progress
   engine: deep_scan (found.jsonl rebuilt)
@@ -890,7 +890,7 @@ features:
 
 - id: rebuild.jpeg
   title: Rebuild JPEG photos
-  place: Deep scan → Files in pieces → Rebuild videos and photos found in pieces
+  place: Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces
   milestone: R2
   status: in-progress
   engine: deep_scan (rebuild)
@@ -906,16 +906,29 @@ features:
     found them. Goes further than PhotoRec's brute force (Paranoid + brute force), which
     tries a few pieces block by block.
 
-- id: rebuild.documents
-  title: Rebuild Office documents, OpenDocument files and PDFs
-  place: Deep scan → Rebuild fragmented files → Documents
+- id: rebuild.zip
+  title: Rebuild Office documents, OpenDocument files and other ZIP-based files
+  place: Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces
+  milestone: R3
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
+  terms: [docx, xlsx, pptx, odt, ods, odp, epub, jar, apk, zip, Word, Excel, PowerPoint, OpenDocument, LibreOffice]
+  note: >-
+    Each entry's data is unpacked to its CRC-32, so every join is proven. The table of
+    contents at the end says what each entry is and where it starts; XML parts turn a
+    wrong piece down within bytes, and deflate's stored blocks at their next header. An
+    entry that can't be put back together is left out and the document gets a new table
+    of contents, so it opens with everything else. A rebuilt document takes the place of
+    PhotoRec's file that starts where it does.
+
+- id: rebuild.pdf
+  title: Rebuild PDF documents
+  place: Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces
   milestone: R3
   status: planned
-  terms: [docx, xlsx, pptx, odt, ods, odp, epub, jar, apk, zip, PDF, Word, Excel, PowerPoint]
-  note: >-
-    ZIP-based files: each entry's Deflate stream must keep decoding across a break, and
-    its CRC-32 must match (proven per entry). PDF: each object must sit where the
-    cross-reference table says (likely).
+  terms: [PDF, Acrobat, xref, cross-reference]
+  note: Each object must sit where the cross-reference table says (likely).
 
 - id: rebuild.camera-video
   title: Rebuild MP4, MOV, 3GP and AVI videos

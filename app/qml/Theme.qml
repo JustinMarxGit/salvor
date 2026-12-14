@@ -138,11 +138,19 @@ QtObject {
         return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + rest : m + ":" + rest
     }
 
-    // How a video or photo rebuilt from pieces (deep_scan's rebuild) came together, in a
-    // line.
+    // How a video, photo or document rebuilt from pieces (deep_scan's rebuild) came
+    // together, in a line.
     function rebuiltText(how) {
         if (!how || how.pieces === undefined)
             return ""
+        if (how.entries !== undefined) {
+            const some = how.entries_total === undefined
+                ? qsTr("its first %n parts", "", how.entries)
+                : how.entries < how.entries_total ? qsTr("%1 of %2 parts").arg(how.entries).arg(how.entries_total) : ""
+            if (how.pieces <= 1)
+                return some ? qsTr("Its first piece only, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
+            return some ? qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some) : qsTr("Rebuilt from %n pieces", "", how.pieces)
+        }
         if (how.picture !== undefined) {
             const percent = Math.max(1, Math.floor(how.picture * 100))
             if (how.pieces <= 1)
@@ -158,7 +166,8 @@ QtObject {
 
     // A file rebuilt from pieces that may not be right, or isn't all there.
     function rebuiltDoubtful(how) {
-        return !!how && (how.likely > 0 || (how.picture !== undefined && how.picture < 1))
+        return !!how && (how.likely > 0 || (how.picture !== undefined && how.picture < 1)
+                         || (how.entries !== undefined && !(how.entries >= how.entries_total)))
     }
 
     // Sizes the way drives are sold: 1.0 TB, 512.0 GB.

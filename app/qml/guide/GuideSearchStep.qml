@@ -19,8 +19,8 @@ ColumnLayout {
     readonly property bool stopping: job !== null && job.state === "stopping"
     // The block-size pass reads the start of the drive and saves nothing; the main pass
     // then starts from the beginning, so only the main pass shows a percentage.
-    // The main pass and the reading for pieces of videos and photos go front to back, so they
-    // have a percent.
+    // The main pass and the reading for pieces of videos, photos and documents go front to
+    // back, so they have a percent.
     readonly property bool measured: (phase === "main" || phase === "rebuild") && progress.total > 0
     readonly property real percent: measured ? Math.min(100, progress.done / progress.total * 100) : 0
     // By extension as saved (a riff is a .wav), so the counts match the end's; PhotoRec's
@@ -211,8 +211,9 @@ ColumnLayout {
                 case "main": return qsTr("Reading the drive and recognising files by what's inside them.")
                 case "bruteforce": return qsTr("Putting broken files back together, a piece at a time.")
                 case "keep_corrupted": return qsTr("Listing the files that are only partly there.")
-                case "rebuild": return qsTr("Reading the drive again for pieces of videos and photos, to put them back together.")
+                case "rebuild": return qsTr("Reading the drive again for pieces of videos, photos and documents, to put them back together.")
                 case "photos": return qsTr("Following each photo from its start, to see where it breaks off.")
+                case "documents": return qsTr("Following each document from its start, to see where it breaks off.")
                 case "joining": return qsTr("Joining the pieces that belong together.")
                 default: return qsTr("Starting…")
                 }

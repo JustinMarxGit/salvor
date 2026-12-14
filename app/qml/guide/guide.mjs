@@ -110,10 +110,11 @@ export function scope(situation, part, wholeAnyway) {
     }
 }
 
-// Whether a search for these kinds also puts videos and photos in pieces back together
-// (deep_scan's rebuild): when either is wanted. It reads the space a second time.
+// Whether a search for these kinds also puts videos, photos and documents in pieces back
+// together (deep_scan's rebuild): when any of them is wanted. It reads the space a second
+// time.
 export function rebuilds(chosen) {
-    return chosen.indexOf("video") >= 0 || chosen.indexOf("photos") >= 0 || chosen.indexOf("everything") >= 0
+    return ["video", "photos", "documents", "everything"].some(k => chosen.indexOf(k) >= 0)
 }
 
 // The deep_scan request (docs/protocol.md) for a guided search: PhotoRec's usual

@@ -1121,7 +1121,7 @@
   {
    "id": "rebuild.matroska",
    "title": "Rebuild MKV and WebM videos",
-   "place": "Deep scan → Files in pieces → Rebuild videos and photos found in pieces",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces",
    "milestone": "M2b",
    "status": "in-progress",
    "writes": false,
@@ -1162,7 +1162,7 @@
   {
    "id": "rebuild.report",
    "title": "What was recovered and what is missing",
-   "place": "Deep scan → Files found (a rebuilt video's or photo's details), and the summary when the scan ends",
+   "place": "Deep scan → Files found (a rebuilt video's, photo's or document's details), and the summary when the scan ends",
    "milestone": "M2b",
    "status": "in-progress",
    "writes": false,
@@ -1225,7 +1225,7 @@
   {
    "id": "rebuild.jpeg",
    "title": "Rebuild JPEG photos",
-   "place": "Deep scan → Files in pieces → Rebuild videos and photos found in pieces",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces",
    "milestone": "R2",
    "status": "in-progress",
    "writes": false,
@@ -1247,11 +1247,11 @@
    ]
   },
   {
-   "id": "rebuild.documents",
-   "title": "Rebuild Office documents, OpenDocument files and PDFs",
-   "place": "Deep scan → Rebuild fragmented files → Documents",
+   "id": "rebuild.zip",
+   "title": "Rebuild Office documents, OpenDocument files and other ZIP-based files",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces",
    "milestone": "R3",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1269,10 +1269,30 @@
     "jar",
     "apk",
     "zip",
-    "PDF",
     "Word",
     "Excel",
-    "PowerPoint"
+    "PowerPoint",
+    "OpenDocument",
+    "LibreOffice"
+   ]
+  },
+  {
+   "id": "rebuild.pdf",
+   "title": "Rebuild PDF documents",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces",
+   "milestone": "R3",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "PDF",
+    "Acrobat",
+    "xref",
+    "cross-reference"
    ]
   },
   {
