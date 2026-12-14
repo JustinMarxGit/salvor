@@ -127,7 +127,7 @@ exactly one `job_finished`, even when its process crashes.
 
 | Field | |
 |---|---|
-| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files), `unformat` (FAT unformat), or with `rebuild`: `rebuild` (reading the space again for pieces of videos and photos), `joining` (putting videos together), `photos` (following each photo from its header) and `joining` again (putting photos together). |
+| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files), `unformat` (FAT unformat), or with `rebuild`: `rebuild` (reading the space again for pieces of videos, photos and documents), `joining` (putting videos together), `photos` (following each photo from its header), `joining` again (putting photos together) and `documents` (following each ZIP-based document from its first entry, joining as it goes). |
 | `pass` | PhotoRec's pass number: 0 finds the block size, 1 is the main search. |
 | `done`, `total` | Bytes into the partition, and its size. In `bruteforce` the position moves back and forth. In `rebuild`, bytes read of the space searched; in `joining`, runs of pieces looked at, of all of them (videos), or photos joined, of those that broke off (photos); in `photos`, photos followed, of all found by their header. |
 | `files` | Files saved so far (in `blocksize`: file headers seen, nothing is saved). |
@@ -152,7 +152,7 @@ exactly one `job_finished`, even when its process crashes.
 | `session_saved` | The scan left PhotoRec's session (`photorec.ses`) in the destination, to carry on from later (`resume_from`): after Stop, and when the destination filled up. A scan that finished removes it. |
 | `leftover` | With `leftover`: `{"file": "image_remaining.dd", "bytes": n}`, the data no recovered file claimed, in the destination. |
 | `map`, `map_types`, `newest`, `saved` | As in `job_progress`, final: the map with `map_cells`, `newest` and `saved` always (empty when nothing was saved). |
-| `rebuilt` | With `rebuild`, once it has run (not after Stop in PhotoRec's pass): `videos` when the scan looked for MKV, and `photos` when it looked for JPEG. `videos`: `files` (videos put together from joined pieces), `pieces` (runs of Clusters joined to nothing but at least 10 s long, listed on their own; shorter ones aren't), `proven` and `likely` joins, `unjoined` (runs that end where nothing could be proven to follow), `headerless` (videos left out: no header of their own and none to borrow), `copies` (pieces dropped as copies of a reference file), `clusters` and `headers` found. `photos`: `headers` (photos found by their header), `broken` (of those, ones whose data breaks off), `files` (put back together to the end of the picture), `partial` (as far as their pieces were found), `joins`, `unsupported` (progressive or another kind of JPEG coding it can't follow). Either has `out_of_memory: true` when it couldn't finish. |
+| `rebuilt` | With `rebuild`, once it has run (not after Stop in PhotoRec's pass): `videos` when the scan looked for MKV, and `photos` when it looked for JPEG. `videos`: `files` (videos put together from joined pieces), `pieces` (runs of Clusters joined to nothing but at least 10 s long, listed on their own; shorter ones aren't), `proven` and `likely` joins, `unjoined` (runs that end where nothing could be proven to follow), `headerless` (videos left out: no header of their own and none to borrow), `copies` (pieces dropped as copies of a reference file), `clusters` and `headers` found. `photos`: `headers` (photos found by their header), `broken` (of those, ones whose data breaks off), `files` (put back together to the end of the picture), `partial` (as far as their pieces were found), `joins`, `unsupported` (progressive or another kind of JPEG coding it can't follow). `documents`, when it looked for ZIP-based files (PhotoRec's `zip`): `found` (files found by their first entry, on a block), `broken` (of those, ones not whole where they start), `files` (put back together to their end), `partial` (with only some of their entries), `joins`, `unsupported` (encrypted, or packed other than stored or Deflate), `missed` (whole files PhotoRec didn't list, listed here). Each has `out_of_memory: true` when it couldn't finish. |
 
 The engine stops every running job when it exits (after `shutdown`, or when the app
 closes the channel) and waits for each to finish. A worker whose engine has gone stops
@@ -360,7 +360,7 @@ joined. Joins are always *likely*. A photo is listed as far as it could be follo
 named `r<sector>.jpg`:
 
 ```json
-{"id": 31, "name": "r2304.jpg", "ext": "jpg", "format": 141, "size": 53025, "replaces": 4,
+{"id": 31, "name": "r2304.jpg", "ext": "jpg", "format": 167, "size": 53025, "replaces": 4,
  "time": 1623053350, "runs": [[1179648, 8192], [1454080, 12288], [1126400, 12288]],
  "rebuilt": {"header": "own", "pieces": 3, "proven": 0, "likely": 2, "picture": 1}}
 ```
@@ -377,6 +377,40 @@ follows is left as PhotoRec listed it (no `replaces`); when PhotoRec didn't list
 first piece is listed on its own (`pieces` 1). Photos' pieces are looked for at the
 filesystem's blocks; with no filesystem, at PhotoRec's own guess of the drive's blocks
 (from where the files it found start), up to 4 KiB.
+
+**Rebuilt documents** (`rebuild: true`, with `zip` in `formats`): Word, Excel and
+PowerPoint files, OpenDocument files, EPUB books, jars, APKs and every other file built
+as a ZIP archive. Each entry carries the CRC-32 of its data, so every join is *proven*.
+The same read of the space catalogues every local header, central directory record, end
+record and data descriptor, wherever they lie. A file whose entries, table of contents
+and end record lie one after another is whole, and left to PhotoRec. Any other is
+followed from its first entry: each entry is unpacked to its CRC-32, and where it
+breaks off, the piece that carries it on must be vouched for (by the table of contents,
+by the sizes and CRC-32 in its local header, or by the entry's own data on both sides).
+With the table of contents found (an end record at its place in a block, its first
+records matching the entries checked), an entry that can't be put back together is left
+out and the next found by its local header. XML entries turn a wrong piece down within
+bytes, and Deflate's stored blocks (photos and other data it can't make smaller) at
+their next header, so for those the blocks nearby are tried too. A document is listed
+when it runs to its end, or with at least two entries, named `r<sector>.<ext>` with the
+extension PhotoRec would give it. A whole file PhotoRec didn't list is listed too, once
+every entry checks out (`pieces` 1, its `entries` all of `entries_total`): PhotoRec
+takes a ZIP header it meets while following a ZIP file for part of that file, so a
+broken file can take the whole ones after it down with it.
+
+```json
+{"id": 40, "name": "r2048.docx", "ext": "docx", "format": 351, "size": 61234, "replaces": 7,
+ "tail": "rebuilt/40.tail", "runs": [[1048576, 16384], [1720320, 24576]],
+ "rebuilt": {"header": "own", "pieces": 2, "proven": 1, "likely": 0, "entries": 7, "entries_total": 8}}
+```
+
+| Field | |
+|---|---|
+| `runs` | Its pieces in order, the first holding its first entry. An entry left out isn't in them. |
+| `tail` | A new table of contents and end record, relative to the list, written after its runs when it is saved, when it isn't whole: listing the entries it has, where they now are. |
+| `rebuilt.entries` | The entries it holds, each checked against its CRC-32. |
+| `rebuilt.entries_total` | The entries the file had, from its table of contents; left out when that wasn't found, and it holds its first `entries` up to where it broke off. |
+| `replaces` | As for photos. |
 
 ### trim_check
 
@@ -424,6 +458,7 @@ for devices (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, with 
 without an extension). The app's rename field uses the same rules.
 
 - A rebuilt video (with `head` in the list) is written as its header, then its runs.
+  A rebuilt document in part (with `tail`) is written as its runs, then its tail.
 - Nothing is written over: a name that's taken becomes `Holiday (2).jpg`, `(3)`, ...
 - Files are saved in the order they lie on the source, which a spinning drive reads
   fastest, and get their `time` as their modification time.

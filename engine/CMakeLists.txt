@@ -53,9 +53,11 @@ else()
   set(_engine_threads Threads::Threads)
 endif()
 add_executable(salvor-engine
-  src/main.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/protocol.c src/rebuild.c src/rebuild_jpeg.c src/serve.c src/sources.c
+  src/main.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/protocol.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_zip.c src/serve.c src/sources.c
   ${_engine_platform})
-target_link_libraries(salvor-engine PRIVATE testdisk_core testdisk_fidentify cjson ${TD_LIBRARIES} ${_engine_threads})
+# zlib unpacks and checks ZIP-based files when they are rebuilt from pieces.
+find_package(ZLIB REQUIRED)
+target_link_libraries(salvor-engine PRIVATE testdisk_core testdisk_fidentify cjson ${TD_LIBRARIES} ZLIB::ZLIB ${_engine_threads})
 target_compile_definitions(salvor-engine PRIVATE
   "SALVOR_VERSION=\"${SALVOR_VERSION}\"" "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")
 target_compile_options(salvor-engine PRIVATE -Wall -Wextra)

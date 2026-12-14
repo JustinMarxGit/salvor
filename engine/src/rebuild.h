@@ -29,16 +29,16 @@ typedef struct
 /* A file put back together. */
 typedef struct
 {
-  const char *ext;                  /* "mkv", "webm" or "jpg" */
+  const char *ext;                  /* "mkv", "webm", "jpg", "docx", "zip"... */
   /* Videos: written first, the file's header, from its own first piece or borrowed
      from a file with the same tracks, made fit for what follows (size unknown, the
      duration it now has, no index pointing at what isn't there). Photos: none. */
   const unsigned char *head;
   size_t head_size;
   const char *header;               /* "own" or "borrowed" */
-  const rebuild_piece_t *pieces;    /* then these, in order */
+  const rebuild_piece_t *pieces;    /* then these, in order (then the tail) */
   unsigned int piece_count;
-  uint64_t size;                    /* head and pieces */
+  uint64_t size;                    /* head, pieces and tail */
   unsigned int proven;              /* joins proven by the format's checksum */
   unsigned int likely;              /* joins that rest on block alignment and timing */
   double start;                     /* the first and last moments it has, in seconds */
@@ -46,6 +46,12 @@ typedef struct
   double duration;                  /* what its own header said it was, or 0 */
   double picture;                   /* photos: how much of the picture it has, 0 to 1 */
   time_t time;                      /* when it was made, from its own header, or 0 */
+  /* Documents found only in part: written last, a new table of contents (central
+     directory) for the entries it has, so it opens in the usual tools. */
+  const unsigned char *tail;
+  size_t tail_size;
+  unsigned int parts;               /* documents: the entries it has */
+  unsigned int parts_total;         /* and how many the file had, or 0 when that isn't known */
   uint64_t first_offset;            /* where it starts on the disk: its own header, or its first piece */
 } rebuild_file_t;
 
@@ -57,6 +63,9 @@ typedef struct
   void (*progress)(void *ctx, const char *phase, uint64_t done, uint64_t total);
   /* Non-zero to stop: what was found so far is still joined and listed. */
   int (*stop)(void *ctx);
+  /* Non-zero when the scan has listed a file of its own that starts at offset; NULL when
+     it lists none. Documents found whole that it hasn't are listed too. */
+  int (*listed)(void *ctx, uint64_t offset);
   void *ctx;
 } rebuild_out_t;
 
@@ -114,22 +123,53 @@ typedef struct
   int out_of_memory;
 } rebuild_jpeg_stats_t;
 
+/* What came of ZIP-based files: Office documents (docx, xlsx, pptx), OpenDocument,
+   EPUB, JAR, APK and plain ZIP. */
+typedef struct
+{
+  unsigned int starts;      /* files found by their first entry */
+  unsigned int whole;       /* whose entries, table of contents and end lie unbroken */
+  unsigned int broken;      /* in pieces, or cut short */
+  unsigned int unsupported; /* whose entries are encrypted or packed in a way this can't check */
+  unsigned int files;       /* of those, put back together to their end */
+  unsigned int partial;     /* put back together as far as their pieces were found */
+  unsigned int joins;       /* joins made, each proven by an entry's CRC-32 or the table of contents */
+  unsigned int missed;      /* whole ones the scan hadn't listed, listed here */
+  int stopped;
+  int out_of_memory;
+} rebuild_zip_stats_t;
+
 #define REBUILD_MATROSKA 1u
 #define REBUILD_JPEG 2u
+#define REBUILD_ZIP 4u
 
-/* Matroska videos (as rebuild_matroska) and JPEG photos (formats: REBUILD_ flags), with
-   one read of the space. A photo whose data breaks off is followed where it does by the
-   piece whose first rows meet the rows above them as smoothly as the photo's own rows
-   meet each other, and clearly better than any other piece; photos whose data runs on
-   to their end are PhotoRec's and aren't listed. progress phases: "rebuild" (the read),
-   "joining" (videos, then photos), "photos" (following each photo from its header).
-   Photos' pieces are looked for at photo_block (from photo_origin) when it isn't 0: a
-   photo is judged a block at a time, and a sector is too little to judge by. */
+typedef struct
+{
+  rebuild_stats_t videos;
+  rebuild_jpeg_stats_t photos;
+  rebuild_zip_stats_t documents;
+} rebuild_results_t;
+
+/* Matroska videos (as rebuild_matroska), JPEG photos and ZIP-based files (formats:
+   REBUILD_ flags), with one read of the space.
+   A photo whose data breaks off is followed where it does by the piece whose first rows
+   meet the rows above them as smoothly as the photo's own rows meet each other, and
+   clearly better than any other piece; photos whose data runs on to their end are
+   PhotoRec's and aren't listed.
+   A ZIP-based file in pieces is joined only where an entry's data then checks out
+   against its CRC-32, or the file's table of contents (central directory) says which
+   entry comes next; one found only in part gets a new table of contents for the entries
+   it has. Files whose entries lie unbroken are PhotoRec's and aren't listed.
+   progress phases: "rebuild" (the read), "joining" (videos, then photos), "photos"
+   (following each photo from its header), "documents" (each ZIP-based file).
+   Photos' and documents' pieces are looked for at piece_block (from piece_origin) when
+   it isn't 0: a photo is judged a block at a time, and a sector is too little to judge
+   by; a document's pieces are found faster at the drive's real blocks. */
 int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     const rebuild_range_t *ranges, unsigned int range_count, unsigned int block, uint64_t origin,
-    unsigned int photo_block, uint64_t photo_origin,
+    unsigned int piece_block, uint64_t piece_origin,
     const char *const *references, unsigned int formats, const rebuild_out_t *out,
-    rebuild_stats_t *stats, rebuild_jpeg_stats_t *jpeg_stats);
+    rebuild_results_t *results);
 
 /* CRC-32 as zlib computes it (crc32(0, ...) starts it), and the CRC of two pieces
    joined, from each one's CRC and the second one's length (zlib's crc32_combine). */

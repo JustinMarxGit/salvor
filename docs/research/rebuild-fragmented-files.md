@@ -176,6 +176,70 @@ About 1.3 s for an image of 112 photos with 96 of them in pieces.
   With no filesystem to give the block size, photos use PhotoRec's own guess (from where
   the files it found start, which can only be too big), up to 4 KiB.
 
+## ZIP-based documents (R3)
+
+Word, Excel and PowerPoint files, OpenDocument files, EPUB books, jars and APKs are ZIP
+archives: a local header before each entry's data, then a table of contents (the central
+directory) listing every entry's name, CRC-32, sizes and offset, then an end record
+saying where the table starts and how long it is. Every entry's data has a CRC-32, so a
+join that leaves it checking out is proven.
+
+- **The catalogue.** The same read of the space finds every local header, central
+  directory record, end record (with its ZIP64 locator) and data descriptor, wherever it
+  lies. A file whose entries, table and end record follow one another is whole, and left
+  to PhotoRec; its space is taken so no other file can use it.
+- **Following a file.** Each entry from the first is unpacked with zlib to its sizes and
+  CRC-32. Where it goes wrong, the break is at a block boundary at or before that point,
+  and only a piece something vouches for can follow it: the table of contents (it says
+  where the next entry starts and what it is), the sizes and CRC-32 in the entry's own
+  local header, or the entry's own data on both sides of the break.
+- **The table of contents.** One is the file's when its end record lies at its place in
+  a block, its first record is the file's first entry, and its next ones are the entries
+  already checked. It may be in one piece or two. With it, an entry that can't be put back
+  together is left out, the next one found by its local header, and the document saved
+  with a new table listing what it has. Without it, the file is followed to where it
+  breaks off, and gets a table made from the local headers.
+- **Trying nearby pieces.** When nothing found by a header carries an entry on, the
+  blocks around where it broke are tried, nearest first, up to 1,024 blocks each way and
+  two more breaks deep. Only where a wrong piece shows quickly. Deflate on random data or another
+  file's data runs a median of 2 to 30 KiB before zlib finds an error, and text never
+  fails, but office documents are mostly XML: a strict XML lexer on the unpacked text
+  (names, attributes, quotes, comments, nesting) turns a wrong piece down a median of 8
+  bytes in, 112 at most. Data Deflate can't make smaller
+  (photos, already packed files) goes in stored blocks of about 16 KiB, each with a
+  5-byte header whose length must match its complement: zlib's `inflateMark` says where
+  the next header falls, and a piece that doesn't have one there is passed over without
+  unpacking anything.
+
+Measured on documents made with Python's zipfile like their writers make them: Word files
+(XML parts and up to three photos), OpenDocument files (a stored `mimetype`, XML, stored
+photos), jars (5 to 40 entries, each with its sizes in a data descriptor after it) and
+plain ZIPs (text, random data and a large text file). 40 files per image, cut into pieces
+of 1 to 32 blocks of 4 KiB, in three layouts.
+
+**Results** (seeds 11 to 18; no file came back with a wrong entry):
+
+| Layout | Files in pieces | Rebuilt exactly | In part, every entry right | Not listed |
+|---|---|---|---|---|
+| Other data between pieces | 271 | 145 | 110 | 16 |
+| Packed, pieces touching other files' pieces | 271 | 151 | 103 | 17 |
+| Packed, 30% of pieces overwritten | 271 | 82 (nothing lost) | 147 | 42 |
+
+Half a second at most for an image of 40 files.
+
+**Limits.**
+- An entry whose data isn't XML and isn't in stored blocks (Deflate-packed photos in a
+  Word file, class files, random data Deflate managed to pack) can be joined only by what
+  a header vouches for: across one break into the next entry or the table, not across
+  two. With the table of contents, it's left out and the rest of the document kept.
+- Entries stored without packing have nothing to check but their CRC-32 at the end, so
+  they are joined the same way.
+- Encrypted entries and packing other than stored or Deflate aren't followed: such an
+  entry is left out with the table of contents, or ends the file without it.
+- A file in part is listed only with at least two entries; one that has only its first
+  is PhotoRec's.
+- Files over 4 GiB in part, or needing ZIP64 in their new table, aren't listed in part.
+
 ## Other formats: what proves a join
 
 | Formats | What proves a join | Joins shown as |
@@ -199,7 +263,7 @@ all of them:
 
 1. **R2** JPEG photos (PhotoRec's brute force tries a few pieces by trial; Salvor adds the
    catalogue, block alignment and the check that rows line up at each break): above.
-2. **R3** documents: ZIP-based Office and OpenDocument files, and PDF.
+2. **R3** documents: ZIP-based Office and OpenDocument files (above), and PDF.
 3. **R4** camera video: MP4, MOV, 3GP and AVI (index rebuild from a reference video already
    comes with M2b's Fix a video file).
 4. **R5** PNG, Ogg, FLAC and MP3.

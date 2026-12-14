@@ -72,4 +72,23 @@ int rebuild_matroska_with(rebuild_read_t read, void *source, uint64_t source_siz
     const char *const *references, int mkv, const rebuild_watch_t *watch,
     const rebuild_out_t *out, rebuild_stats_t *stats);
 
+/* The format plug-ins that watch the one read of the space (rebuild_files.c): each is
+   made, sees every chunk, then finishes (lists what it rebuilt) and is freed. */
+typedef struct jpeg_ctx jpeg_ctx_t;
+jpeg_ctx_t *jpeg_new(const reader_t *disk, const rebuild_range_t *ranges, unsigned int range_count,
+    unsigned int block, uint64_t origin);
+void jpeg_chunk(void *ctx, const unsigned char *p, size_t n, uint64_t offset, uint64_t range_end);
+int jpeg_finish(jpeg_ctx_t *jc, const rebuild_out_t *out, rebuild_jpeg_stats_t *stats);
+/* 1 when it ran out of memory while it watched */
+int jpeg_no_memory(const jpeg_ctx_t *jc);
+void jpeg_free(jpeg_ctx_t *jc);
+
+typedef struct zip_ctx zip_ctx_t;
+zip_ctx_t *zip_new(const reader_t *disk, const rebuild_range_t *ranges, unsigned int range_count,
+    unsigned int block, uint64_t origin);
+void zip_chunk(void *ctx, const unsigned char *p, size_t n, uint64_t offset, uint64_t range_end);
+int zip_finish(zip_ctx_t *zc, const rebuild_out_t *out, rebuild_zip_stats_t *stats);
+int zip_no_memory(const zip_ctx_t *zc);
+void zip_free(zip_ctx_t *zc);
+
 #endif

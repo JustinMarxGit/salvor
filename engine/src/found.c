@@ -468,23 +468,27 @@ static unsigned int read_around(disk_t *disk, char *buffer, const unsigned int c
   return missing;
 }
 
-/* A rebuilt file's new header (deep_scan's rebuild: "head" in its line, a file in the
-   search folder's rebuilt/), written before its runs. Its length, or -1. */
-static int64_t write_head(const int fd, const char *catalogue, const char *head, char *buffer)
+/* Bytes of a rebuilt file that aren't on the disk (deep_scan's rebuild, a file in the
+   search folder's rebuilt/): "head" in its line, a video's new header, written before its
+   runs; "tail", a document's new table of contents, written after them. Its length, or
+   -1. */
+static int64_t write_extra(const int fd, const char *catalogue, const char *kind, const char *extra, char *buffer)
 {
   char path[4400];
   char expected[64];
+  char format[32];
   int64_t total = 0;
   unsigned int id;
   FILE *f;
   size_t n;
   /* Only the name the scan gives it, so a list can't point anywhere else. */
-  if(sscanf(head, "rebuilt/%u.head", &id) != 1)
+  snprintf(format, sizeof(format), "rebuilt/%%u.%s", kind);
+  if(sscanf(extra, format, &id) != 1)
     return -1;
-  snprintf(expected, sizeof(expected), "rebuilt/%u.head", id);
-  if(strcmp(head, expected) != 0)
+  snprintf(expected, sizeof(expected), "rebuilt/%u.%s", id, kind);
+  if(strcmp(extra, expected) != 0)
     return -1;
-  beside(catalogue, head, path, sizeof(path));
+  beside(catalogue, extra, path, sizeof(path));
   f = platform_open_to_read(path);
   if(f == NULL)
     return -1;
@@ -511,8 +515,10 @@ static int save_one(disk_t *disk, const char *catalogue, const char *destination
   const cJSON *runs = cJSON_GetObjectItemCaseSensitive(entry, "runs");
   const cJSON *when = cJSON_GetObjectItemCaseSensitive(entry, "time");
   const cJSON *head = cJSON_GetObjectItemCaseSensitive(entry, "head");
+  const cJSON *tail = cJSON_GetObjectItemCaseSensitive(entry, "tail");
   const cJSON *run;
   uint64_t left = (uint64_t)cJSON_GetObjectItemCaseSensitive(entry, "size")->valuedouble;
+  uint64_t tail_size = 0;
   unsigned int bad = 0;
   int fd;
   *damaged = 0;
@@ -532,7 +538,7 @@ static int save_one(disk_t *disk, const char *catalogue, const char *destination
   {
     int64_t written;
     errno = 0;
-    written = write_head(fd, catalogue, head->valuestring, buffer);
+    written = write_extra(fd, catalogue, "head", head->valuestring, buffer);
     if(written < 0 || (uint64_t)written > left)
     {
       const int e = errno;
@@ -548,6 +554,32 @@ static int save_one(disk_t *disk, const char *catalogue, const char *destination
     }
     left -= (uint64_t)written;
     pr->done += (uint64_t)written;
+  }
+  /* the tail's length comes off what the runs give */
+  if(cJSON_IsString(tail))
+  {
+    char path_tail[4400];
+    FILE *f;
+    beside(catalogue, tail->valuestring, path_tail, sizeof(path_tail));
+    f = platform_open_to_read(path_tail);
+    if(f != NULL)
+    {
+      if(fseek(f, 0, SEEK_END) == 0)
+      {
+        const long n = ftell(f);
+        if(n > 0 && (uint64_t)n <= left)
+          tail_size = (uint64_t)n;
+      }
+      fclose(f);
+    }
+    if(tail_size == 0)
+    {
+      close(fd);
+      platform_remove_file(path);
+      *why = "The new table of contents made for this document is missing from the search folder.";
+      return FAILED;
+    }
+    left -= tail_size;
   }
   cJSON_ArrayForEach(run, runs)
   {
@@ -599,6 +631,26 @@ static int save_one(disk_t *disk, const char *catalogue, const char *destination
       pr->done += count;
       send_progress(pr, 0);
     }
+  }
+  if(tail_size > 0)
+  {
+    int64_t written;
+    errno = 0;
+    written = write_extra(fd, catalogue, "tail", tail->valuestring, buffer);
+    if(written != (int64_t)tail_size)
+    {
+      const int e = errno;
+      close(fd);
+      platform_remove_file(path);
+      if(e == ENOSPC)
+      {
+        *why = strerror(e);
+        return NO_SPACE;
+      }
+      *why = "The new table of contents made for this document is missing from the search folder.";
+      return FAILED;
+    }
+    pr->done += tail_size;
   }
   if(left > 0)
   {

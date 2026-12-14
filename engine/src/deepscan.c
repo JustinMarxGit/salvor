@@ -1286,6 +1286,7 @@ typedef struct
   const char *phase;
   int mkv_format;
   int jpg_format;
+  int zip_format;
   listed_t *listed;          /* by start */
   size_t listed_count;
   unsigned int replaced;     /* PhotoRec's files a rebuilt one took the place of */
@@ -1421,11 +1422,50 @@ static void rebuild_progress(void *ctx, const char *phase, uint64_t done, uint64
   proto_send(&worker, msg);
 }
 
+/* Bytes a rebuilt file needs that aren't on the disk (a video's new header, a document's
+   new table of contents), kept as rebuilt/<id>.<kind> in the search folder; name gets
+   its path, or "" when there are none. 0 when they couldn't be written. */
+static int keep_extra(const unsigned int id, const char *kind, const unsigned char *bytes, const size_t size,
+    char *name, const size_t name_size)
+{
+  FILE *f;
+  name[0] = '\0';
+  if(size == 0)
+    return 1;
+  snprintf(name, name_size, "rebuilt/%u.%s", id, kind);
+  f = fopen(name, "wb");
+  if(f == NULL || fwrite(bytes, 1, size, f) != size)
+  {
+    log_warning("Rebuild: couldn't write %s: %s\n", name, strerror(errno));
+    if(f != NULL)
+    {
+      fclose(f);
+      remove(name);
+    }
+    name[0] = '\0';
+    return 0;
+  }
+  if(fclose(f) != 0)
+  {
+    remove(name);
+    name[0] = '\0';
+    return 0;
+  }
+  return 1;
+}
+
+/* Whether PhotoRec listed a file that starts at offset. */
+static int rebuild_listed(void *ctx, uint64_t offset)
+{
+  return listed_at((const rebuild_ctx_t *)ctx, offset) != NULL;
+}
+
 static void rebuild_file(void *ctx, const rebuild_file_t *file)
 {
   rebuild_ctx_t *rc = (rebuild_ctx_t *)ctx;
   const unsigned int id = found_count + 1;
   const int photo = strcmp(file->ext, "jpg") == 0;
+  const int document = file->parts > 0;
   const listed_t *listed = listed_at(rc, file->first_offset);
   time_t when = file->time;
   cJSON *entry;
@@ -1433,6 +1473,7 @@ static void rebuild_file(void *ctx, const rebuild_file_t *file)
   cJSON *info;
   cJSON *count;
   char head[64];
+  char tail[64];
   char name[64];
   char *text;
   unsigned int i;
@@ -1442,27 +1483,12 @@ static void rebuild_file(void *ctx, const rebuild_file_t *file)
     rc->left_out++;
     return;
   }
-  head[0] = '\0';
-  if(file->head_size > 0)
+  if(!keep_extra(id, "head", file->head, file->head_size, head, sizeof(head))
+      || !keep_extra(id, "tail", file->tail, file->tail_size, tail, sizeof(tail)))
   {
-    FILE *f;
-    snprintf(head, sizeof(head), "rebuilt/%u.head", id);
-    f = fopen(head, "wb");
-    if(f == NULL || fwrite(file->head, 1, file->head_size, f) != file->head_size)
-    {
-      log_warning("Rebuild: couldn't write %s: %s\n", head, strerror(errno));
-      if(f != NULL)
-      {
-        fclose(f);
-        remove(head);
-      }
-      return;
-    }
-    if(fclose(f) != 0)
-    {
+    if(head[0] != '\0')
       remove(head);
-      return;
-    }
+    return;
   }
   if(photo && when == 0)
     when = photo_time(rc->disk, file->first_offset);
@@ -1473,12 +1499,14 @@ static void rebuild_file(void *ctx, const rebuild_file_t *file)
   cJSON_AddNumberToObject(entry, "id", id);
   cJSON_AddStringToObject(entry, "name", name);
   cJSON_AddStringToObject(entry, "ext", file->ext);
-  cJSON_AddNumberToObject(entry, "format", photo ? rc->jpg_format : rc->mkv_format);
+  cJSON_AddNumberToObject(entry, "format", photo ? rc->jpg_format : document ? rc->zip_format : rc->mkv_format);
   cJSON_AddNumberToObject(entry, "size", (double)file->size);
   if(when > 0)
     cJSON_AddNumberToObject(entry, "time", (double)when);
   if(head[0] != '\0')
     cJSON_AddStringToObject(entry, "head", head);
+  if(tail[0] != '\0')
+    cJSON_AddStringToObject(entry, "tail", tail);
   if(listed != NULL)
     cJSON_AddNumberToObject(entry, "replaces", listed->id);
   runs = cJSON_AddArrayToObject(entry, "runs");
@@ -1496,6 +1524,12 @@ static void rebuild_file(void *ctx, const rebuild_file_t *file)
   cJSON_AddNumberToObject(info, "likely", file->likely);
   if(photo)
     cJSON_AddNumberToObject(info, "picture", file->picture);
+  else if(document)
+  {
+    cJSON_AddNumberToObject(info, "entries", file->parts);
+    if(file->parts_total > 0)
+      cJSON_AddNumberToObject(info, "entries_total", file->parts_total);
+  }
   else
   {
     cJSON_AddNumberToObject(info, "start", file->start);
@@ -1553,8 +1587,10 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
   const struct td_list_head *walker;
   rebuild_range_t *ranges;
   const char **references = NULL;
-  rebuild_stats_t stats;
-  rebuild_jpeg_stats_t photos;
+  rebuild_results_t results;
+  const rebuild_stats_t *stats = &results.videos;
+  const rebuild_jpeg_stats_t *photos = &results.photos;
+  const rebuild_zip_stats_t *docs = &results.documents;
   rebuild_ctx_t rc;
   rebuild_out_t out;
   unsigned int formats = 0;
@@ -1630,13 +1666,15 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
   rc.start = time(NULL);
   rc.mkv_format = format_named("mkv");
   rc.jpg_format = format_named("jpg");
+  rc.zip_format = format_named("zip");
   /* The formats the scan looked for that can be rebuilt. */
   if(rc.mkv_format >= 0 && array_file_enable[rc.mkv_format].enable)
     formats |= REBUILD_MATROSKA;
   if(rc.jpg_format >= 0 && array_file_enable[rc.jpg_format].enable)
     formats |= REBUILD_JPEG;
-  memset(&stats, 0, sizeof(stats));
-  memset(&photos, 0, sizeof(photos));
+  if(rc.zip_format >= 0 && array_file_enable[rc.zip_format].enable)
+    formats |= REBUILD_ZIP;
+  memset(&results, 0, sizeof(results));
   failed = 0;
   if(formats != 0)
   {
@@ -1644,64 +1682,84 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
     out.file = rebuild_file;
     out.progress = rebuild_progress;
     out.stop = rebuild_stop;
+    out.listed = rebuild_listed;
     out.ctx = &rc;
     make_folder("rebuilt");
-    log_info("Rebuild:%s%s in %u ranges, %u-byte blocks from %llu\n", (formats & REBUILD_MATROSKA) ? " Matroska videos" : "",
-        (formats & REBUILD_JPEG) ? " JPEG photos" : "", count, block, (long long unsigned)origin);
+    log_info("Rebuild:%s%s%s in %u ranges, %u-byte blocks from %llu\n", (formats & REBUILD_MATROSKA) ? " Matroska videos" : "",
+        (formats & REBUILD_JPEG) ? " JPEG photos" : "", (formats & REBUILD_ZIP) ? " ZIP-based documents" : "", count,
+        block, (long long unsigned)origin);
     {
       /* PhotoRec's files start at its blocks: where they are, from the first */
       const uint64_t photo_origin = photo_block > 0 && rc.listed_count > 0 ? rc.listed[0].start % photo_block : origin;
-      if(photo_block > 0 && (formats & REBUILD_JPEG))
-        log_info("Rebuild: photos at %u-byte blocks from %llu, as PhotoRec found its files\n", photo_block,
-            (long long unsigned)photo_origin);
+      if(photo_block > 0 && (formats & (REBUILD_JPEG | REBUILD_ZIP)))
+        log_info("Rebuild: photos and documents at %u-byte blocks from %llu, as PhotoRec found its files\n",
+            photo_block, (long long unsigned)photo_origin);
       failed = rebuild_files(disk_read, disk, disk->disk_size, ranges, count, block, origin, photo_block, photo_origin,
-          references, formats, &out, &stats, &photos) < 0;
+          references, formats, &out, &results) < 0;
     }
   }
   if(formats & REBUILD_MATROSKA)
     log_info("Rebuild: %llu whole Clusters, %llu cut, %u headers, %u runs; joins %u proven, %u likely, "
         "%u runs end with nothing proven to follow; %u files, %u pieces on their own, %u short pieces left out, "
         "%u without a header to use, %u copies of reference files%s%s\n",
-        (long long unsigned)stats.clusters, (long long unsigned)stats.cut, stats.headers, stats.runs, stats.proven,
-        stats.likely, stats.unjoined, stats.files, stats.pieces, stats.short_pieces, stats.headerless, stats.copies,
-        stats.stopped ? ", stopped" : "", failed ? ", out of memory" : "");
+        (long long unsigned)stats->clusters, (long long unsigned)stats->cut, stats->headers, stats->runs, stats->proven,
+        stats->likely, stats->unjoined, stats->files, stats->pieces, stats->short_pieces, stats->headerless, stats->copies,
+        stats->stopped ? ", stopped" : "", failed ? ", out of memory" : "");
   if(formats & REBUILD_JPEG)
     log_info("Rebuild: %u photo headers, %u whole, %u broken off, %u not baseline; %u rebuilt to the end, %u in part "
         "(%u joins), %u joined to nothing and listed by PhotoRec already; %u pieces of coded data%s%s\n",
-        photos.headers, photos.whole, photos.broken, photos.unsupported, photos.files, photos.partial, photos.joins,
-        rc.left_out, photos.orphans, photos.stopped ? ", stopped" : "", photos.out_of_memory ? ", out of memory" : "");
+        photos->headers, photos->whole, photos->broken, photos->unsupported, photos->files, photos->partial, photos->joins,
+        rc.left_out, photos->orphans, photos->stopped ? ", stopped" : "", photos->out_of_memory ? ", out of memory" : "");
+  if(formats & REBUILD_ZIP)
+    log_info("Rebuild: %u ZIP-based files, %u whole (%u of them not listed by PhotoRec, listed here), %u in pieces or "
+        "cut short, %u that can't be checked; %u rebuilt to the end, %u in part (%u joins)%s%s\n", docs->starts,
+        docs->whole, docs->missed, docs->broken, docs->unsupported, docs->files, docs->partial, docs->joins,
+        docs->stopped ? ", stopped" : "", docs->out_of_memory ? ", out of memory" : "");
   free(ranges);
   free(references);
   free(rc.listed);
   free_list_search_space(&free_space);
   free_list_search_space(&whole);
-  *stopped = stats.stopped || photos.stopped;
+  *stopped = stats->stopped || photos->stopped || docs->stopped;
   result = cJSON_CreateObject();
   if(formats & REBUILD_MATROSKA)
   {
     cJSON *videos = cJSON_AddObjectToObject(result, "videos");
-    cJSON_AddNumberToObject(videos, "files", stats.files);
-    cJSON_AddNumberToObject(videos, "pieces", stats.pieces);
-    cJSON_AddNumberToObject(videos, "proven", stats.proven);
-    cJSON_AddNumberToObject(videos, "likely", stats.likely);
-    cJSON_AddNumberToObject(videos, "unjoined", stats.unjoined);
-    cJSON_AddNumberToObject(videos, "headerless", stats.headerless);
-    cJSON_AddNumberToObject(videos, "copies", stats.copies);
-    cJSON_AddNumberToObject(videos, "clusters", (double)stats.clusters);
-    cJSON_AddNumberToObject(videos, "headers", stats.headers);
+    cJSON_AddNumberToObject(videos, "files", stats->files);
+    cJSON_AddNumberToObject(videos, "pieces", stats->pieces);
+    cJSON_AddNumberToObject(videos, "proven", stats->proven);
+    cJSON_AddNumberToObject(videos, "likely", stats->likely);
+    cJSON_AddNumberToObject(videos, "unjoined", stats->unjoined);
+    cJSON_AddNumberToObject(videos, "headerless", stats->headerless);
+    cJSON_AddNumberToObject(videos, "copies", stats->copies);
+    cJSON_AddNumberToObject(videos, "clusters", (double)stats->clusters);
+    cJSON_AddNumberToObject(videos, "headers", stats->headers);
     if(failed)
       cJSON_AddBoolToObject(videos, "out_of_memory", 1);
   }
   if(formats & REBUILD_JPEG)
   {
     cJSON *list = cJSON_AddObjectToObject(result, "photos");
-    cJSON_AddNumberToObject(list, "headers", photos.headers);
-    cJSON_AddNumberToObject(list, "broken", photos.broken);
-    cJSON_AddNumberToObject(list, "files", photos.files);
-    cJSON_AddNumberToObject(list, "partial", photos.partial - rc.left_out);
-    cJSON_AddNumberToObject(list, "joins", photos.joins);
-    cJSON_AddNumberToObject(list, "unsupported", photos.unsupported);
-    if(photos.out_of_memory)
+    cJSON_AddNumberToObject(list, "headers", photos->headers);
+    cJSON_AddNumberToObject(list, "broken", photos->broken);
+    cJSON_AddNumberToObject(list, "files", photos->files);
+    cJSON_AddNumberToObject(list, "partial", photos->partial - rc.left_out);
+    cJSON_AddNumberToObject(list, "joins", photos->joins);
+    cJSON_AddNumberToObject(list, "unsupported", photos->unsupported);
+    if(photos->out_of_memory)
+      cJSON_AddBoolToObject(list, "out_of_memory", 1);
+  }
+  if(formats & REBUILD_ZIP)
+  {
+    cJSON *list = cJSON_AddObjectToObject(result, "documents");
+    cJSON_AddNumberToObject(list, "found", docs->starts);
+    cJSON_AddNumberToObject(list, "broken", docs->broken);
+    cJSON_AddNumberToObject(list, "files", docs->files);
+    cJSON_AddNumberToObject(list, "partial", docs->partial);
+    cJSON_AddNumberToObject(list, "joins", docs->joins);
+    cJSON_AddNumberToObject(list, "unsupported", docs->unsupported);
+    cJSON_AddNumberToObject(list, "missed", docs->missed);
+    if(docs->out_of_memory)
       cJSON_AddBoolToObject(list, "out_of_memory", 1);
   }
   return result;

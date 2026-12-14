@@ -13,6 +13,7 @@ comes back must be the original's Clusters byte for byte, under its own header m
 for them. The test with a FAT filesystem needs mkfs.vfat, and the decoding checks need
 ffmpeg; each is skipped without it.
 """
+import io
 import json
 import os
 import random
@@ -23,6 +24,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 import zlib
 
 ENGINE = None
@@ -451,22 +453,18 @@ def with_exif_date(data, when):
     return data[:2] + b"\xff\xe1" + struct.pack(">H", len(app1) + 2) + app1 + data[2:]
 
 
-class PhotoTests(unittest.TestCase):
-    """JPEG photos in pieces (rebuild_jpeg.c): each piece follows where the rows of the
-    picture meet the rows above them as smoothly as its own rows do, and clearly better
-    than any other piece. The photos are KDE's avatar photos (CC0), at quality 85; the
-    parrot has a restart marker after every MCU."""
+class SearchCase(unittest.TestCase):
+    """A search of an image laid out with files in pieces, listed, then saved."""
 
     @classmethod
     def setUpClass(cls):
-        cls.dir = tempfile.mkdtemp(prefix="salvor-photos-")
+        cls.dir = tempfile.mkdtemp(prefix="salvor-pieces-")
         engine = Engine()
         try:
             formats = engine.call("list_formats")["result"]["formats"]
         finally:
             engine.close()
         cls.index = {f["extension"]: f["index"] for f in formats}
-        cls.photos = {name: photo(name) for name in ("cat.jpg", "dog.jpg", "owl.jpg", "parrot.jpg")}
 
     @classmethod
     def tearDownClass(cls):
@@ -483,24 +481,24 @@ class PhotoTests(unittest.TestCase):
     def tearDown(self):
         self.engine.close()
 
-    def lay_out(self, photos, seed, gap=True, lost=()):
-        """Each photo cut into pieces of 1 to 3 blocks, the pieces of all of them shuffled
-        over an image of other data; with gap, other data between every two pieces. The
-        pieces numbered in lost (photo, piece) aren't written. Returns, for each photo,
-        where its pieces are and how long: [(offset, length), ...]."""
+    def lay_out(self, files, seed, gap=True, lost=(), blocks=(1, 2, 3)):
+        """Each file cut into pieces of a number of blocks from blocks, the pieces of all
+        of them shuffled over an image of other data; with gap, other data between every
+        two pieces. The pieces numbered in lost (file, piece) aren't written. Returns, for
+        each file, where its pieces are and how long: [(offset, length), ...]."""
         rnd = random.Random(seed)
         pieces = []
-        for p, data in enumerate(photos):
+        for p, data in enumerate(files):
             at = 0
             k = 0
             while at < len(data):
-                n = rnd.randint(1, 3) * BLOCK
+                n = rnd.choice(blocks) * BLOCK
                 pieces.append((p, k, data[at:at + n]))
                 at += n
                 k += 1
         rnd.shuffle(pieces)
         blank_image(self.image, 16 * MIB)
-        where = [dict() for _ in photos]
+        where = [dict() for _ in files]
         at = MIB
         with open(self.image, "r+b") as f:
             f.seek(0)
@@ -542,6 +540,18 @@ class PhotoTests(unittest.TestCase):
             with open(os.path.join(target, item["name"]), "rb") as f:
                 saved[item["id"]] = f.read()
         return saved
+
+
+class PhotoTests(SearchCase):
+    """JPEG photos in pieces (rebuild_jpeg.c): each piece follows where the rows of the
+    picture meet the rows above them as smoothly as its own rows do, and clearly better
+    than any other piece. The photos are KDE's avatar photos (CC0), at quality 85; the
+    parrot has a restart marker after every MCU."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.photos = {name: photo(name) for name in ("cat.jpg", "dog.jpg", "owl.jpg", "parrot.jpg")}
 
     def test_photos_in_pieces_are_joined_back(self):
         names = sorted(self.photos)
@@ -644,6 +654,236 @@ class PhotoTests(unittest.TestCase):
         self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
         self.assertIn("videos", finished["rebuilt"])
         self.assertNotIn("photos", finished["rebuilt"])
+
+
+# ---- ZIP-based documents, as office suites and Java's jar write them --------------------------
+
+class Unseekable(io.RawIOBase):
+    """Somewhere zipfile can't go back in: each entry's CRC-32 and sizes come after its
+    data, in a data descriptor, as a jar or a zip written to a pipe has them."""
+
+    def __init__(self):
+        self.data = bytearray()
+
+    def writable(self):
+        return True
+
+    def write(self, b):
+        self.data += b
+        return len(b)
+
+
+def words(rnd):
+    return ["".join(rnd.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(rnd.randint(2, 9))) for _ in range(400)]
+
+
+def xml_part(rnd, size, vocabulary):
+    """An XML part as a word processor writes one: a declaration, then paragraphs."""
+    parts = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+             '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>']
+    length = len(parts[0])
+    while length < size:
+        text = " ".join(rnd.choice(vocabulary) for _ in range(rnd.randint(4, 40)))
+        p = (f'<w:p w:rsidR="{rnd.randrange(1 << 32):08X}"><w:pPr><w:jc w:val="both"/></w:pPr>'
+             f'<w:r><w:t xml:space="preserve">{text}</w:t></w:r></w:p>')
+        parts.append(p)
+        length += len(p)
+    parts.append("</w:body></w:document>")
+    return "".join(parts).encode()
+
+
+def document(kind, seed, size=150000, pictures=()):
+    """A docx, odt or jar made with zipfile: the bytes and its entries' names."""
+    rnd = random.Random(seed)
+    vocabulary = words(rnd)
+    sink = Unseekable() if kind == "jar" else io.BytesIO()
+    with zipfile.ZipFile(sink, "w", zipfile.ZIP_DEFLATED) as z:
+        def add(name, data, stored=False):
+            info = zipfile.ZipInfo(name, date_time=(2024, 3, 1 + seed % 28, 10, 20, 30))
+            info.compress_type = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
+        if kind == "docx":
+            add("[Content_Types].xml", xml_part(rnd, 1200, vocabulary))
+            add("_rels/.rels", xml_part(rnd, 500, vocabulary))
+            add("word/document.xml", xml_part(rnd, size, vocabulary))
+            for k, picture in enumerate(pictures):
+                add(f"word/media/image{k + 1}.jpeg", picture)
+            add("word/styles.xml", xml_part(rnd, size // 6, vocabulary))
+            add("docProps/core.xml", xml_part(rnd, 800, vocabulary))
+        elif kind == "odt":
+            add("mimetype", b"application/vnd.oasis.opendocument.text", stored=True)
+            add("content.xml", xml_part(rnd, size, vocabulary))
+            for k, picture in enumerate(pictures):
+                add(f"Pictures/{k}.jpg", picture, stored=True)
+            add("styles.xml", xml_part(rnd, size // 6, vocabulary))
+            add("META-INF/manifest.xml", xml_part(rnd, 1000, vocabulary))
+        else:
+            add("META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\r\nCreated-By: 17 (Salvor tests)\r\n\r\n")
+            for k in range(30):
+                add(f"org/example/C{k}.xml", xml_part(rnd, rnd.randint(2000, 12000), vocabulary))
+    data = bytes(sink.data) if kind == "jar" else sink.getvalue()
+    return data
+
+
+def runs(pieces):
+    """Pieces as runs on the disk: two that lie one after the other are one."""
+    out = []
+    for at, length in pieces:
+        if out and out[-1][0] + out[-1][1] == at:
+            out[-1][1] += length
+        else:
+            out.append([at, length])
+    return out
+
+
+def entries_of(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return {i.filename: z.read(i) for i in z.infolist()}
+
+
+class DocumentTests(SearchCase):
+    """ZIP-based documents in pieces (rebuild_zip.c): each entry's data unpacked to its
+    CRC-32, the table of contents at the end saying what each entry is and where it
+    starts, and a wrong piece of XML turned down within bytes."""
+
+    def scan(self, formats=("zip",), **options):
+        return super().scan(formats=formats, **options)
+
+    def test_documents_in_pieces_are_joined_back(self):
+        files = [("docx", document("docx", 1)), ("odt", document("odt", 2)), ("jar", document("jar", 3)),
+                 ("docx", document("docx", 4, size=60000))]
+        for gap in (True, False):
+            with self.subTest(gap=gap):
+                self.new_search()
+                where = self.lay_out([data for _, data in files], seed=5, gap=gap, blocks=(2, 3, 4, 6))
+                finished = self.scan()
+                rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+                self.assertEqual(len(rebuilt), len(files), rebuilt)
+                saved = self.save(list(rebuilt.values()))
+                for (ext, data), pieces in zip(files, where):
+                    entry = rebuilt[pieces[0][0]]
+                    self.assertEqual(entry["runs"], runs(pieces), ext)
+                    self.assertEqual(saved[entry["id"]], data, ext)
+                    self.assertEqual(entry["ext"], ext)
+                    self.assertEqual(entry["name"], f"r{pieces[0][0] // 512}.{ext}")
+                    self.assertNotIn("tail", entry)
+                    self.assertEqual(entry["rebuilt"]["pieces"], len(runs(pieces)))
+                    self.assertEqual(entry["rebuilt"]["entries"], len(entries_of(data)))
+                    self.assertEqual(entry["rebuilt"]["entries_total"], len(entries_of(data)))
+                    # its entries' date, as PhotoRec dates a ZIP file
+                    with zipfile.ZipFile(io.BytesIO(data)) as z:
+                        newest = max(i.date_time for i in z.infolist())
+                    self.assertEqual(entry["time"], int(time.mktime(newest + (0, 0, -1))), ext)
+                documents = finished["rebuilt"]["documents"]
+                self.assertEqual(documents["files"], len(files))
+                self.assertEqual(documents["partial"], 0)
+                self.assertEqual(documents["joins"], sum(len(runs(p)) - 1 for p in where))
+                self.assertNotIn("photos", finished["rebuilt"])
+
+    def test_a_picture_that_cant_be_put_back_is_left_out(self):
+        # The picture's middle is overwritten: the document comes back without it, with
+        # a new table of contents, and opens with everything else.
+        data = document("docx", 6, size=80000, pictures=[photo("owl.jpg")])
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            picture = z.getinfo("word/media/image1.jpeg")
+            first = picture.header_offset
+            last = z.getinfo("word/styles.xml").header_offset
+        blocks = (2, 3, 4)
+        rnd = random.Random(7)
+        ends = []
+        at = 0
+        while at < len(data):
+            at += rnd.choice(blocks) * BLOCK
+            ends.append(at)
+        # a piece wholly inside the picture's data
+        lost = [k for k in range(1, len(ends)) if ends[k - 1] > first + 100 and ends[k] < last]
+        self.assertTrue(lost)
+        where = self.lay_out([data], seed=7, blocks=blocks, lost={(0, lost[0])})
+        finished = self.scan()
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual(len(rebuilt), 1, rebuilt)
+        info = rebuilt[0]["rebuilt"]
+        original = entries_of(data)
+        self.assertEqual(info["entries"], len(original) - 1)
+        self.assertEqual(info["entries_total"], len(original))
+        self.assertIn("tail", rebuilt[0])
+        back = self.save(rebuilt)[rebuilt[0]["id"]]
+        with zipfile.ZipFile(io.BytesIO(back)) as z:
+            self.assertIsNone(z.testzip())
+            got = {i.filename: z.read(i) for i in z.infolist()}
+        del original["word/media/image1.jpeg"]
+        self.assertEqual(got, original)
+        self.assertEqual(rebuilt[0]["ext"], "docx")
+        self.assertEqual(rebuilt[0]["runs"][0][0], where[0][0][0])
+        self.assertEqual(finished["rebuilt"]["documents"]["partial"], 1)
+
+    def test_without_its_table_of_contents_the_entries_up_to_the_break(self):
+        # The jar's last pieces are gone, its table of contents with them: what comes
+        # back is the entries up to there, with a table of contents made for them.
+        data = document("jar", 8)
+        where = self.lay_out([data], seed=9, blocks=(2, 3))
+        lost = {(0, k) for k in range(len(where[0]) - 2, len(where[0]))}
+        self.new_search()
+        where = self.lay_out([data], seed=9, blocks=(2, 3), lost=lost)
+        self.scan()
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual(len(rebuilt), 1, rebuilt)
+        info = rebuilt[0]["rebuilt"]
+        self.assertNotIn("entries_total", info)
+        back = self.save(rebuilt)[rebuilt[0]["id"]]
+        original = list(entries_of(data).items())
+        with zipfile.ZipFile(io.BytesIO(back)) as z:
+            self.assertIsNone(z.testzip())
+            got = [(i.filename, z.read(i)) for i in z.infolist()]
+        self.assertGreaterEqual(len(got), 2)
+        self.assertEqual(info["entries"], len(got))
+        self.assertEqual(got, original[:len(got)])
+        self.assertEqual(rebuilt[0]["ext"], "jar")
+
+    def test_a_whole_document_photorec_missed_is_listed(self):
+        # PhotoRec takes a ZIP header it meets while it follows a ZIP file for part of
+        # that file: the broken document swallows the whole one after it, and both are
+        # turned down. The whole one is listed all the same, each entry checked.
+        broken = document("docx", 13)
+        whole = document("odt", 14)
+        where = self.lay_out([broken], seed=15, blocks=(2, 3))
+        at = (max(p[0] + p[1] for p in where[0]) // BLOCK + 2) * BLOCK
+        with open(self.image, "r+b") as f:
+            f.seek(at)
+            f.write(whole)
+        finished = self.scan()
+        entries = {e["runs"][0][0]: e for e in self.listed()}
+        self.assertIn(at, entries, entries)
+        entry = entries[at]
+        self.assertEqual(entry["runs"], [[at, len(whole)]])
+        self.assertEqual(entry["ext"], "odt")
+        self.assertEqual(entry["rebuilt"]["pieces"], 1)
+        self.assertEqual(entry["rebuilt"]["entries"], len(entries_of(whole)))
+        self.assertEqual(entry["rebuilt"]["entries_total"], len(entries_of(whole)))
+        self.assertNotIn("tail", entry)
+        self.assertEqual(self.save([entry])[entry["id"]], whole)
+        self.assertEqual(finished["rebuilt"]["documents"]["missed"], 1)
+        self.assertEqual(entries[where[0][0][0]]["ext"], "docx")
+
+    def test_a_document_in_one_piece_is_photorecs(self):
+        data = document("odt", 10)
+        blank_image(self.image, 4 * MIB)
+        with open(self.image, "r+b") as f:
+            f.write(random.Random(2).randbytes(4 * MIB))
+            f.seek(MIB)
+            f.write(data)
+        finished = self.scan()
+        entries = self.listed()
+        self.assertEqual([e for e in entries if "rebuilt" in e], [])
+        self.assertEqual(finished["rebuilt"]["documents"]["files"], 0)
+        self.assertEqual(finished["rebuilt"]["documents"]["missed"], 0)
+        self.assertEqual(self.save(entries)[entries[0]["id"]], data)
+
+    def test_only_the_formats_searched_are_rebuilt(self):
+        self.lay_out([document("docx", 11)], seed=12)
+        finished = self.scan(formats=("jpg",))
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        self.assertNotIn("documents", finished["rebuilt"])
 
 
 @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")

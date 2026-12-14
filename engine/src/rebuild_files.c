@@ -1,0 +1,82 @@
+/*
+ * salvor-engine — Rebuild fragmented files: one read of the space for every format.
+ *
+ * Matroska's catalogue reads the space (rebuild.c); the other formats watch that read
+ * and catalogue what they need from the same chunks, then each joins its own files.
+ *
+ * Copyright (C) 2026 Justin Marx
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#define _FILE_OFFSET_BITS 64
+#include <stdint.h>
+#include <string.h>
+#include "rebuild_int.h"
+
+typedef struct
+{
+  jpeg_ctx_t *jpeg;
+  zip_ctx_t *zip;
+} watchers_t;
+
+static void watch_chunk(void *ctx, const unsigned char *p, const size_t n, const uint64_t offset, const uint64_t range_end)
+{
+  watchers_t *w = (watchers_t *)ctx;
+  if(w->jpeg != NULL)
+    jpeg_chunk(w->jpeg, p, n, offset, range_end);
+  if(w->zip != NULL)
+    zip_chunk(w->zip, p, n, offset, range_end);
+}
+
+int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
+    const rebuild_range_t *ranges, unsigned int range_count, unsigned int block, uint64_t origin,
+    const unsigned int piece_block, const uint64_t piece_origin,
+    const char *const *references, const unsigned int formats, const rebuild_out_t *out,
+    rebuild_results_t *results)
+{
+  const reader_t disk = { read, source, source_size };
+  const unsigned int pblock = piece_block > 0 ? piece_block : (block > 0 ? block : 512);
+  const uint64_t porigin = piece_block > 0 ? piece_origin : origin;
+  watchers_t w = { NULL, NULL };
+  rebuild_watch_t watch;
+  int result;
+  memset(results, 0, sizeof(*results));
+  if(block == 0)
+    block = 512;
+  if(formats & REBUILD_JPEG)
+  {
+    w.jpeg = jpeg_new(&disk, ranges, range_count, pblock, porigin);
+    if(w.jpeg == NULL)
+      results->photos.out_of_memory = 1;
+  }
+  if(formats & REBUILD_ZIP)
+  {
+    w.zip = zip_new(&disk, ranges, range_count, pblock, porigin);
+    if(w.zip == NULL)
+      results->documents.out_of_memory = 1;
+  }
+  watch.chunk = watch_chunk;
+  watch.ctx = &w;
+  result = rebuild_matroska_with(read, source, source_size, ranges, range_count, block, origin, references,
+      (formats & REBUILD_MATROSKA) != 0, w.jpeg != NULL || w.zip != NULL ? &watch : NULL, out, &results->videos);
+  if(w.jpeg != NULL)
+  {
+    if(jpeg_no_memory(w.jpeg))
+      results->photos.out_of_memory = 1;
+    else if(results->videos.stopped)
+      results->photos.stopped = 1;
+    else if(jpeg_finish(w.jpeg, out, &results->photos) < 0)
+      results->photos.out_of_memory = 1;
+    jpeg_free(w.jpeg);
+  }
+  if(w.zip != NULL)
+  {
+    if(zip_no_memory(w.zip))
+      results->documents.out_of_memory = 1;
+    else if(results->videos.stopped || results->photos.stopped)
+      results->documents.stopped = 1;
+    else if(zip_finish(w.zip, out, &results->documents) < 0)
+      results->documents.out_of_memory = 1;
+    zip_free(w.zip);
+  }
+  return result;
+}

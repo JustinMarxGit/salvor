@@ -756,7 +756,6 @@ struct jpeg_ctx
   uint64_t deep_left;              /* blocks inside orphans that may still be tried */
 };
 
-typedef struct jpeg_ctx jpeg_ctx_t;
 
 /* How varied the bytes are, in bits a byte (8 for random data). */
 static double entropy_of(const unsigned char *q, const size_t len)
@@ -851,7 +850,7 @@ static void classify(jpeg_ctx_t *jc, const unsigned char *q, const uint64_t off)
   }
 }
 
-static void jpeg_chunk(void *ctx, const unsigned char *p, const size_t n, const uint64_t offset, const uint64_t range_end)
+void jpeg_chunk(void *ctx, const unsigned char *p, const size_t n, const uint64_t offset, const uint64_t range_end)
 {
   jpeg_ctx_t *jc = (jpeg_ctx_t *)ctx;
   const uint64_t block = jc->block;
@@ -2172,7 +2171,7 @@ static int rebuild_photo(jpeg_ctx_t *jc, photo_t *ph, const rebuild_out_t *out, 
    The whole of it.
    ====================================================================================== */
 
-static jpeg_ctx_t *jpeg_new(const reader_t *disk, const rebuild_range_t *ranges, const unsigned int range_count,
+jpeg_ctx_t *jpeg_new(const reader_t *disk, const rebuild_range_t *ranges, const unsigned int range_count,
     const unsigned int block, const uint64_t origin)
 {
   jpeg_ctx_t *jc = calloc(1, sizeof(*jc));
@@ -2195,7 +2194,7 @@ static jpeg_ctx_t *jpeg_new(const reader_t *disk, const rebuild_range_t *ranges,
   return jc;
 }
 
-static void jpeg_free(jpeg_ctx_t *jc)
+void jpeg_free(jpeg_ctx_t *jc)
 {
   size_t i;
   for(i = 0; i < jc->orphan_count; i++)
@@ -2208,7 +2207,7 @@ static void jpeg_free(jpeg_ctx_t *jc)
   free(jc);
 }
 
-static int jpeg_finish(jpeg_ctx_t *jc, const rebuild_out_t *out, rebuild_jpeg_stats_t *stats)
+int jpeg_finish(jpeg_ctx_t *jc, const rebuild_out_t *out, rebuild_jpeg_stats_t *stats)
 {
   result_t *results;
   unsigned int round;
@@ -2356,39 +2355,7 @@ done:
   return result;
 }
 
-int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
-    const rebuild_range_t *ranges, unsigned int range_count, unsigned int block, uint64_t origin,
-    const unsigned int photo_block, const uint64_t photo_origin,
-    const char *const *references, const unsigned int formats, const rebuild_out_t *out,
-    rebuild_stats_t *stats, rebuild_jpeg_stats_t *jpeg_stats)
+int jpeg_no_memory(const jpeg_ctx_t *jc)
 {
-  const reader_t disk = { read, source, source_size };
-  jpeg_ctx_t *jc = NULL;
-  rebuild_watch_t watch;
-  int result;
-  memset(jpeg_stats, 0, sizeof(*jpeg_stats));
-  if(block == 0)
-    block = 512;
-  if(formats & REBUILD_JPEG)
-  {
-    jc = photo_block > 0 ? jpeg_new(&disk, ranges, range_count, photo_block, photo_origin)
-                         : jpeg_new(&disk, ranges, range_count, block, origin);
-    if(jc == NULL)
-      jpeg_stats->out_of_memory = 1;
-  }
-  watch.chunk = jpeg_chunk;
-  watch.ctx = jc;
-  result = rebuild_matroska_with(read, source, source_size, ranges, range_count, block, origin, references,
-      (formats & REBUILD_MATROSKA) != 0, jc != NULL ? &watch : NULL, out, stats);
-  if(jc != NULL)
-  {
-    if(jc->no_memory)
-      jpeg_stats->out_of_memory = 1;
-    else if(stats->stopped)
-      jpeg_stats->stopped = 1;
-    else if(jpeg_finish(jc, out, jpeg_stats) < 0)
-      jpeg_stats->out_of_memory = 1;
-    jpeg_free(jc);
-  }
-  return result;
+  return jc->no_memory;
 }
