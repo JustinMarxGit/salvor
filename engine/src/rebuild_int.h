@@ -107,12 +107,14 @@ int movie_finish(movie_ctx_t *mc, const rebuild_out_t *out, rebuild_movie_stats_
 int movie_no_memory(const movie_ctx_t *mc);
 void movie_free(movie_ctx_t *mc);
 
-/* PNG, Ogg, FLAC and MP3 (formats: REBUILD_ flags), followed unit by unit (rebuild_chain.c) */
+/* PNG, Ogg, FLAC, MP3 and transport streams (formats: REBUILD_ flags), followed unit by unit
+   (rebuild_chain.c) */
 typedef struct chain_ctx chain_ctx_t;
 chain_ctx_t *chain_new(const reader_t *disk, const rebuild_range_t *ranges, unsigned int range_count,
     unsigned int block, uint64_t origin, unsigned int formats);
 void chain_chunk(void *ctx, const unsigned char *p, size_t n, uint64_t offset, uint64_t range_end);
-int chain_finish(chain_ctx_t *cc, const rebuild_out_t *out, rebuild_chain_stats_t *pngs, rebuild_chain_stats_t *sounds);
+int chain_finish(chain_ctx_t *cc, const rebuild_out_t *out, rebuild_chain_stats_t *pngs, rebuild_chain_stats_t *sounds,
+    rebuild_chain_stats_t *recordings);
 int chain_no_memory(const chain_ctx_t *cc);
 void chain_free(chain_ctx_t *cc);
 

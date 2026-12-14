@@ -46,7 +46,9 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
   const unsigned int pblock = piece_block > 0 ? piece_block : (block > 0 ? block : 512);
   const uint64_t porigin = piece_block > 0 ? piece_origin : origin;
   watchers_t w = { NULL, NULL, NULL, NULL, NULL };
-  const unsigned int chains = formats & (REBUILD_PNG | REBUILD_OGG | REBUILD_FLAC | REBUILD_MP3);
+  const unsigned int chains = formats & (REBUILD_PNG | REBUILD_OGG | REBUILD_FLAC | REBUILD_MP3 | REBUILD_TS | REBUILD_M2TS);
+  const unsigned int sound = REBUILD_OGG | REBUILD_FLAC | REBUILD_MP3;
+  const unsigned int recording = REBUILD_TS | REBUILD_M2TS;
   rebuild_watch_t watch;
   int result;
   memset(results, 0, sizeof(*results));
@@ -82,7 +84,8 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     if(w.chain == NULL)
     {
       results->pngs.out_of_memory = (chains & REBUILD_PNG) != 0;
-      results->sounds.out_of_memory = (chains & ~REBUILD_PNG) != 0;
+      results->sounds.out_of_memory = (chains & sound) != 0;
+      results->recordings.out_of_memory = (chains & recording) != 0;
     }
   }
   watch.chunk = watch_chunk;
@@ -138,17 +141,20 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     if(chain_no_memory(w.chain))
     {
       results->pngs.out_of_memory = (chains & REBUILD_PNG) != 0;
-      results->sounds.out_of_memory = (chains & ~REBUILD_PNG) != 0;
+      results->sounds.out_of_memory = (chains & sound) != 0;
+      results->recordings.out_of_memory = (chains & recording) != 0;
     }
     else if(stopped)
     {
       results->pngs.stopped = 1;
       results->sounds.stopped = 1;
+      results->recordings.stopped = 1;
     }
-    else if(chain_finish(w.chain, out, &results->pngs, &results->sounds) < 0)
+    else if(chain_finish(w.chain, out, &results->pngs, &results->sounds, &results->recordings) < 0)
     {
       results->pngs.out_of_memory = (chains & REBUILD_PNG) != 0;
-      results->sounds.out_of_memory = (chains & ~REBUILD_PNG) != 0;
+      results->sounds.out_of_memory = (chains & sound) != 0;
+      results->recordings.out_of_memory = (chains & recording) != 0;
     }
     chain_free(w.chain);
   }

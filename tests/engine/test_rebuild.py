@@ -1873,6 +1873,232 @@ class ChainTests(SearchCase):
         self.assertEqual(finished["rebuilt"]["sounds"]["files"], 1)
 
 
+def mpeg_crc(data):
+    """The CRC-32 at the end of an MPEG table section (Ogg's polynomial, from all ones)."""
+    crc = 0xFFFFFFFF
+    for b in data:
+        crc = ((crc << 8) & 0xFFFFFFFF) ^ OGG_CRC[(crc >> 24) ^ b]
+    return crc
+
+
+def psi_section(table_id, ext, body):
+    length = 5 + len(body) + 4
+    s = bytes([table_id, 0xB0 | length >> 8, length & 0xFF, ext >> 8, ext & 0xFF, 0xC1, 0, 0]) + body
+    return s + struct.pack(">I", mpeg_crc(s))
+
+
+def pes_time(prefix, v):
+    return bytes([prefix << 4 | (v >> 30 & 7) << 1 | 1, v >> 22 & 0xFF, (v >> 15 & 0x7F) << 1 | 1, v >> 7 & 0xFF,
+                  (v & 0x7F) << 1 | 1])
+
+
+def pcr_field(pcr):
+    base, ext = pcr // 300, pcr % 300
+    return bytes([base >> 25 & 0xFF, base >> 17 & 0xFF, base >> 9 & 0xFF, base >> 1 & 0xFF,
+                  (base & 1) << 7 | 0x7E | ext >> 8, ext & 0xFF])
+
+
+def recording(seed, seconds=6, m2ts=False):
+    """A TV or camcorder recording as a muxer writes it, packet by packet at a steady rate:
+    the tables (PAT, PMT) every 100 ms, H.264 pictures at 25 a second (a key picture each
+    second) and AAC sound at 48 kHz in PES packets with their times, and the clock (PCR) on
+    every picture's first packet. With m2ts, as AVCHD camcorders write it: 192-byte packets,
+    each after its arrival time, a PMT that says HDMV, and the clock on a stream of its
+    own. Every stream's counter starts at 0. Returns the file and how many seconds its
+    clock covers, from its first reading to its last."""
+    rnd = random.Random(seed)
+    if m2ts:
+        pmt_pid, pcr_pid, video, audio = 0x100, 0x1001, 0x1011, 0x1100
+        info = b"\x05\x04HDMV"
+    else:
+        pmt_pid, video, audio = 0x1000, 0x100, 0x101
+        pcr_pid = video
+        info = b""
+    program = 1
+    pat = psi_section(0x00, rnd.randint(1, 0xFFFF), struct.pack(">HH", program, 0xE000 | pmt_pid))
+    streams = struct.pack(">BHH", 0x1B, 0xE000 | video, 0xF000) + struct.pack(">BHH", 0x0F, 0xE000 | audio, 0xF000)
+    pmt = psi_section(0x02, program, struct.pack(">HH", 0xE000 | pcr_pid, 0xF000 | len(info)) + info + streams)
+    # what is sent, in the order it is due: (when, order, pid, payload, clock first)
+    units = []
+    for n in range(seconds * 10):
+        units.append((n / 10, 0, 0, b"\x00" + pat, False))
+        units.append((n / 10, 1, pmt_pid, b"\x00" + pmt, False))
+    pts0 = rnd.randint(0, (1 << 32))
+    delay = 45000
+    for f in range(seconds * 25):
+        t = f / 25
+        size = 26000 if f % 25 == 0 else rnd.randint(3000, 9000)
+        dts = (pts0 + f * 3600 + delay) & ((1 << 33) - 1)
+        pts = (dts + 3600) & ((1 << 33) - 1)
+        head = b"\x00\x00\x01\xE0\x00\x00\x80\xC0\x0A" + pes_time(3, pts) + pes_time(1, dts)
+        units.append((t, 2, video, head + b"\x00\x00\x00\x01\x09\xF0" + rnd.randbytes(size), not m2ts))
+        if m2ts:
+            units.append((t, 2, pcr_pid, None, True))
+    for a in range(seconds * 48000 // 1024):
+        t = a * 1024 / 48000
+        body = b"\xFF\xF1\x4C\x80" + rnd.randbytes(rnd.randint(250, 450))
+        pts = (pts0 + a * 1920 + delay) & ((1 << 33) - 1)
+        units.append((t, 3, audio, b"\x00\x00\x01\xC0" + struct.pack(">H", 8 + len(body)) + b"\x80\x80\x05"
+                      + pes_time(2, pts) + body, False))
+    units.sort(key=lambda u: (u[0], u[1]))
+    # packets, each as (header, adaptation field or None, payload, whether it gets the clock)
+    cc = {}
+    packets = []
+    for _, _, pid, data, clock in units:
+        if data is None:
+            # the clock alone: an adaptation field filling the packet, no payload (the
+            # counter stays)
+            packets.append((pid, 2, cc.get(pid, 0), 1, b"", True))
+            continue
+        first = True
+        at = 0
+        while at < len(data):
+            room = 184 - (8 if first and clock else 0)
+            chunk = data[at:at + room]
+            at += len(chunk)
+            n = cc.get(pid, 0)
+            cc[pid] = (n + 1) & 15
+            packets.append((pid, 3 if len(chunk) < 184 or (first and clock) else 1, n, int(first), chunk,
+                            first and clock))
+            first = False
+    total = len(packets)
+    ticks = seconds * 27000000 // total
+    pcr0 = pts0 * 300
+    ats0 = rnd.randint(0, 1 << 30)
+    clocks = [i for i, p in enumerate(packets) if p[5]]
+    out = bytearray()
+    for i, (pid, afc, n, pusi, chunk, clock) in enumerate(packets):
+        packet = bytes([0x47, pusi << 6 | pid >> 8, pid & 0xFF, afc << 4 | n])
+        if afc & 2:
+            field = bytes([0x10]) + pcr_field((pcr0 + i * ticks) % (300 << 33)) if clock else b""
+            stuff = 183 - len(chunk) - len(field)
+            if stuff > 0 and not field:
+                field = b"\x00"
+            field += b"\xFF" * (183 - len(chunk) - len(field))
+            packet += bytes([len(field)]) + field
+        packet += chunk
+        assert len(packet) == 188, (len(packet), afc, len(chunk))
+        if m2ts:
+            out += struct.pack(">I", (ats0 + i * ticks) & 0x3FFFFFFF)
+        out += packet
+    return bytes(out), (clocks[-1] - clocks[0]) * ticks / 27e6
+
+
+class RecordingTests(SearchCase):
+    """TV and camcorder recordings in pieces (rebuild_ts.c, followed by rebuild_chain.c): a
+    transport stream is a run of packets with no checksum but its tables'; at a break, the
+    piece that carries it on is the one whose packets go on counting each of its streams
+    from where it left off, with its times following on, and no other piece does."""
+
+    FORMATS = ("ts", "m2ts")
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        tv, tv_s = recording(41)
+        camera, camera_s = recording(42, m2ts=True)
+        cls.files = [(tv, "ts", tv_s), (camera, "m2ts", camera_s)]
+
+    def scan(self, formats=FORMATS, **options):
+        return super().scan(formats=formats, **options)
+
+    def check(self, files, where):
+        """Each recording back byte for byte, from the pieces it lay in."""
+        rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+        self.assertEqual(len(rebuilt), len(files), sorted(rebuilt))
+        saved = self.save(list(rebuilt.values()))
+        for (data, ext, seconds), pieces in zip(files, where):
+            entry = rebuilt[pieces[0][0]]
+            self.assertEqual(entry["ext"], ext)
+            self.assertEqual(entry["name"], f"r{pieces[0][0] // 512}.{ext}")
+            self.assertEqual(entry["format"], self.index[ext])
+            self.assertEqual(entry["runs"], runs(pieces), ext)
+            self.assertEqual(saved[entry["id"]], data, ext)
+            info = entry["rebuilt"]
+            # no checksum across a join: each rests on the counters and times
+            self.assertEqual((info["proven"], info["likely"]), (0, len(runs(pieces)) - 1), ext)
+            self.assertAlmostEqual(info["end"], seconds, delta=0.1)
+        return rebuilt
+
+    def test_recordings_in_pieces_are_joined_back(self):
+        where = self.lay_out([f[0] for f in self.files], seed=51, blocks=(8, 16, 24, 32))
+        finished = self.scan()
+        self.check(self.files, where)
+        recordings = finished["rebuilt"]["recordings"]
+        self.assertEqual((recordings["files"], recordings["partial"], recordings["missed"]), (2, 0, 0))
+        self.assertEqual(recordings["joins"], sum(len(runs(p)) - 1 for p in where))
+        self.assertEqual(recordings["proven"], 0)
+
+    def test_pieces_next_to_each_other(self):
+        # Where a piece ends, the next on the disk is the other recording's: its packets
+        # are the wrong size, or count other streams, and are refused.
+        where = self.lay_out([f[0] for f in self.files], seed=53, gap=False, blocks=(8, 16, 24, 32))
+        self.scan()
+        self.check(self.files, where)
+
+    def test_a_recording_at_the_very_start_of_the_disk(self):
+        # Its packets start at byte 0: the read of the space follows them from there.
+        for data, ext, seconds in self.files:
+            with self.subTest(ext=ext):
+                self.new_search()
+                where = self.lay_out([data], seed=55, blocks=(8, 16, 24))
+                pieces = where[0]
+                first = pieces[0][1]
+                with open(self.image, "r+b") as f:
+                    f.seek(0)
+                    f.write(data[:first])
+                    f.seek(pieces[0][0])
+                    f.write(random.Random(3).randbytes(first))
+                where = [[(0, first)] + pieces[1:]]
+                self.scan(formats=(ext,))
+                self.check([(data, ext, seconds)], where)
+
+    def test_a_lost_piece_ends_a_recording_there(self):
+        # The packets aren't numbered past 15: past a lost piece nothing proves where the
+        # recording goes on, so it is kept up to where the piece was lost.
+        data, ext, _ = self.files[1]
+        count = blocks_of(data, 57, (8, 16))
+        where = self.lay_out([data], seed=57, blocks=(8, 16), lost={(0, count // 2)})
+        finished = self.scan(formats=(ext,))
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual(len(rebuilt), 1, rebuilt)
+        back = self.save(rebuilt)[rebuilt[0]["id"]]
+        lost_from = sum(length for _, length in where[0][:count // 2])
+        self.assertEqual(back, data[:len(back)])
+        self.assertLessEqual(len(back), lost_from)
+        self.assertGreater(len(back), lost_from - BLOCK)
+        self.assertEqual(finished["rebuilt"]["recordings"]["partial"], 1)
+
+    def test_a_changed_counter_across_a_join_is_refused(self):
+        # The first packet to start in the second piece counts its stream one on from
+        # what it should: no piece carries the recording on, so it ends where its first
+        # piece does (and as its first piece is all there is, it is PhotoRec's).
+        data, ext, _ = self.files[0]
+        where = self.lay_out([data], seed=59, blocks=(8, 16))
+        # the first packet that starts in the second piece (one runs over into it)
+        first = where[0][0][1]
+        at = where[0][1][0] + (-first) % 188
+        with open(self.image, "r+b") as f:
+            f.seek(at + 3)
+            b = f.read(1)[0]
+            f.seek(at + 3)
+            f.write(bytes([b & 0xF0 | (b + 1) & 0x0F]))
+        finished = self.scan(formats=(ext,))
+        self.assertEqual(finished["rebuilt"]["recordings"]["joins"], 0)
+        for e in (e for e in self.listed() if "rebuilt" in e):
+            self.assertEqual(e["runs"], [list(where[0][0])])
+
+    def test_only_the_formats_searched_are_rebuilt(self):
+        self.lay_out([f[0] for f in self.files], seed=61, blocks=(8, 16, 24, 32))
+        for ext in ("ts", "m2ts"):
+            with self.subTest(ext=ext):
+                self.out = tempfile.mkdtemp(prefix="search-", dir=self.dir)
+                finished = self.scan(formats=(ext,))
+                rebuilt = [e for e in self.listed() if "rebuilt" in e]
+                self.assertEqual([e["ext"] for e in rebuilt], [ext])
+                self.assertEqual(finished["rebuilt"]["recordings"]["files"], 1)
+
+
 @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
 class FreeSpaceTests(unittest.TestCase):
     def test_pieces_in_a_filesystems_free_space(self):

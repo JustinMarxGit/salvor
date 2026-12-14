@@ -172,11 +172,13 @@ typedef struct
   int out_of_memory;
 } rebuild_movie_stats_t;
 
-/* What came of PNG pictures (pngs), and of Ogg, FLAC and MP3 files (sounds). */
+/* What came of PNG pictures (pngs), of Ogg, FLAC and MP3 files (sounds), and of MPEG
+   transport streams: TV and camcorder recordings, .ts, .m2ts, .mts (recordings). */
 typedef struct
 {
   unsigned int found;       /* files found by their header */
-  unsigned int whole;       /* whose units follow one another unbroken to their end */
+  unsigned int whole;       /* whose units follow one another unbroken to their end (a
+                               recording: until they stop, with nothing to carry them on) */
   unsigned int broken;      /* in pieces, or cut short */
   unsigned int files;       /* of those, put back together to their end */
   unsigned int partial;     /* put back together as far as their pieces were found, or with gaps */
@@ -198,6 +200,8 @@ typedef struct
 #define REBUILD_OGG 128u
 #define REBUILD_FLAC 256u
 #define REBUILD_MP3 512u
+#define REBUILD_TS 1024u          /* transport streams of 188-byte packets (.ts, .m2t) */
+#define REBUILD_M2TS 2048u        /* and of 192-byte ones (.m2ts, .mts, .tod) */
 
 typedef struct
 {
@@ -208,6 +212,7 @@ typedef struct
   rebuild_movie_stats_t movies;
   rebuild_chain_stats_t pngs;
   rebuild_chain_stats_t sounds;
+  rebuild_chain_stats_t recordings;
 } rebuild_results_t;
 
 /* Matroska videos (as rebuild_matroska), JPEG photos and ZIP-based files (formats:
@@ -224,9 +229,15 @@ typedef struct
    the table puts it, two pieces joined only where an object reads right across the
    break (its syntax, packed streams to their Adler-32, JPEG pictures to their coding);
    an object that can't be found is left blank, so the rest stay where the table says.
+   A transport stream (a TV or camcorder recording) in pieces is joined only where the
+   new piece's packets go on counting each of its streams from where the file left off
+   and its times follow on, and no other piece does. It has no end of its own: one whose
+   packets stop inside a block is whole; one that stops at a block boundary, with nothing
+   found to carry it on, can have been cut short there and counts as rebuilt in part.
    progress phases: "rebuild" (the read), "joining" (videos, then photos), "photos"
    (following each photo from its header), "documents" (each ZIP-based file), "pdfs"
-   (each PDF).
+   (each PDF), "movies" (MP4, MOV, AVI), "pngs", "sounds" (Ogg, FLAC, MP3) and
+   "recordings" (transport streams).
    Photos' and documents' pieces are looked for at piece_block (from piece_origin) when
    it isn't 0: a photo is judged a block at a time, and a sector is too little to judge
    by; a document's pieces are found faster at the drive's real blocks. */

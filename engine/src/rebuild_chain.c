@@ -2,17 +2,17 @@
  * salvor-engine — Rebuild fragmented files: formats made of units that follow one another.
  * The method is in docs/research/rebuild-fragmented-files.md ("PNG, Ogg, FLAC and MP3").
  *
- * A PNG is a run of chunks, an Ogg file of pages, a FLAC file of frames, an MP3 of frames:
- * each unit starts where the one before it ends, says (or shows) how long it is, and most
- * carry a checksum over all of it (a PNG chunk's and an Ogg page's CRC-32, a FLAC frame's
- * CRC-16). A file is followed from its header unit by unit. Where a unit doesn't check out,
+ * A PNG is a run of chunks, an Ogg file of pages, a FLAC file of frames, an MP3 of frames,
+ * a transport stream of packets: each unit starts where the one before it ends, says (or
+ * shows) how long it is, and most carry a checksum over all of it (a PNG chunk's and an Ogg
+ * page's CRC-32, a FLAC frame's CRC-16). A file is followed from its header unit by unit. Where a unit doesn't check out,
  * the file broke inside it or just before it, at a block boundary, and the piece that
  * carries it on is found by the units after it: the catalogue gives every place one of
  * them lies on the disk (by its stream and number, or by its place in a block). A join is
  * taken where the unit across the break checks out with that piece's bytes after it, and
  * is proven when that unit's check is a checksum. Where no piece carries the file on, an
  * Ogg or FLAC file goes on from the next of its units that is found (it plays with a gap);
- * a PNG or an MP3 ends there.
+ * a PNG, an MP3 or a transport stream ends there.
  *
  * Copyright (C) 2026 Justin Marx
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -85,7 +85,7 @@ struct chain_ctx
   cclaim_t *claims;
   size_t claim_count;
   size_t claim_room;
-  unsigned char scan_state[F_COUNT][256];
+  uint64_t scan_state[F_COUNT][CHAIN_SCAN_STATE / 8];
   int no_memory;
   int full;
   uint64_t cache_at;
@@ -96,7 +96,7 @@ struct chain_ctx
   unsigned char *ext;       /* a chunk's end, and what follows it */
 };
 
-static const cfmt_t *const formats[F_COUNT] = { &chain_png, &chain_ogg, &chain_flac, &chain_mp3 };
+static const cfmt_t *const formats[F_COUNT] = { &chain_png, &chain_ogg, &chain_flac, &chain_mp3, &chain_ts, &chain_m2ts };
 
 static int grow(void **v, size_t *room, const size_t count, const size_t size)
 {
@@ -330,6 +330,33 @@ void chain_lookup(const chain_ctx_t *cc, const unsigned int fmt, const uint32_t 
     const size_t m = (a + b) / 2;
     const uint32_t k = keyed ? u->v[m].key : chain_res(cc, u->v[m].at);
     if(k <= which)
+      a = m + 1;
+    else
+      b = m;
+  }
+  *hi = a;
+}
+
+void chain_lookup_range(const chain_ctx_t *cc, const unsigned int fmt, const uint32_t from, const uint32_t to, size_t *lo,
+    size_t *hi)
+{
+  const cunits_t *u = &cc->units[fmt];
+  size_t a = 0;
+  size_t b = u->count;
+  while(a < b)
+  {
+    const size_t m = (a + b) / 2;
+    if(u->v[m].key < from)
+      a = m + 1;
+    else
+      b = m;
+  }
+  *lo = a;
+  b = u->count;
+  while(a < b)
+  {
+    const size_t m = (a + b) / 2;
+    if(u->v[m].key <= to)
       a = m + 1;
     else
       b = m;
@@ -650,6 +677,11 @@ uint32_t walk_res(const cwalk_t *w, const uint64_t y)
   return chain_res(w->cc, w->v[k].at + (y - w->v[k].from));
 }
 
+uint64_t walk_piece_from(const cwalk_t *w, const uint64_t y)
+{
+  return w->count == 0 ? 0 : w->v[seg_of(w, y)].from;
+}
+
 typedef struct
 {
   uint64_t b;               /* in the file: where the new piece starts */
@@ -759,7 +791,7 @@ static int try_at(cwalk_t *w, const uint64_t x, const uint64_t b, const uint64_t
     ok = lands_on(w, b, cand, proof, link);
   w->count = count;
   w->v[count - 1] = last;
-  return ok;
+  return ok && *link >= w->fmt->need_link;
 }
 
 /* The first block boundary at or after x in the piece x is in, as a file offset. */
@@ -933,6 +965,7 @@ static int follow(chain_ctx_t *cc, const cfmt_t *fmt, const uint64_t s, const in
   cresult_t gap_res;
   uint64_t gap_known = 0;
   cstate_t gap_st;
+  uint64_t broke_at = HOLE;   /* the last unit tried showed a break before it */
   memset(res, 0, sizeof(*res));
   memset(w, 0, sizeof(*w));
   w->cc = cc;
@@ -957,6 +990,7 @@ static int follow(chain_ctx_t *cc, const cfmt_t *fmt, const uint64_t s, const in
     }
     if(cc->no_memory || w->budget == 0)
       break;
+    broke_at = HOLE;
     r = fmt->unit(w, x, &u);
     if(r == U_OK && u.len > 0)
     {
@@ -990,6 +1024,8 @@ static int follow(chain_ctx_t *cc, const cfmt_t *fmt, const uint64_t s, const in
       res->complete = 1;
       break;
     }
+    if(u.broke > 0)
+      broke_at = u.broke;
     if(!joins)
       break;
     {
@@ -1076,6 +1112,14 @@ static int follow(chain_ctx_t *cc, const cfmt_t *fmt, const uint64_t s, const in
     if(b < res->end)
       res->end = b;
   }
+  /* or where the break can first have been, before units that only chanced to check out */
+  if(!res->complete && broke_at != HOLE && broke_at < res->end)
+  {
+    DBG("chain: %llu: ends at %llu, where it can have broken\n", (unsigned long long)s, (unsigned long long)broke_at);
+    res->end = broke_at;
+    if(w->known > broke_at)
+      w->known = broke_at;
+  }
   /* pieces past the last unit taken aren't the file's */
   while(w->count > 1 && w->v[w->count - 1].from >= res->end)
     w->count--;
@@ -1155,13 +1199,16 @@ static int list_file(chain_ctx_t *cc, cwalk_t *w, const cresult_t *res, const re
    Each file.
    ====================================================================================== */
 
+/* *joined: set when it was put together from pieces (and listed); else it is left as it
+   reads from its header (an open-ended one listed when the scan hasn't listed it). */
 static int rebuild_one(chain_ctx_t *cc, const cfmt_t *fmt, const uint64_t s, const rebuild_out_t *out,
-    rebuild_chain_stats_t *stats)
+    rebuild_chain_stats_t *stats, int *joined)
 {
   cwalk_t w;
   cresult_t res;
   int r;
   int result = 0;
+  *joined = 0;
   unclaim(cc, s);
   r = follow(cc, fmt, s, 1, &w, &res);
   if(r < 0)
@@ -1171,8 +1218,18 @@ static int rebuild_one(chain_ctx_t *cc, const cfmt_t *fmt, const uint64_t s, con
     DBG("chain: %s %llu: %u units, %u joins (%u proven), %u gaps, %llu bytes%s\n", fmt->name,
         (unsigned long long)s, res.units, res.joins, res.proven, res.gaps, (unsigned long long)res.end,
         res.complete ? ", complete" : "");
+    /* A file with no end of its own (a recording) is whole when it stops inside a block:
+       what comes after it there isn't the file's. One that stops at a block boundary can
+       have been cut short there. */
+    if(fmt->open_end)
+      res.complete = res.units > 0 && walk_res(&w, res.end) != 0;
     if(res.units > 0 && (res.joins > 0 || res.gaps > 0))
+    {
+      *joined = 1;
       result = list_file(cc, &w, &res, out, stats, 0);
+    }
+    else if(fmt->open_end && res.units > 0 && out != NULL && out->listed != NULL && !out->listed(out->ctx, s))
+      result = list_file(cc, &w, &res, out, stats, 1);
     else if(claim(cc, s, s + (res.known > 0 ? res.known : 1), s) < 0)
       result = -1;
   }
@@ -1241,19 +1298,37 @@ static int finish_format(chain_ctx_t *cc, const unsigned int f, const rebuild_ou
     }
     broken[broken_count++] = s;
   }
-  stats->broken += (unsigned int)broken_count;
+  /* (an open-ended file is broken only if pieces carry it on) */
+  if(!fmt->open_end)
+    stats->broken += (unsigned int)broken_count;
   /* 2. Each that isn't whole, put back together. */
   for(i = 0; i < broken_count; i++)
   {
+    int joined;
     if(stopping(out))
     {
       stats->stopped = 1;
       break;
     }
-    if(rebuild_one(cc, fmt, broken[i], out, stats) < 0)
+    if(usable(cc, broken[i], broken[i]) == 0)
+    {
+      /* a file put together before this one has it: not a file's start after all */
+      stats->found--;
+      if(!fmt->open_end)
+        stats->broken--;
+      continue;
+    }
+    if(rebuild_one(cc, fmt, broken[i], out, stats, &joined) < 0)
     {
       result = -1;
       break;
+    }
+    if(fmt->open_end)
+    {
+      if(joined)
+        stats->broken++;
+      else
+        stats->whole++;
     }
     if(out != NULL && out->progress != NULL)
       out->progress(out->ctx, phase, i + 1, broken_count);
@@ -1278,16 +1353,22 @@ done:
   return result;
 }
 
-int chain_finish(chain_ctx_t *cc, const rebuild_out_t *out, rebuild_chain_stats_t *pngs, rebuild_chain_stats_t *sounds)
+int chain_finish(chain_ctx_t *cc, const rebuild_out_t *out, rebuild_chain_stats_t *pngs, rebuild_chain_stats_t *sounds,
+    rebuild_chain_stats_t *recordings)
 {
   unsigned int f;
   int result = 0;
   sort_ctx = cc;
   for(f = 0; f < F_COUNT; f++)
   {
-    qsort(cc->heads[f].v, cc->heads[f].count, sizeof(uint64_t), by_u64);
+    if((cc->formats & formats[f]->flag) && formats[f]->scan_end != NULL)
+      formats[f]->scan_end(cc);
+    /* (a format with nothing catalogued has no list at all) */
+    if(cc->heads[f].count > 1)
+      qsort(cc->heads[f].v, cc->heads[f].count, sizeof(uint64_t), by_u64);
     sort_keyed = formats[f]->keyed;
-    qsort(cc->units[f].v, cc->units[f].count, sizeof(cent_t), by_key);
+    if(cc->units[f].count > 1)
+      qsort(cc->units[f].v, cc->units[f].count, sizeof(cent_t), by_key);
     DBG("chain: %s: %zu headers, %zu units%s\n", formats[f]->name, cc->heads[f].count, cc->units[f].count,
         cc->full ? " (full)" : "");
 #ifdef CHAIN_DEBUG
@@ -1302,16 +1383,17 @@ int chain_finish(chain_ctx_t *cc, const rebuild_out_t *out, rebuild_chain_stats_
   }
   for(f = 0; f < F_COUNT && result == 0; f++)
   {
-    rebuild_chain_stats_t *stats = f == F_PNG ? pngs : sounds;
+    rebuild_chain_stats_t *stats = f == F_PNG ? pngs : f == F_TS || f == F_M2TS ? recordings : sounds;
     if(!(cc->formats & formats[f]->flag))
       continue;
     if(stats->stopped)
       break;
-    result = finish_format(cc, f, out, stats, f == F_PNG ? "pngs" : "sounds");
+    result = finish_format(cc, f, out, stats, f == F_PNG ? "pngs" : f == F_TS || f == F_M2TS ? "recordings" : "sounds");
     if(stats->stopped)
     {
       pngs->stopped = 1;
       sounds->stopped = 1;
+      recordings->stopped = 1;
     }
   }
   return result;

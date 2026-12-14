@@ -368,5 +368,5 @@ static void ogg_describe(cwalk_t *w, const uint64_t end, const int complete, reb
 
 const cfmt_t chain_ogg = {
   "ogg", REBUILD_OGG, 1, SKIP_KEYED, PAGE_HEAD, PAGE_MAX,
-  ogg_scan, ogg_begin, ogg_unit, ogg_take, ogg_next, ogg_complete, ogg_ext, NULL, ogg_describe
+  ogg_scan, ogg_begin, ogg_unit, ogg_take, ogg_next, ogg_complete, ogg_ext, NULL, ogg_describe, P_NONE, 0, NULL
 };

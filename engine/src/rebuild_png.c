@@ -398,5 +398,6 @@ static void png_describe(cwalk_t *w, const uint64_t end, const int complete, reb
 
 const cfmt_t chain_png = {
   "png", REBUILD_PNG, 0, 0, 12, 1u << 20,
-  png_scan, png_begin, png_unit, png_take, png_next, png_complete, png_ext, png_tail, png_describe
+  png_scan, png_begin, png_unit, png_take, png_next, png_complete, png_ext, png_tail, png_describe, P_NONE, 0,
+  NULL
 };

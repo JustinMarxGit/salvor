@@ -761,5 +761,6 @@ static void flac_describe(cwalk_t *w, const uint64_t end, const int complete, re
 
 const cfmt_t chain_flac = {
   "flac", REBUILD_FLAC, 1, SKIP_TO_END, 16, 1u << 20,
-  flac_scan, flac_begin, flac_unit, flac_take, flac_next, flac_complete, flac_ext, NULL, flac_describe
+  flac_scan, flac_begin, flac_unit, flac_take, flac_next, flac_complete, flac_ext, NULL, flac_describe, P_NONE, 0,
+  NULL
 };

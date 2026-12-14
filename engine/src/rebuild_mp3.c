@@ -524,5 +524,5 @@ static void mp3_describe(cwalk_t *w, const uint64_t end, const int complete, reb
 
 const cfmt_t chain_mp3 = {
   "mp3", REBUILD_MP3, 0, 0, 24, FRAME_MAX,
-  mp3_scan, mp3_begin, mp3_unit, mp3_take, mp3_next, mp3_complete, mp3_ext, NULL, mp3_describe
+  mp3_scan, mp3_begin, mp3_unit, mp3_take, mp3_next, mp3_complete, mp3_ext, NULL, mp3_describe, P_NONE, 0, NULL
 };
