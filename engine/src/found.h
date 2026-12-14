@@ -9,6 +9,7 @@
 #define SALVOR_FOUND_H
 
 #include <stdint.h>
+#include <stdio.h>
 #include "cJSON.h"
 
 /* drive.json, beside a search's found.jsonl: the drive its files were found on, by
@@ -18,6 +19,10 @@
    found_note_drive writes the note at path: 0, or -1. found_same_drive says whether
    the drive matches the note at path: 1 when it does or there is no note to go by
    (the model and serial count only when both sides have them), 0 when it doesn't. */
+/* A line of found.jsonl, of any length (a file in many pieces has many runs), to free;
+   NULL at the end of the file. */
+char *found_read_line(FILE *f);
+
 int found_note_drive(const char *path, uint64_t size, const char *model, const char *serial);
 int found_same_drive(const char *path, uint64_t size, const char *model, const char *serial);
 

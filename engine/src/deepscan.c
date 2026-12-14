@@ -1304,12 +1304,11 @@ static int by_listed_start(const void *a, const void *b)
 static void read_listed(rebuild_ctx_t *rc)
 {
   FILE *f = fopen("found.jsonl", "r");
-  char *line = NULL;
-  size_t room = 0;
+  char *line;
   size_t have = 0;
   if(f == NULL)
     return;
-  while(getline(&line, &room, f) > 0)
+  while((line = found_read_line(f)) != NULL)
   {
     cJSON *entry = cJSON_Parse(line);
     const cJSON *id = cJSON_GetObjectItemCaseSensitive(entry, "id");
@@ -1326,6 +1325,7 @@ static void read_listed(rebuild_ctx_t *rc)
         if(v == NULL)
         {
           cJSON_Delete(entry);
+          free(line);
           break;
         }
         rc->listed = v;
@@ -1339,8 +1339,8 @@ static void read_listed(rebuild_ctx_t *rc)
       rc->listed_count++;
     }
     cJSON_Delete(entry);
+    free(line);
   }
-  free(line);
   fclose(f);
   if(rc->listed_count > 0)
     qsort(rc->listed, rc->listed_count, sizeof(*rc->listed), by_listed_start);

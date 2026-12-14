@@ -334,8 +334,7 @@ static void send_progress(progress_t *pr, const int always)
   proto_send(&worker, msg);
 }
 
-/* A line of any length (a file in many pieces has many runs); NULL at the end. */
-static char *read_line(FILE *f)
+char *found_read_line(FILE *f)
 {
   size_t size = 4096;
   size_t len = 0;
@@ -371,7 +370,7 @@ static char *read_line(FILE *f)
 static void read_catalogue(FILE *f, wanted_t *wanted, const size_t count)
 {
   char *line;
-  while((line = read_line(f)) != NULL)
+  while((line = found_read_line(f)) != NULL)
   {
     cJSON *entry = cJSON_Parse(line);
     const cJSON *id = cJSON_GetObjectItemCaseSensitive(entry, "id");
