@@ -827,7 +827,7 @@ features:
 
 - id: rebuild.matroska
   title: Rebuild MKV and WebM videos
-  place: Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces
+  place: Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces
   milestone: M2b
   status: in-progress
   engine: deep_scan (rebuild)
@@ -890,7 +890,7 @@ features:
 
 - id: rebuild.jpeg
   title: Rebuild JPEG photos
-  place: Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces
+  place: Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces
   milestone: R2
   status: in-progress
   engine: deep_scan (rebuild)
@@ -908,7 +908,7 @@ features:
 
 - id: rebuild.zip
   title: Rebuild Office documents, OpenDocument files and other ZIP-based files
-  place: Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces
+  place: Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces
   milestone: R3
   status: in-progress
   engine: deep_scan (rebuild)
@@ -924,7 +924,7 @@ features:
 
 - id: rebuild.pdf
   title: Rebuild PDF documents
-  place: Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces
+  place: Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces
   milestone: R3
   status: in-progress
   engine: deep_scan (rebuild)
@@ -940,7 +940,7 @@ features:
 
 - id: rebuild.camera-video
   title: Rebuild MP4, MOV, 3GP and AVI videos
-  place: Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces
+  place: Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces
   milestone: R4
   status: in-progress
   engine: deep_scan (rebuild)
@@ -956,21 +956,30 @@ features:
 
 - id: rebuild.png
   title: Rebuild PNG images
-  place: Deep scan → Rebuild fragmented files → Photos
+  place: Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces
   milestone: R5
-  status: planned
-  terms: [PNG, screenshot, image, chunk]
-  note: Every PNG chunk has a CRC-32, so joins are proven.
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
+  terms: [PNG, screenshot, image, chunk, IDAT]
+  note: >-
+    Every PNG chunk has a CRC-32, so joins are proven. A picture whose pieces run out
+    gets an end, so it opens with the rows it has. A chunk broken in more than one place
+    (one large IDAT) is followed only to its first break.
 
 - id: rebuild.audio
   title: Rebuild Ogg, FLAC and MP3 audio
-  place: Deep scan → Rebuild fragmented files → Audio
+  place: Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces
   milestone: R5
-  status: planned
-  terms: [Ogg, Vorbis, Opus, FLAC, MP3, music, voice recording, podcast]
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
+  terms: [Ogg, Vorbis, Opus, Theora, FLAC, MP3, LAME, music, voice recording, podcast]
   note: >-
-    Ogg pages and FLAC frames carry checksums and sequence or frame numbers (proven). MP3
-    frames chain by their lengths (likely).
+    Ogg pages and FLAC frames carry checksums and page or frame numbers (proven), and a
+    piece that can't be found leaves a gap the file plays on past. MP3 frames chain by
+    their lengths and the bit reservoir (likely), proven once the whole file matches its
+    LAME tag's CRC; an MP3 needs its frame count (a Xing or VBRI frame) to be joined.
 
 - id: rebuild.mpeg-ts
   title: Rebuild MPEG-TS and M2TS videos

@@ -127,7 +127,7 @@ exactly one `job_finished`, even when its process crashes.
 
 | Field | |
 |---|---|
-| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files), `unformat` (FAT unformat), or with `rebuild`: `rebuild` (reading the space again for pieces of videos, photos and documents), `joining` (putting videos together), `photos` (following each photo from its header), `joining` again (putting photos together), `documents` (following each ZIP-based document from its first entry, joining as it goes), `pdfs` (following each PDF with its own table, joining as it goes) and `movies` (following each MP4, MOV, 3GP or AVI video with its own index, joining as it goes). |
+| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files), `unformat` (FAT unformat), or with `rebuild`: `rebuild` (reading the space again for pieces of videos, photos and documents), `joining` (putting videos together), `photos` (following each photo from its header), `joining` again (putting photos together), `documents` (following each ZIP-based document from its first entry, joining as it goes), `pdfs` (following each PDF with its own table, joining as it goes), `movies` (following each MP4, MOV, 3GP or AVI video with its own index, joining as it goes), `pngs` (following each PNG picture chunk by chunk, joining as it goes) and `sounds` (following each Ogg, FLAC and MP3 file page or frame by frame, joining as it goes). `rebuild` reads for pieces of pictures and sound too. |
 | `pass` | PhotoRec's pass number: 0 finds the block size, 1 is the main search. |
 | `done`, `total` | Bytes into the partition, and its size. In `bruteforce` the position moves back and forth. In `rebuild`, bytes read of the space searched; in `joining`, runs of pieces looked at, of all of them (videos), or photos joined, of those that broke off (photos); in `photos`, photos followed, of all found by their header. |
 | `files` | Files saved so far (in `blocksize`: file headers seen, nothing is saved). |
@@ -152,7 +152,7 @@ exactly one `job_finished`, even when its process crashes.
 | `session_saved` | The scan left PhotoRec's session (`photorec.ses`) in the destination, to carry on from later (`resume_from`): after Stop, and when the destination filled up. A scan that finished removes it. |
 | `leftover` | With `leftover`: `{"file": "image_remaining.dd", "bytes": n}`, the data no recovered file claimed, in the destination. |
 | `map`, `map_types`, `newest`, `saved` | As in `job_progress`, final: the map with `map_cells`, `newest` and `saved` always (empty when nothing was saved). |
-| `rebuilt` | With `rebuild`, once it has run (not after Stop in PhotoRec's pass): `videos` when the scan looked for MKV, and `photos` when it looked for JPEG. `videos`: `files` (videos put together from joined pieces), `pieces` (runs of Clusters joined to nothing but at least 10 s long, listed on their own; shorter ones aren't), `proven` and `likely` joins, `unjoined` (runs that end where nothing could be proven to follow), `headerless` (videos left out: no header of their own and none to borrow), `copies` (pieces dropped as copies of a reference file), `clusters` and `headers` found. `photos`: `headers` (photos found by their header), `broken` (of those, ones whose data breaks off), `files` (put back together to the end of the picture), `partial` (as far as their pieces were found), `joins`, `unsupported` (progressive or another kind of JPEG coding it can't follow). `documents`, when it looked for ZIP-based files (PhotoRec's `zip`): `found` (files found by their first entry, on a block), `broken` (of those, ones not whole where they start), `files` (put back together to their end), `partial` (with only some of their entries), `joins`, `unsupported` (encrypted, or packed other than stored or Deflate), `missed` (whole files PhotoRec didn't list, listed here). `pdfs`, when it looked for PDFs: `found` (files found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together with every object), `partial` (with the objects that couldn't be found left blank), `joins`, `missed` (whole files PhotoRec didn't list, listed here). `movies`, when it looked for MP4/MOV (PhotoRec's `mov`) or AVI (`riff`): `found` (videos found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together with every frame), `partial` (with the frames that couldn't be found left blank), `joins`, `missed` (whole files PhotoRec didn't list, listed here). Each has `out_of_memory: true` when it couldn't finish. |
+| `rebuilt` | With `rebuild`, once it has run (not after Stop in PhotoRec's pass): `videos` when the scan looked for MKV, and `photos` when it looked for JPEG. `videos`: `files` (videos put together from joined pieces), `pieces` (runs of Clusters joined to nothing but at least 10 s long, listed on their own; shorter ones aren't), `proven` and `likely` joins, `unjoined` (runs that end where nothing could be proven to follow), `headerless` (videos left out: no header of their own and none to borrow), `copies` (pieces dropped as copies of a reference file), `clusters` and `headers` found. `photos`: `headers` (photos found by their header), `broken` (of those, ones whose data breaks off), `files` (put back together to the end of the picture), `partial` (as far as their pieces were found), `joins`, `unsupported` (progressive or another kind of JPEG coding it can't follow). `documents`, when it looked for ZIP-based files (PhotoRec's `zip`): `found` (files found by their first entry, on a block), `broken` (of those, ones not whole where they start), `files` (put back together to their end), `partial` (with only some of their entries), `joins`, `unsupported` (encrypted, or packed other than stored or Deflate), `missed` (whole files PhotoRec didn't list, listed here). `pdfs`, when it looked for PDFs: `found` (files found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together with every object), `partial` (with the objects that couldn't be found left blank), `joins`, `missed` (whole files PhotoRec didn't list, listed here). `movies`, when it looked for MP4/MOV (PhotoRec's `mov`) or AVI (`riff`): `found` (videos found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together with every frame), `partial` (with the frames that couldn't be found left blank), `joins`, `missed` (whole files PhotoRec didn't list, listed here). `pngs`, when it looked for PNG, and `sounds`, when it looked for Ogg, FLAC or MP3: `found` (files found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together to their end; for sound, with no gaps), `partial` (to where a piece couldn't be found; for Ogg and FLAC, or to the end with gaps), `joins`, `proven` (joins checked by a CRC: each PNG chunk's, each Ogg page's, each FLAC frame's, or, for an MP3, the LAME tag's CRC of all its sound once the whole file is there), `missed` (whole files PhotoRec didn't list, listed here); `sounds` also `gaps` (pieces that couldn't be found, passed over). Each has `out_of_memory: true` when it couldn't finish. |
 
 The engine stops every running job when it exits (after `shutdown`, or when the app
 closes the channel) and waits for each to finish. A worker whose engine has gone stops
@@ -489,6 +489,50 @@ an index split over two pieces, a fragmented MP4 (`moof`), an AVI past its first
 | `rebuilt.frames` | Video frames that lie whole in its pieces. |
 | `rebuilt.frames_total` | The video frames its index lists. |
 | `rebuilt.blank` | Bytes left blank. |
+| `replaces` | As for photos. |
+
+**Rebuilt PNG pictures and Ogg, FLAC and MP3 files** (`rebuild: true`, with `png`, `ogg`,
+`flac` or `mp3` in `formats`). Each is a chain of units: PNG chunks, Ogg pages, FLAC
+metadata blocks then frames, MP3 frames (after an ID3v2 tag). The same read of the space
+catalogues each file's header at a block (a PNG signature, an Ogg page that starts a
+stream, `fLaC`, an ID3v2 tag or a Xing/Info/VBRI frame) and the units that can follow a
+break: every PNG chunk header of a known kind, every Ogg page by its stream and number,
+every FLAC frame header by its number, and every MP3 frame that starts a run of two.
+A file whose units run on to its end where it starts is whole and left to PhotoRec. Any
+other is followed from its header, unit by unit, each checked: a PNG chunk by its CRC-32,
+an Ogg page by its CRC-32, its stream and its number, a FLAC frame by its header's CRC-8,
+its subframes read through to its CRC-16 and its number, a FLAC metadata block by its
+form (padding is zeros, comments fill the block exactly, seek points in order); an MP3
+frame by its header, the same as the file's others, and (Layer III) by its sound data
+starting where the last frame's ends (the bit reservoir), as LAME writes them. Where a
+unit doesn't check out, the piece that carries the file on is the one whose units, from
+the last one checked whole, check out across the break and land exactly on the unit
+catalogued in it, with that unit the one due there; the break is the latest block where
+they do. A join is proven when the unit across it is checked by a CRC (or, for an MP3,
+when the whole file's sound matches its LAME tag's CRC-16), likely otherwise; a likely
+join is taken only when one piece fits (for an MP3, or the one whose first frame alone
+follows on). Ogg and FLAC units are numbered, so past a piece that can't be found the
+file goes on from the next unit whole (a gap: it plays on). A PNG or MP3 ends where its
+pieces run out: a PNG gets an `IEND` chunk, so it opens with the rows it has; an MP3
+ends at the earliest place the break can be, so every byte is the file's own. An Ogg
+file is named `ogv` when it holds Theora video, `opus` when its sound is Opus, else
+`ogg`. Not yet: a PNG chunk broken in more than one place (one large `IDAT`, or pieces
+smaller than its chunks) is followed only to its first break; an MP3 without a frame
+count (no Xing or VBRI frame) isn't joined.
+
+```json
+{"id": 61, "name": "r16384.flac", "ext": "flac", "format": 120, "size": 767281,
+ "replaces": 14, "runs": [[8388608, 8192], [4227072, 20480], [5455872, 738609]],
+ "rebuilt": {"header": "own", "pieces": 3, "proven": 2, "likely": 0, "start": 0, "end": 6, "duration": 6, "to_end": true}}
+```
+
+| Field | |
+|---|---|
+| `rebuilt.picture` | PNG: how much of the picture its chunks unpack to, 0 to 1. Its `time` is its `tIME` chunk's. |
+| `rebuilt.start`, `rebuilt.end` | Sound: the first and last moments it holds, in seconds. |
+| `rebuilt.duration` | FLAC, MP3: how long its own header says it is (FLAC's STREAMINFO, an MP3's Xing frame count). |
+| `rebuilt.to_end` | Sound: it runs to its end. |
+| `rebuilt.gaps` | Ogg, FLAC: pieces that couldn't be found, passed over (it plays on after a gap there). |
 | `replaces` | As for photos. |
 
 ### trim_check

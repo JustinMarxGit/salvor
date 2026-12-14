@@ -1121,7 +1121,7 @@
   {
    "id": "rebuild.matroska",
    "title": "Rebuild MKV and WebM videos",
-   "place": "Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
    "milestone": "M2b",
    "status": "in-progress",
    "writes": false,
@@ -1225,7 +1225,7 @@
   {
    "id": "rebuild.jpeg",
    "title": "Rebuild JPEG photos",
-   "place": "Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
    "milestone": "R2",
    "status": "in-progress",
    "writes": false,
@@ -1249,7 +1249,7 @@
   {
    "id": "rebuild.zip",
    "title": "Rebuild Office documents, OpenDocument files and other ZIP-based files",
-   "place": "Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
    "milestone": "R3",
    "status": "in-progress",
    "writes": false,
@@ -1279,7 +1279,7 @@
   {
    "id": "rebuild.pdf",
    "title": "Rebuild PDF documents",
-   "place": "Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
    "milestone": "R3",
    "status": "in-progress",
    "writes": false,
@@ -1299,7 +1299,7 @@
   {
    "id": "rebuild.camera-video",
    "title": "Rebuild MP4, MOV, 3GP and AVI videos",
-   "place": "Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
    "milestone": "R4",
    "status": "in-progress",
    "writes": false,
@@ -1327,9 +1327,9 @@
   {
    "id": "rebuild.png",
    "title": "Rebuild PNG images",
-   "place": "Deep scan → Rebuild fragmented files → Photos",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
    "milestone": "R5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1340,15 +1340,16 @@
     "PNG",
     "screenshot",
     "image",
-    "chunk"
+    "chunk",
+    "IDAT"
    ]
   },
   {
    "id": "rebuild.audio",
    "title": "Rebuild Ogg, FLAC and MP3 audio",
-   "place": "Deep scan → Rebuild fragmented files → Audio",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
    "milestone": "R5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1359,8 +1360,10 @@
     "Ogg",
     "Vorbis",
     "Opus",
+    "Theora",
     "FLAC",
     "MP3",
+    "LAME",
     "music",
     "voice recording",
     "podcast"

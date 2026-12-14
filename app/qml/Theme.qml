@@ -107,7 +107,9 @@ QtObject {
         mkv: [qsTr("Matroska video"), "video"], webm: [qsTr("WebM video"), "video"], html: [qsTr("Web page"), "code"],
         xml: [qsTr("XML file"), "code"], json: [qsTr("JSON file"), "code"],
         // PhotoRec's own names for these are long ("Portable/JPEG/Multiple-Image Network Graphics").
-        png: [qsTr("PNG picture"), "photos"]
+        png: [qsTr("PNG picture"), "photos"], mp3: [qsTr("MP3 audio"), "audio"],
+        // Ogg files rebuilt from pieces are named by what's in them.
+        opus: [qsTr("Opus audio"), "audio"], ogv: [qsTr("Ogg video"), "video"]
     })
     function typeFormat(extension) {
         for (const f of Engine.formats) {
@@ -141,11 +143,23 @@ QtObject {
         return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + rest : m + ":" + rest
     }
 
-    // How a video, photo or document rebuilt from pieces (deep_scan's rebuild) came
-    // together, in a line.
+    // How a video, photo, document, picture or sound file rebuilt from pieces
+    // (deep_scan's rebuild) came together, in a line.
     function rebuiltText(how) {
         if (!how || how.pieces === undefined)
             return ""
+        if (how.to_end !== undefined) {
+            // Ogg, FLAC and MP3: past a piece that couldn't be found, Ogg and FLAC play on
+            // after a gap; an MP3 stops there
+            const some = how.gaps === 1 ? qsTr("plays to the end with a gap")
+                : how.gaps > 1 ? qsTr("plays to the end with %1 gaps").arg(how.gaps)
+                : how.to_end ? ""
+                : how.duration > 0 ? qsTr("plays to %1 of %2").arg(playTime(how.end)).arg(playTime(how.duration))
+                : qsTr("plays to %1").arg(playTime(how.end))
+            if (how.pieces <= 1)
+                return some ? qsTr("Its first piece only, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
+            return some ? qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some) : qsTr("Rebuilt from %n pieces", "", how.pieces)
+        }
         if (how.frames !== undefined) {
             // MP4, MOV and AVI: frames that couldn't be found are left blank
             const some = how.frames < how.frames_total
@@ -186,6 +200,7 @@ QtObject {
     // A file rebuilt from pieces that may not be right, or isn't all there.
     function rebuiltDoubtful(how) {
         return !!how && (how.likely > 0 || (how.picture !== undefined && how.picture < 1)
+                         || (how.to_end !== undefined && (!how.to_end || how.gaps > 0))
                          || (how.entries !== undefined && !(how.entries >= how.entries_total))
                          || (how.objects !== undefined && how.objects < how.objects_total)
                          || (how.frames !== undefined && how.frames < how.frames_total))

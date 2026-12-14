@@ -43,6 +43,15 @@ tags ending in `-test.N` are test builds.
   on each side read as video should. These formats keep no checksums, so the frame
   across a join may glitch for a moment; frames that can't be found are left blank, so
   the rest still plays. Whole videos PhotoRec missed are listed too.
+- **PNG pictures and Ogg, FLAC and MP3 sound in pieces are put back together too**
+  (Deep scan → Files in pieces). Each is a chain of parts that follow one another: PNG
+  chunks, Ogg pages, FLAC and MP3 frames. Salvor follows each file part by part, and
+  where it breaks off, joins the piece whose next part is the one due there and checks
+  out. PNG, Ogg and FLAC keep a checksum on every part, so their joins are proven; an
+  MP3's are checked by how its frames' sound data follows on, then proven once the whole
+  file matches the checksum LAME keeps of it. An Ogg or FLAC file missing a piece plays
+  on past a short gap; a PNG missing one opens with the rows it has. Whole files
+  PhotoRec missed are listed too.
 - **Working videos as references.** Give Salvor videos from the same app or camera that
   still play: a rebuilt video whose own header is gone borrows theirs, and pieces that
   are just copies of them are left out.

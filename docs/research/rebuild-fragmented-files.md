@@ -412,6 +412,102 @@ videos takes 0.15 to 0.35 s. Built with AddressSanitizer and UBSan, 6 images (pi
   AVI files over 1 GB (OpenDML: only the first RIFF is followed), and sound-only files
   (M4A).
 
+## PNG, Ogg, FLAC and MP3 (R5)
+
+These four are chains: a file is a run of units, each with its length, one after the
+other. A PNG is chunks (`IHDR`, `IDAT`…, `IEND`), each with a CRC-32. An Ogg file is
+pages, each with its stream's serial number, its number in the stream and a CRC-32
+(several streams, such as Theora video with Vorbis sound, take turns). A FLAC file is
+metadata blocks then frames, each frame numbered, its header with a CRC-8 and the whole
+frame with a CRC-16. An MP3 is frames, each with a header and nothing to check it
+against; LAME writes a first frame (Xing or Info) that says how many frames follow and
+keeps a CRC-16 of all the sound (the "music CRC").
+
+- **The catalogue.** The same read of the space finds each file's header at a block (a
+  PNG signature, an Ogg page that begins a stream, `fLaC`, an ID3v2 tag or a Xing, Info
+  or VBRI frame), and the units that can carry a file on past a break: every PNG chunk
+  header of a known kind and every MP3 frame that begins a run of two, by their place in
+  a block; every Ogg page and FLAC frame header, by their stream and number.
+- **Following a file.** From its header, unit by unit, each checked: a PNG chunk by its
+  CRC and by coming where a chunk of its kind can; an Ogg page by its CRC, its stream and
+  its number; a FLAC frame by its header's CRC-8, its subframes read through (constant,
+  verbatim, fixed and LPC, Rice-coded residuals) to its CRC-16, its number, and its size
+  (with a fixed block size, every frame but the last is that size, and the last ends at
+  the sample count STREAMINFO gives); FLAC metadata by its form (padding is zeros,
+  comments fill their block exactly, seek points in order). An MP3 frame is checked by
+  its header (the same version, rate and channels as the file's other frames) and, for
+  Layer III, by the bit reservoir: its side information says where its sound data
+  starts, counted back into the frames before it, and that must not be inside the last
+  frame's data.
+- **Where a unit doesn't check out.** The candidates are the units catalogued where the
+  next unit could lie: the one due next (an Ogg page or FLAC frame by its number), or one
+  that starts at the same place in a block as the next unit would (PNG, MP3). For each,
+  every block boundary from where the file was last checked to where the cut unit ends
+  is tried as the break, latest first: the units from the last one checked whole must
+  check out across the break and land exactly on the one catalogued, and that one must
+  be able to follow (a FLAC frame whose checked header says otherwise can't, nor an MP3
+  frame whose sound data would start inside the last frame's). A join is proven when the
+  unit across it has a CRC (a PNG chunk, an Ogg page, a FLAC frame). Otherwise it needs
+  exactly one piece to fit, except for an MP3: LAME packs each frame's sound data right
+  after the last one's, unless the reservoir is full, so of two pieces that fit, the one
+  whose first frame's data starts exactly there is taken. Each MP3 join is proven at the
+  end, when the whole file's sound matches the music CRC. A piece already in the file
+  can't be used again.
+- **When nothing carries on.** Ogg and FLAC units are numbered, so the file can go on
+  from the next unit found, wherever it lies, and plays on past a gap. An Ogg page names
+  its stream, so that is kept; after it, the other streams of the file may only go on
+  from a page found further on. A FLAC frame names nothing, and a frame of another FLAC
+  file with the same settings looks just like one of this file's, so past a gap a FLAC
+  file is kept only when it then runs exactly to the end STREAMINFO gives, and past one
+  gap only. A PNG ends at its last whole chunk and gets an `IEND`, so it opens with the
+  rows it has. An MP3 ends at the earliest block where the break can be, so every byte is
+  its own.
+- **What else is known.** A PNG's date from its `tIME` chunk, and how much of the
+  picture its `IDAT`s unpack to. An Ogg file's first and last moments from its pages'
+  granule positions (Theora video makes it `ogv`, Opus sound `opus`); a FLAC or MP3
+  file's length from STREAMINFO's sample count or the Xing frame count.
+
+Measured on 13 files: a screenshot PNG (4 MB, 4 KiB `IDAT`s) and three photos saved as
+PNG with 4, 8 and 64 KiB `IDAT`s; a Vorbis `ogg` (1.4 MB), an Opus file and a Theora video
+with Vorbis sound; FLAC files at 16 and 24 bits with 1,024-sample frames and one with
+4,096-sample frames (12 MB); MP3s from LAME at 128 kbps, at 320 kbps and VBR, each with
+ID3v2 and ID3v1 tags. Each image held all 13 cut into pieces, with other data between
+the pieces (random bytes, and parts of the same 13 files) or pieces touching; 12 images
+per row. "Exact" is a file back byte for byte; "wrong" counts bytes in what came back
+that aren't the file's own, in its order.
+
+**Results:**
+
+| Pieces | Between pieces | Pieces lost | Files exact | Bytes right | Bytes wrong | Files not listed |
+|---|---|---|---|---|---|---|
+| 64 KiB – 4 MiB | other data | none | 100 of 100 | 100% | 0 | 0 |
+| 64 KiB – 4 MiB | nothing | none | 100 of 100 | 100% | 0 | 0 |
+| 64 KiB – 4 MiB | other data | 10% | 78 of 100 | 80.4% | 0 | 8 |
+| 64 KiB – 4 MiB | nothing | 10% | 78 of 100 | 81.9% | 0 | 6 |
+| 4 – 256 KiB | other data | none | 92 of 156 | 50.6% | 0 | 15 |
+| 4 – 256 KiB | nothing | none | 92 of 156 | 51.0% | 0 | 15 |
+| 4 – 256 KiB | other data | 10% | 32 of 156 | 14.4% | 0 | 29 |
+
+Blocks of 4 KiB. With pieces lost, the bytes not right are those of the lost pieces,
+those of PNGs and MP3s after their first lost piece, and those of files not listed: a
+file that breaks off where its first piece ends, with nothing found after it, is left
+to PhotoRec, which has that piece already. With small pieces, what isn't right is the
+limits below. An image of 13 files (28 MB) takes about 0.25 s. Built with
+AddressSanitizer and UBSan, 12 images (pieces from 4 KiB to 4 MiB, 10% lost) gave no
+errors.
+
+**Limits.**
+- A unit broken in more than one place is followed only to its first break: a PNG with
+  one large `IDAT` (some tools write the whole picture as one), or units larger than the
+  pieces (64 KiB `IDAT`s, FLAC frames of 4,096 samples at about 14 KB, Theora pages, in
+  4 KiB pieces). Following those needs the picture or sound to be decoded across each
+  break, as R2 does for JPEG.
+- An MP3 at the highest bit rates (320 kbps) has LAME's reservoir always full, so the
+  reservoir can't tell two pieces apart; where two fit, the file ends there.
+- An MP3 without a frame count (no Xing, Info or VBRI frame) isn't joined: its end can't
+  be told from a break.
+- A FLAC file is kept past one gap only, and only when it then runs to its end.
+
 ## Other formats: what proves a join
 
 | Formats | What proves a join | Joins shown as |
@@ -424,7 +520,7 @@ videos takes 0.15 to 0.35 s. Built with AddressSanitizer and UBSan, 6 images (pi
 | PNG | CRC-32 on every chunk | proven |
 | Ogg (Vorbis, Opus, Theora) | CRC-32 and a sequence number on every page | proven |
 | FLAC | CRC-8 on every frame header, CRC-16 on every frame, frame numbers | proven |
-| MP3 | frame headers that chain by their lengths; CRC-16 when present | likely (the optional CRC-16 covers only the start of each frame) |
+| MP3 | frame headers that chain by their lengths, and the bit reservoir (each frame's sound data starts where the last one's ends); LAME's CRC-16 of all the sound, once the whole file is there | likely, proven once the whole file matches |
 | MPEG-TS, M2TS | a 4-bit continuity counter per stream in every packet, and PCR timestamps | likely |
 | SQLite | page size, the page count in the header, and B-tree pages whose keys must fit between their parent's | likely |
 | gzip, 7z, RAR | decompression must keep going across the break; the CRC-32 of the finished file must match | proven, once the whole file checks out |
@@ -438,7 +534,7 @@ all of them:
 2. **R3** documents: ZIP-based Office and OpenDocument files, and PDF (both above).
 3. **R4** camera video: MP4, MOV, 3GP and AVI (above; rebuilding a lost index from a
    reference video comes with M2b's Fix a video file).
-4. **R5** PNG, Ogg, FLAC and MP3.
+4. **R5** PNG, Ogg, FLAC and MP3 (above).
 5. **R6** MPEG-TS and M2TS.
 6. **R7** SQLite, gzip, 7z and RAR.
 
