@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Rebuild fragmented files (deep_scan's rebuild, docs/research/rebuild-fragmented-files.md):
-videos, photos, documents and PDFs in pieces, put back together after PhotoRec's pass.
+videos, photos, documents, PDFs, pictures and sound in pieces, put back together after
+PhotoRec's pass.
 
     python3 -I tests/engine/test_rebuild.py path/to/salvor-engine
 
@@ -1405,6 +1406,471 @@ class MovieTests(SearchCase):
         finished = self.scan(formats=("pdf",))
         self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
         self.assertNotIn("movies", finished["rebuilt"])
+
+
+# ---- PNG, Ogg, FLAC and MP3, as their usual tools write them -------------------------------
+
+def png_chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
+PNG_DATE = (2024, 5, 17, 9, 30, 12)
+
+
+def png(seed, width=240, height=180, idat=8192):
+    """A picture of noise (so it packs little), its IDATs 8 KiB as libpng writes them, with
+    the time it was made (tIME)."""
+    rnd = random.Random(seed)
+    raw = b"".join(b"\0" + rnd.randbytes(width * 3) for _ in range(height))
+    packed = zlib.compress(raw, 6)
+    out = b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    out += png_chunk(b"tIME", struct.pack(">HBBBBB", *PNG_DATE))
+    for at in range(0, len(packed), idat):
+        out += png_chunk(b"IDAT", packed[at:at + idat])
+    return out + png_chunk(b"IEND", b"")
+
+
+def crc_table(poly, reflected, width):
+    top = 1 << (width - 1)
+    mask = (1 << width) - 1
+    table = []
+    for n in range(256):
+        if reflected:
+            c = n
+            for _ in range(8):
+                c = (c >> 1) ^ poly if c & 1 else c >> 1
+        else:
+            c = n << (width - 8)
+            for _ in range(8):
+                c = ((c << 1) ^ poly) & mask if c & top else (c << 1) & mask
+        table.append(c)
+    return table
+
+
+OGG_CRC = crc_table(0x04C11DB7, False, 32)
+FLAC_CRC8 = crc_table(0x07, False, 8)
+FLAC_CRC16 = crc_table(0x8005, False, 16)
+ARC_CRC16 = crc_table(0xA001, True, 16)
+
+
+def ogg_crc(data):
+    crc = 0
+    for b in data:
+        crc = ((crc << 8) & 0xFFFFFFFF) ^ OGG_CRC[(crc >> 24) ^ b]
+    return crc
+
+
+def crc8(data):
+    crc = 0
+    for b in data:
+        crc = FLAC_CRC8[crc ^ b]
+    return crc
+
+
+def crc16(data):
+    crc = 0
+    for b in data:
+        crc = ((crc << 8) & 0xFFFF) ^ FLAC_CRC16[(crc >> 8) ^ b]
+    return crc
+
+
+def crc16_arc(data):
+    crc = 0
+    for b in data:
+        crc = (crc >> 8) ^ ARC_CRC16[(crc ^ b) & 0xFF]
+    return crc
+
+
+def ogg_page(serial, seq, granule, packets, flags=0):
+    lacing = b""
+    for packet in packets:
+        lacing += b"\xff" * (len(packet) // 255) + bytes([len(packet) % 255])
+    head = b"OggS\0" + bytes([flags]) + struct.pack("<qIII", granule, serial, seq, 0) + bytes([len(lacing)]) + lacing
+    page = bytearray(head + b"".join(packets))
+    page[22:26] = struct.pack("<I", ogg_crc(page))
+    return bytes(page)
+
+
+def ogg(seed, codec="vorbis", seconds=40):
+    """One stream of sound in Ogg pages, about 4 KiB each, as libogg writes them. The
+    packets after the headers are noise: no check reads inside them. Returns the file and
+    how many seconds it plays."""
+    rnd = random.Random(seed)
+    serial = rnd.getrandbits(32)
+    if codec == "vorbis":
+        rate = 44100
+        heads = [b"\x01vorbis" + struct.pack("<IBIiiiBB", 0, 2, rate, 0, 128000, 0, 0xB8, 1),
+                 b"\x03vorbis" + struct.pack("<I", 9) + b"Lavf61.7." + struct.pack("<I", 0) + b"\x01",
+                 b"\x05vorbis" + rnd.randbytes(3000)]
+        pages = [ogg_page(serial, 0, 0, heads[:1], flags=2), ogg_page(serial, 1, 0, heads[1:])]
+        step = 1024
+    else:
+        rate = 48000
+        heads = [b"OpusHead" + struct.pack("<BBHIhB", 1, 2, 312, rate, 0, 0),
+                 b"OpusTags" + struct.pack("<I", 9) + b"Lavf61.7." + struct.pack("<I", 0)]
+        pages = [ogg_page(serial, 0, 0, heads[:1], flags=2), ogg_page(serial, 1, 0, heads[1:])]
+        step = 960
+    granule = 0
+    total = seconds * rate
+    while granule < total:
+        packets = []
+        size = 0
+        while size < 4000 and granule < total:
+            packet = rnd.randbytes(rnd.randint(120, 400))
+            packets.append(packet)
+            size += len(packet)
+            granule = min(granule + step, total)
+        pages.append(ogg_page(serial, len(pages), granule, packets, flags=4 if granule >= total else 0))
+    return b"".join(pages), seconds
+
+
+class Bits:
+    def __init__(self):
+        self.value = 0
+        self.count = 0
+
+    def put(self, v, n):
+        self.value = self.value << n | (v & ((1 << n) - 1))
+        self.count += n
+
+    def bytes(self):
+        pad = -self.count % 8
+        return (self.value << pad).to_bytes((self.count + pad) // 8, "big")
+
+
+def flac_utf8(n):
+    if n < 0x80:
+        return bytes([n])
+    out = []
+    while n >= 0x40 >> len(out) or not out:
+        out.insert(0, 0x80 | (n & 0x3F))
+        n >>= 6
+        if n < (0x40 >> len(out)):
+            break
+    lead = (0xFF00 >> (len(out) + 1)) & 0xFF
+    return bytes([lead | n] + out)
+
+
+def flac(seed, seconds=6, block=1152):
+    """16-bit stereo at 44.1 kHz, a frame's length as the sound makes it, as the flac tool
+    writes them: the left channel's subframes FIXED (order 1, Rice coded), the right's in
+    turn VERBATIM, CONSTANT (silence) and FIXED (order 2). Returns the file and how many
+    seconds it plays."""
+    rnd = random.Random(seed)
+    rate = 44100
+    total = seconds * rate
+    frames = []
+    number = 0
+    level = 0
+    for first in range(0, total, block):
+        n = min(block, total - first)
+        if n == block:
+            head = bytes([0xFF, 0xF8, 0x39, 0x18]) + flac_utf8(number)
+        else:
+            head = bytes([0xFF, 0xF8, 0x79, 0x18]) + flac_utf8(number) + struct.pack(">H", n - 1)
+        head += bytes([crc8(head)])
+        bits = Bits()
+        # left: FIXED order 1, one Rice partition with parameter 9
+        bits.put(0, 1)
+        bits.put(9, 6)
+        bits.put(0, 1)
+        level = max(-30000, min(30000, level + rnd.randint(-2000, 2000)))
+        bits.put(level, 16)
+        bits.put(0, 2)
+        bits.put(0, 4)
+        bits.put(9, 4)
+        for _ in range(n - 1):
+            r = rnd.randint(-1500, 1500)
+            if not -30000 <= level + r <= 30000:
+                r = -r
+            level += r
+            u = r << 1 if r >= 0 else (-r << 1) - 1
+            bits.put(0, u >> 9)
+            bits.put(1, 1)
+            bits.put(u, 9)
+        # right: VERBATIM, CONSTANT or FIXED order 2 (Rice parameter 5)
+        bits.put(0, 1)
+        kind = number % 4
+        bits.put(1 if kind == 0 else 0 if kind == 1 else 10, 6)
+        bits.put(0, 1)
+        if kind == 0:
+            bits.put(int.from_bytes(rnd.randbytes(2 * n), "big"), 16 * n)
+        elif kind == 1:
+            bits.put(0, 16)
+        else:
+            before = [rnd.randint(-100, 100), rnd.randint(-100, 100)]
+            bits.put(before[0], 16)
+            bits.put(before[1], 16)
+            bits.put(0, 2)
+            bits.put(0, 4)
+            bits.put(5, 4)
+            for _ in range(n - 2):
+                now = rnd.randint(-100, 100)
+                r = now - 2 * before[1] + before[0]
+                before = [before[1], now]
+                u = r << 1 if r >= 0 else (-r << 1) - 1
+                bits.put(0, u >> 5)
+                bits.put(1, 1)
+                bits.put(u, 5)
+        frame = head + bits.bytes()
+        frames.append(frame + struct.pack(">H", crc16(frame)))
+        number += 1
+    least = min(len(f) for f in frames)
+    most = max(len(f) for f in frames)
+    info = struct.pack(">HH", block, block) + least.to_bytes(3, "big") + most.to_bytes(3, "big")
+    # no MD5 of the sound (zeros), as an encoder that doesn't keep one writes
+    info += (rate << 44 | 1 << 41 | 15 << 36 | total).to_bytes(8, "big") + bytes(16)
+    vendor = b"reference libFLAC 1.4.3 20230623"
+    comments = struct.pack("<I", len(vendor)) + vendor + struct.pack("<I", 1) + struct.pack("<I", 11) + b"TITLE=Noise"
+    meta = b"fLaC" + b"\x00\x00\x00\x22" + info
+    meta += b"\x04" + len(comments).to_bytes(3, "big") + comments
+    meta += b"\x81" + (8192).to_bytes(3, "big") + bytes(8192)
+    return meta + b"".join(frames), seconds
+
+
+def mp3(seed, seconds=30):
+    """MPEG-1 Layer III at 44.1 kHz, its bit rate changing from frame to frame (VBR), as
+    LAME writes it: an ID3v2 tag, a Xing frame with the frame count and the LAME tag (with
+    its CRC-16 of all the sound), the frames, then an ID3v1 tag. Each frame's sound data
+    (noise) starts where the last one's ends, in the bytes after the side information of
+    the frames so far (the bit reservoir), which LAME keeps nearly full. Returns the file
+    and how many seconds it plays."""
+    rnd = random.Random(seed)
+    sizes = {9: 128, 10: 160, 11: 192, 12: 224, 13: 256}
+    count = seconds * 44100 // 1152
+    frames = []
+    back = 0
+    for _ in range(count):
+        index = rnd.choice(sorted(sizes))
+        length = 144 * sizes[index] * 1000 // 44100
+        room = length - 4 - 32
+        # this frame's data: from back bytes before its own, ending so that the next
+        # frame's starts at most 511 bytes before its own
+        data = min(back + room, max(back + room - 511 + rnd.randint(0, 60), rnd.randint(200, back + room)))
+        quarters = [data * 2] * 4
+        side = Bits()
+        side.put(back, 9)
+        side.put(0, 3)
+        side.put(0, 8)
+        for bits in quarters:
+            side.put(bits, 12)
+            side.put(rnd.randint(0, 288), 9)
+            side.put(rnd.randint(0, 255), 8)
+            side.put(0, 30)
+        frames.append(bytes([0xFF, 0xFB, index << 4, 0x44]) + side.bytes() + rnd.randbytes(room))
+        back = back + room - data
+    music = b"".join(frames)
+    xing_len = 144 * 128000 // 44100
+    lame = b"LAME3.100" + bytes(23) + struct.pack(">H", crc16_arc(music)) + bytes(2)
+    toc = bytes(min(255, k * 256 // 100) for k in range(100))
+    xing = b"Xing" + struct.pack(">III", 15, count, xing_len + len(music)) + toc + struct.pack(">I", 50) + lame
+    first = bytes([0xFF, 0xFB, 0x90, 0x44]) + bytes(32) + xing
+    first += bytes(xing_len - len(first))
+    title = b"TIT2" + struct.pack(">I", 6) + b"\0\0" + b"\0Noise"
+    size = len(title) + 1000
+    id3 = b"ID3\x03\x00\x00" + bytes([0, 0, size >> 7 & 0x7F, size & 0x7F]) + title + bytes(1000)
+    id3v1 = b"TAG" + b"Noise".ljust(30, b"\0") + bytes(95)
+    return id3 + first + music + id3v1, count * 1152 / 44100
+
+
+def blocks_of(data, seed, blocks):
+    """How many pieces lay_out cuts data into, with this seed and these sizes, when it is
+    the only file."""
+    rnd = random.Random(seed)
+    at = 0
+    count = 0
+    while at < len(data):
+        at += rnd.choice(blocks) * BLOCK
+        count += 1
+    return count
+
+
+class ChainTests(SearchCase):
+    """PNG pictures and Ogg, FLAC and MP3 sound in pieces (rebuild_chain.c): each file is a
+    chain of units (PNG chunks, Ogg pages, FLAC frames, MP3 frames), followed from its
+    header; at a break, the next unit is looked up on the disk where it can lie, and taken
+    only when it is the one due there and its own check (CRC) says it is whole."""
+
+    FORMATS = ("png", "ogg", "flac", "mp3")
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        vorbis, vorbis_s = ogg(1)
+        opus, opus_s = ogg(2, codec="opus", seconds=30)
+        sound, sound_s = flac(3)
+        song, song_s = mp3(4)
+        # IDATs of 2 KiB, so that no chunk is broken twice by pieces of a block: one that
+        # is isn't followed past its first break (see the research notes)
+        cls.files = [(png(5, idat=2048), "png", None), (vorbis, "ogg", vorbis_s), (opus, "opus", opus_s),
+                     (sound, "flac", sound_s), (song, "mp3", song_s)]
+
+    def scan(self, formats=FORMATS, **options):
+        return super().scan(formats=formats, **options)
+
+    def check(self, files, where):
+        """Each file back byte for byte, from the pieces it lay in."""
+        rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+        self.assertEqual(len(rebuilt), len(files), sorted(rebuilt))
+        saved = self.save(list(rebuilt.values()))
+        for (data, ext, seconds), pieces in zip(files, where):
+            entry = rebuilt[pieces[0][0]]
+            self.assertEqual(entry["ext"], ext)
+            self.assertEqual(entry["name"], f"r{pieces[0][0] // 512}.{ext}")
+            self.assertEqual(entry["format"], self.index["ogg" if ext == "opus" else ext])
+            self.assertEqual(entry["runs"], runs(pieces), ext)
+            self.assertEqual(saved[entry["id"]], data, ext)
+            info = entry["rebuilt"]
+            joins = len(runs(pieces)) - 1
+            self.assertEqual(info["proven"] + info["likely"], joins, ext)
+            # a break in FLAC's padding (zeros) proves nothing; every other join is
+            # proven by a CRC
+            self.assertLessEqual(info["likely"], 1 if ext == "flac" else 0, ext)
+            if ext == "png":
+                self.assertEqual(info["picture"], 1)
+                self.assertEqual(entry["time"], calendar.timegm(PNG_DATE + (0, 0, 0)))
+            else:
+                self.assertTrue(info["to_end"], ext)
+                self.assertNotIn("gaps", info)
+                self.assertAlmostEqual(info["end"], seconds, delta=0.1)
+        return rebuilt
+
+    def test_pictures_and_sound_in_pieces_are_joined_back(self):
+        # MP3 frames have no checksum of their own: its joins are proven by the LAME
+        # tag's CRC-16 of all its sound, once the file is put back to its end.
+        where = self.lay_out([f[0] for f in self.files], seed=21, blocks=(1, 2, 3, 5))
+        finished = self.scan()
+        self.check(self.files, where)
+        pngs = finished["rebuilt"]["pngs"]
+        sounds = finished["rebuilt"]["sounds"]
+        self.assertEqual((pngs["files"], pngs["partial"], pngs["missed"]), (1, 0, 0))
+        self.assertEqual((sounds["files"], sounds["partial"], sounds["missed"], sounds["gaps"]), (4, 0, 0, 0))
+        self.assertEqual(pngs["joins"] + sounds["joins"], sum(len(runs(p)) - 1 for p in where))
+        self.assertGreaterEqual(pngs["proven"] + sounds["proven"], pngs["joins"] + sounds["joins"] - 1)
+
+    def test_pieces_next_to_each_other(self):
+        # No space between the pieces: where a piece ends, the next on the disk is
+        # another file's, and its units are checked as this file's and refused.
+        where = self.lay_out([f[0] for f in self.files], seed=23, gap=False, blocks=(1, 2, 4))
+        self.scan()
+        self.check(self.files, where)
+
+    def test_a_lost_piece_leaves_a_gap_in_ogg_and_flac(self):
+        # Ogg pages and FLAC frames are numbered: past a lost piece, the next one whole
+        # is found, and the file plays on after a gap. Every byte is the file's own.
+        files = [f for f in self.files if f[1] in ("ogg", "flac")]
+        for data, ext, seconds in files:
+            with self.subTest(ext=ext):
+                self.new_search()
+                count = blocks_of(data, 31, (2, 3))
+                where = self.lay_out([data], seed=31, blocks=(2, 3), lost={(0, count // 2)})
+                finished = self.scan(formats=(ext,))
+                rebuilt = [e for e in self.listed() if "rebuilt" in e]
+                self.assertEqual(len(rebuilt), 1, rebuilt)
+                info = rebuilt[0]["rebuilt"]
+                self.assertEqual(info["gaps"], 1)
+                self.assertTrue(info["to_end"])
+                self.assertAlmostEqual(info["end"], seconds, delta=0.1)
+                back = self.save(rebuilt)[rebuilt[0]["id"]]
+                lost_from = sum(length for _, length in where[0][:count // 2])
+                lost_to = lost_from + where[0][count // 2][1]
+                # the file's own bytes, in its order: what's before the lost piece, then
+                # from the first page or frame whole after it to the end
+                head = 0
+                while back[head] == data[head]:
+                    head += 1
+                rest = len(back) - head
+                self.assertLessEqual(head, lost_from)
+                self.assertGreater(head, lost_from - 5000)
+                self.assertEqual(back[head:], data[len(data) - rest:])
+                self.assertGreaterEqual(len(data) - rest, lost_to)
+                self.assertLess(len(data) - rest, lost_to + 5000)
+                self.assertEqual(finished["rebuilt"]["sounds"]["partial"], 1)
+                self.assertEqual(finished["rebuilt"]["sounds"]["gaps"], 1)
+
+    def test_a_lost_piece_ends_a_png_or_mp3_there(self):
+        # PNG chunks and MP3 frames aren't numbered: the file is kept up to the lost
+        # piece. A PNG gets an end (IEND), so it opens with the rows it has.
+        for data, ext, _ in (f for f in self.files if f[1] in ("png", "mp3")):
+            with self.subTest(ext=ext):
+                self.new_search()
+                count = blocks_of(data, 33, (2, 3))
+                where = self.lay_out([data], seed=33, blocks=(2, 3), lost={(0, count // 2)})
+                finished = self.scan(formats=(ext,))
+                rebuilt = [e for e in self.listed() if "rebuilt" in e]
+                self.assertEqual(len(rebuilt), 1, rebuilt)
+                back = self.save(rebuilt)[rebuilt[0]["id"]]
+                lost_from = sum(length for _, length in where[0][:count // 2])
+                info = rebuilt[0]["rebuilt"]
+                if ext == "png":
+                    self.assertEqual(back[-12:], png_chunk(b"IEND", b""))
+                    body = back[:-12]
+                    self.assertGreater(info["picture"], 0.2)
+                    self.assertLess(info["picture"], 1)
+                    self.assertEqual(finished["rebuilt"]["pngs"]["partial"], 1)
+                else:
+                    body = back
+                    self.assertFalse(info["to_end"])
+                    self.assertEqual(finished["rebuilt"]["sounds"]["partial"], 1)
+                self.assertEqual(body, data[:len(body)])
+                self.assertLessEqual(len(body), lost_from)
+                self.assertGreater(len(body), lost_from - 20000)
+
+    def test_a_changed_byte_across_a_join_is_refused(self):
+        # The first byte of the second piece changed: the chunk or frame across the
+        # break no longer checks out, so that piece isn't joined. The PNG is left to
+        # PhotoRec (its first piece is all there is); the FLAC file goes on from the next
+        # frame whole, past a gap, and the changed byte isn't in it.
+        for data, ext, _ in (f for f in self.files if f[1] in ("png", "flac")):
+            with self.subTest(ext=ext):
+                self.new_search()
+                # pieces of 12 KiB or more: the first break comes after FLAC's metadata
+                where = self.lay_out([data], seed=37, blocks=(3, 4))
+                at = where[0][1][0]
+                with open(self.image, "r+b") as f:
+                    f.seek(at)
+                    byte = f.read(1)[0]
+                    f.seek(at)
+                    f.write(bytes([byte ^ 0x01]))
+                finished = self.scan(formats=(ext,))
+                rebuilt = [e for e in self.listed() if "rebuilt" in e]
+                if ext == "png":
+                    self.assertEqual(rebuilt, [])
+                    self.assertEqual(finished["rebuilt"]["pngs"]["broken"], 1)
+                    self.assertEqual(finished["rebuilt"]["pngs"]["files"], 0)
+                    continue
+                self.assertEqual(len(rebuilt), 1, rebuilt)
+                self.assertEqual(rebuilt[0]["rebuilt"]["gaps"], 1)
+                back = self.save(rebuilt)[rebuilt[0]["id"]]
+                head = 0
+                while back[head] == data[head]:
+                    head += 1
+                self.assertLessEqual(head, where[0][0][1])
+                self.assertEqual(back[head:], data[len(data) - (len(back) - head):])
+                self.assertGreater(len(data) - (len(back) - head), where[0][0][1])
+
+    def test_a_file_in_one_piece_is_photorecs(self):
+        blank_image(self.image, 8 * MIB)
+        with open(self.image, "r+b") as f:
+            f.write(random.Random(2).randbytes(8 * MIB))
+            at = MIB
+            for data, _, _ in self.files:
+                f.seek(at)
+                f.write(data)
+                at += (len(data) // BLOCK + 2) * BLOCK
+        finished = self.scan()
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        for kind in ("pngs", "sounds"):
+            self.assertEqual(finished["rebuilt"][kind]["files"], 0)
+            self.assertEqual(finished["rebuilt"][kind]["missed"], 0)
+
+    def test_only_the_formats_searched_are_rebuilt(self):
+        self.lay_out([f[0] for f in self.files], seed=35)
+        finished = self.scan(formats=("flac",))
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual([e["ext"] for e in rebuilt], ["flac"])
+        self.assertNotIn("pngs", finished["rebuilt"])
+        self.assertEqual(finished["rebuilt"]["sounds"]["files"], 1)
 
 
 @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")

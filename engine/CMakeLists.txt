@@ -53,7 +53,7 @@ else()
   set(_engine_threads Threads::Threads)
 endif()
 add_executable(salvor-engine
-  src/main.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/protocol.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_zip.c src/serve.c src/sources.c
+  src/main.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/protocol.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_chain.c src/rebuild_png.c src/rebuild_ogg.c src/rebuild_flac.c src/rebuild_mp3.c src/rebuild_zip.c src/serve.c src/sources.c
   ${_engine_platform})
 # zlib unpacks and checks ZIP-based files when they are rebuilt from pieces.
 find_package(ZLIB REQUIRED)

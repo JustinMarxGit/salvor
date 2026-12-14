@@ -18,6 +18,7 @@ typedef struct
   zip_ctx_t *zip;
   pdf_ctx_t *pdf;
   movie_ctx_t *movie;
+  chain_ctx_t *chain;
 } watchers_t;
 
 static void watch_chunk(void *ctx, const unsigned char *p, const size_t n, const uint64_t offset, const uint64_t range_end)
@@ -31,6 +32,8 @@ static void watch_chunk(void *ctx, const unsigned char *p, const size_t n, const
     pdf_chunk(w->pdf, p, n, offset, range_end);
   if(w->movie != NULL)
     movie_chunk(w->movie, p, n, offset, range_end);
+  if(w->chain != NULL)
+    chain_chunk(w->chain, p, n, offset, range_end);
 }
 
 int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
@@ -42,7 +45,8 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
   const reader_t disk = { read, source, source_size };
   const unsigned int pblock = piece_block > 0 ? piece_block : (block > 0 ? block : 512);
   const uint64_t porigin = piece_block > 0 ? piece_origin : origin;
-  watchers_t w = { NULL, NULL, NULL, NULL };
+  watchers_t w = { NULL, NULL, NULL, NULL, NULL };
+  const unsigned int chains = formats & (REBUILD_PNG | REBUILD_OGG | REBUILD_FLAC | REBUILD_MP3);
   rebuild_watch_t watch;
   int result;
   memset(results, 0, sizeof(*results));
@@ -72,10 +76,21 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     if(w.movie == NULL)
       results->movies.out_of_memory = 1;
   }
+  if(chains != 0)
+  {
+    w.chain = chain_new(&disk, ranges, range_count, pblock, porigin, chains);
+    if(w.chain == NULL)
+    {
+      results->pngs.out_of_memory = (chains & REBUILD_PNG) != 0;
+      results->sounds.out_of_memory = (chains & ~REBUILD_PNG) != 0;
+    }
+  }
   watch.chunk = watch_chunk;
   watch.ctx = &w;
   result = rebuild_matroska_with(read, source, source_size, ranges, range_count, block, origin, references,
-      (formats & REBUILD_MATROSKA) != 0, w.jpeg != NULL || w.zip != NULL || w.pdf != NULL || w.movie != NULL ? &watch : NULL, out, &results->videos);
+      (formats & REBUILD_MATROSKA) != 0,
+      w.jpeg != NULL || w.zip != NULL || w.pdf != NULL || w.movie != NULL || w.chain != NULL ? &watch : NULL, out,
+      &results->videos);
   if(w.jpeg != NULL)
   {
     if(jpeg_no_memory(w.jpeg))
@@ -115,6 +130,27 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     else if(movie_finish(w.movie, out, &results->movies) < 0)
       results->movies.out_of_memory = 1;
     movie_free(w.movie);
+  }
+  if(w.chain != NULL)
+  {
+    const int stopped = results->videos.stopped || results->photos.stopped || results->documents.stopped
+      || results->pdfs.stopped || results->movies.stopped;
+    if(chain_no_memory(w.chain))
+    {
+      results->pngs.out_of_memory = (chains & REBUILD_PNG) != 0;
+      results->sounds.out_of_memory = (chains & ~REBUILD_PNG) != 0;
+    }
+    else if(stopped)
+    {
+      results->pngs.stopped = 1;
+      results->sounds.stopped = 1;
+    }
+    else if(chain_finish(w.chain, out, &results->pngs, &results->sounds) < 0)
+    {
+      results->pngs.out_of_memory = (chains & REBUILD_PNG) != 0;
+      results->sounds.out_of_memory = (chains & ~REBUILD_PNG) != 0;
+    }
+    chain_free(w.chain);
   }
   return result;
 }

@@ -48,7 +48,7 @@ typedef struct
   double start;                     /* the first and last moments it has, in seconds */
   double end;
   double duration;                  /* what its own header said it was, or 0 */
-  double picture;                   /* photos: how much of the picture it has, 0 to 1 */
+  double picture;                   /* photos, PNG: how much of the picture it has, 0 to 1; sound: 1 to its end */
   time_t time;                      /* when it was made, from its own header, or 0 */
   /* Documents found only in part: written last, a new table of contents (central
      directory) for the entries it has, so it opens in the usual tools. */
@@ -57,6 +57,7 @@ typedef struct
   unsigned int parts;               /* documents: the entries (PDF: objects) it has */
   unsigned int parts_total;         /* and how many the file had, or 0 when that isn't known */
   uint64_t first_offset;            /* where it starts on the disk: its own header, or its first piece */
+  unsigned int gaps;                /* Ogg, FLAC: lost pieces passed over (it plays with a gap) */
 } rebuild_file_t;
 
 typedef struct
@@ -171,12 +172,32 @@ typedef struct
   int out_of_memory;
 } rebuild_movie_stats_t;
 
+/* What came of PNG pictures (pngs), and of Ogg, FLAC and MP3 files (sounds). */
+typedef struct
+{
+  unsigned int found;       /* files found by their header */
+  unsigned int whole;       /* whose units follow one another unbroken to their end */
+  unsigned int broken;      /* in pieces, or cut short */
+  unsigned int files;       /* of those, put back together to their end */
+  unsigned int partial;     /* put back together as far as their pieces were found, or with gaps */
+  unsigned int joins;       /* joins made */
+  unsigned int proven;      /* of those, proven by a checksum across the break */
+  unsigned int gaps;        /* lost pieces passed over (Ogg, FLAC: they play with a gap) */
+  unsigned int missed;      /* whole ones the scan hadn't listed, listed here */
+  int stopped;
+  int out_of_memory;
+} rebuild_chain_stats_t;
+
 #define REBUILD_MATROSKA 1u
 #define REBUILD_JPEG 2u
 #define REBUILD_ZIP 4u
 #define REBUILD_PDF 8u
 #define REBUILD_MP4 16u
 #define REBUILD_AVI 32u
+#define REBUILD_PNG 64u
+#define REBUILD_OGG 128u
+#define REBUILD_FLAC 256u
+#define REBUILD_MP3 512u
 
 typedef struct
 {
@@ -185,6 +206,8 @@ typedef struct
   rebuild_zip_stats_t documents;
   rebuild_pdf_stats_t pdfs;
   rebuild_movie_stats_t movies;
+  rebuild_chain_stats_t pngs;
+  rebuild_chain_stats_t sounds;
 } rebuild_results_t;
 
 /* Matroska videos (as rebuild_matroska), JPEG photos and ZIP-based files (formats:
