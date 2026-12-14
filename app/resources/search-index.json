@@ -1372,9 +1372,9 @@
   {
    "id": "rebuild.mpeg-ts",
    "title": "Rebuild MPEG-TS and M2TS videos",
-   "place": "Deep scan → Rebuild fragmented files → Video",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
    "milestone": "R6",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1385,9 +1385,15 @@
     "TS",
     "M2TS",
     "MTS",
+    "M2T",
+    "TOD",
     "AVCHD",
+    "HDV",
+    "Blu-ray",
     "camcorder",
     "TV recording",
+    "DVB",
+    "set-top box",
     "continuity counter",
     "PCR"
    ]

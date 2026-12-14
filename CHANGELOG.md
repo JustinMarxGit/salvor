@@ -52,6 +52,15 @@ tags ending in `-test.N` are test builds.
   file matches the checksum LAME keeps of it. An Ogg or FLAC file missing a piece plays
   on past a short gap; a PNG missing one opens with the rows it has. Whole files
   PhotoRec missed are listed too.
+- **TV and camcorder recordings in pieces are put back together too** (Deep scan →
+  Files in pieces). Set-top boxes, TV cards, some screen recorders and AVCHD or HDV
+  camcorders save MPEG transport streams (.ts, .m2ts, .mts): long runs of small packets,
+  each saying which stream it belongs to and counting that stream's packets. Where a
+  recording breaks off, Salvor joins the piece whose packets go on counting several of
+  its streams from where it left off, with the recording's clock following on, and only
+  when no other piece fits as well. Recordings keep no checksums, so the list says to
+  watch them through before relying on them. A recording that stops where the next
+  piece couldn't be found is kept up to there.
 - **Working videos as references.** Give Salvor videos from the same app or camera that
   still play: a rebuilt video whose own header is gone borrows theirs, and pieces that
   are just copies of them are left out.

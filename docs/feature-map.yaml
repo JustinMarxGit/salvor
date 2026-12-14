@@ -983,11 +983,21 @@ features:
 
 - id: rebuild.mpeg-ts
   title: Rebuild MPEG-TS and M2TS videos
-  place: Deep scan → Rebuild fragmented files → Video
+  place: Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces
   milestone: R6
-  status: planned
-  terms: [TS, M2TS, MTS, AVCHD, camcorder, TV recording, continuity counter, PCR]
-  note: Joined on each stream's continuity counter and the PCR clock (likely).
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
+  terms: [TS, M2TS, MTS, M2T, TOD, AVCHD, HDV, Blu-ray, camcorder, TV recording, DVB, set-top box, continuity counter, PCR]
+  note: >-
+    Packets carry no checksum outside the tables, so joins are likely, never proven: the
+    piece that carries a recording on must go on counting several of its streams'
+    packets (continuity counters) from where it left off, with its clock (PCR, or M2TS
+    arrival times) following on, and no other piece may fit as well. A recording has no
+    end of its own: one that stops inside a block is whole, one that stops at a block
+    boundary may have been cut short. Two recordings made with the same settings and
+    times can't always be told apart right after a break, and copies of one recording
+    are left alone.
 
 - id: rebuild.sqlite
   title: Rebuild SQLite databases

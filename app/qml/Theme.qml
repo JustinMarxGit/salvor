@@ -109,7 +109,11 @@ QtObject {
         // PhotoRec's own names for these are long ("Portable/JPEG/Multiple-Image Network Graphics").
         png: [qsTr("PNG picture"), "photos"], mp3: [qsTr("MP3 audio"), "audio"],
         // Ogg files rebuilt from pieces are named by what's in them.
-        opus: [qsTr("Opus audio"), "audio"], ogv: [qsTr("Ogg video"), "video"]
+        opus: [qsTr("Opus audio"), "audio"], ogv: [qsTr("Ogg video"), "video"],
+        // Recordings: PhotoRec's own name for m2ts says Blu-ray only, and HDV and JVC
+        // camcorders' have no format of their own (they're found as ts and m2ts).
+        m2ts: [qsTr("M2TS video (AVCHD, Blu-ray)"), "video"], m2t: [qsTr("HDV camcorder video"), "video"],
+        tod: [qsTr("JVC camcorder video"), "video"]
     })
     function typeFormat(extension) {
         for (const f of Engine.formats) {
@@ -143,14 +147,14 @@ QtObject {
         return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + rest : m + ":" + rest
     }
 
-    // How a video, photo, document, picture or sound file rebuilt from pieces
+    // How a video, photo, document, picture, sound file or recording rebuilt from pieces
     // (deep_scan's rebuild) came together, in a line.
     function rebuiltText(how) {
         if (!how || how.pieces === undefined)
             return ""
         if (how.to_end !== undefined) {
             // Ogg, FLAC and MP3: past a piece that couldn't be found, Ogg and FLAC play on
-            // after a gap; an MP3 stops there
+            // after a gap; an MP3 stops there, and so does a recording (TS, M2TS)
             const some = how.gaps === 1 ? qsTr("plays to the end with a gap")
                 : how.gaps > 1 ? qsTr("plays to the end with %1 gaps").arg(how.gaps)
                 : how.to_end ? ""

@@ -187,6 +187,8 @@ Drawer {
                                 return bits.concat([qsTr("following PNG pictures")]).join(" · ")
                             if (p.phase === "sounds")
                                 return bits.concat([qsTr("following sound files")]).join(" · ")
+                            if (p.phase === "recordings")
+                                return bits.concat([qsTr("following recordings")]).join(" · ")
                             if (p.phase === "joining")
                                 return bits.concat([qsTr("joining pieces")]).join(" · ")
                             bits.push(p.files === 1 ? qsTr("1 file") : qsTr("%1 files").arg(Theme.grouped(p.files || 0)))

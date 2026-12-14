@@ -508,6 +508,102 @@ errors.
   be told from a break.
 - A FLAC file is kept past one gap only, and only when it then runs to its end.
 
+## MPEG-TS and M2TS (R6)
+
+TV recorders, set-top boxes, TV cards, some screen recorders (OBS can record `.ts`), and
+camcorders (AVCHD writes `.mts`/`.m2ts`, HDV `.m2t`, JVC `.tod`) save MPEG transport
+streams: 188-byte packets that each start with `0x47`, or in M2TS 192-byte ones whose
+first four bytes give the time the packet arrived (27 MHz). Each packet names its stream
+(its PID) and counts that stream's packets from 0 to 15 (its continuity counter); some
+carry the recording's clock (PCR), and the first packet of each picture or sound frame
+its decode or display time (DTS, PTS). Only the tables (PAT, PMT) have a checksum. The
+same engine as R5 follows them, a packet at a time.
+
+- **Its start.** A PAT (or SDT) with its CRC-32 right and its counter at 0, then packets
+  of at least three streams, each counted from 0. The PMT says which streams are the
+  recording's and, by its registration, what wrote it (HDMV for AVCHD and Blu-ray, SDVS
+  for JVC, TSHV for HDV), which names the file.
+- **The catalogue.** A recording is far larger than a block and its packets are much
+  smaller, so cataloguing every packet would be too many. The read follows runs of
+  packets on the grid they make and catalogues the first packet of a block only where a
+  run starts, or where the counters show another file's packets begin: a stream's
+  counter that doesn't carry on across a block boundary. Each entry has its stream, its
+  counter, and its time: the packet's arrival time (M2TS) or the clock of the first
+  packet from it on that has one (TS), so a lookup asks only for pieces whose time is
+  where the recording is. Within a block, a counter that jumps is damage in the
+  recording, not another file.
+- **Following a recording.** Each packet is checked by its header, its stream (one the
+  PMT lists), its counter (one on from the stream's last, unless the packet has no
+  payload) and its times (the clock and each stream's DTS or PTS within the steps the
+  recording keeps to). A packet the receiver marked damaged (its transport error bit) is
+  taken without checks, as long as another packet follows it; a counter that jumps after
+  one is allowed, as the damaged packet may have been that stream's.
+- **Where it breaks.** A packet is smaller than a block, so a break shows at the first
+  packet after a block boundary, and the piece that carries the recording on has its
+  first packet exactly as far into its block. The candidates are the catalogued packets
+  at that place in a block, within the time window. For each, the packets from the break
+  must check out, and they must show it is this recording's: each stream whose counter
+  carries on from where the recording left it is worth 4 bits (1 in 16 by chance; the
+  tables count once, as their counters go up together), a time that follows on within
+  the usual step 4, and in M2TS the first packet's arrival time 8. A join needs 16 bits,
+  a time among them, and no other piece fitting as well; equal candidates are refused.
+  The bar is set by recordings from the same app or camera: they share streams and
+  settings, so only the counters and the times tell them apart.
+- **Its end.** A recording has no end of its own. One whose packets stop inside a block
+  runs to its end: what comes after it in that block isn't its. One that stops at a block
+  boundary, with nothing found to carry it on, may have been cut short there, and is
+  listed as rebuilt in part. A last packet that runs over a block boundary can't be
+  checked (only its header is), so the recording ends at that boundary, a packet short.
+
+Measured on 10 recordings made with ffmpeg: four like OBS (H.264 and AAC in `.ts`,
+3 Mbit/s, no stuffing, 0.6–20 MB), two like DVB broadcasts (MPEG-2 and MP2 at a constant
+6 Mbit/s with null packets, 19–22 MB), three like AVCHD camcorders (H.264 and AC-3 in
+`.m2ts` at a constant 8 Mbit/s, 16–20 MB) and one `.m2ts` at a variable rate (8 MB). All
+four of the first kind, and all three of the third, have the same streams and clocks
+that start at the same time, which is as alike as recordings get. Each image held all
+10 cut into pieces, with other data between the pieces (random bytes, and parts of the
+same recordings) or pieces touching; 8 images per row unless noted. Only recordings in
+more than one piece are counted. "Exact" and "wrong" as for R5.
+
+**Results** (4 KiB blocks):
+
+| Pieces | Between pieces | Pieces lost | Files exact | Bytes right | Bytes wrong | Files not listed |
+|---|---|---|---|---|---|---|
+| 1 – 4 MiB | other data | none | 38 of 64 | 90.7% | 0 | 0 |
+| 1 – 4 MiB | nothing | none | 34 of 64 | 90.2% | 0 | 0 |
+| 64 KiB – 4 MiB | other data | none | 46 of 75 | 82.3% | 0 | 0 |
+| 64 KiB – 4 MiB | nothing | none | 44 of 75 | 78.9% | 0 | 0 |
+| 64 KiB – 4 MiB | other data | 10% | 19 of 75 | 50.5% | 0 | 0 |
+| 256 KiB – 1 MiB (4 images) | other data | none | 15 of 38 | 73.0% | 0 | 0 |
+| 256 KiB – 1 MiB, one recording of each kind (4 images) | other data | none | 8 of 16 | 94.0% | 0 | 0 |
+| 64 – 256 KiB (4 images) | other data | none | 8 of 40 | 19.4% | 0 | 0 |
+| 1 – 4 MiB, 40 packets marked damaged in each of 3 | other data | none | 16 of 24 | 100.0% | 0 | 0 |
+| 1 – 4 MiB, packets dropped in 6 places in each of 3 | other data | none | 16 of 24 | 78.2% | 0 | 0 |
+| 64 KiB – 4 MiB, 512-byte blocks (4 images) | other data | none | 17 of 39 | 71.8% | 0 | 0 |
+
+What isn't right is mostly where two recordings of the same kind both fit a break: the
+join is refused, and the recording ends there (with one recording of each kind, 94%
+rather than 73%). Recordings marked damaged come back whole but for a last packet that
+runs over a block boundary. An image of 10 recordings (140 MB) takes about 0.1 s; 1.6 GB of
+recordings (12 copies of the 10) about a second, with about 2,400 packets catalogued.
+Built with AddressSanitizer and UBSan, the rows above gave no errors.
+
+**Limits.**
+- Two recordings made with the same settings, whose clocks run alongside, can't always
+  be told apart right after a break: a join both fit is refused. Copies of one recording
+  fit every break equally, so none of them is joined.
+- Packets the receiver dropped without marking anything make a counter jump; across a
+  block boundary that looks like a break, so the recording ends at the next boundary
+  unless a piece carries it on.
+- A piece must show enough of the recording to be joined: screen recorders write sound
+  in bursts, so a piece under about 256 KiB often holds only pictures and tables, short
+  of the evidence a join needs, and the recording ends there.
+- With 512-byte blocks there are eight times as many places a piece can start, and less
+  in each block to judge by.
+- A piece that starts with stuffing (null packets, which every recording has the same)
+  shows nothing of whose it is until its first real packet; where another recording's
+  stuffing lies just before it, up to a packet's tail can be wrong.
+
 ## Other formats: what proves a join
 
 | Formats | What proves a join | Joins shown as |
@@ -535,7 +631,7 @@ all of them:
 3. **R4** camera video: MP4, MOV, 3GP and AVI (above; rebuilding a lost index from a
    reference video comes with M2b's Fix a video file).
 4. **R5** PNG, Ogg, FLAC and MP3 (above).
-5. **R6** MPEG-TS and M2TS.
+5. **R6** MPEG-TS and M2TS (above).
 6. **R7** SQLite, gzip, 7z and RAR.
 
 ## TRIM check (M2)
