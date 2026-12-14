@@ -15,12 +15,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "rebuild.h"
+#include "rebuild_int.h"
 
 /* Larger Clusters aren't taken as Clusters (OBS's are about 1 s or 5 MB). */
 #define MAX_CLUSTER (32u << 20)
-/* How much is read at a time while cataloguing. */
-#define CHUNK (8u << 20)
+#define CHUNK REBUILD_CHUNK
 /* A file's header, up to its first Cluster, is looked for in its first MiB. */
 #define HEADER_READ (1u << 20)
 /* Timestamps are taken as milliseconds (TimestampScale 1000000, which every common muxer
@@ -226,49 +225,6 @@ static void put_be(unsigned char *p, uint64_t v, const unsigned int n)
 #define ID_SIMPLEBLOCK 0xA3u
 #define ID_BLOCKGROUP 0xA0u
 #define ID_VOID 0xECu
-
-/* ---- reading ------------------------------------------------------------------------------ */
-
-typedef struct
-{
-  rebuild_read_t read;
-  void *source;
-  uint64_t size;
-} reader_t;
-
-/* n bytes at offset, fewer at the end of the source: the count read, or -1. */
-static int read_at(const reader_t *r, void *buffer, const unsigned int n, const uint64_t offset)
-{
-  if(offset >= r->size)
-    return 0;
-  return r->read(r->source, buffer, offset + n > r->size ? (unsigned int)(r->size - offset) : n, offset);
-}
-
-typedef struct
-{
-  unsigned char *p;
-  size_t room;
-} buf_t;
-
-static unsigned char *room_for(buf_t *b, const size_t n)
-{
-  if(n > b->room)
-  {
-    unsigned char *p = realloc(b->p, n);
-    if(p == NULL)
-      return NULL;
-    b->p = p;
-    b->room = n;
-  }
-  return b->p;
-}
-
-/* x mod m for a signed x, from 0 to m-1. */
-static uint64_t mod_of(const int64_t x, const uint64_t m)
-{
-  const int64_t r = x % (int64_t)m;
-  return (uint64_t)(r < 0 ? r + (int64_t)m : r);
-}
 
 /* ---- the catalogue ---------------------------------------------------------------------------- */
 
@@ -656,7 +612,7 @@ static int cluster_ok(const unsigned char *bytes, const unit_t *u)
 /* Reads the ranges and notes every Cluster and header in them. done counts the bytes read
    for progress, out of total. */
 static void catalogue_ranges(catalogue_t *cat, const reader_t *r, const rebuild_range_t *ranges, const unsigned int count,
-    const rebuild_out_t *out, uint64_t *done, const uint64_t total)
+    const int mkv, const rebuild_watch_t *watch, const rebuild_out_t *out, uint64_t *done, const uint64_t total)
 {
   unsigned char *buf = malloc(CHUNK);
   unsigned char *head = malloc(HEADER_READ);
@@ -692,9 +648,11 @@ static void catalogue_ranges(catalogue_t *cat, const reader_t *r, const rebuild_
         pos += want;
         continue;
       }
+      if(watch != NULL)
+        watch->chunk(watch->ctx, buf, (size_t)got, pos, end);
       /* A signature that starts in the last three bytes is looked at with the next chunk. */
       next = pos + (uint64_t)got >= end ? end : pos + (uint64_t)got - 3;
-      for(k = 0; k + 4 <= (size_t)got; )
+      for(k = 0; mkv && k + 4 <= (size_t)got; )
       {
         const unsigned char *p = buf + k;
         if(p[0] == 0x1F && p[1] == 0x43 && p[2] == 0xB6 && p[3] == 0x75)
@@ -1451,7 +1409,7 @@ static void read_references(const char *const *references, catalogue_t *cat, uin
     file.source = f;
     all.start = 0;
     all.end = file.size > 0 ? file.size - 1 : 0;
-    catalogue_ranges(&refs, &file, &all, file.size > 0 ? 1 : 0, NULL, &ignored, file.size);
+    catalogue_ranges(&refs, &file, &all, file.size > 0 ? 1 : 0, 1, NULL, NULL, &ignored, file.size);
     fclose(f);
   }
   for(k = 0; k < refs.header_count; k++)
@@ -1473,6 +1431,15 @@ static void read_references(const char *const *references, catalogue_t *cat, uin
 int rebuild_matroska(rebuild_read_t read, void *source, uint64_t source_size,
     const rebuild_range_t *ranges, unsigned int range_count, unsigned int block, uint64_t origin,
     const char *const *references, const rebuild_out_t *out, rebuild_stats_t *stats)
+{
+  return rebuild_matroska_with(read, source, source_size, ranges, range_count, block, origin, references, 1, NULL,
+      out, stats);
+}
+
+int rebuild_matroska_with(rebuild_read_t read, void *source, uint64_t source_size,
+    const rebuild_range_t *ranges, unsigned int range_count, unsigned int block, uint64_t origin,
+    const char *const *references, const int mkv, const rebuild_watch_t *watch,
+    const rebuild_out_t *out, rebuild_stats_t *stats)
 {
   const reader_t disk = { read, source, source_size };
   catalogue_t cat;
@@ -1498,17 +1465,21 @@ int rebuild_matroska(rebuild_read_t read, void *source, uint64_t source_size,
     crc_init();
   for(i = 0; i < range_count; i++)
     total += ranges[i].end - ranges[i].start + 1;
-  read_references(references, &cat, &ref_keys, &ref_key_count);
+  if(mkv)
+    read_references(references, &cat, &ref_keys, &ref_key_count);
 
   /* 1. The catalogue. */
-  catalogue_ranges(&cat, &disk, ranges, range_count, out, &done, total);
+  catalogue_ranges(&cat, &disk, ranges, range_count, mkv, watch, out, &done, total);
   stats->stopped = cat.stopped;
   if(cat.no_memory)
   {
     result = -1;
     goto done;
   }
-  qsort(cat.units, cat.count, sizeof(*cat.units), by_offset);
+  if(!mkv)
+    goto done;
+  if(cat.count > 0)
+    qsort(cat.units, cat.count, sizeof(*cat.units), by_offset);
   for(k = 0; k < cat.count; k++)
   {
     if(cat.units[k].whole)

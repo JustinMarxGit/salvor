@@ -1,0 +1,75 @@
+/*
+ * salvor-engine — Rebuild fragmented files: what the format plug-ins share.
+ *
+ * Copyright (C) 2026 Justin Marx
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+#ifndef SALVOR_REBUILD_INT_H
+#define SALVOR_REBUILD_INT_H
+
+#include <stdint.h>
+#include <stdlib.h>
+#include "rebuild.h"
+
+/* How much is read at a time while the space is catalogued. */
+#define REBUILD_CHUNK (8u << 20)
+
+typedef struct
+{
+  rebuild_read_t read;
+  void *source;
+  uint64_t size;
+} reader_t;
+
+/* n bytes at offset, fewer at the end of the source: the count read, or -1. */
+static inline int read_at(const reader_t *r, void *buffer, const unsigned int n, const uint64_t offset)
+{
+  if(offset >= r->size)
+    return 0;
+  return r->read(r->source, buffer, offset + n > r->size ? (unsigned int)(r->size - offset) : n, offset);
+}
+
+typedef struct
+{
+  unsigned char *p;
+  size_t room;
+} buf_t;
+
+static inline unsigned char *room_for(buf_t *b, const size_t n)
+{
+  if(n > b->room)
+  {
+    unsigned char *p = realloc(b->p, n);
+    if(p == NULL)
+      return NULL;
+    b->p = p;
+    b->room = n;
+  }
+  return b->p;
+}
+
+/* x mod m for a signed x, from 0 to m-1. */
+static inline uint64_t mod_of(const int64_t x, const uint64_t m)
+{
+  const int64_t r = x % (int64_t)m;
+  return (uint64_t)(r < 0 ? r + (int64_t)m : r);
+}
+
+/* Another format's look at the space while Matroska's catalogue reads it, so it is read
+   once for every format. Each chunk as it is read: n bytes at offset, all inside the
+   range that ends (exclusive) at range_end. Chunks come in order; they can overlap by
+   a few bytes, and can skip what lies inside a Matroska Cluster (never anything else's). */
+typedef struct
+{
+  void (*chunk)(void *ctx, const unsigned char *p, size_t n, uint64_t offset, uint64_t range_end);
+  void *ctx;
+} rebuild_watch_t;
+
+/* Matroska, with another format watching its pass over the space (watch may be NULL);
+   with mkv 0 the space is only read for the watcher. */
+int rebuild_matroska_with(rebuild_read_t read, void *source, uint64_t source_size,
+    const rebuild_range_t *ranges, unsigned int range_count, unsigned int block, uint64_t origin,
+    const char *const *references, int mkv, const rebuild_watch_t *watch,
+    const rebuild_out_t *out, rebuild_stats_t *stats);
+
+#endif

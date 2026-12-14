@@ -29,10 +29,10 @@ typedef struct
 /* A file put back together. */
 typedef struct
 {
-  const char *ext;                  /* "mkv" or "webm" */
-  /* Written first: the file's header, from its own first piece or borrowed from a
-     file with the same tracks, made fit for what follows (size unknown, the duration
-     it now has, no index pointing at what isn't there). */
+  const char *ext;                  /* "mkv", "webm" or "jpg" */
+  /* Videos: written first, the file's header, from its own first piece or borrowed
+     from a file with the same tracks, made fit for what follows (size unknown, the
+     duration it now has, no index pointing at what isn't there). Photos: none. */
   const unsigned char *head;
   size_t head_size;
   const char *header;               /* "own" or "borrowed" */
@@ -44,6 +44,7 @@ typedef struct
   double start;                     /* the first and last moments it has, in seconds */
   double end;
   double duration;                  /* what its own header said it was, or 0 */
+  double picture;                   /* photos: how much of the picture it has, 0 to 1 */
   time_t time;                      /* when it was made, from its own header, or 0 */
   uint64_t first_offset;            /* where it starts on the disk: its own header, or its first piece */
 } rebuild_file_t;
@@ -97,6 +98,35 @@ typedef int (*rebuild_read_t)(void *source, void *buffer, unsigned int n, uint64
 int rebuild_matroska(rebuild_read_t read, void *source, uint64_t source_size,
     const rebuild_range_t *ranges, unsigned int range_count, unsigned int block, uint64_t origin,
     const char *const *references, const rebuild_out_t *out, rebuild_stats_t *stats);
+
+/* What came of JPEG photos. */
+typedef struct
+{
+  unsigned int headers;     /* photos found by their header */
+  unsigned int whole;       /* whose data runs on unbroken to their end */
+  unsigned int unsupported; /* progressive, or another kind this can't follow */
+  unsigned int broken;      /* whose data breaks off before their end */
+  unsigned int files;       /* of those, put back together to the end of the picture */
+  unsigned int partial;     /* put back together as far as their pieces were found */
+  unsigned int joins;       /* joins made, all likely */
+  unsigned int orphans;     /* pieces of coded data no photo reached by itself */
+  int stopped;
+  int out_of_memory;
+} rebuild_jpeg_stats_t;
+
+#define REBUILD_MATROSKA 1u
+#define REBUILD_JPEG 2u
+
+/* Matroska videos (as rebuild_matroska) and JPEG photos (formats: REBUILD_ flags), with
+   one read of the space. A photo whose data breaks off is followed where it does by the
+   piece whose first rows meet the rows above them as smoothly as the photo's own rows
+   meet each other, and clearly better than any other piece; photos whose data runs on
+   to their end are PhotoRec's and aren't listed. progress phases: "rebuild" (the read),
+   "joining" (videos, then photos), "photos" (following each photo from its header). */
+int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
+    const rebuild_range_t *ranges, unsigned int range_count, unsigned int block, uint64_t origin,
+    const char *const *references, unsigned int formats, const rebuild_out_t *out,
+    rebuild_stats_t *stats, rebuild_jpeg_stats_t *jpeg_stats);
 
 /* CRC-32 as zlib computes it (crc32(0, ...) starts it), and the CRC of two pieces
    joined, from each one's CRC and the second one's length (zlib's crc32_combine). */

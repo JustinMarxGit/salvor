@@ -319,9 +319,9 @@ class RebuildTests(unittest.TestCase):
         self.assertEqual(entry["head"], f"rebuilt/{entry['id']}.head")
         self.assertEqual(entry["size"], self.video.clusters_end)
         self.assertEqual(entry["time"], 978307200 + 86400 + 3600)
-        self.assertEqual(finished["rebuilt"]["files"], 1)
-        self.assertEqual(finished["rebuilt"]["proven"], len(pieces) - 1)
-        self.assertEqual(finished["rebuilt"]["unjoined"], 0)
+        self.assertEqual(finished["rebuilt"]["videos"]["files"], 1)
+        self.assertEqual(finished["rebuilt"]["videos"]["proven"], len(pieces) - 1)
+        self.assertEqual(finished["rebuilt"]["videos"]["unjoined"], 0)
         # The rebuild said how far it had got as it read and joined.
         phases = {e.get("phase") for e in self.engine.events if e.get("event") == "job_progress"}
         self.assertTrue({"rebuild", "joining"} <= phases, phases)
@@ -368,8 +368,8 @@ class RebuildTests(unittest.TestCase):
             f.write(bytes([byte[0] ^ 0x01]))
         finished = self.scan()
         entries = sorted(self.rebuilt(), key=lambda e: e["rebuilt"]["start"])
-        self.assertEqual(finished["rebuilt"]["proven"], len(pieces) - 2)
-        self.assertEqual(finished["rebuilt"]["unjoined"], 1)
+        self.assertEqual(finished["rebuilt"]["videos"]["proven"], len(pieces) - 2)
+        self.assertEqual(finished["rebuilt"]["videos"]["unjoined"], 1)
         # The video comes back in two parts, each of them a true part of the original:
         # up to the changed Cluster, and from the first whole Cluster after it.
         self.assertEqual(len(entries), 2, entries)
@@ -390,7 +390,7 @@ class RebuildTests(unittest.TestCase):
             f.write(self.video.data)
         finished = self.scan(references=[reference])
         self.assertEqual(self.rebuilt(), [])
-        self.assertEqual(finished["rebuilt"]["copies"], 1)
+        self.assertEqual(finished["rebuilt"]["videos"]["copies"], 1)
 
     def test_a_header_is_borrowed_when_its_own_is_gone(self):
         pieces, where = self.image_with(self.video)
@@ -400,7 +400,7 @@ class RebuildTests(unittest.TestCase):
             f.write(random.Random(5).randbytes(len(pieces[0][1])))
         finished = self.scan()
         self.assertEqual(self.rebuilt(), [])
-        self.assertEqual(finished["rebuilt"]["headerless"], 1)
+        self.assertEqual(finished["rebuilt"]["videos"]["headerless"], 1)
         # Another recording from the same app lends its header.
         other = os.path.join(self.dir, "another recording.mkv")
         with open(other, "wb") as f:
@@ -430,6 +430,204 @@ class RebuildTests(unittest.TestCase):
                 self.assertIn(why, reply["error"]["message"])
 
 
+# ---- Photos ----------------------------------------------------------------------------------
+
+PHOTOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "photos")
+
+
+def photo(name):
+    with open(os.path.join(PHOTOS, name), "rb") as f:
+        return f.read()
+
+
+def with_exif_date(data, when):
+    """data with an Exif block after its SOI that says it was taken at when
+    ("YYYY:MM:DD HH:MM:SS"), as a camera writes one."""
+    text = when.encode() + b"\0"
+    # A TIFF header and one IFD with DateTime (0x0132), the text after it.
+    ifd = struct.pack("<H", 1) + struct.pack("<HHII", 0x0132, 2, len(text), 8 + 2 + 12 + 4) + struct.pack("<I", 0)
+    tiff = b"II*\0" + struct.pack("<I", 8) + ifd + text
+    app1 = b"Exif\0\0" + tiff
+    return data[:2] + b"\xff\xe1" + struct.pack(">H", len(app1) + 2) + app1 + data[2:]
+
+
+class PhotoTests(unittest.TestCase):
+    """JPEG photos in pieces (rebuild_jpeg.c): each piece follows where the rows of the
+    picture meet the rows above them as smoothly as its own rows do, and clearly better
+    than any other piece. The photos are KDE's avatar photos (CC0), at quality 85; the
+    parrot has a restart marker after every MCU."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-photos-")
+        engine = Engine()
+        try:
+            formats = engine.call("list_formats")["result"]["formats"]
+        finally:
+            engine.close()
+        cls.index = {f["extension"]: f["index"] for f in formats}
+        cls.photos = {name: photo(name) for name in ("cat.jpg", "dog.jpg", "owl.jpg", "parrot.jpg")}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.engine = Engine()
+        self.new_search()
+
+    def new_search(self):
+        self.out = tempfile.mkdtemp(prefix="search-", dir=self.dir)
+        self.image = os.path.join(self.out + ".img")
+
+    def tearDown(self):
+        self.engine.close()
+
+    def lay_out(self, photos, seed, gap=True, lost=()):
+        """Each photo cut into pieces of 1 to 3 blocks, the pieces of all of them shuffled
+        over an image of other data; with gap, other data between every two pieces. The
+        pieces numbered in lost (photo, piece) aren't written. Returns, for each photo,
+        where its pieces are and how long: [(offset, length), ...]."""
+        rnd = random.Random(seed)
+        pieces = []
+        for p, data in enumerate(photos):
+            at = 0
+            k = 0
+            while at < len(data):
+                n = rnd.randint(1, 3) * BLOCK
+                pieces.append((p, k, data[at:at + n]))
+                at += n
+                k += 1
+        rnd.shuffle(pieces)
+        blank_image(self.image, 16 * MIB)
+        where = [dict() for _ in photos]
+        at = MIB
+        with open(self.image, "r+b") as f:
+            f.seek(0)
+            f.write(rnd.randbytes(16 * MIB))
+            for p, k, chunk in pieces:
+                if gap:
+                    at += rnd.randint(1, 4) * BLOCK
+                where[p][k] = (at, len(chunk))
+                if (p, k) not in lost:
+                    f.seek(at)
+                    f.write(chunk)
+                at += (len(chunk) + BLOCK - 1) // BLOCK * BLOCK
+        return [[w[k] for k in sorted(w)] for w in where]
+
+    def scan(self, formats=("jpg",), **options):
+        reply = self.engine.call("deep_scan", path=self.image, destination=self.out, partition=None, space="whole",
+                                 filesystem="other", save="list", rebuild=True, blocksize=BLOCK, expert=True,
+                                 formats=[self.index[e] for e in formats], **options)
+        self.assertIn("result", reply, reply)
+        finished = self.engine.until_finished(reply["result"]["job"])
+        self.assertEqual(finished["result"], "completed", finished)
+        return finished
+
+    def listed(self):
+        with open(os.path.join(self.out, "found.jsonl"), encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+    def save(self, entries):
+        target = tempfile.mkdtemp(prefix="saved-", dir=self.dir)
+        reply = self.engine.call("recover_found", path=self.image, catalogue=os.path.join(self.out, "found.jsonl"),
+                                 destination=target, files=[{"id": e["id"]} for e in entries])
+        self.assertIn("result", reply, reply)
+        done = self.engine.until_finished(reply["result"]["job"])
+        self.assertEqual(done["result"], "completed", done)
+        saved = {}
+        for item in done["saved"]:
+            with open(os.path.join(target, item["name"]), "rb") as f:
+                saved[item["id"]] = f.read()
+        return saved
+
+    def test_photos_in_pieces_are_joined_back(self):
+        names = sorted(self.photos)
+        # PhotoRec drops a photo that fails its checks, unless it is to keep those too.
+        for gap, keep in ((True, False), (False, False), (True, True)):
+            with self.subTest(gap=gap, keep_corrupted=keep):
+                self.new_search()
+                where = self.lay_out([self.photos[n] for n in names], seed=3, gap=gap)
+                finished = self.scan(keep_corrupted=keep)
+                entries = self.listed()
+                rebuilt = {e["runs"][0][0]: e for e in entries if "rebuilt" in e}
+                self.assertEqual(len(rebuilt), len(names), rebuilt)
+                saved = self.save(list(rebuilt.values()))
+                for name, pieces in zip(names, where):
+                    self.assertEqual([r for r in rebuilt[pieces[0][0]]["runs"]], [list(p) for p in pieces])
+                    entry = rebuilt[pieces[0][0]]
+                    self.assertEqual(saved[entry["id"]], self.photos[name], name)
+                    self.assertEqual(entry["ext"], "jpg")
+                    self.assertEqual(entry["name"], f"r{pieces[0][0] // 512}.jpg")
+                    self.assertNotIn("head", entry)
+                    self.assertEqual(entry["rebuilt"]["pieces"], len(pieces))
+                    self.assertEqual(entry["rebuilt"]["likely"], len(pieces) - 1)
+                    self.assertEqual(entry["rebuilt"]["proven"], 0)
+                    self.assertEqual(entry["rebuilt"]["picture"], 1)
+                    # Where PhotoRec listed the first piece (and whatever followed it,
+                    # when that passed its checks), the rebuilt photo takes its place.
+                    listed = [e for e in entries if "rebuilt" not in e and e["runs"][0][0] == pieces[0][0]]
+                    if listed:
+                        self.assertEqual(entry.get("replaces"), listed[0]["id"], entry)
+                    else:
+                        self.assertNotIn("replaces", entry)
+                photos = finished["rebuilt"]["photos"]
+                self.assertEqual(photos["files"], len(names))
+                self.assertEqual(photos["joins"], sum(len(p) - 1 for p in where))
+                self.assertNotIn("videos", finished["rebuilt"])
+                # Each photo once: the files counted aren't the ones replaced.
+                replaced = sum(1 for e in rebuilt.values() if "replaces" in e)
+                self.assertEqual(replaced, len(names) if keep else 0)
+                self.assertEqual(finished["files"], len(entries) - replaced)
+
+    def test_a_lost_piece_leaves_the_photo_in_part(self):
+        cat = self.photos["cat.jpg"]
+        # The cat's third piece is overwritten: what comes back is its first two, and
+        # nothing after them, though the rest of its pieces are there.
+        where = self.lay_out([cat], seed=8, lost={(0, 2)})
+        self.assertGreater(len(where[0]), 3)
+        finished = self.scan()
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual(len(rebuilt), 1, rebuilt)
+        info = rebuilt[0]["rebuilt"]
+        self.assertGreater(info["picture"], 0)
+        self.assertLess(info["picture"], 1)
+        self.assertEqual(info["pieces"], 2)
+        self.assertEqual(rebuilt[0]["runs"], [list(p) for p in where[0][:2]])
+        self.assertEqual(self.save(rebuilt)[rebuilt[0]["id"]], cat[:where[0][0][1] + where[0][1][1]])
+        self.assertEqual(finished["rebuilt"]["photos"]["partial"], 1)
+
+    def test_the_date_it_was_taken(self):
+        dog = with_exif_date(self.photos["dog.jpg"], "2021:06:07 08:09:10")
+        where = self.lay_out([dog], seed=4)
+        self.scan()
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual(len(rebuilt), 1, rebuilt)
+        self.assertEqual(rebuilt[0]["runs"][0][0], where[0][0][0])
+        self.assertEqual(rebuilt[0]["time"], int(time.mktime((2021, 6, 7, 8, 9, 10, 0, 0, -1))))
+        self.assertEqual(self.save(rebuilt)[rebuilt[0]["id"]], dog)
+
+    def test_a_photo_in_one_piece_is_photorecs(self):
+        owl = self.photos["owl.jpg"]
+        blank_image(self.image, 4 * MIB)
+        with open(self.image, "r+b") as f:
+            f.write(random.Random(2).randbytes(4 * MIB))
+            f.seek(MIB)
+            f.write(owl)
+        finished = self.scan()
+        entries = self.listed()
+        self.assertEqual([e for e in entries if "rebuilt" in e], [])
+        self.assertEqual(finished["rebuilt"]["photos"]["files"], 0)
+        self.assertEqual(self.save(entries)[entries[0]["id"]], owl)
+
+    def test_only_the_formats_searched_are_rebuilt(self):
+        self.lay_out([self.photos["cat.jpg"]], seed=6)
+        finished = self.scan(formats=("mkv",))
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        self.assertIn("videos", finished["rebuilt"])
+        self.assertNotIn("photos", finished["rebuilt"])
+
+
 @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
 class FreeSpaceTests(unittest.TestCase):
     def test_pieces_in_a_filesystems_free_space(self):
@@ -456,8 +654,8 @@ class FreeSpaceTests(unittest.TestCase):
             self.assertIn("result", reply, reply)
             finished = engine.until_finished(reply["result"]["job"])
             self.assertEqual(finished["result"], "completed", finished)
-            self.assertEqual(finished["rebuilt"]["files"], 1, finished["rebuilt"])
-            self.assertEqual(finished["rebuilt"]["proven"], len(pieces) - 1)
+            self.assertEqual(finished["rebuilt"]["videos"]["files"], 1, finished["rebuilt"]["videos"])
+            self.assertEqual(finished["rebuilt"]["videos"]["proven"], len(pieces) - 1)
         finally:
             engine.close()
             shutil.rmtree(out, ignore_errors=True)
