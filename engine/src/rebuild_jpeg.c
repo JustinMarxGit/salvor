@@ -2358,6 +2358,7 @@ done:
 
 int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     const rebuild_range_t *ranges, unsigned int range_count, unsigned int block, uint64_t origin,
+    const unsigned int photo_block, const uint64_t photo_origin,
     const char *const *references, const unsigned int formats, const rebuild_out_t *out,
     rebuild_stats_t *stats, rebuild_jpeg_stats_t *jpeg_stats)
 {
@@ -2370,7 +2371,8 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     block = 512;
   if(formats & REBUILD_JPEG)
   {
-    jc = jpeg_new(&disk, ranges, range_count, block, origin);
+    jc = photo_block > 0 ? jpeg_new(&disk, ranges, range_count, photo_block, photo_origin)
+                         : jpeg_new(&disk, ranges, range_count, block, origin);
     if(jc == NULL)
       jpeg_stats->out_of_memory = 1;
   }

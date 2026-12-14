@@ -1562,6 +1562,7 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
   unsigned int fs_block;
   unsigned int block;
   uint64_t origin = partition->part_offset;
+  unsigned int photo_block = 0;
   cJSON *result;
   int failed;
   unsigned int i;
@@ -1582,6 +1583,12 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
     block = cJSON_IsNumber(chosen) ? (unsigned int)chosen->valuedouble : disk->sector_size;
     if(cJSON_IsNumber(offset))
       origin += (uint64_t)offset->valuedouble;
+    /* A photo is judged a block at a time, and a sector holds too little of one. Its
+       pieces lie at the drive's blocks: PhotoRec's guess of them is used for photos, up
+       to 4 KiB (a multiple of it is the size of nearly every filesystem's blocks). The
+       guess can be too big when it was made from few files, never too small. */
+    if(!cJSON_IsNumber(chosen) && params->blocksize > block)
+      photo_block = params->blocksize < 4096 ? params->blocksize : 4096;
   }
   if(params->carve_free_space_only && fs_block > 0)
     space = &free_space;
@@ -1641,8 +1648,15 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
     make_folder("rebuilt");
     log_info("Rebuild:%s%s in %u ranges, %u-byte blocks from %llu\n", (formats & REBUILD_MATROSKA) ? " Matroska videos" : "",
         (formats & REBUILD_JPEG) ? " JPEG photos" : "", count, block, (long long unsigned)origin);
-    failed = rebuild_files(disk_read, disk, disk->disk_size, ranges, count, block, origin,
-        references, formats, &out, &stats, &photos) < 0;
+    {
+      /* PhotoRec's files start at its blocks: where they are, from the first */
+      const uint64_t photo_origin = photo_block > 0 && rc.listed_count > 0 ? rc.listed[0].start % photo_block : origin;
+      if(photo_block > 0 && (formats & REBUILD_JPEG))
+        log_info("Rebuild: photos at %u-byte blocks from %llu, as PhotoRec found its files\n", photo_block,
+            (long long unsigned)photo_origin);
+      failed = rebuild_files(disk_read, disk, disk->disk_size, ranges, count, block, origin, photo_block, photo_origin,
+          references, formats, &out, &stats, &photos) < 0;
+    }
   }
   if(formats & REBUILD_MATROSKA)
     log_info("Rebuild: %llu whole Clusters, %llu cut, %u headers, %u runs; joins %u proven, %u likely, "

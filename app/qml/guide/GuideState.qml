@@ -243,7 +243,7 @@ Item {
             return
         }
         params = Plan.scanParams(drivePath, situation, part, wholeAnyway, formatIndexes, folder, mapCells,
-                                 Plan.rebuildsVideos(kinds))
+                                 Plan.rebuilds(kinds))
         starting = true
         const id = Engine.startDeepScan(params)
         starting = false
@@ -294,7 +294,7 @@ Item {
             partIndex: part !== null ? part.index : -1,
             space: scope.space,
             formats: kinds.length > 0 ? formatIndexes : null,
-            rebuild: Plan.rebuildsVideos(kinds),
+            rebuild: Plan.rebuilds(kinds),
             searchPlace: searchPlace
         }
     }

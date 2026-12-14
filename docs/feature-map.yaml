@@ -812,7 +812,7 @@ features:
 # format-independent part and Matroska; R2–R7 add formats alongside M3–M6.
 - id: rebuild.start
   title: Rebuild fragmented files
-  place: Deep scan → Videos in pieces
+  place: Deep scan → Files in pieces
   milestone: M2b
   status: in-progress
   engine: deep_scan (rebuild)
@@ -827,7 +827,7 @@ features:
 
 - id: rebuild.matroska
   title: Rebuild MKV and WebM videos
-  place: Deep scan → Videos in pieces → Rebuild MKV and WebM videos found in pieces
+  place: Deep scan → Files in pieces → Rebuild videos and photos found in pieces
   milestone: M2b
   status: in-progress
   engine: deep_scan (rebuild)
@@ -840,7 +840,7 @@ features:
 
 - id: rebuild.reference-files
   title: Use working files as a reference
-  place: Deep scan → Videos in pieces → Add working videos…
+  place: Deep scan → Files in pieces → Add working videos…
   milestone: M2b
   status: in-progress
   engine: deep_scan (references)
@@ -852,16 +852,17 @@ features:
 
 - id: rebuild.report
   title: What was recovered and what is missing
-  place: Deep scan → Files found (a rebuilt video's details), and the summary when the scan ends
+  place: Deep scan → Files found (a rebuilt video's or photo's details), and the summary when the scan ends
   milestone: M2b
   status: in-progress
   engine: deep_scan (found.jsonl rebuilt)
   test: tests/app/tst_found.cpp
   terms: [coverage, gaps, timeline, how much was recovered, proven, likely]
   note: >-
-    Per file: the recovered and missing parts (time ranges for audio and video, pages or
-    entries for documents), the number of pieces, and whether each join is proven by a
-    checksum or only likely. Video gaps keep their original timestamps.
+    Per file: the recovered and missing parts (time ranges for audio and video, how much
+    of the picture for photos, pages or entries for documents), the number of pieces, and
+    whether each join is proven by a checksum or only likely. Video gaps keep their
+    original timestamps.
 
 - id: rebuild.leftover-pieces
   title: Keep pieces that couldn't be joined
@@ -878,7 +879,7 @@ features:
 
 - id: rebuild.fix-video
   title: Fix a video file that won't play
-  place: Deep scan → Rebuild fragmented files → Fix a video file…
+  place: Deep scan → Files in pieces → Fix a video file…
   milestone: M2b
   status: planned
   terms: [repair video, unplayable, broken, missing index, moov, mdat, untrunc, crashed recording]
@@ -889,15 +890,21 @@ features:
 
 - id: rebuild.jpeg
   title: Rebuild JPEG photos
-  place: Deep scan → Rebuild fragmented files → Photos
+  place: Deep scan → Files in pieces → Rebuild videos and photos found in pieces
   milestone: R2
-  status: planned
-  terms: [JPEG, JPG, photo, picture, camera, half grey photo, brute force]
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
+  terms: [JPEG, JPG, photo, picture, camera, half grey photo, grey bar, brute force, card filled again]
   note: >-
-    No checksum, so joins are likely, never proven: the picture must keep decoding across
-    the break, its rows must line up there, and restart markers must continue in order.
-    Goes further than PhotoRec's brute force (Paranoid + brute force), which tries a few
-    pieces block by block.
+    No checksum, so joins are likely, never proven: the coded data must keep decoding
+    strictly across the break, and the next piece is the one whose first rows meet the
+    rows above them as smoothly as the photo's own rows do, clearly better than any
+    other. Pieces packed against other photos' (a card filled again) are found inside
+    runs of coded data too. A rebuilt photo takes the place of PhotoRec's file that
+    starts where it does. Baseline JPEGs only for now; progressive ones stay as PhotoRec
+    found them. Goes further than PhotoRec's brute force (Paranoid + brute force), which
+    tries a few pieces block by block.
 
 - id: rebuild.documents
   title: Rebuild Office documents, OpenDocument files and PDFs

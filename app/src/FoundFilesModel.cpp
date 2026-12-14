@@ -162,6 +162,8 @@ void FoundFilesModel::read(bool fromStart)
         m_all.clear();
         m_shown.clear();
         m_byId.clear();
+        m_toReplace.clear();
+        m_replacedCount = 0;
         m_kindCounts.fill(0, kinds.size());
         m_offset = 0;
         m_totalBytes = 0;
@@ -190,6 +192,7 @@ void FoundFilesModel::readFound(QFile &file)
     m_offset += end + 1;
 
     const qsizetype first = m_all.size();
+    bool replacedShown = false;
     for (const QByteArray &line : data.left(end).split('\n')) {
         const QJsonObject o = QJsonDocument::fromJson(line).object();
         Entry e;
@@ -220,6 +223,21 @@ void FoundFilesModel::readFound(QFile &file)
         m_kindCounts[e.kind]++;
         m_totalBytes += double(e.size);
         m_all.append(e);
+        if (m_toReplace.remove(e.id))
+            replace(e.id);
+        const quint32 replaces = quint32(o.value(QStringLiteral("replaces")).toDouble());
+        if (replaces != 0) {
+            const int at = m_byId.value(replaces, -1);
+            if (at < 0)
+                m_toReplace.insert(replaces);
+            else if (replace(replaces) && at < first)
+                replacedShown = true;
+        }
+    }
+    if (replacedShown) {
+        // A file shown before has gone: the list is made again.
+        rebuild();
+        return;
     }
     if (m_all.size() == first)
         return;
@@ -258,6 +276,27 @@ void FoundFilesModel::readFound(QFile &file)
     }
     emit countsChanged();
     emit chosenChanged();
+}
+
+// A file rebuilt from pieces takes the place of PhotoRec's: true when that one was shown.
+bool FoundFilesModel::replace(quint32 id)
+{
+    const int at = m_byId.value(id, -1);
+    if (at < 0 || m_all.at(at).replaced)
+        return false;
+    Entry &e = m_all[at];
+    const bool wasShown = shows(e);
+    e.replaced = true;
+    m_replacedCount++;
+    m_kindCounts[e.kind]--;
+    m_totalBytes -= double(e.size);
+    if (e.chosen) {
+        e.chosen = false;
+        m_chosenCount--;
+        m_chosenBytes -= double(e.size);
+        choicesChanged();
+    }
+    return wasShown;
 }
 
 // ---- kinds, filters and order -----------------------------------------------------------
@@ -319,7 +358,8 @@ void FoundFilesModel::reclassify()
     m_kindCounts.fill(0, kinds.size());
     for (Entry &e : m_all) {
         e.kind = kindOf(e);
-        m_kindCounts[e.kind]++;
+        if (!e.replaced)
+            m_kindCounts[e.kind]++;
     }
     emit kindsChanged();
     rebuild();
@@ -335,6 +375,8 @@ QVariantMap FoundFilesModel::kindCounts() const
 
 bool FoundFilesModel::shows(const Entry &entry) const
 {
+    if (entry.replaced)
+        return false;
     if (!m_kind.isEmpty() && kinds.at(entry.kind) != m_kind)
         return false;
     return m_search.isEmpty() || nameOf(entry).contains(m_search, Qt::CaseInsensitive);

@@ -122,9 +122,12 @@ typedef struct
    piece whose first rows meet the rows above them as smoothly as the photo's own rows
    meet each other, and clearly better than any other piece; photos whose data runs on
    to their end are PhotoRec's and aren't listed. progress phases: "rebuild" (the read),
-   "joining" (videos, then photos), "photos" (following each photo from its header). */
+   "joining" (videos, then photos), "photos" (following each photo from its header).
+   Photos' pieces are looked for at photo_block (from photo_origin) when it isn't 0: a
+   photo is judged a block at a time, and a sector is too little to judge by. */
 int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     const rebuild_range_t *ranges, unsigned int range_count, unsigned int block, uint64_t origin,
+    unsigned int photo_block, uint64_t photo_origin,
     const char *const *references, unsigned int formats, const rebuild_out_t *out,
     rebuild_stats_t *stats, rebuild_jpeg_stats_t *jpeg_stats);
 

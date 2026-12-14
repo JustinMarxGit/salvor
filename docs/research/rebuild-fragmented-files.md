@@ -109,6 +109,73 @@ CRC-32 element and a timestamp:
 - **Without CRC-32 elements** (for example mkvmerge's default output): the same steps with
   alignment, timestamps and EBML structure only, so joins are "likely".
 
+## JPEG photos (R2)
+
+A JPEG has no checksum, but two things give a break away.
+
+- **The coded data is strict.** Baseline JPEG only: Huffman codes from the photo's own
+  tables, at most 63 coefficients after the DC in a block, DC values a real picture can
+  have, a `00` after every `FF`, restart markers in order, and the end marker exactly
+  after the last block. Random data, another format, or a cut in the middle of a code
+  fails within a few bytes. Another photo's data with the same tables and size (photos
+  from one camera) doesn't: it decodes as well as the photo's own.
+- **A photo is smooth.** At each block boundary on the disk, the first row of 8×8 pixel
+  blocks decoded after it is compared with the row above: the jump between the two
+  (sum of |top row − the bottom row of the block above|) against how much the picture
+  changes inside those blocks (half the change across their own two edge rows, plus 8).
+  That is divided by the same measure over the photo's own last row of blocks, floored at
+  0.5 so a clear sky doesn't make every edge look like a break. 1.0 means "meets the way
+  its own rows do".
+
+Measured on 180 photos: Kodak's 24 at quality 70, 80, 90 and 95 and with a restart
+marker after every block, KDE's 20 avatar photos at 70, 85 and 95, and 6 wallpapers. Each
+set was cut into 1 to 8 pieces of whole 4 KiB blocks and written into images in four
+layouts: other data between the pieces; pieces touching; packed, every piece against
+another photo's piece (a card filled again); and packed with 30% of the pieces
+overwritten.
+
+- Inside photos' own data no boundary scored above 2.4 (30,000 boundaries); 341 scored
+  above 1.5.
+- At true breaks, 70% scored above 3 and 87% above 2. 5% scored 1.5 or less: those
+  breaks can't be seen.
+- The right next piece scores under 1.33 in 99% of cases, and beats the second best by
+  1.66 times or more in 99%. Every wrong piece under 1.5 had another within 1.47 times.
+
+So a boundary above 2.0 is suspect: other pieces are tried there, and where the
+boundaries began to look off, and the photo carries on unless one is clearly better. Above
+3.0 it is a break for certain, and the photo doesn't carry on past it. A piece is joined
+only when it scores 1.5 or less and beats every other by 1.5 times. When the photo's data
+goes wrong later, the break is looked for at the latest boundaries and at the ones that
+looked off (kept longer for that), with carrying on there as a candidate too; when nothing
+follows, the photo is cut at the first boundary that looked off. On a card filled again,
+pieces lie against other photos' pieces, so a piece's start is often in the middle of a
+run of coded data: when no piece's start fits, every block inside the runs is tried (a
+million blocks in all per scan). Photos are followed in rounds, three at most, because a
+piece can become a candidate only once another photo has taken the piece in front of it.
+
+**Results** (seeds 11 to 18; no photo was rebuilt with wrong data from its start):
+
+| Layout | Photos in pieces | Rebuilt exactly | In part, right so far | With wrong data at the end |
+|---|---|---|---|---|
+| Other data between pieces, or pieces touching | 1,628 | 1,558 | 69 | 0 |
+| Packed | 933 | 877 | 54 | 0 |
+| Packed, 30% of pieces overwritten | 905 | 327 (nothing lost) | 549 | 2 |
+
+About 1.3 s for an image of 112 photos with 96 of them in pieces.
+
+**Limits.**
+- Progressive and 12-bit JPEGs aren't followed; they stay as PhotoRec found them.
+- When less than a row of the picture is above the break (often the first block after
+  the header), a join rests on few edges: 5 of 377 such joins measured were wrong, all
+  where the true next piece was overwritten. Those are the two with wrong data above.
+- A break that can't be seen (5%) lets the photo run on into another photo's data until
+  it goes wrong; it is then cut at the first boundary that looked off, or the last before
+  it went wrong.
+- Pieces under 2 KiB with no `FF 00` in them aren't catalogued as coded data.
+- A photo is judged a block at a time, and a 512-byte sector holds too little of one.
+  With no filesystem to give the block size, photos use PhotoRec's own guess (from where
+  the files it found start, which can only be too big), up to 4 KiB.
+
 ## Other formats: what proves a join
 
 | Formats | What proves a join | Joins shown as |
@@ -131,7 +198,7 @@ Order after M2b, most-lost first, each shipped with its own tests alongside M3�
 all of them:
 
 1. **R2** JPEG photos (PhotoRec's brute force tries a few pieces by trial; Salvor adds the
-   catalogue, block alignment and the check that rows line up at each break).
+   catalogue, block alignment and the check that rows line up at each break): above.
 2. **R3** documents: ZIP-based Office and OpenDocument files, and PDF.
 3. **R4** camera video: MP4, MOV, 3GP and AVI (index rebuild from a reference video already
    comes with M2b's Fix a video file).

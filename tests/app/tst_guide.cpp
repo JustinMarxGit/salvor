@@ -70,9 +70,10 @@ private slots:
         QCOMPARE(js(QStringLiteral("Plan.formatsFor(formats, ['everything'])")), QStringLiteral("[0,1,3,5,6,7,8,9]"));
         QCOMPARE(js(QStringLiteral("Plan.formatsFor(formats, [])")), QStringLiteral("[]"));
         // Videos in pieces are put back together when videos are wanted.
-        QCOMPARE(js(QStringLiteral("Plan.rebuildsVideos(['photos'])")), QStringLiteral("false"));
-        QCOMPARE(js(QStringLiteral("Plan.rebuildsVideos(['photos', 'video'])")), QStringLiteral("true"));
-        QCOMPARE(js(QStringLiteral("Plan.rebuildsVideos(['everything'])")), QStringLiteral("true"));
+        QCOMPARE(js(QStringLiteral("Plan.rebuilds(['documents'])")), QStringLiteral("false"));
+        QCOMPARE(js(QStringLiteral("Plan.rebuilds(['photos'])")), QStringLiteral("true"));
+        QCOMPARE(js(QStringLiteral("Plan.rebuilds(['audio', 'video'])")), QStringLiteral("true"));
+        QCOMPARE(js(QStringLiteral("Plan.rebuilds(['everything'])")), QStringLiteral("true"));
         QCOMPARE(js(QStringLiteral("Plan.scanParams('/dev/sdb', 'deleted', null, false, [1], '/s', 0, true).rebuild")),
                  QStringLiteral("true"));
         QCOMPARE(js(QStringLiteral("Plan.scanParams('/dev/sdb', 'deleted', null, false, [1], '/s', 0).rebuild === undefined")),

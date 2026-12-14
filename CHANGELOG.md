@@ -15,6 +15,15 @@ tags ending in `-test.N` are test builds.
   files found, with how many pieces they came from, how each join was made, and the part
   of the recording they cover. Pieces at least 10 seconds long that join nothing are
   listed too.
+- **Photos in pieces are put back together too** (Deep scan → Files in pieces). A JPEG
+  deleted from a full card or drive is often in several pieces, and PhotoRec keeps only
+  what follows its start. Salvor follows each photo past the break: it decodes the
+  picture, notices where the rows stop meeting smoothly or the data stops making sense,
+  and tries every piece found on the drive there, joining one only when its first rows
+  meet the picture above clearly better than any other. A photo whose rest was
+  overwritten is kept up to the break, with how much of the picture it covers. Rebuilt
+  photos replace PhotoRec's copies in the list. Photos have no checksum, so the list
+  says to look at them before relying on them.
 - **Working videos as references.** Give Salvor videos from the same app or camera that
   still play: a rebuilt video whose own header is gone borrows theirs, and pieces that
   are just copies of them are left out.

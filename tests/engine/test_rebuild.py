@@ -515,9 +515,11 @@ class PhotoTests(unittest.TestCase):
                 at += (len(chunk) + BLOCK - 1) // BLOCK * BLOCK
         return [[w[k] for k in sorted(w)] for w in where]
 
-    def scan(self, formats=("jpg",), **options):
+    def scan(self, formats=("jpg",), blocksize=BLOCK, **options):
+        if blocksize is not None:
+            options.update(blocksize=blocksize, expert=True)
         reply = self.engine.call("deep_scan", path=self.image, destination=self.out, partition=None, space="whole",
-                                 filesystem="other", save="list", rebuild=True, blocksize=BLOCK, expert=True,
+                                 filesystem="other", save="list", rebuild=True,
                                  formats=[self.index[e] for e in formats], **options)
         self.assertIn("result", reply, reply)
         finished = self.engine.until_finished(reply["result"]["job"])
@@ -579,6 +581,22 @@ class PhotoTests(unittest.TestCase):
                 replaced = sum(1 for e in rebuilt.values() if "replaces" in e)
                 self.assertEqual(replaced, len(names) if keep else 0)
                 self.assertEqual(finished["files"], len(entries) - replaced)
+
+    def test_with_no_block_size_photorecs_guess_is_used(self):
+        # A raw image has no filesystem to give the block size, and a sector is too
+        # little of a photo to judge by: photos go by the blocks PhotoRec found its files
+        # in (here every start is on a 4 KiB block).
+        names = sorted(self.photos)
+        where = self.lay_out([self.photos[n] for n in names], seed=3)
+        finished = self.scan(blocksize=None)
+        rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+        self.assertEqual(len(rebuilt), len(names), rebuilt)
+        saved = self.save(list(rebuilt.values()))
+        for name, pieces in zip(names, where):
+            entry = rebuilt[pieces[0][0]]
+            self.assertEqual(entry["runs"], [list(p) for p in pieces], name)
+            self.assertEqual(saved[entry["id"]], self.photos[name], name)
+        self.assertEqual(finished["rebuilt"]["photos"]["joins"], sum(len(p) - 1 for p in where))
 
     def test_a_lost_piece_leaves_the_photo_in_part(self):
         cat = self.photos["cat.jpg"]

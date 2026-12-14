@@ -92,7 +92,7 @@ public:
     QString sort() const { return m_sort; }
     void setSort(const QString &sort);
     int count() const { return int(m_shown.size()); }
-    int total() const { return int(m_all.size()); }
+    int total() const { return int(m_all.size()) - m_replacedCount; }
     double totalBytes() const { return m_totalBytes; }
     QVariantMap kindCounts() const;
     int chosenCount() const { return m_chosenCount; }
@@ -150,6 +150,10 @@ private:
         bool broken = false;
         bool damaged = false;
         QVariantMap rebuilt;  // empty unless the scan rebuilt it from pieces
+        // A file rebuilt from pieces takes the place of PhotoRec's file that starts
+        // where it does (its first piece, and whatever followed it): that one isn't
+        // shown or counted any more.
+        bool replaced = false;
     };
 
     static QString foundStem(const Entry &entry);
@@ -161,6 +165,7 @@ private:
     void reclassify();
     void read(bool fromStart);
     void readFound(QFile &file);
+    bool replace(quint32 id);
     void readSaved();
     void mark(const QVariantList &saved, const QString &folder, bool unchoose);
     void loadChoices();
@@ -182,6 +187,10 @@ private:
     QList<Entry> m_all;
     QList<int> m_shown;  // indexes into m_all, in the order shown
     QHash<quint32, int> m_byId;
+    // Files replaced by ones rebuilt, read before them (never, as the engine writes the
+    // list, but a list may be read part way).
+    QSet<quint32> m_toReplace;
+    int m_replacedCount = 0;
     QVariantList m_formats;
     QHash<int, QStringList> m_categories;  // by format index
     QVariantMap m_savedTypes;

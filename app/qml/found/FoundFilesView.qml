@@ -532,7 +532,14 @@ ColumnLayout {
                         if (f.broken)
                             rows.push([qsTr("Note"), qsTr("Only partly recovered")])
                         const how = f.rebuilt
-                        if (how && how.pieces !== undefined) {
+                        if (how && how.pieces !== undefined && how.picture !== undefined) {
+                            rows.push([qsTr("Rebuilt"), how.pieces <= 1
+                                ? qsTr("The start of a photo on its own: no piece on the drive could be found to follow it.")
+                                : qsTr("From %1 pieces scattered over the drive. Photos have no checksums: each piece is the one whose first rows meet the picture above most smoothly. Look at it before relying on it.").arg(how.pieces)])
+                            rows.push([qsTr("Covers"), how.picture >= 1 ? qsTr("The whole picture")
+                                : qsTr("%1% of the picture, from the top. The rest was overwritten, or is in pieces that couldn't be placed.")
+                                    .arg(Math.max(1, Math.floor(how.picture * 100)))])
+                        } else if (how && how.pieces !== undefined) {
                             const joins = how.proven + how.likely
                             rows.push([qsTr("Rebuilt"), joins === 0
                                 ? qsTr("A piece of a video on its own: nothing on the drive could be proven to come before or after it.")

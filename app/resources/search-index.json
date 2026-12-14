@@ -1100,7 +1100,7 @@
   {
    "id": "rebuild.start",
    "title": "Rebuild fragmented files",
-   "place": "Deep scan → Videos in pieces",
+   "place": "Deep scan → Files in pieces",
    "milestone": "M2b",
    "status": "in-progress",
    "writes": false,
@@ -1121,7 +1121,7 @@
   {
    "id": "rebuild.matroska",
    "title": "Rebuild MKV and WebM videos",
-   "place": "Deep scan → Videos in pieces → Rebuild MKV and WebM videos found in pieces",
+   "place": "Deep scan → Files in pieces → Rebuild videos and photos found in pieces",
    "milestone": "M2b",
    "status": "in-progress",
    "writes": false,
@@ -1143,7 +1143,7 @@
   {
    "id": "rebuild.reference-files",
    "title": "Use working files as a reference",
-   "place": "Deep scan → Videos in pieces → Add working videos…",
+   "place": "Deep scan → Files in pieces → Add working videos…",
    "milestone": "M2b",
    "status": "in-progress",
    "writes": false,
@@ -1162,7 +1162,7 @@
   {
    "id": "rebuild.report",
    "title": "What was recovered and what is missing",
-   "place": "Deep scan → Files found (a rebuilt video's details), and the summary when the scan ends",
+   "place": "Deep scan → Files found (a rebuilt video's or photo's details), and the summary when the scan ends",
    "milestone": "M2b",
    "status": "in-progress",
    "writes": false,
@@ -1202,7 +1202,7 @@
   {
    "id": "rebuild.fix-video",
    "title": "Fix a video file that won't play",
-   "place": "Deep scan → Rebuild fragmented files → Fix a video file…",
+   "place": "Deep scan → Files in pieces → Fix a video file…",
    "milestone": "M2b",
    "status": "planned",
    "writes": false,
@@ -1225,9 +1225,9 @@
   {
    "id": "rebuild.jpeg",
    "title": "Rebuild JPEG photos",
-   "place": "Deep scan → Rebuild fragmented files → Photos",
+   "place": "Deep scan → Files in pieces → Rebuild videos and photos found in pieces",
    "milestone": "R2",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1241,7 +1241,9 @@
     "picture",
     "camera",
     "half grey photo",
-    "brute force"
+    "grey bar",
+    "brute force",
+    "card filled again"
    ]
   },
   {

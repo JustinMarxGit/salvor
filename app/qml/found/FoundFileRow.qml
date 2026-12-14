@@ -201,7 +201,7 @@ Rectangle {
             font.family: Theme.sans
             font.pixelSize: 12
             color: row.savedAs.length > 0 && !row.damaged ? Theme.ok
-                 : row.isRebuilt ? (row.rebuilt.likely > 0 ? Theme.warn : Theme.text2)
+                 : row.isRebuilt ? (Theme.rebuiltDoubtful(row.rebuilt) ? Theme.warn : Theme.text2)
                  : Theme.warn
         }
         Text {

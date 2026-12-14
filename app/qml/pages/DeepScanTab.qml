@@ -83,8 +83,8 @@ ColumnLayout {
     property int paranoid: 1
     property bool keepCorrupted: false
     property bool lowmem: false
-    // Rebuild fragmented files (deep_scan's rebuild): videos in pieces, put back together
-    // after the scan, with working videos from the same app as references.
+    // Rebuild fragmented files (deep_scan's rebuild): videos and photos in pieces, put
+    // back together after the scan, with working videos from the same app as references.
     property bool rebuild: false
     property var references: []
     readonly property bool rebuildUsed: rebuild && listing
@@ -215,12 +215,15 @@ ColumnLayout {
         placeLook = placeLook + 1
     }
 
-    // Screenshot aids: SALVOR_DEV_DEEPSCAN_FOLDER sets the folder, and
+    // Screenshot aids: SALVOR_DEV_DEEPSCAN_FOLDER sets the folder,
+    // SALVOR_DEV_DEEPSCAN_REBUILD=1 ticks Files in pieces, and
     // SALVOR_DEV_DEEPSCAN_START=1 starts the scan as soon as it can.
     property bool devStarted: false
     Component.onCompleted: {
         if (Desktop.devOption("deepscan_folder").length > 0)
             folder = Desktop.devOption("deepscan_folder")
+        if (Desktop.devOption("deepscan_rebuild") === "1")
+            rebuild = true
     }
     onBlockerChanged: {
         if (Desktop.devOption("deepscan_start") === "1" && !devStarted && blocker.length === 0 && view === "setup" && result !== null) {
@@ -378,12 +381,16 @@ ColumnLayout {
     // ---- the sector map --------------------------------------------------------------------
     // 40 squares across, 12 down, as in the design.
     readonly property int mapCells: 480
+    // Phases whose progress counts photos or pieces rather than bytes of the drive.
+    function countsThings(phase) {
+        return phase === "joining" || phase === "photos"
+    }
     // The bytes a job's map covers: the partition, or the whole drive.
     function jobSize(job) {
         if (!job)
             return 0
-        // Joining counts pieces, not bytes.
-        if (job.progress && job.progress.total > 0 && job.progress.phase !== "joining")
+        // Following photos and joining count photos and pieces, not bytes.
+        if (job.progress && job.progress.total > 0 && !countsThings(job.progress.phase))
             return job.progress.total
         if (job.params && job.params.partition)
             return job.params.partition.size
@@ -406,7 +413,7 @@ ColumnLayout {
     }
     function mapReading(job, count) {
         const p = job && job.state !== "finished" && job.progress ? job.progress : {}
-        if (!(p.total > 0))
+        if (!(p.total > 0) || countsThings(p.phase))
             return -1
         return Math.min(count - 1, Math.floor(p.done / p.total * count))
     }
@@ -447,7 +454,7 @@ ColumnLayout {
         case "deep-scan.paranoid": case "deep-scan.keep-corrupted": case "deep-scan.low-memory": return "options"
         case "deep-scan.region": case "deep-scan.block-size": case "deep-scan.fat-unformat":
         case "deep-scan.ext-group": case "deep-scan.leftover-data": return "expert"
-        case "rebuild.start": case "rebuild.matroska": case "rebuild.reference-files": return "rebuild"
+        case "rebuild.start": case "rebuild.matroska": case "rebuild.jpeg": case "rebuild.reference-files": return "rebuild"
         case "deep-scan.resume": return "resume"
         case "deep-scan.trim-check": return "scope"
         // In list mode the destination is hidden: the choice between the two shows.
@@ -956,11 +963,11 @@ ColumnLayout {
 
         Section {
             name: "rebuild"
-            title: qsTr("Videos in pieces")
+            title: qsTr("Files in pieces")
             SCheck {
-                text: qsTr("Rebuild MKV and WebM videos found in pieces")
+                text: qsTr("Rebuild videos and photos found in pieces")
                 description: deepScan.listing
-                    ? qsTr("For recordings from OBS, ffmpeg and most screen recorders. A large video deleted from a busy drive is usually in many pieces, and other tools recover only the first. After the scan, Salvor reads the space again, finds every piece, and joins pieces only where the video's own checksums prove they belong together. The search takes about twice as long.")
+                    ? qsTr("A file deleted from a busy drive or a card that was filled again is often in pieces, and other tools recover only the first. After the scan, Salvor reads the space again and puts back together the types chosen above: MKV and WebM videos, joined only where the video's own checksums prove the pieces belong together, and JPEG photos, joined where the rows of the picture meet as smoothly as the photo's own rows do. The search takes about twice as long.")
                     : qsTr("Needs List them, then choose, below.")
                 enabled: deepScan.listing
                 checked: deepScan.rebuildUsed
@@ -1391,14 +1398,16 @@ ColumnLayout {
                         { id: "main", title: qsTr("Main pass"), wanted: true },
                         { id: "bruteforce", title: qsTr("Brute force"), wanted: running.params.paranoid === 2 },
                         { id: "keep_corrupted", title: qsTr("Partly recovered"), wanted: running.params.keep_corrupted === true },
-                        { id: "rebuild", title: qsTr("Videos in pieces"), wanted: running.params.rebuild === true }
+                        { id: "rebuild", title: qsTr("Files in pieces"), wanted: running.params.rebuild === true }
                     ]
                     delegate: Rectangle {
                         id: step
                         required property var modelData
                         required property int index
-                        // Rebuilding reads the space, then joins the pieces: one step.
-                        readonly property bool current: running.phase === modelData.id || (modelData.id === "rebuild" && running.phase === "joining")
+                        // Rebuilding reads the space, follows the photos and joins the
+                        // pieces: one step.
+                        readonly property bool current: running.phase === modelData.id
+                            || (modelData.id === "rebuild" && (running.phase === "joining" || running.phase === "photos"))
                         readonly property bool seen: deepScan.job !== null && deepScan.job.phases.indexOf(modelData.id) >= 0
                         readonly property string label: current ? (deepScan.job.state === "stopping" ? qsTr("Stopping…") : qsTr("Running"))
                             : seen ? qsTr("Done")
@@ -1463,8 +1472,10 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: running.phase === "joining" && running.progress.total > 0
                         ? qsTr("joining pieces: %1 of %2").arg(Theme.grouped(running.progress.done)).arg(Theme.grouped(running.progress.total))
+                        : running.phase === "photos" && running.progress.total > 0
+                        ? qsTr("following photos: %1 of %2").arg(Theme.grouped(running.progress.done)).arg(Theme.grouped(running.progress.total))
                         : running.phase === "rebuild" && running.progress.total > 0
-                        ? qsTr("reading for pieces of videos: %1 of %2").arg(Theme.bytes(running.progress.done)).arg(Theme.bytes(running.progress.total))
+                        ? qsTr("reading for pieces: %1 of %2").arg(Theme.bytes(running.progress.done)).arg(Theme.bytes(running.progress.total))
                         : running.progress.total > 0
                         ? qsTr("sector %1 of %2").arg(Theme.grouped(running.progress.done / deepScan.sectorSize))
                               .arg(Theme.grouped(running.progress.total / deepScan.sectorSize))
@@ -1511,9 +1522,13 @@ ColumnLayout {
                 text: qsTr("Brute force tries the blocks after each damaged file one at a time, so the position moves back and forth.")
             }
             Note {
-                visible: running.phase === "rebuild" || running.phase === "joining"
+                visible: running.phase === "rebuild" || running.phase === "joining" || running.phase === "photos"
                 text: running.phase === "rebuild"
-                    ? qsTr("PhotoRec has finished. Salvor is reading the same space again for every piece of an MKV or WebM video, wherever it lies.")
+                    ? qsTr("PhotoRec has finished. Salvor is reading the same space again for every piece of a video or photo of the types chosen, wherever it lies.")
+                    : running.phase === "photos"
+                    ? qsTr("Following each photo from its start for as long as its data runs on, to see where it breaks off.")
+                    : deepScan.job && deepScan.job.phases.indexOf("photos") >= 0
+                    ? qsTr("Joining the pieces of photos: where a photo breaks off, the piece that follows is the one whose first rows meet the picture above as smoothly as the photo's own rows do, and clearly better than any other.")
                     : qsTr("Joining pieces that belong together: each join must line up with the drive's blocks, and the video's own checksums must agree.")
             }
 
@@ -1677,6 +1692,14 @@ ColumnLayout {
         rowSpacing: 24
 
         readonly property var done: deepScan.job && deepScan.job.finished ? deepScan.job.finished : ({})
+        // Files in pieces: what came of videos and photos (null for a kind not rebuilt),
+        // and whether there was anything of each to tell.
+        readonly property var rebuiltVideos: done.rebuilt && done.rebuilt.videos ? done.rebuilt.videos : null
+        readonly property var rebuiltPhotos: done.rebuilt && done.rebuilt.photos ? done.rebuilt.photos : null
+        readonly property bool videosInPieces: rebuiltVideos !== null
+            && rebuiltVideos.files + rebuiltVideos.pieces + rebuiltVideos.headerless + rebuiltVideos.copies + rebuiltVideos.clusters > 0
+        readonly property bool photosInPieces: rebuiltPhotos !== null
+            && rebuiltPhotos.files + rebuiltPhotos.partial + rebuiltPhotos.broken + rebuiltPhotos.unsupported > 0
         readonly property string outcome: done.result || ""
         readonly property int files: done.files || 0
         readonly property bool listed: deepScan.job !== null && deepScan.job.params.save === "list"
@@ -1724,16 +1747,19 @@ ColumnLayout {
                 }
             }
 
+            // What came of the files in pieces: videos and photos each, or one line when
+            // neither had any.
             Callout {
                 Layout.fillWidth: true
-                readonly property var how: finishedView.done.rebuilt || null
-                visible: how !== null
+                readonly property var how: finishedView.rebuiltVideos
+                visible: how !== null && (finishedView.videosInPieces || finishedView.rebuiltPhotos === null)
                 tone: how && how.files + how.pieces > 0 ? "ok" : "info"
                 title: !how ? ""
                     : how.files + how.pieces === 0 ? qsTr("No videos in pieces could be rebuilt")
                     : how.files === 1 ? qsTr("1 video rebuilt from pieces")
                     : how.files > 0 ? qsTr("%1 videos rebuilt from pieces").arg(how.files)
-                    : qsTr("%n piece(s) of video found on their own", "", how.pieces)
+                    : how.pieces === 1 ? qsTr("1 piece of video found on its own")
+                    : qsTr("%1 pieces of video found on their own").arg(how.pieces)
                 text: {
                     if (!how)
                         return ""
@@ -1742,11 +1768,13 @@ ColumnLayout {
                         bits.push(how.likely === 0 ? qsTr("Every join is proven by the videos' own checksums.")
                                   : qsTr("%1 joins proven by the videos' checksums, %2 resting on their structure and timing.").arg(how.proven).arg(how.likely))
                     if (how.files > 0 && how.pieces > 0)
-                        bits.push(qsTr("%n more piece(s) couldn't be joined to anything, and are listed on their own.", "", how.pieces))
+                        bits.push(how.pieces === 1 ? qsTr("1 more piece couldn't be joined to anything, and is listed on its own.")
+                                  : qsTr("%1 more pieces couldn't be joined to anything, and are listed on their own.").arg(how.pieces))
                     if (how.headerless > 0)
                         bits.push(qsTr("%n more had no header left to play with: add a working video from the same app and search again.", "", how.headerless))
                     if (how.copies > 0)
-                        bits.push(qsTr("%n were copies of the working videos you gave, and are left out.", "", how.copies))
+                        bits.push(how.copies === 1 ? qsTr("1 was a copy of a working video you gave, and is left out.")
+                                  : qsTr("%1 were copies of the working videos you gave, and are left out.").arg(how.copies))
                     if (how.files + how.pieces === 0 && how.headerless === 0 && how.copies === 0)
                         bits.push(how.clusters > 0 ? qsTr("Pieces of video were found, but none could be proven to belong together.")
                                                   : qsTr("No pieces of MKV or WebM video were found in the space searched."))
@@ -1754,6 +1782,54 @@ ColumnLayout {
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")
                 }
+            }
+
+            Callout {
+                Layout.fillWidth: true
+                readonly property var how: finishedView.rebuiltPhotos
+                readonly property int rebuilt: how ? how.files + how.partial : 0
+                visible: how !== null && (finishedView.photosInPieces || finishedView.rebuiltVideos === null)
+                tone: rebuilt > 0 ? "ok" : "info"
+                title: !how ? ""
+                    : rebuilt === 1 ? qsTr("1 photo rebuilt from pieces")
+                    : rebuilt > 0 ? qsTr("%1 photos rebuilt from pieces").arg(rebuilt)
+                    : how.broken > 0 ? qsTr("No photos in pieces could be rebuilt")
+                    : qsTr("No photos in pieces")
+                text: {
+                    if (!how)
+                        return ""
+                    const bits = []
+                    if (rebuilt > 0) {
+                        if (how.partial === 0)
+                            bits.push(rebuilt === 1 ? qsTr("The whole picture is there.") : qsTr("Every one is the whole picture."))
+                        else if (how.files === 0)
+                            bits.push(rebuilt === 1 ? qsTr("Only part of the picture could be found: the rest was overwritten, or is in pieces that couldn't be placed.")
+                                      : qsTr("Only part of each picture could be found: the rest was overwritten, or is in pieces that couldn't be placed."))
+                        else
+                            bits.push(qsTr("%1 whole, %2 only in part: the rest was overwritten, or is in pieces that couldn't be placed.").arg(how.files).arg(how.partial))
+                        bits.push(qsTr("Photos have no checksums, so each join rests on how the rows of the picture meet. Look at them before relying on them."))
+                    } else if (how.broken > 0) {
+                        bits.push(how.broken === 1 ? qsTr("A photo broke off, but no piece on the drive could be found to follow it. PhotoRec's own list has what it could recover of it.")
+                                  : qsTr("%1 photos broke off, but no piece on the drive could be found to follow them. PhotoRec's own list has what it could recover of them.").arg(how.broken))
+                    } else {
+                        bits.push(qsTr("Every JPEG photo found was in one piece, so PhotoRec's own list has them whole."))
+                    }
+                    if (how.unsupported > 0)
+                        bits.push(how.unsupported === 1 ? qsTr("1 more uses a kind of JPEG coding Salvor can't follow yet (progressive, or 12-bit), and is as PhotoRec found it.")
+                                  : qsTr("%1 more use a kind of JPEG coding Salvor can't follow yet (progressive, or 12-bit), and are as PhotoRec found them.").arg(how.unsupported))
+                    if (rebuilt > 0)
+                        bits.push(qsTr("They're in the list below, with how each was put together."))
+                    return bits.join(" ")
+                }
+            }
+
+            Callout {
+                Layout.fillWidth: true
+                visible: finishedView.rebuiltVideos !== null && finishedView.rebuiltPhotos !== null
+                         && !finishedView.videosInPieces && !finishedView.photosInPieces
+                tone: "info"
+                title: qsTr("No videos or photos in pieces")
+                text: qsTr("No pieces of MKV or WebM video were found, and every JPEG photo found was in one piece: PhotoRec's own list has them whole.")
             }
 
             RowLayout {

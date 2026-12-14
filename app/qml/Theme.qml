@@ -138,13 +138,27 @@ QtObject {
         return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + rest : m + ":" + rest
     }
 
-    // How a video rebuilt from pieces (deep_scan's rebuild) came together, in a line.
+    // How a video or photo rebuilt from pieces (deep_scan's rebuild) came together, in a
+    // line.
     function rebuiltText(how) {
         if (!how || how.pieces === undefined)
             return ""
+        if (how.picture !== undefined) {
+            const percent = Math.max(1, Math.floor(how.picture * 100))
+            if (how.pieces <= 1)
+                return qsTr("Its first piece only, %1% of the picture").arg(percent)
+            if (how.picture < 1)
+                return qsTr("Rebuilt from %n pieces, %1% of the picture", "", how.pieces).arg(percent)
+            return qsTr("Rebuilt from %n pieces", "", how.pieces)
+        }
         if (how.proven + how.likely === 0)
             return qsTr("A piece on its own, %1 to %2").arg(playTime(how.start)).arg(playTime(how.end))
         return qsTr("Rebuilt from %n pieces", "", how.pieces)
+    }
+
+    // A file rebuilt from pieces that may not be right, or isn't all there.
+    function rebuiltDoubtful(how) {
+        return !!how && (how.likely > 0 || (how.picture !== undefined && how.picture < 1))
     }
 
     // Sizes the way drives are sold: 1.0 TB, 512.0 GB.

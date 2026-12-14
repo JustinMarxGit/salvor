@@ -172,6 +172,13 @@ Drawer {
                             // The first pass only looks for the block size; it saves nothing.
                             if (p.phase === "blocksize")
                                 return bits.concat([qsTr("finding the block size")]).join(" · ")
+                            // After PhotoRec: putting files in pieces back together.
+                            if (p.phase === "rebuild")
+                                return bits.concat([qsTr("reading for pieces")]).join(" · ")
+                            if (p.phase === "photos")
+                                return bits.concat([qsTr("following photos")]).join(" · ")
+                            if (p.phase === "joining")
+                                return bits.concat([qsTr("joining pieces")]).join(" · ")
                             bits.push(p.files === 1 ? qsTr("1 file") : qsTr("%1 files").arg(Theme.grouped(p.files || 0)))
                             if (p.eta !== undefined && p.phase !== "bruteforce")
                                 bits.push(p.eta < 60 ? qsTr("under a minute left") : qsTr("about %1 min left").arg(Math.ceil(p.eta / 60)))

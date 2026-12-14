@@ -127,9 +127,9 @@ exactly one `job_finished`, even when its process crashes.
 
 | Field | |
 |---|---|
-| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files), `unformat` (FAT unformat), or with `rebuild`: `rebuild` (reading the space again for pieces of videos) and `joining` (putting them together). |
+| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files), `unformat` (FAT unformat), or with `rebuild`: `rebuild` (reading the space again for pieces of videos and photos), `joining` (putting videos together), `photos` (following each photo from its header) and `joining` again (putting photos together). |
 | `pass` | PhotoRec's pass number: 0 finds the block size, 1 is the main search. |
-| `done`, `total` | Bytes into the partition, and its size. In `bruteforce` the position moves back and forth. In `rebuild`, bytes read of the space searched; in `joining`, runs of pieces looked at, of all of them. |
+| `done`, `total` | Bytes into the partition, and its size. In `bruteforce` the position moves back and forth. In `rebuild`, bytes read of the space searched; in `joining`, runs of pieces looked at, of all of them (videos), or photos joined, of those that broke off (photos); in `photos`, photos followed, of all found by their header. |
 | `files` | Files saved so far (in `blocksize`: file headers seen, nothing is saved). |
 | `elapsed` | Seconds since the scan started. |
 | `eta` | Seconds the pass may still take; left out when it can't be told. |
@@ -152,7 +152,7 @@ exactly one `job_finished`, even when its process crashes.
 | `session_saved` | The scan left PhotoRec's session (`photorec.ses`) in the destination, to carry on from later (`resume_from`): after Stop, and when the destination filled up. A scan that finished removes it. |
 | `leftover` | With `leftover`: `{"file": "image_remaining.dd", "bytes": n}`, the data no recovered file claimed, in the destination. |
 | `map`, `map_types`, `newest`, `saved` | As in `job_progress`, final: the map with `map_cells`, `newest` and `saved` always (empty when nothing was saved). |
-| `rebuilt` | With `rebuild`, once it has run (not after Stop in PhotoRec's pass): `files` (videos put together from joined pieces), `pieces` (runs of Clusters joined to nothing but at least 10 s long, listed on their own; shorter ones aren't), `proven` and `likely` joins, `unjoined` (runs that end where nothing could be proven to follow), `headerless` (videos left out: no header of their own and none to borrow), `copies` (pieces dropped as copies of a reference file), `clusters` and `headers` found, and `out_of_memory: true` when it couldn't finish. |
+| `rebuilt` | With `rebuild`, once it has run (not after Stop in PhotoRec's pass): `videos` when the scan looked for MKV, and `photos` when it looked for JPEG. `videos`: `files` (videos put together from joined pieces), `pieces` (runs of Clusters joined to nothing but at least 10 s long, listed on their own; shorter ones aren't), `proven` and `likely` joins, `unjoined` (runs that end where nothing could be proven to follow), `headerless` (videos left out: no header of their own and none to borrow), `copies` (pieces dropped as copies of a reference file), `clusters` and `headers` found. `photos`: `headers` (photos found by their header), `broken` (of those, ones whose data breaks off), `files` (put back together to the end of the picture), `partial` (as far as their pieces were found), `joins`, `unsupported` (progressive or another kind of JPEG coding it can't follow). Either has `out_of_memory: true` when it couldn't finish. |
 
 The engine stops every running job when it exits (after `shutdown`, or when the app
 closes the channel) and waits for each to finish. A worker whose engine has gone stops
@@ -268,7 +268,7 @@ Starts a deep scan (PhotoRec) as a job. It only reads the source.
 | `log_name` | The log's file name, `photorec.log` unless given (TestDisk's `/logname`): a name ending in `.log`, without a folder. The log is only ever written into the destination. |
 | `table` | The table type chosen for the drive, as for `open_source`, so `partition` is looked for among the same partitions the app listed. Left out, TestDisk's (with `none` when it finds no table). |
 | `signatures` | The text of a `photorec.sig`: PhotoRec's "own custom signatures" (format `custom`), one per line, e.g. `rm 0 0x2e524d46` or `txt 0 "-----BEGIN"`. They are used only when `formats` includes `custom` (or is left out). |
-| `rebuild` | After PhotoRec's pass, put Matroska videos (MKV, WebM) that are in pieces back together and list them too (below). Needs `save: "list"`. Default false. |
+| `rebuild` | After PhotoRec's pass, put Matroska videos (MKV, WebM) and JPEG photos that are in pieces back together and list them too (below): whichever of `mkv` and `jpg` are in `formats`. Needs `save: "list"`. Default false. |
 | `references` | With `rebuild`: up to 64 paths of working videos from the same app or camera. A video whose own header is gone borrows one from them, and pieces that are copies of them are dropped. |
 
 The engine checks the params before starting anything and answers `bad_params` with a
@@ -347,6 +347,36 @@ video put together this way is listed like PhotoRec's files, named `r<sector>.mk
 
 A video PhotoRec found whole is listed by PhotoRec as usual; a rebuilt one whose
 pieces are a reference file's copy isn't listed.
+
+**Rebuilt photos** (`rebuild: true`, with `jpg` in `formats`). A JPEG has no checksum,
+but its coded data is strict (Huffman codes from its own tables, stuffing after every
+0xFF, restart markers in order, the end marker exactly after the last block) and a photo
+is smooth. The same read of the space catalogues photo headers and blocks that look like
+coded data. Each photo is followed from its header; one whose data breaks off is
+followed again, and where it breaks every piece of coded data no photo has taken is
+tried as what comes next: the one whose first rows of pixels meet the rows above them as
+smoothly as the photo's own rows meet each other, and clearly better than any other, is
+joined. Joins are always *likely*. A photo is listed as far as it could be followed,
+named `r<sector>.jpg`:
+
+```json
+{"id": 31, "name": "r2304.jpg", "ext": "jpg", "format": 141, "size": 53025, "replaces": 4,
+ "time": 1623053350, "runs": [[1179648, 8192], [1454080, 12288], [1126400, 12288]],
+ "rebuilt": {"header": "own", "pieces": 3, "proven": 0, "likely": 2, "picture": 1}}
+```
+
+| Field | |
+|---|---|
+| `runs` | Its pieces in order, the first holding its header; the file is just these. |
+| `time` | The date it was taken, from its Exif data, when it has one. |
+| `rebuilt.picture` | How much of the picture it holds, 0 to 1: 1 when it runs to its end marker; less when a piece is missing (overwritten, or too small to find), from the top down. |
+| `replaces` | The id of PhotoRec's file that starts where this one does (its first piece, and whatever followed it when that passed PhotoRec's checks, or was kept by `keep_corrupted`). The app shows the rebuilt one in its place; the found `files` count leaves the replaced one out. |
+
+A photo PhotoRec found whole isn't listed again. One that breaks off where nothing
+follows is left as PhotoRec listed it (no `replaces`); when PhotoRec didn't list it, its
+first piece is listed on its own (`pieces` 1). Photos' pieces are looked for at the
+filesystem's blocks; with no filesystem, at PhotoRec's own guess of the drive's blocks
+(from where the files it found start), up to 4 KiB.
 
 ### trim_check
 

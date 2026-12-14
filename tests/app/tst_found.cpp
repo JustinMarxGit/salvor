@@ -176,6 +176,43 @@ private slots:
         QCOMPARE(model.data(model.index(1), FoundFilesModel::KindRole).toString(), QStringLiteral("video"));
     }
 
+    // A photo rebuilt from pieces takes the place of PhotoRec's file that starts where
+    // it does: that one isn't shown, counted or saved any more.
+    void aRebuiltFileReplacesPhotoRecs()
+    {
+        const QByteArray photorecs =
+            "{\"id\":1,\"name\":\"f0002048.jpg\",\"ext\":\"jpg\",\"format\":0,\"size\":300,\"runs\":[[1048576,300]]}\n"
+            "{\"id\":2,\"name\":\"f0004096.mov\",\"ext\":\"mov\",\"format\":1,\"size\":500,\"runs\":[[2097152,500]]}\n";
+        const QByteArray rebuilt =
+            "{\"id\":3,\"name\":\"r2048.jpg\",\"ext\":\"jpg\",\"format\":0,\"size\":9000,\"replaces\":1,"
+            "\"runs\":[[1048576,4096],[3145728,4904]],"
+            "\"rebuilt\":{\"header\":\"own\",\"pieces\":2,\"proven\":0,\"likely\":1,\"picture\":1}}\n";
+        const QString path = catalogue(QStringLiteral("rebuiltphoto.jsonl"), photorecs);
+        FoundFilesModel model;
+        setUp(model, path);
+        model.setChosen(rowOf(model, 1), true);
+        QCOMPARE(model.chosenCount(), 1);
+        QSignalSpy counts(&model, &FoundFilesModel::countsChanged);
+        QVERIFY(write(path, rebuilt, QIODevice::Append));
+        model.refresh();
+        QCOMPARE(ids(model), (QList<int>{2, 3}));
+        QCOMPARE(model.total(), 2);
+        QCOMPARE(model.totalBytes(), 9500.0);
+        QCOMPARE(model.kindCounts().value(QStringLiteral("photos")).toInt(), 1);
+        QCOMPARE(model.chosenCount(), 0);
+        QCOMPARE(model.chosenBytes(), 0.0);
+        QVERIFY(model.chosenFiles().isEmpty());
+        QCOMPARE(model.rowOfId(1), -1);
+        QVERIFY(counts.size() > 0);
+        // Read from the start, the same.
+        FoundFilesModel again;
+        setUp(again, path);
+        QCOMPARE(ids(again), (QList<int>{2, 3}));
+        QCOMPARE(again.total(), 2);
+        again.setKind(QStringLiteral("photos"));
+        QCOMPARE(ids(again), (QList<int>{3}));
+    }
+
     void eachFileHasOneKind()
     {
         FoundFilesModel model;
