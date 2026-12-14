@@ -157,10 +157,26 @@ typedef struct
   int out_of_memory;
 } rebuild_pdf_stats_t;
 
+/* What came of camera and phone videos: MP4, MOV, 3GP and AVI. */
+typedef struct
+{
+  unsigned int found;       /* files found by their header */
+  unsigned int whole;       /* whose frames lie where their index says, unbroken */
+  unsigned int broken;      /* in pieces, or cut short */
+  unsigned int files;       /* of those, put back together with every frame */
+  unsigned int partial;     /* put back together with the frames found, the rest left blank */
+  unsigned int joins;       /* joins made, each where the next frames check out at their places */
+  unsigned int missed;      /* whole ones the scan hadn't listed, listed here */
+  int stopped;
+  int out_of_memory;
+} rebuild_movie_stats_t;
+
 #define REBUILD_MATROSKA 1u
 #define REBUILD_JPEG 2u
 #define REBUILD_ZIP 4u
 #define REBUILD_PDF 8u
+#define REBUILD_MP4 16u
+#define REBUILD_AVI 32u
 
 typedef struct
 {
@@ -168,6 +184,7 @@ typedef struct
   rebuild_jpeg_stats_t photos;
   rebuild_zip_stats_t documents;
   rebuild_pdf_stats_t pdfs;
+  rebuild_movie_stats_t movies;
 } rebuild_results_t;
 
 /* Matroska videos (as rebuild_matroska), JPEG photos and ZIP-based files (formats:

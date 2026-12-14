@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Rebuild fragmented files (deep_scan's rebuild, docs/research/rebuild-fragmented-files.md):
-Matroska videos in pieces, put back together after PhotoRec's pass.
+videos, photos, documents and PDFs in pieces, put back together after PhotoRec's pass.
 
     python3 -I tests/engine/test_rebuild.py path/to/salvor-engine
 
@@ -482,11 +482,12 @@ class SearchCase(unittest.TestCase):
     def tearDown(self):
         self.engine.close()
 
-    def lay_out(self, files, seed, gap=True, lost=(), blocks=(1, 2, 3)):
+    def lay_out(self, files, seed, gap=True, lost=(), blocks=(1, 2, 3), noise=True):
         """Each file cut into pieces of a number of blocks from blocks, the pieces of all
-        of them shuffled over an image of other data; with gap, other data between every
-        two pieces. The pieces numbered in lost (file, piece) aren't written. Returns, for
-        each file, where its pieces are and how long: [(offset, length), ...]."""
+        of them shuffled over an image of other data (random bytes, or zeros without
+        noise); with gap, other data between every two pieces. The pieces numbered in
+        lost (file, piece) aren't written. Returns, for each file, where its pieces are and
+        how long: [(offset, length), ...]."""
         rnd = random.Random(seed)
         pieces = []
         for p, data in enumerate(files):
@@ -503,7 +504,9 @@ class SearchCase(unittest.TestCase):
         at = MIB
         with open(self.image, "r+b") as f:
             f.seek(0)
-            f.write(rnd.randbytes(16 * MIB))
+            other = rnd.randbytes(16 * MIB)
+            if noise:
+                f.write(other)
             for p, k, chunk in pieces:
                 if gap:
                     at += rnd.randint(1, 4) * BLOCK
@@ -1100,6 +1103,308 @@ class PdfTests(SearchCase):
         finished = self.scan(formats=("zip",))
         self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
         self.assertNotIn("pdfs", finished["rebuilt"])
+
+
+# ---- MP4, MOV and AVI, made here --------------------------------------------------------------
+
+MOVIE_DATE = (2023, 4, 5, 6, 7, 8)
+
+
+def coded(rnd, n):
+    """n bytes of H.264 coded data: random, but never two zeros and then 0, 1, 2 or 3,
+    which H.264 escapes; the last byte isn't zero."""
+    b = bytearray(rnd.randbytes(n))
+    for i in range(2, n):
+        if b[i - 2] == 0 and b[i - 1] == 0 and b[i] <= 3:
+            b[i] = 0x80 | b[i]
+    if n and b[-1] == 0:
+        b[-1] = 0x80
+    return bytes(b)
+
+
+def unit(header, body):
+    """An H.264 unit as MP4 keeps it: its length in 4 bytes, its header, its bytes."""
+    return struct.pack(">I", 1 + len(body)) + bytes([header]) + body
+
+
+def h264_frame(rnd, n, key, slices=1):
+    """A frame of about n bytes: a keyframe with an SEI unit first, its slices after; the
+    first slice of a frame starts at its first macroblock (the top bit set)."""
+    out = b""
+    if key:
+        out += unit(0x06, coded(rnd, rnd.randrange(20, 60)))
+    for k in range(slices):
+        body = bytearray(coded(rnd, max(16, n // slices)))
+        body[0] = body[0] | 0x80 if k == 0 else (body[0] & 0x7F) | 0x01
+        out += unit(0x65 if key else 0x41, bytes(body))
+    return out
+
+
+def box(kind, *parts):
+    body = b"".join(parts)
+    return struct.pack(">I", 8 + len(body)) + kind + body
+
+
+def full_box(kind, version, flags, *parts):
+    return box(kind, struct.pack(">I", version << 24 | flags), *parts)
+
+
+def mp4(seed, brand=b"isom", frames=120, faststart=False, slices=1, audio=False):
+    """An MP4, MOV or 3GP (by brand) with an H.264 track of frames, 2 to a chunk, and
+    with audio, a chunk of other bytes after each: (bytes, [(offset, size) of each
+    frame])."""
+    rnd = random.Random(seed)
+    # small frames, so that every piece of two blocks or more has two whole ones in it
+    video = [h264_frame(rnd, rnd.randrange(2000, 2600) if i % 30 == 0 else rnd.randrange(400, 1500), i % 30 == 0,
+                        slices if i % 3 else 1) for i in range(frames)]
+    sound = [rnd.randbytes(rnd.randrange(300, 800)) for _ in range((frames + 1) // 2)] if audio else []
+    created = calendar.timegm(MOVIE_DATE + (0, 0, 0)) + 2082844800
+
+    def moov(video_at, sound_at):
+        matrix = struct.pack(">9I", 0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000)
+        mvhd = full_box(b"mvhd", 0, 0, struct.pack(">IIII", created, created, 1000, frames * 40),
+                        struct.pack(">IH", 0x10000, 0x100), bytes(10), matrix, bytes(24), struct.pack(">I", 3))
+
+        def trak(number, handler, entry, sizes, chunks, per):
+            tkhd = full_box(b"tkhd", 0, 3, struct.pack(">IIII", created, created, number, 0),
+                            struct.pack(">I", frames * 40), bytes(8), struct.pack(">HHHH", 0, 0, 0, 0), matrix,
+                            struct.pack(">II", 320 << 16 if handler == b"vide" else 0, 240 << 16 if handler == b"vide" else 0))
+            mdhd = full_box(b"mdhd", 0, 0, struct.pack(">IIIIHH", created, created, 1000, frames * 40, 0x55C4, 0))
+            hdlr = full_box(b"hdlr", 0, 0, bytes(4), handler, bytes(12), b"Handler\0")
+            stbl = box(b"stbl",
+                       full_box(b"stsd", 0, 0, struct.pack(">I", 1), entry),
+                       full_box(b"stts", 0, 0, struct.pack(">III", 1, len(sizes), 40)),
+                       full_box(b"stsc", 0, 0, struct.pack(">IIII", 1, 1, per, 1)),
+                       full_box(b"stsz", 0, 0, struct.pack(">II", 0, len(sizes)), struct.pack(">%dI" % len(sizes), *sizes)),
+                       full_box(b"stco", 0, 0, struct.pack(">I", len(chunks)), struct.pack(">%dI" % len(chunks), *chunks)))
+            media_header = full_box(b"vmhd", 0, 1, bytes(8)) if handler == b"vide" else full_box(b"smhd", 0, 0, bytes(4))
+            dinf = box(b"dinf", full_box(b"dref", 0, 0, struct.pack(">I", 1), full_box(b"url ", 0, 1)))
+            return box(b"trak", tkhd, box(b"mdia", mdhd, hdlr, box(b"minf", media_header, dinf, stbl)))
+
+        sps = bytes.fromhex("6764001facd9405005bb01")
+        pps = bytes.fromhex("68ebe3cb22c0")
+        avcc = box(b"avcC", bytes([1, 0x64, 0, 0x1F, 0xFF, 0xE1]), struct.pack(">H", len(sps)), sps,
+                   bytes([1]), struct.pack(">H", len(pps)), pps)
+        avc1 = box(b"avc1", bytes(6), struct.pack(">H", 1), bytes(16), struct.pack(">HHII", 320, 240, 0x480000, 0x480000),
+                   bytes(4), struct.pack(">H", 1), bytes(32), struct.pack(">Hh", 0x18, -1), avcc)
+        traks = trak(1, b"vide", avc1, [len(v) for v in video], video_at, 2)
+        if audio:
+            mp4a = box(b"mp4a", bytes(6), struct.pack(">H", 1), bytes(8), struct.pack(">HHHHI", 2, 16, 0, 0, 48000 << 16))
+            traks += trak(2, b"soun", mp4a, [len(a) for a in sound], sound_at, 1)
+        return box(b"moov", mvhd, traks)
+
+    ftyp = box(b"ftyp", brand, struct.pack(">I", 0x200), brand, b"isomavc1")
+
+    def lay(data_from):
+        at = data_from
+        video_at, sound_at, where = [], [], []
+        for c in range(0, frames, 2):
+            video_at.append(at)
+            for v in video[c:c + 2]:
+                where.append((at, len(v)))
+                at += len(v)
+            if audio:
+                sound_at.append(at)
+                at += len(sound[c // 2])
+        return video_at, sound_at, where
+
+    body = b"".join(video[c] + video[c + 1] + (sound[c // 2] if audio else b"") for c in range(0, frames, 2))
+    if faststart:
+        size = len(moov(*lay(0)[:2]))
+        video_at, sound_at, where = lay(len(ftyp) + size + 8)
+        head = ftyp + moov(video_at, sound_at)
+        return head + struct.pack(">I", 8 + len(body)) + b"mdat" + body, where
+    video_at, sound_at, where = lay(len(ftyp) + 8)
+    return ftyp + struct.pack(">I", 8 + len(body)) + b"mdat" + body + moov(video_at, sound_at), where
+
+
+def jpeg_frame(rnd, n):
+    """A Motion JPEG frame of n bytes: its headers, then coded data in which every 0xFF
+    is followed by 00, then its end."""
+    head = (b"\xff\xd8\xff\xe0" + struct.pack(">H", 16) + b"AVI1" + bytes(10)
+            + b"\xff\xdb" + struct.pack(">H", 67) + bytes([0]) + bytes(rnd.randrange(1, 255) for _ in range(64))
+            + b"\xff\xc0" + struct.pack(">HBHHB", 17, 8, 240, 320, 3) + bytes([1, 0x21, 0, 2, 0x11, 1, 3, 0x11, 1])
+            + b"\xff\xda" + struct.pack(">HB", 12, 3) + bytes([1, 0, 2, 0x11, 3, 0x11, 0, 63, 0]))
+    data = bytearray(rnd.randbytes(n - len(head) - 2))
+    for i in range(len(data) - 1):
+        if data[i] == 0xFF:
+            data[i + 1] = 0
+    if data[-1] == 0xFF:
+        data[-1] = 0xFE
+    return head + bytes(data) + b"\xff\xd9"
+
+
+def avi(seed, frames=120, audio=True):
+    """An AVI as a camera writes one: Motion JPEG frames ("00dc"), with audio a chunk
+    of sound ("01wb") after each, and its index (idx1) at the end: (bytes, [(offset,
+    size) of each frame's chunk])."""
+    rnd = random.Random(seed)
+
+    def chunk(fourcc, data):
+        return fourcc + struct.pack("<I", len(data)) + data + bytes(len(data) & 1)
+
+    def lst(kind, *parts):
+        body = kind + b"".join(parts)
+        return b"LIST" + struct.pack("<I", len(body)) + body
+
+    avih = chunk(b"avih", struct.pack("<14I", 40000, 0, 0, 0x10, frames, 0, 2, 0, 320, 240, 0, 0, 0, 0))
+    vids = lst(b"strl", chunk(b"strh", b"vidsMJPG" + struct.pack("<IHHIIIIIIIIhhhh", 0, 0, 0, 0, 1, 25, 0, frames, 0, 0, 0, 0, 0, 320, 240)),
+               chunk(b"strf", struct.pack("<IiiHH4sIiiII", 40, 320, 240, 1, 24, b"MJPG", 320 * 240 * 3, 0, 0, 0, 0)))
+    auds = lst(b"strl", chunk(b"strh", b"auds\0\0\0\0" + struct.pack("<IHHIIIIIIIIhhhh", 0, 0, 0, 0, 1, 8000, 0, 0, 0, 0, 2, 0, 0, 0, 0)),
+               chunk(b"strf", struct.pack("<HHIIHHH", 1, 1, 8000, 16000, 2, 16, 0)))
+    hdrl = lst(b"hdrl", avih, vids, auds)
+    movi = b""
+    index = b""
+    where = []
+    head_len = 12 + len(hdrl) + 12
+    for i in range(frames):
+        picture = jpeg_frame(rnd, rnd.randrange(2000, 3500))
+        index += b"00dc" + struct.pack("<III", 0x10, 4 + len(movi), len(picture))
+        where.append((head_len + len(movi), 8 + len(picture)))
+        movi += chunk(b"00dc", picture)
+        if audio:
+            sound = rnd.randbytes(rnd.randrange(250, 750) * 2)
+            index += b"01wb" + struct.pack("<III", 0, 4 + len(movi), len(sound))
+            movi += chunk(b"01wb", sound)
+    body = b"AVI " + hdrl + lst(b"movi", movi) + chunk(b"idx1", index)
+    return b"RIFF" + struct.pack("<I", len(body)) + body, where
+
+
+class MovieTests(SearchCase):
+    """MP4, MOV, 3GP and AVI videos in pieces (rebuild_movie.c): each frame where the
+    video's own index says, and two pieces joined where the frames after the break check
+    out in the second and the frame across it reads as that kind of video should."""
+
+    def scan(self, formats=("mov", "riff"), **options):
+        return super().scan(formats=formats, **options)
+
+    def check(self, files, where, blank=False):
+        """Each rebuilt video against its original: its pieces, and each frame that lies
+        whole in one of them byte for byte."""
+        rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+        self.assertEqual(len(rebuilt), len(files), sorted(rebuilt))
+        saved = self.save(list(rebuilt.values()))
+        for k, ((data, frames, ext), pieces) in enumerate(zip(files, where)):
+            entry = rebuilt[pieces[0][0]]
+            back = saved[entry["id"]]
+            self.assertEqual(len(back), len(data), k)
+            self.assertEqual(entry["ext"], ext, k)
+            self.assertEqual(entry["name"], f"r{pieces[0][0] // 512}.{ext}")
+            self.assertEqual(entry["format"], self.index["riff" if ext == "avi" else "mov"])
+            ends = [sum(length for _, length in pieces[:n + 1]) for n in range(len(pieces))]
+            for at, size in frames:
+                if any(e - length <= at and at + size <= e for e, (_, length) in zip(ends, pieces)):
+                    self.assertEqual(back[at:at + size], data[at:at + size], (k, at))
+            info = entry["rebuilt"]
+            self.assertEqual(info["frames_total"], len(frames))
+            if not blank:
+                self.assertEqual(info["frames"], len(frames), k)
+                self.assertNotIn("blank", info)
+                self.assertEqual(info["proven"], 0)
+                self.assertEqual(info["likely"], len(runs(pieces)) - 1, k)
+        return rebuilt, saved
+
+    def test_videos_in_pieces_are_joined_back(self):
+        # H.264 in MP4, MOV and 3GP, with the index at the end or at the start, frames
+        # of one slice and of three. With nothing but zeros between the pieces, the
+        # bytes after each break can't be the video's, so the break is placed exactly:
+        # every byte comes back.
+        made = [mp4(1), mp4(2, brand=b"qt  ", faststart=True, slices=3), mp4(3, brand=b"3gp5", frames=90)]
+        files = [(data, frames, ext) for (data, frames), ext in zip(made, ("mp4", "mov", "3gp"))]
+        where = self.lay_out([f[0] for f in files], seed=5, blocks=(2, 3, 4, 6), noise=False)
+        finished = self.scan(formats=("mov",))
+        rebuilt, saved = self.check(files, where)
+        when = calendar.timegm(MOVIE_DATE + (0, 0, 0))
+        for (data, _, _), pieces in zip(files, where):
+            entry = rebuilt[pieces[0][0]]
+            self.assertEqual(entry["runs"], runs(pieces))
+            self.assertEqual(saved[entry["id"]], data)
+            self.assertEqual(entry["time"], when)
+        movies = finished["rebuilt"]["movies"]
+        self.assertEqual(movies["files"], len(files))
+        self.assertEqual(movies["partial"], 0)
+        self.assertEqual(movies["joins"], sum(len(runs(p)) - 1 for p in where))
+        self.assertNotIn("pdfs", finished["rebuilt"])
+
+    def test_pieces_next_to_other_video(self):
+        # Pieces that touch, of videos with sound between their frames: where a break
+        # falls inside a frame that can't be told from the next piece's bytes, that one
+        # frame may glitch, but every frame whole in a piece is the video's own.
+        made = [mp4(4, audio=True), mp4(5, brand=b"qt  ", slices=2, audio=True)]
+        files = [(data, frames, ext) for (data, frames), ext in zip(made, ("mp4", "mov"))]
+        files.append(avi(6) + ("avi",))
+        where = self.lay_out([f[0] for f in files], seed=11, gap=False, blocks=(2, 3, 4, 6))
+        # each video's index (moov, idx1) lies in one piece: one split over two can't be
+        # read yet
+        for (data, _, _), pieces in zip(files, where):
+            at = data.rfind(b"idx1") if data[:4] == b"RIFF" else data.rfind(b"moov") - 4
+            ends = [sum(length for _, length in pieces[:n + 1]) for n in range(len(pieces))]
+            self.assertTrue(any(e - length <= at and len(data) <= e for e, (_, length) in zip(ends, pieces)))
+        finished = self.scan()
+        self.check(files, where)
+        self.assertEqual(finished["rebuilt"]["movies"]["files"], len(files))
+
+    def test_an_avi_in_pieces_is_joined_back(self):
+        # Motion JPEG: random bytes after a break aren't JPEG data, so the break is
+        # placed exactly. (Sound has no such rule: a break inside it is a guess, as in
+        # the test above.)
+        data, frames = avi(7, audio=False)
+        where = self.lay_out([data], seed=9, blocks=(2, 3, 4, 6))
+        self.scan(formats=("riff",))
+        rebuilt, saved = self.check([(data, frames, "avi")], where)
+        entry = rebuilt[where[0][0][0]]
+        self.assertEqual(entry["runs"], runs(where[0]))
+        self.assertEqual(saved[entry["id"]], data)
+
+    def test_a_lost_piece_leaves_frames_blank(self):
+        data, frames = mp4(10)
+        blocks = (2, 3)
+        rnd = random.Random(11)
+        count = 0
+        at = 0
+        while at < len(data):
+            at += rnd.choice(blocks) * BLOCK
+            count += 1
+        where = self.lay_out([data], seed=11, blocks=blocks, lost={(0, count // 2)}, noise=False)
+        finished = self.scan(formats=("mov",))
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual(len(rebuilt), 1, rebuilt)
+        info = rebuilt[0]["rebuilt"]
+        self.assertLess(info["frames"], info["frames_total"])
+        self.assertGreater(info["blank"], 0)
+        self.assertTrue(any(run[0] == -1 for run in rebuilt[0]["runs"]))
+        back = self.save(rebuilt)[rebuilt[0]["id"]]
+        self.assertEqual(len(back), len(data))
+        # every byte is the video's own, or a space where the lost piece was
+        lost_from = sum(length for _, length in where[0][:count // 2])
+        lost_to = lost_from + where[0][count // 2][1]
+        differ = [i for i in range(len(data)) if back[i] != data[i]]
+        self.assertTrue(differ)
+        self.assertTrue(all(back[i] == 0x20 for i in differ))
+        self.assertGreaterEqual(min(differ), lost_from)
+        # up to the first frame whole after it
+        after = min(a for a, _ in frames if a >= lost_to)
+        self.assertLess(max(differ), after)
+        self.assertEqual(finished["rebuilt"]["movies"]["partial"], 1)
+
+    def test_a_video_in_one_piece_is_photorecs(self):
+        data, _ = mp4(12)
+        blank_image(self.image, 4 * MIB)
+        with open(self.image, "r+b") as f:
+            f.write(random.Random(2).randbytes(4 * MIB))
+            f.seek(MIB)
+            f.write(data)
+        finished = self.scan()
+        entries = self.listed()
+        self.assertEqual([e for e in entries if "rebuilt" in e], [])
+        self.assertEqual(finished["rebuilt"]["movies"]["files"], 0)
+        self.assertEqual(finished["rebuilt"]["movies"]["missed"], 0)
+
+    def test_only_the_formats_searched_are_rebuilt(self):
+        self.lay_out([mp4(13)[0]], seed=14)
+        finished = self.scan(formats=("pdf",))
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        self.assertNotIn("movies", finished["rebuilt"])
 
 
 @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")

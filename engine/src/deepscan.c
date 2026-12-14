@@ -1288,6 +1288,8 @@ typedef struct
   int jpg_format;
   int zip_format;
   int pdf_format;
+  int mov_format;
+  int riff_format;
   listed_t *listed;          /* by start */
   size_t listed_count;
   unsigned int replaced;     /* PhotoRec's files a rebuilt one took the place of */
@@ -1467,7 +1469,10 @@ static void rebuild_file(void *ctx, const rebuild_file_t *file)
   const unsigned int id = found_count + 1;
   const int photo = strcmp(file->ext, "jpg") == 0;
   const int pdf = strcmp(file->ext, "pdf") == 0;
-  const int document = file->parts > 0 && !pdf;
+  const int avi = strcmp(file->ext, "avi") == 0;
+  const int movie = avi || strcmp(file->ext, "mp4") == 0 || strcmp(file->ext, "mov") == 0
+    || strcmp(file->ext, "3gp") == 0 || strcmp(file->ext, "3g2") == 0;
+  const int document = file->parts > 0 && !pdf && !movie;
   const listed_t *listed = listed_at(rc, file->first_offset);
   time_t when = file->time;
   cJSON *entry;
@@ -1502,7 +1507,8 @@ static void rebuild_file(void *ctx, const rebuild_file_t *file)
   cJSON_AddStringToObject(entry, "name", name);
   cJSON_AddStringToObject(entry, "ext", file->ext);
   cJSON_AddNumberToObject(entry, "format",
-      photo ? rc->jpg_format : pdf ? rc->pdf_format : document ? rc->zip_format : rc->mkv_format);
+      photo ? rc->jpg_format : pdf ? rc->pdf_format : avi ? rc->riff_format : movie ? rc->mov_format
+      : document ? rc->zip_format : rc->mkv_format);
   cJSON_AddNumberToObject(entry, "size", (double)file->size);
   if(when > 0)
     cJSON_AddNumberToObject(entry, "time", (double)when);
@@ -1536,14 +1542,14 @@ static void rebuild_file(void *ctx, const rebuild_file_t *file)
   cJSON_AddNumberToObject(info, "likely", file->likely);
   if(photo)
     cJSON_AddNumberToObject(info, "picture", file->picture);
-  else if(pdf)
+  else if(pdf || movie)
   {
     uint64_t blank = 0;
     for(i = 0; i < file->piece_count; i++)
       if(file->pieces[i].offset == REBUILD_BLANK)
         blank += file->pieces[i].length;
-    cJSON_AddNumberToObject(info, "objects", file->parts);
-    cJSON_AddNumberToObject(info, "objects_total", file->parts_total);
+    cJSON_AddNumberToObject(info, pdf ? "objects" : "frames", file->parts);
+    cJSON_AddNumberToObject(info, pdf ? "objects_total" : "frames_total", file->parts_total);
     if(blank > 0)
       cJSON_AddNumberToObject(info, "blank", (double)blank);
   }
@@ -1615,6 +1621,7 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
   const rebuild_jpeg_stats_t *photos = &results.photos;
   const rebuild_zip_stats_t *docs = &results.documents;
   const rebuild_pdf_stats_t *pdfs = &results.pdfs;
+  const rebuild_movie_stats_t *movies = &results.movies;
   rebuild_ctx_t rc;
   rebuild_out_t out;
   unsigned int formats = 0;
@@ -1692,6 +1699,8 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
   rc.jpg_format = format_named("jpg");
   rc.zip_format = format_named("zip");
   rc.pdf_format = format_named("pdf");
+  rc.mov_format = format_named("mov");
+  rc.riff_format = format_named("riff");
   /* The formats the scan looked for that can be rebuilt. */
   if(rc.mkv_format >= 0 && array_file_enable[rc.mkv_format].enable)
     formats |= REBUILD_MATROSKA;
@@ -1701,6 +1710,10 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
     formats |= REBUILD_ZIP;
   if(rc.pdf_format >= 0 && array_file_enable[rc.pdf_format].enable)
     formats |= REBUILD_PDF;
+  if(rc.mov_format >= 0 && array_file_enable[rc.mov_format].enable)
+    formats |= REBUILD_MP4;
+  if(rc.riff_format >= 0 && array_file_enable[rc.riff_format].enable)
+    formats |= REBUILD_AVI;
   memset(&results, 0, sizeof(results));
   failed = 0;
   if(formats != 0)
@@ -1712,15 +1725,17 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
     out.listed = rebuild_listed;
     out.ctx = &rc;
     make_folder("rebuilt");
-    log_info("Rebuild:%s%s%s%s in %u ranges, %u-byte blocks from %llu\n",
+    log_info("Rebuild:%s%s%s%s%s%s in %u ranges, %u-byte blocks from %llu\n",
         (formats & REBUILD_MATROSKA) ? " Matroska videos" : "", (formats & REBUILD_JPEG) ? " JPEG photos" : "",
-        (formats & REBUILD_ZIP) ? " ZIP-based documents" : "", (formats & REBUILD_PDF) ? " PDFs" : "", count,
+        (formats & REBUILD_ZIP) ? " ZIP-based documents" : "", (formats & REBUILD_PDF) ? " PDFs" : "",
+        (formats & REBUILD_MP4) ? " MP4/MOV videos" : "", (formats & REBUILD_AVI) ? " AVI videos" : "", count,
         block, (long long unsigned)origin);
     {
       /* PhotoRec's files start at its blocks: where they are, from the first */
       const uint64_t photo_origin = photo_block > 0 && rc.listed_count > 0 ? rc.listed[0].start % photo_block : origin;
-      if(photo_block > 0 && (formats & (REBUILD_JPEG | REBUILD_ZIP | REBUILD_PDF)))
-        log_info("Rebuild: photos and documents at %u-byte blocks from %llu, as PhotoRec found its files\n",
+      if(photo_block > 0 && (formats & (REBUILD_JPEG | REBUILD_ZIP | REBUILD_PDF | REBUILD_MP4 | REBUILD_AVI)))
+        log_info("Rebuild: photos, documents and MP4/AVI videos at %u-byte blocks from %llu, as PhotoRec found its "
+            "files\n",
             photo_block, (long long unsigned)photo_origin);
       failed = rebuild_files(disk_read, disk, disk->disk_size, ranges, count, block, origin, photo_block, photo_origin,
           references, formats, &out, &results) < 0;
@@ -1748,12 +1763,17 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
         "%u rebuilt with every object, %u with some left blank (%u joins)%s%s\n", pdfs->found, pdfs->whole, pdfs->missed,
         pdfs->broken, pdfs->files, pdfs->partial, pdfs->joins, pdfs->stopped ? ", stopped" : "",
         pdfs->out_of_memory ? ", out of memory" : "");
+  if(formats & (REBUILD_MP4 | REBUILD_AVI))
+    log_info("Rebuild: %u MP4/MOV/AVI videos, %u whole (%u of them not listed by PhotoRec, listed here), %u in pieces "
+        "or cut short; %u rebuilt with every frame, %u with some left blank (%u joins)%s%s\n", movies->found,
+        movies->whole, movies->missed, movies->broken, movies->files, movies->partial, movies->joins,
+        movies->stopped ? ", stopped" : "", movies->out_of_memory ? ", out of memory" : "");
   free(ranges);
   free(references);
   free(rc.listed);
   free_list_search_space(&free_space);
   free_list_search_space(&whole);
-  *stopped = stats->stopped || photos->stopped || docs->stopped || pdfs->stopped;
+  *stopped = stats->stopped || photos->stopped || docs->stopped || pdfs->stopped || movies->stopped;
   result = cJSON_CreateObject();
   if(formats & REBUILD_MATROSKA)
   {
@@ -1805,6 +1825,18 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
     cJSON_AddNumberToObject(list, "joins", pdfs->joins);
     cJSON_AddNumberToObject(list, "missed", pdfs->missed);
     if(pdfs->out_of_memory)
+      cJSON_AddBoolToObject(list, "out_of_memory", 1);
+  }
+  if(formats & (REBUILD_MP4 | REBUILD_AVI))
+  {
+    cJSON *list = cJSON_AddObjectToObject(result, "movies");
+    cJSON_AddNumberToObject(list, "found", movies->found);
+    cJSON_AddNumberToObject(list, "broken", movies->broken);
+    cJSON_AddNumberToObject(list, "files", movies->files);
+    cJSON_AddNumberToObject(list, "partial", movies->partial);
+    cJSON_AddNumberToObject(list, "joins", movies->joins);
+    cJSON_AddNumberToObject(list, "missed", movies->missed);
+    if(movies->out_of_memory)
       cJSON_AddBoolToObject(list, "out_of_memory", 1);
   }
   return result;

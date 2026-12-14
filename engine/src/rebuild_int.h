@@ -99,4 +99,12 @@ int pdf_finish(pdf_ctx_t *pc, const rebuild_out_t *out, rebuild_pdf_stats_t *sta
 int pdf_no_memory(const pdf_ctx_t *pc);
 void pdf_free(pdf_ctx_t *pc);
 
+typedef struct movie_ctx movie_ctx_t;
+movie_ctx_t *movie_new(const reader_t *disk, const rebuild_range_t *ranges, unsigned int range_count,
+    unsigned int block, uint64_t origin, unsigned int formats);
+void movie_chunk(void *ctx, const unsigned char *p, size_t n, uint64_t offset, uint64_t range_end);
+int movie_finish(movie_ctx_t *mc, const rebuild_out_t *out, rebuild_movie_stats_t *stats);
+int movie_no_memory(const movie_ctx_t *mc);
+void movie_free(movie_ctx_t *mc);
+
 #endif
