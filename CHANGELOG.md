@@ -36,6 +36,13 @@ tags ending in `-test.N` are test builds.
   as a PDF should (packed parts unpack right to their checksum). A part that can't be
   found, usually a large picture that broke more than once, is left blank, so the rest
   still opens with all its text. Whole PDFs that PhotoRec missed are listed too.
+- **MP4, MOV, 3GP and AVI videos in pieces are put back together too** (Deep scan →
+  Files in pieces). Phones, cameras and dashcams record these, and each keeps an index
+  of where every frame is. Salvor puts each piece where that index says, checking the
+  frames one by one, and joins two pieces where the next frames check out and the bytes
+  on each side read as video should. These formats keep no checksums, so the frame
+  across a join may glitch for a moment; frames that can't be found are left blank, so
+  the rest still plays. Whole videos PhotoRec missed are listed too.
 - **Working videos as references.** Give Salvor videos from the same app or camera that
   still play: a rebuilt video whose own header is gone borrows theirs, and pieces that
   are just copies of them are left out.

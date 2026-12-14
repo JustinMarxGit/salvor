@@ -532,7 +532,19 @@ ColumnLayout {
                         if (f.broken)
                             rows.push([qsTr("Note"), qsTr("Only partly recovered")])
                         const how = f.rebuilt
-                        if (how && how.pieces !== undefined && how.objects !== undefined) {
+                        if (how && how.pieces !== undefined && how.frames !== undefined) {
+                            // an MP4, MOV or AVI, followed with its own index of where each frame is
+                            const whole = how.pieces <= 1 && how.frames >= how.frames_total
+                            const joins = (how.proven || 0) + (how.likely || 0)
+                            rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
+                                ? qsTr("In one piece, but missing from PhotoRec's own list. Salvor checked that its frames sit where the video's own index says they do.")
+                                : joins === 0
+                                ? qsTr("The start of a video, as far as it runs on unbroken; the pieces after it couldn't be found on the drive.")
+                                : qsTr("From %n pieces scattered over the drive. Each piece was placed where the video's own index says its frames are, and checked frame by frame. These videos keep no checksums, so the frame that crosses a join may glitch for a moment.", "", how.pieces)])
+                            rows.push([qsTr("Covers"), how.frames < how.frames_total
+                                ? qsTr("%1 of its %2 frames. The rest were overwritten, or are in pieces that couldn't be placed, and are left blank: the picture may freeze or break up there, and the sound may drop out.").arg(how.frames).arg(how.frames_total)
+                                : qsTr("All %1 frames").arg(how.frames)])
+                        } else if (how && how.pieces !== undefined && how.objects !== undefined) {
                             // a PDF, followed with its own table of where each part starts
                             const whole = how.pieces <= 1 && how.objects >= how.objects_total
                             const joins = (how.proven || 0) + (how.likely || 0)

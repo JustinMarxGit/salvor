@@ -1299,9 +1299,9 @@
   {
    "id": "rebuild.camera-video",
    "title": "Rebuild MP4, MOV, 3GP and AVI videos",
-   "place": "Deep scan → Rebuild fragmented files → Video",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces",
    "milestone": "R4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1318,7 +1318,10 @@
     "dashcam",
     "moov",
     "mdat",
-    "idx1"
+    "idx1",
+    "H.264",
+    "HEVC",
+    "Motion JPEG"
    ]
   },
   {

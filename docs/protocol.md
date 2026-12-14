@@ -127,7 +127,7 @@ exactly one `job_finished`, even when its process crashes.
 
 | Field | |
 |---|---|
-| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files), `unformat` (FAT unformat), or with `rebuild`: `rebuild` (reading the space again for pieces of videos, photos and documents), `joining` (putting videos together), `photos` (following each photo from its header), `joining` again (putting photos together), `documents` (following each ZIP-based document from its first entry, joining as it goes) and `pdfs` (following each PDF with its own table, joining as it goes). |
+| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files), `unformat` (FAT unformat), or with `rebuild`: `rebuild` (reading the space again for pieces of videos, photos and documents), `joining` (putting videos together), `photos` (following each photo from its header), `joining` again (putting photos together), `documents` (following each ZIP-based document from its first entry, joining as it goes), `pdfs` (following each PDF with its own table, joining as it goes) and `movies` (following each MP4, MOV, 3GP or AVI video with its own index, joining as it goes). |
 | `pass` | PhotoRec's pass number: 0 finds the block size, 1 is the main search. |
 | `done`, `total` | Bytes into the partition, and its size. In `bruteforce` the position moves back and forth. In `rebuild`, bytes read of the space searched; in `joining`, runs of pieces looked at, of all of them (videos), or photos joined, of those that broke off (photos); in `photos`, photos followed, of all found by their header. |
 | `files` | Files saved so far (in `blocksize`: file headers seen, nothing is saved). |
@@ -152,7 +152,7 @@ exactly one `job_finished`, even when its process crashes.
 | `session_saved` | The scan left PhotoRec's session (`photorec.ses`) in the destination, to carry on from later (`resume_from`): after Stop, and when the destination filled up. A scan that finished removes it. |
 | `leftover` | With `leftover`: `{"file": "image_remaining.dd", "bytes": n}`, the data no recovered file claimed, in the destination. |
 | `map`, `map_types`, `newest`, `saved` | As in `job_progress`, final: the map with `map_cells`, `newest` and `saved` always (empty when nothing was saved). |
-| `rebuilt` | With `rebuild`, once it has run (not after Stop in PhotoRec's pass): `videos` when the scan looked for MKV, and `photos` when it looked for JPEG. `videos`: `files` (videos put together from joined pieces), `pieces` (runs of Clusters joined to nothing but at least 10 s long, listed on their own; shorter ones aren't), `proven` and `likely` joins, `unjoined` (runs that end where nothing could be proven to follow), `headerless` (videos left out: no header of their own and none to borrow), `copies` (pieces dropped as copies of a reference file), `clusters` and `headers` found. `photos`: `headers` (photos found by their header), `broken` (of those, ones whose data breaks off), `files` (put back together to the end of the picture), `partial` (as far as their pieces were found), `joins`, `unsupported` (progressive or another kind of JPEG coding it can't follow). `documents`, when it looked for ZIP-based files (PhotoRec's `zip`): `found` (files found by their first entry, on a block), `broken` (of those, ones not whole where they start), `files` (put back together to their end), `partial` (with only some of their entries), `joins`, `unsupported` (encrypted, or packed other than stored or Deflate), `missed` (whole files PhotoRec didn't list, listed here). `pdfs`, when it looked for PDFs: `found` (files found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together with every object), `partial` (with the objects that couldn't be found left blank), `joins`, `missed` (whole files PhotoRec didn't list, listed here). Each has `out_of_memory: true` when it couldn't finish. |
+| `rebuilt` | With `rebuild`, once it has run (not after Stop in PhotoRec's pass): `videos` when the scan looked for MKV, and `photos` when it looked for JPEG. `videos`: `files` (videos put together from joined pieces), `pieces` (runs of Clusters joined to nothing but at least 10 s long, listed on their own; shorter ones aren't), `proven` and `likely` joins, `unjoined` (runs that end where nothing could be proven to follow), `headerless` (videos left out: no header of their own and none to borrow), `copies` (pieces dropped as copies of a reference file), `clusters` and `headers` found. `photos`: `headers` (photos found by their header), `broken` (of those, ones whose data breaks off), `files` (put back together to the end of the picture), `partial` (as far as their pieces were found), `joins`, `unsupported` (progressive or another kind of JPEG coding it can't follow). `documents`, when it looked for ZIP-based files (PhotoRec's `zip`): `found` (files found by their first entry, on a block), `broken` (of those, ones not whole where they start), `files` (put back together to their end), `partial` (with only some of their entries), `joins`, `unsupported` (encrypted, or packed other than stored or Deflate), `missed` (whole files PhotoRec didn't list, listed here). `pdfs`, when it looked for PDFs: `found` (files found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together with every object), `partial` (with the objects that couldn't be found left blank), `joins`, `missed` (whole files PhotoRec didn't list, listed here). `movies`, when it looked for MP4/MOV (PhotoRec's `mov`) or AVI (`riff`): `found` (videos found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together with every frame), `partial` (with the frames that couldn't be found left blank), `joins`, `missed` (whole files PhotoRec didn't list, listed here). Each has `out_of_memory: true` when it couldn't finish. |
 
 The engine stops every running job when it exits (after `shutdown`, or when the app
 closes the channel) and waits for each to finish. A worker whose engine has gone stops
@@ -448,6 +448,49 @@ listed named `r<sector>.pdf`. A whole file PhotoRec didn't list is listed too
 | `time` | The date in the file: its `/CreationDate`, or its XMP `CreateDate`. |
 | `replaces` | As for photos. |
 
+**Rebuilt MP4, MOV, 3GP and AVI videos** (`rebuild: true`, with `mov` or `riff` in
+`formats`). These videos keep an index: an MP4 or MOV its `moov` box (where every frame
+of every track is, and how long), an AVI its `idx1` chunk (where every chunk of the
+`movi` list is). The same read of the space catalogues every `ftyp` box and `RIFF…AVI `
+header at a block, every `moov` and `idx1`, and every place a frame can start: an H.264
+or HEVC unit that can begin a frame, a ProRes frame, a JPEG frame, an AVI chunk header.
+An index is matched to a header by where it must lie (an MP4's `moov` right after its
+`mdat`, an AVI's `idx1` right after its `movi` list, at the same place in a block) and
+by its first frames checking out in the header's own piece; an MP4 with its `moov`
+before the data (fast start) has it in its first piece. A video whose frames all lie
+where its index says, one after another, is whole and left to PhotoRec. Any other is
+followed from its header, frame by frame: H.264 and HEVC frames by the lengths of their
+units, which must add up to the frame's size, ProRes and JPEG frames by their headers,
+AVI chunks by their headers. Where a frame doesn't check out, the piece that carries the
+video on is the one in which the next frames do, two or more in a row (one, for very
+large frames, when no other piece fits it), found by where their starts lie in a block.
+The break is placed at the block between the two pieces where the bytes on each side
+read as that video's frames should: H.264 and HEVC data never holds `00 00 00`,
+`00 00 01` or `00 00 02` outside a unit's length, and JPEG data never holds `FF`
+followed by anything but `00`, a restart marker or the end. Sound, and frames of other
+codecs, have no such rule, so a break inside them is a guess. Every join is *likely*:
+these formats keep no checksums, and the frame across a join may glitch. Frames that
+can't be found are left blank (spaces). The last frames are joined to the index's own
+piece. A video is listed named `r<sector>.<ext>`, `ext` from its brand as PhotoRec
+names them (`mp4`, `mov`, `3gp`, `3g2`) or `avi`, with the date its `mvhd` box gives.
+A whole file PhotoRec didn't list is listed too (`pieces` 1, all its frames). Not yet:
+an index split over two pieces, a fragmented MP4 (`moof`), an AVI past its first RIFF
+(OpenDML), or a video without its index.
+
+```json
+{"id": 52, "name": "r8192.mp4", "ext": "mp4", "format": 180, "size": 10955922, "time": 1680674828,
+ "replaces": 11, "runs": [[4194304, 1060864], [-1, 786432], [9437184, 9108626]],
+ "rebuilt": {"header": "own", "pieces": 2, "proven": 0, "likely": 1, "frames": 117, "frames_total": 120, "blank": 786432}}
+```
+
+| Field | |
+|---|---|
+| `runs` | Its pieces in order, the first holding its header. `[-1, length]` is a blank: that many spaces where frames that couldn't be found were. |
+| `rebuilt.frames` | Video frames that lie whole in its pieces. |
+| `rebuilt.frames_total` | The video frames its index lists. |
+| `rebuilt.blank` | Bytes left blank. |
+| `replaces` | As for photos. |
+
 ### trim_check
 
 Reads 64 samples, spread evenly, of the space a partition's filesystem doesn't use (FAT,
@@ -495,7 +538,8 @@ without an extension). The app's rename field uses the same rules.
 
 - A rebuilt video (with `head` in the list) is written as its header, then its runs.
   A rebuilt document in part (with `tail`) is written as its runs, then its tail.
-  A blank run (`[-1, length]`, in a PDF) is written as that many spaces.
+  A blank run (`[-1, length]`, in a PDF or an MP4, MOV or AVI video) is written as that
+  many spaces.
 - Nothing is written over: a name that's taken becomes `Holiday (2).jpg`, `(3)`, ...
 - Files are saved in the order they lie on the source, which a spinning drive reads
   fastest, and get their `time` as their modification time.

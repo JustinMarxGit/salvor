@@ -101,6 +101,9 @@ QtObject {
         heic: [qsTr("HEIC photo"), "photos"], nef: [qsTr("Nikon RAW photo"), "photos"], cr2: [qsTr("Canon RAW photo"), "photos"], arw: [qsTr("Sony RAW photo"), "photos"],
         dng: [qsTr("DNG RAW photo"), "photos"], pef: [qsTr("Pentax RAW photo"), "photos"],
         mp4: [qsTr("MP4 video"), "video"], m4a: [qsTr("MPEG-4 audio"), "audio"], "3gp": [qsTr("3GP video"), "video"],
+        "3g2": [qsTr("3G2 video"), "video"],
+        // PhotoRec's own name for mov lists every brand it covers ("mov/mp4/3gp/3g2/jp2").
+        mov: [qsTr("QuickTime video"), "video"],
         mkv: [qsTr("Matroska video"), "video"], webm: [qsTr("WebM video"), "video"], html: [qsTr("Web page"), "code"],
         xml: [qsTr("XML file"), "code"], json: [qsTr("JSON file"), "code"],
         // PhotoRec's own names for these are long ("Portable/JPEG/Multiple-Image Network Graphics").
@@ -143,6 +146,14 @@ QtObject {
     function rebuiltText(how) {
         if (!how || how.pieces === undefined)
             return ""
+        if (how.frames !== undefined) {
+            // MP4, MOV and AVI: frames that couldn't be found are left blank
+            const some = how.frames < how.frames_total
+                ? qsTr("%1 of %2 frames, the rest left blank").arg(how.frames).arg(how.frames_total) : ""
+            if (how.pieces <= 1)
+                return some ? qsTr("Its first piece, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
+            return some ? qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some) : qsTr("Rebuilt from %n pieces", "", how.pieces)
+        }
         if (how.objects !== undefined) {
             // PDFs: parts that couldn't be found are left blank
             const some = how.objects < how.objects_total
@@ -176,7 +187,8 @@ QtObject {
     function rebuiltDoubtful(how) {
         return !!how && (how.likely > 0 || (how.picture !== undefined && how.picture < 1)
                          || (how.entries !== undefined && !(how.entries >= how.entries_total))
-                         || (how.objects !== undefined && how.objects < how.objects_total))
+                         || (how.objects !== undefined && how.objects < how.objects_total)
+                         || (how.frames !== undefined && how.frames < how.frames_total))
     }
 
     // Sizes the way drives are sold: 1.0 TB, 512.0 GB.

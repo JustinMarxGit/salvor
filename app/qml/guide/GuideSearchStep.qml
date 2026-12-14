@@ -215,6 +215,7 @@ ColumnLayout {
                 case "photos": return qsTr("Following each photo from its start, to see where it breaks off.")
                 case "documents": return qsTr("Following each document from its start, to see where it breaks off.")
                 case "pdfs": return qsTr("Following each PDF from its start, to see where it breaks off.")
+                case "movies": return qsTr("Following each MP4, MOV or AVI video frame by frame, to see where it breaks off.")
                 case "joining": return qsTr("Joining the pieces that belong together.")
                 default: return qsTr("Starting…")
                 }

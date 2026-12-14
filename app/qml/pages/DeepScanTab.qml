@@ -384,7 +384,7 @@ ColumnLayout {
     readonly property int mapCells: 480
     // Phases whose progress counts photos or pieces rather than bytes of the drive.
     function countsThings(phase) {
-        return phase === "joining" || phase === "photos" || phase === "documents" || phase === "pdfs"
+        return phase === "joining" || phase === "photos" || phase === "documents" || phase === "pdfs" || phase === "movies"
     }
     // The bytes a job's map covers: the partition, or the whole drive.
     function jobSize(job) {
@@ -1406,10 +1406,10 @@ ColumnLayout {
                         id: step
                         required property var modelData
                         required property int index
-                        // Rebuilding reads the space, follows the photos, documents and PDFs
-                        // and joins the pieces: one step.
+                        // Rebuilding reads the space, follows the photos, documents, PDFs and
+                        // MP4/AVI videos and joins the pieces: one step.
                         readonly property bool current: running.phase === modelData.id
-                            || (modelData.id === "rebuild" && ["joining", "photos", "documents", "pdfs"].indexOf(running.phase) >= 0)
+                            || (modelData.id === "rebuild" && ["joining", "photos", "documents", "pdfs", "movies"].indexOf(running.phase) >= 0)
                         readonly property bool seen: deepScan.job !== null && deepScan.job.phases.indexOf(modelData.id) >= 0
                         readonly property string label: current ? (deepScan.job.state === "stopping" ? qsTr("Stopping…") : qsTr("Running"))
                             : seen ? qsTr("Done")
@@ -1480,6 +1480,8 @@ ColumnLayout {
                         ? qsTr("following documents: %1 of %2").arg(Theme.grouped(running.progress.done)).arg(Theme.grouped(running.progress.total))
                         : running.phase === "pdfs" && running.progress.total > 0
                         ? qsTr("following PDFs: %1 of %2").arg(Theme.grouped(running.progress.done)).arg(Theme.grouped(running.progress.total))
+                        : running.phase === "movies" && running.progress.total > 0
+                        ? qsTr("following videos: %1 of %2").arg(Theme.grouped(running.progress.done)).arg(Theme.grouped(running.progress.total))
                         : running.phase === "rebuild" && running.progress.total > 0
                         ? qsTr("reading for pieces: %1 of %2").arg(Theme.bytes(running.progress.done)).arg(Theme.bytes(running.progress.total))
                         : running.progress.total > 0
@@ -1528,7 +1530,7 @@ ColumnLayout {
                 text: qsTr("Brute force tries the blocks after each damaged file one at a time, so the position moves back and forth.")
             }
             Note {
-                visible: ["rebuild", "joining", "photos", "documents", "pdfs"].indexOf(running.phase) >= 0
+                visible: ["rebuild", "joining", "photos", "documents", "pdfs", "movies"].indexOf(running.phase) >= 0
                 text: running.phase === "rebuild"
                     ? qsTr("PhotoRec has finished. Salvor is reading the same space again for every piece of a video, photo or document of the types chosen, wherever it lies.")
                     : running.phase === "photos"
@@ -1537,6 +1539,8 @@ ColumnLayout {
                     ? qsTr("Following each document from its start, part by part: each part is checked against the checksum the document keeps for it, and where one breaks off, the piece that carries it on is the one that checks out.")
                     : running.phase === "pdfs"
                     ? qsTr("Following each PDF with its own table of where every part starts: where the file breaks off, the piece that carries it on is the one the part across the break reads right in, packed parts checked to their checksum. A part that can't be found is left blank, so the rest still open.")
+                    : running.phase === "movies"
+                    ? qsTr("Following each MP4, MOV and AVI video with its own index of where every frame is: where the video breaks off, the piece that carries it on is the one its next frames check out in. Frames that can't be found are left blank, so the rest still play.")
                     : deepScan.job && deepScan.job.phases.indexOf("photos") >= 0
                     ? qsTr("Joining the pieces of photos: where a photo breaks off, the piece that follows is the one whose first rows meet the picture above as smoothly as the photo's own rows do, and clearly better than any other.")
                     : qsTr("Joining pieces that belong together: each join must line up with the drive's blocks, and the video's own checksums must agree.")
@@ -1708,6 +1712,7 @@ ColumnLayout {
         readonly property var rebuiltPhotos: done.rebuilt && done.rebuilt.photos ? done.rebuilt.photos : null
         readonly property var rebuiltDocuments: done.rebuilt && done.rebuilt.documents ? done.rebuilt.documents : null
         readonly property var rebuiltPdfs: done.rebuilt && done.rebuilt.pdfs ? done.rebuilt.pdfs : null
+        readonly property var rebuiltMovies: done.rebuilt && done.rebuilt.movies ? done.rebuilt.movies : null
         readonly property bool videosInPieces: rebuiltVideos !== null
             && rebuiltVideos.files + rebuiltVideos.pieces + rebuiltVideos.headerless + rebuiltVideos.copies + rebuiltVideos.clusters > 0
         readonly property bool photosInPieces: rebuiltPhotos !== null
@@ -1717,11 +1722,14 @@ ColumnLayout {
                + (rebuiltDocuments.missed || 0) > 0
         readonly property bool pdfsInPieces: rebuiltPdfs !== null
             && rebuiltPdfs.files + rebuiltPdfs.partial + rebuiltPdfs.broken + rebuiltPdfs.missed > 0
+        readonly property bool moviesInPieces: rebuiltMovies !== null
+            && rebuiltMovies.files + rebuiltMovies.partial + rebuiltMovies.broken + rebuiltMovies.missed > 0
         // How many kinds were rebuilt: with one, its own callout says when it had nothing;
         // with more, one callout says it for all of them.
         readonly property int kindsRebuilt: (rebuiltVideos !== null ? 1 : 0) + (rebuiltPhotos !== null ? 1 : 0)
-            + (rebuiltDocuments !== null ? 1 : 0) + (rebuiltPdfs !== null ? 1 : 0)
+            + (rebuiltDocuments !== null ? 1 : 0) + (rebuiltPdfs !== null ? 1 : 0) + (rebuiltMovies !== null ? 1 : 0)
         readonly property bool anyInPieces: videosInPieces || photosInPieces || documentsInPieces || pdfsInPieces
+            || moviesInPieces
         readonly property string outcome: done.result || ""
         readonly property int files: done.files || 0
         readonly property bool listed: deepScan.job !== null && deepScan.job.params.save === "list"
@@ -1769,8 +1777,8 @@ ColumnLayout {
                 }
             }
 
-            // What came of the files in pieces: videos, photos, documents and PDFs each, or
-            // one line when none had any.
+            // What came of the files in pieces: videos, photos, documents, PDFs and MP4/AVI
+            // videos each, or one line when none had any.
             Callout {
                 Layout.fillWidth: true
                 readonly property var how: finishedView.rebuiltVideos
@@ -1929,17 +1937,63 @@ ColumnLayout {
 
             Callout {
                 Layout.fillWidth: true
+                readonly property var how: finishedView.rebuiltMovies
+                readonly property int rebuilt: how ? how.files + how.partial : 0
+                visible: how !== null && (finishedView.moviesInPieces || finishedView.kindsRebuilt === 1)
+                tone: rebuilt > 0 ? "ok" : "info"
+                title: !how ? ""
+                    : rebuilt === 1 ? qsTr("1 MP4, MOV or AVI video rebuilt from pieces")
+                    : rebuilt > 0 ? qsTr("%1 MP4, MOV and AVI videos rebuilt from pieces").arg(rebuilt)
+                    : how.broken > 0 ? qsTr("No MP4, MOV or AVI videos in pieces could be rebuilt")
+                    : qsTr("No MP4, MOV or AVI videos in pieces")
+                text: {
+                    if (!how)
+                        return ""
+                    const bits = []
+                    if (rebuilt > 0) {
+                        if (how.partial === 0)
+                            bits.push(rebuilt === 1 ? qsTr("Every frame of it is there.") : qsTr("Every frame of each one is there."))
+                        else if (how.files === 0)
+                            bits.push(rebuilt === 1 ? qsTr("Some of its frames couldn't be found, and are left blank so the rest still plays: the picture may freeze or break up there.")
+                                      : qsTr("Some of their frames couldn't be found, and are left blank so the rest still plays: the picture may freeze or break up there."))
+                        else
+                            bits.push(qsTr("%1 with every frame, %2 with frames that couldn't be found left blank: those play with what's there.").arg(how.files).arg(how.partial))
+                        if (how.joins > 0)
+                            bits.push(qsTr("Each piece was placed where the video's own index says its frames are, and checked frame by frame. These videos keep no checksums, so the frame that crosses a join may glitch for a moment."))
+                    } else if (how.broken > 0) {
+                        bits.push(how.broken === 1 ? qsTr("A video broke off, but the rest of it, or the index that says where each frame is, couldn't be found on the drive. PhotoRec's own list has what it could recover of it.")
+                                  : qsTr("%1 videos broke off, but the rest of them, or the indexes that say where each frame is, couldn't be found on the drive. PhotoRec's own list has what it could recover of them.").arg(how.broken))
+                    } else if (!(how.missed > 0)) {
+                        bits.push(qsTr("Every MP4, MOV and AVI video found was in one piece, so PhotoRec's own list has them whole."))
+                    }
+                    if (how.missed > 0)
+                        bits.push(how.missed === 1 ? qsTr("1 whole video was missing from PhotoRec's own list, and is listed too.")
+                                  : qsTr("%1 whole videos were missing from PhotoRec's own list, and are listed too.").arg(how.missed))
+                    if (rebuilt > 0 || how.missed > 0)
+                        bits.push(qsTr("They're in the list below, with how each was put together."))
+                    return bits.join(" ")
+                }
+            }
+
+            Callout {
+                Layout.fillWidth: true
                 // Each kind rebuilt, by name, and as what was found whole of it.
                 readonly property var kinds: [
                     finishedView.rebuiltVideos !== null ? "videos" : "",
                     finishedView.rebuiltPhotos !== null ? "photos" : "",
                     finishedView.rebuiltDocuments !== null ? "documents" : "",
-                    finishedView.rebuiltPdfs !== null ? "pdfs" : ""].filter(k => k !== "")
+                    finishedView.rebuiltPdfs !== null ? "pdfs" : "",
+                    finishedView.rebuiltMovies !== null ? "movies" : ""].filter(k => k !== "")
                 function names(list, last) {
                     return list.length <= 1 ? (list[0] || "") : last.arg(list.slice(0, -1).join(", ")).arg(list[list.length - 1])
                 }
-                readonly property var plural: ({ videos: qsTr("videos"), photos: qsTr("photos"), documents: qsTr("documents"), pdfs: qsTr("PDFs") })
-                readonly property var single: ({ photos: qsTr("JPEG photo"), documents: qsTr("ZIP-based document (Word, Excel, OpenDocument…)"), pdfs: qsTr("PDF") })
+                // MKV videos and MP4/AVI ones are told apart only when both were looked for
+                readonly property bool bothVideos: kinds.indexOf("videos") >= 0 && kinds.indexOf("movies") >= 0
+                readonly property var plural: ({ videos: bothVideos ? qsTr("MKV videos") : qsTr("videos"), photos: qsTr("photos"),
+                                                 documents: qsTr("documents"), pdfs: qsTr("PDFs"),
+                                                 movies: bothVideos ? qsTr("MP4, MOV or AVI videos") : qsTr("videos") })
+                readonly property var single: ({ photos: qsTr("JPEG photo"), documents: qsTr("ZIP-based document (Word, Excel, OpenDocument…)"), pdfs: qsTr("PDF"),
+                                                 movies: qsTr("MP4, MOV or AVI video") })
                 readonly property var whole: kinds.filter(k => k !== "videos").map(k => single[k])
                 visible: finishedView.kindsRebuilt > 1 && !finishedView.anyInPieces
                 tone: "info"

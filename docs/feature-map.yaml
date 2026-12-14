@@ -940,14 +940,19 @@ features:
 
 - id: rebuild.camera-video
   title: Rebuild MP4, MOV, 3GP and AVI videos
-  place: Deep scan → Rebuild fragmented files → Video
+  place: Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces
   milestone: R4
-  status: planned
-  terms: [MP4, MOV, 3GP, AVI, camera, phone, dashcam, moov, mdat, idx1]
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
+  terms: [MP4, MOV, 3GP, AVI, camera, phone, dashcam, moov, mdat, idx1, H.264, HEVC, Motion JPEG]
   note: >-
-    Joins are checked against the file's index (moov for MP4 and MOV, idx1 for AVI) when
-    it survives, and against the video frames' length fields otherwise. Likely, not
-    proven: these formats carry no checksums.
+    The video's own index (moov for MP4 and MOV, idx1 for AVI) says where every frame
+    is, so each piece must put its frames there. Where the video breaks, the next piece
+    is the one its next frames check out in; the break is placed where the bytes on each
+    side read as that video's frames should. Likely, not proven: these formats carry no
+    checksums, and the frame across a join may glitch. Frames that can't be found are
+    left blank. Needs the index in one piece.
 
 - id: rebuild.png
   title: Rebuild PNG images

@@ -181,6 +181,8 @@ Drawer {
                                 return bits.concat([qsTr("following documents")]).join(" · ")
                             if (p.phase === "pdfs")
                                 return bits.concat([qsTr("following PDFs")]).join(" · ")
+                            if (p.phase === "movies")
+                                return bits.concat([qsTr("following videos")]).join(" · ")
                             if (p.phase === "joining")
                                 return bits.concat([qsTr("joining pieces")]).join(" · ")
                             bits.push(p.files === 1 ? qsTr("1 file") : qsTr("%1 files").arg(Theme.grouped(p.files || 0)))

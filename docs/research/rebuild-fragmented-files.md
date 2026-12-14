@@ -323,6 +323,95 @@ files. Half a second at most for an image of 10 files.
   as the other copy or version: each output is a real version of the file.
 - The date isn't found when the Info is inside a packed object stream (cairo's files).
 
+## MP4, MOV, 3GP and AVI (R4)
+
+Phones, cameras and most editors write MP4 or MOV (one box format; 3GP is its phone
+variant): an `ftyp` box, the coded data in one `mdat` box, and an index, the `moov` box,
+after the data (the usual) or before it ("fast start", for streaming). The index lists,
+for every track, where each sample (a video frame, a stretch of sound) lies and how long
+it is. AVI (older cameras, dashcams, Motion JPEG) is RIFF: a header list, the data in a
+`movi` list of chunks (`00dc` a video frame, `01wb` sound), and its index (`idx1`) after
+that. None of them keeps a checksum.
+
+- **The catalogue.** The same read of the space finds every `ftyp` box at a block whose
+  brand is a video one (not HEIC or AVIF pictures), every `RIFF…AVI ` header at a block,
+  every `moov` box and `idx1` chunk wherever they lie, and every place a frame can start:
+  an H.264 unit, with its 4-byte length, that can begin a frame (a slice starting at its
+  first macroblock, an SEI, a parameter set, an access unit delimiter), the same for HEVC,
+  a ProRes frame, a JPEG start and an AVI chunk header. Up to 12 million starts are kept,
+  by their place in a block.
+- **Matching an index to its file.** An MP4 whose `moov` follows the data has it right
+  where the `mdat` ends, so a `moov` is tried only at that place in a block, counted from
+  the header; each is read, its frames worked out, and the one whose frames check out
+  furthest in the header's own piece wins. With fast start the `moov` is in the first
+  piece. An AVI's `idx1` is matched the same way at the end of its `movi` list.
+- **Checking a frame.** An H.264 or HEVC frame is a run of units, each with its length:
+  the lengths must add up exactly to the frame's size in the index, each unit's header
+  valid. ProRes and JPEG frames, and AVI chunks (name and size as the index says), by
+  their headers.
+- **Following a video.** Frames in the order of their offsets. One that checks out where
+  it should, in the piece in use, carries on. Where one doesn't, the candidates are the
+  pieces in which one of the next 16 frames' starts lies at its place in a block, and the
+  header's and index's own pieces. A piece is taken when two frames in a row check out in
+  it (one, for frames as large as the pieces, when no other piece fits it); of those, the
+  one that picks the video up soonest, so that nothing between is skipped.
+- **Placing the break.** Every block boundary between where the old piece was last known
+  right and the first frame that checks out in the new one is tried. The bytes on each
+  side are read as the frames there should look: H.264 and HEVC data never holds
+  `00 00 00`, `00 00 01` or `00 00 02` outside a unit's length (the encoder escapes them),
+  Motion JPEG data never holds `FF` followed by anything but `00`, a restart marker or the
+  end. The break with the fewest such bytes wins, the latest of a tie. Frames that span it
+  are checked across it, and no other file's header may lie inside a piece.
+- **When nothing carries on.** The old piece is kept as far as its bytes read right (up
+  to the first block that can't be the video's, at most to where its frame stopped
+  checking out), and frames are left blank (spaces) until a piece picks the video up
+  again. Its last frames are joined to the index's own piece the same way. Only what is
+  known to be a video's is claimed: a guess near a break never takes blocks from a file
+  rebuilt after it.
+- **Its date** comes from the `mvhd` box.
+
+What can't be known: inside a frame, another H.264 or HEVC video's coded data looks just
+like this one's, and so do sound (AAC, PCM), MPEG-4 Part 2 video and random data. A break
+there is placed by the nearest proof on either side, and the frame across it can come back
+with someone else's bytes after the break: a glitch, until the next keyframe. What can be
+promised, and is what was measured, is that every frame lying whole in a piece that was
+found comes back exactly.
+
+Measured on 7 videos made with ffmpeg (4 s of a 720p test pattern with noise at 30 fps,
+and a tone): H.264 with AAC in MP4 (11 MB), H.264 with 4 slices a frame in a fast-start
+MP4, HEVC in MOV, H.264 with PCM sound in MOV, a 3GP at 352×288, Motion JPEG with PCM in
+AVI (42 MB) and MPEG-4 Part 2 with MP3 in AVI. Each image held all 7 cut into pieces,
+with other data between the pieces or pieces touching; 12 images per row.
+
+**Results:**
+
+| Pieces | Between pieces | Pieces lost | Frames right | Frames whole in a piece found, but wrong | Videos not listed |
+|---|---|---|---|---|---|
+| 64 KiB – 4 MiB | other data | none | 95.0% (7,986 of 8,408) | 0 | 0 |
+| 64 KiB – 4 MiB | nothing | none | 94.4% (7,819 of 8,287) | 0 | 0 |
+| 64 KiB – 4 MiB | other data | 10% | 89.3% (7,188 of 8,047) | 0 | 4 |
+| 64 KiB – 4 MiB | nothing | 10% | 89.0% (7,163 of 8,047) | 0 | 4 |
+| 4 – 256 KiB | other data | none | 75.5% (6,710 of 8,886) | 0 | 10 |
+| 4 – 256 KiB | other data | 10% | 63.9% (5,293 of 8,285) | 0 | 15 |
+
+Blocks of 4 KiB. The frames not right are those cut by a break placed by a guess (see
+above), those in pieces that were lost, and those of videos not listed: AVIs whose `idx1`
+was in a lost piece, and, with small pieces, videos whose index was split. An image of 7
+videos takes 0.15 to 0.35 s. Built with AddressSanitizer and UBSan, 6 images (pieces from
+4 KiB to 4 MiB, 10% lost) gave no errors.
+
+**Limits.**
+- The index must lie in one piece. A `moov` or `idx1` split over two pieces, or in a
+  piece that was overwritten, leaves the video to PhotoRec. A long phone video's `moov`
+  is 1 to 3 MB, so this happens when the pieces are of a similar size.
+- Frames larger than the pieces: a piece that holds only the middle of one frame has
+  nothing to check, and is left blank.
+- A break inside sound, MPEG-4 Part 2 video or other data with no rule of its own is a
+  guess (see above).
+- Not yet: fragmented MP4 (`moof` boxes: some action cameras, and OBS's fragmented MP4),
+  AVI files over 1 GB (OpenDML: only the first RIFF is followed), and sound-only files
+  (M4A).
+
 ## Other formats: what proves a join
 
 | Formats | What proves a join | Joins shown as |
@@ -347,8 +436,8 @@ all of them:
 1. **R2** JPEG photos (PhotoRec's brute force tries a few pieces by trial; Salvor adds the
    catalogue, block alignment and the check that rows line up at each break): above.
 2. **R3** documents: ZIP-based Office and OpenDocument files, and PDF (both above).
-3. **R4** camera video: MP4, MOV, 3GP and AVI (index rebuild from a reference video already
-   comes with M2b's Fix a video file).
+3. **R4** camera video: MP4, MOV, 3GP and AVI (above; rebuilding a lost index from a
+   reference video comes with M2b's Fix a video file).
 4. **R5** PNG, Ogg, FLAC and MP3.
 5. **R6** MPEG-TS and M2TS.
 6. **R7** SQLite, gzip, 7z and RAR.
