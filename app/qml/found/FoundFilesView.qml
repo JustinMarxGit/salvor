@@ -532,7 +532,24 @@ ColumnLayout {
                         if (f.broken)
                             rows.push([qsTr("Note"), qsTr("Only partly recovered")])
                         const how = f.rebuilt
-                        if (how && how.pieces !== undefined && how.entries !== undefined) {
+                        if (how && how.pieces !== undefined && how.objects !== undefined) {
+                            // a PDF, followed with its own table of where each part starts
+                            const whole = how.pieces <= 1 && how.objects >= how.objects_total
+                            const joins = (how.proven || 0) + (how.likely || 0)
+                            rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
+                                ? qsTr("In one piece, but missing from PhotoRec's own list. Salvor checked that its parts sit where the PDF's own table says they do.")
+                                : joins === 0
+                                ? qsTr("The start of a PDF, as far as it runs on unbroken; the parts after it couldn't be found on the drive.")
+                                : how.likely === 0
+                                ? qsTr("From %n pieces scattered over the drive. Every join is inside a packed part that unpacked right through to its checksum.", "", how.pieces)
+                                : how.proven === 0
+                                ? qsTr("From %n pieces scattered over the drive. Each join is where the part that crosses it reads as a PDF should; PDFs keep no checksum there, so open it to check.", "", how.pieces)
+                                : qsTr("From %1 pieces scattered over the drive: %2 joins inside packed parts that unpacked to their checksum, %3 where the part that crosses the join reads as a PDF should.")
+                                    .arg(how.pieces).arg(how.proven).arg(how.likely)])
+                            rows.push([qsTr("Covers"), how.objects < how.objects_total
+                                ? qsTr("%1 of its %2 parts. The rest were overwritten, or broke more than once, and are left blank so everything else still opens: a picture, a font or a page may be missing.").arg(how.objects).arg(how.objects_total)
+                                : qsTr("All %1 parts").arg(how.objects)])
+                        } else if (how && how.pieces !== undefined && how.entries !== undefined) {
                             const whole = how.pieces <= 1 && how.entries >= how.entries_total
                             rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
                                 ? qsTr("In one piece, but missing from PhotoRec's own list: its check turns down a document that follows a broken one. Salvor checked every part against the checksum the document keeps for it.")

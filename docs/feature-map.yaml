@@ -926,9 +926,17 @@ features:
   title: Rebuild PDF documents
   place: Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces
   milestone: R3
-  status: planned
-  terms: [PDF, Acrobat, xref, cross-reference]
-  note: Each object must sit where the cross-reference table says (likely).
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
+  terms: [PDF, Acrobat, xref, cross-reference, startxref]
+  note: >-
+    The table at the end of a PDF says where every object starts, so each piece must put
+    its objects there. Where the file breaks, the next piece is the one the object across
+    the break reads right in: PDF syntax, packed streams unpacked to their Adler-32
+    checksum (proven), JPEG pictures to their structure (likely). An object that can't be
+    found is left blank, so the rest of the file still opens. A rebuilt PDF takes the
+    place of PhotoRec's file that starts where it does.
 
 - id: rebuild.camera-video
   title: Rebuild MP4, MOV, 3GP and AVI videos

@@ -1281,7 +1281,7 @@
    "title": "Rebuild PDF documents",
    "place": "Deep scan → Files in pieces → Rebuild videos, photos and documents found in pieces",
    "milestone": "R3",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1292,7 +1292,8 @@
     "PDF",
     "Acrobat",
     "xref",
-    "cross-reference"
+    "cross-reference",
+    "startxref"
    ]
   },
   {

@@ -143,6 +143,14 @@ QtObject {
     function rebuiltText(how) {
         if (!how || how.pieces === undefined)
             return ""
+        if (how.objects !== undefined) {
+            // PDFs: parts that couldn't be found are left blank
+            const some = how.objects < how.objects_total
+                ? qsTr("%1 of %2 parts, the rest left blank").arg(how.objects).arg(how.objects_total) : ""
+            if (how.pieces <= 1)
+                return some ? qsTr("Its first piece, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
+            return some ? qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some) : qsTr("Rebuilt from %n pieces", "", how.pieces)
+        }
         if (how.entries !== undefined) {
             const some = how.entries_total === undefined
                 ? qsTr("its first %n parts", "", how.entries)
@@ -167,7 +175,8 @@ QtObject {
     // A file rebuilt from pieces that may not be right, or isn't all there.
     function rebuiltDoubtful(how) {
         return !!how && (how.likely > 0 || (how.picture !== undefined && how.picture < 1)
-                         || (how.entries !== undefined && !(how.entries >= how.entries_total)))
+                         || (how.entries !== undefined && !(how.entries >= how.entries_total))
+                         || (how.objects !== undefined && how.objects < how.objects_total))
     }
 
     // Sizes the way drives are sold: 1.0 TB, 512.0 GB.
@@ -181,7 +190,7 @@ QtObject {
             v /= 1000
             i++
         }
-        return i === 0 ? v + " B" : v.toFixed(1) + " " + units[i]
+        return i === 0 ? Math.round(v) + " B" : v.toFixed(1) + " " + units[i]
     }
 
     // Ruler labels: 250 GB rather than 250.0 GB.

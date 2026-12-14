@@ -240,13 +240,96 @@ Half a second at most for an image of 40 files.
   is PhotoRec's.
 - Files over 4 GiB in part, or needing ZIP64 in their new table, aren't listed in part.
 
+## PDF (R3)
+
+A PDF is a header (`%PDF-1.x`), numbered objects (`12 0 obj … endobj`: pages, fonts,
+pictures, text streams), and at the end a table (the cross-reference, as a plain-text
+`xref` table or, since PDF 1.5, a packed stream) giving the byte offset of every object,
+then `startxref <offset of the table>` and `%%EOF`. An edited file saved by an editor gets
+an *incremental update*: new objects and a new table appended, pointing back to the old one
+(`/Prev`). Unlike ZIP, nothing checks every object: packed (Flate) streams end in an
+Adler-32 checksum, but the syntax between them, and pictures stored as JPEG, have none.
+
+- **The catalogue.** The same read of the space finds every `%PDF-` header at a block,
+  every object header (`N G obj`, found by its `j` and parsed backwards), every `xref`
+  keyword and every `startxref N %%EOF` record, wherever they lie.
+- **Matching a table to its file.** An end record says where its table is, counted from
+  the file's header, and the table says where its objects are. For each header, the end
+  records whose table sits at that distance are tried, with the lowest objects in the
+  table checked first: they lie in the header's own piece, so each one must start exactly
+  where the table says, counted from the header. The table that fits most objects one
+  after another wins; one that misses in the same block as the last object it fitted is
+  turned down at once, because a file can only break between blocks. The table itself may
+  be in another piece: it is found by its own position in a block, and the chain of
+  updates (`/Prev`, and `/XRefStm` for hybrid files) is followed the same way.
+- **Following a file.** Its objects are taken in the order of their offsets. One whose
+  header is at its place, counted from the start of the piece in use, carries straight on.
+  One that isn't there means the file broke somewhere inside the object before it, at a
+  block boundary. Each piece in the catalogue that has the missing object's header at the
+  right place in a block is a candidate. For each, every block boundary in the broken
+  object is tried as the break, latest first: the object is read across it by a strict
+  lexer (PDF tokens and keywords, nesting, `stream`/`endstream`; Flate streams unpacked to
+  their Adler-32; JPEG pictures to their marker structure; hex and ASCII85 to their
+  characters), and the join holds only if it reads cleanly up to the next object at its
+  place. Reading the old piece is done once, with checkpoints of the lexer's and zlib's
+  state every 16 blocks, so trying each break costs only the reading from the nearest
+  checkpoint. A break inside a Flate stream whose Adler-32 then checks out is *proven*;
+  any other is *likely*. When nothing fits, the object is left blank (spaces): the next
+  objects are found by their own headers at their places, so the rest of the file stays
+  where the table says and opens.
+- **Missed whole files.** PhotoRec takes a `%PDF-` header it meets while following a PDF
+  for part of that file, so a whole file after a broken one can be missing from its list.
+  A header whose table fits every object in one run, ending at its `%%EOF`, is listed.
+- **Its date** comes from `/CreationDate` in the file's Info, or the XMP `CreateDate`,
+  looked for in its first and last MiB.
+
+How quickly the checks turn a wrong piece down, measured by unpacking random 4 KiB blocks
+of other PDFs, photos and text after the start of real Flate streams: zlib finds the
+error a median of 1,280 bytes in (90% within 8 KiB), but 13% go on unpacking for more than
+16 KiB. The checkpoints let a single break be placed even then: the next object, at its
+place, is what finally decides. Two breaks inside one object can't be told apart from
+wrong pieces that way, so such objects are left blank.
+
+Measured on a corpus of real PDFs: manuals installed with the system (TeX, LaTeX and
+Word-made, with embedded fonts), files from cairo (`rsvg-convert`, with packed
+cross-reference streams and object streams, 0 to 2 photos a page), poppler's merges
+(`pdfunite`) and incremental updates of each. 10 different files per image, cut into pieces
+of 1 to 64 blocks of 4 KiB (or 16 to 256 blocks), with other data between the pieces or
+pieces touching, 16 images per row.
+
+**Results** (no file came back with a wrong byte; every byte that isn't blank is the
+original's):
+
+| Pieces | Lost | Files in pieces | Rebuilt exactly | Some objects left blank | Not listed |
+|---|---|---|---|---|---|
+| 4 to 256 KiB | none | 141 | 38 | 100 | 3 |
+| 4 to 256 KiB | 10% | 141 | 29 | 101 | 11 |
+| 64 KiB to 1 MiB | none | 96 | 32 | 64 | 0 |
+| 64 KiB to 1 MiB | 10% | 96 | 26 | 57 | 13 |
+
+The two layouts (other data between pieces, or pieces touching) gave the same results.
+In the files with objects left blank, `pdftotext` got all the text back in at least 90%
+of them; a median of 5% of their objects were blank (3% with the larger pieces), almost
+all of them photos of 400 to 600 KiB, which make up 96 to 99% of the bytes of cairo's
+files. Half a second at most for an image of 10 files.
+
+**Limits.**
+- An object broken more than once (a large photo, font or page in small pieces) is left
+  blank; the rest of the file opens without it. Following a JPEG picture across many breaks
+  the way photos are followed is the next step.
+- A file whose last piece (with its table) is lost, or whose table is itself cut by a
+  break, isn't listed: PhotoRec's own file stays.
+- Two identical copies of a file, or a file and its own incremental update, can come back
+  as the other copy or version: each output is a real version of the file.
+- The date isn't found when the Info is inside a packed object stream (cairo's files).
+
 ## Other formats: what proves a join
 
 | Formats | What proves a join | Joins shown as |
 |---|---|---|
 | JPEG | the picture keeps decoding across the break and its rows line up there (no sudden jump in colour); restart markers (`RST0`–`RST7`) continue in order when the camera writes them | likely |
 | ZIP-based: docx, xlsx, pptx, odt, epub, jar, apk, zip | each entry's Deflate stream must keep decoding across the break, and the entry's CRC-32 must match once it ends; the central directory, if found, gives every entry's offset | proven, per entry |
-| PDF | the cross-reference table gives each object's byte offset, and `N 0 obj` must be found exactly there | likely |
+| PDF | the cross-reference table gives each object's byte offset, and `N 0 obj` must be found exactly there; the object across the break must read right (syntax, Flate to its Adler-32, JPEG structure) | proven inside Flate streams, otherwise likely |
 | MP4, MOV, 3GP | the index (`moov`), when it survives, gives every sample's offset and size; H.264/H.265 frames carry length fields that must add up to each sample's size | likely |
 | AVI | RIFF chunk IDs and sizes; the `idx1` index at the end gives offsets | likely |
 | PNG | CRC-32 on every chunk | proven |
@@ -263,7 +346,7 @@ all of them:
 
 1. **R2** JPEG photos (PhotoRec's brute force tries a few pieces by trial; Salvor adds the
    catalogue, block alignment and the check that rows line up at each break): above.
-2. **R3** documents: ZIP-based Office and OpenDocument files (above), and PDF.
+2. **R3** documents: ZIP-based Office and OpenDocument files, and PDF (both above).
 3. **R4** camera video: MP4, MOV, 3GP and AVI (index rebuild from a reference video already
    comes with M2b's Fix a video file).
 4. **R5** PNG, Ogg, FLAC and MP3.

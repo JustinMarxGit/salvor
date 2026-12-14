@@ -214,6 +214,7 @@ ColumnLayout {
                 case "rebuild": return qsTr("Reading the drive again for pieces of videos, photos and documents, to put them back together.")
                 case "photos": return qsTr("Following each photo from its start, to see where it breaks off.")
                 case "documents": return qsTr("Following each document from its start, to see where it breaks off.")
+                case "pdfs": return qsTr("Following each PDF from its start, to see where it breaks off.")
                 case "joining": return qsTr("Joining the pieces that belong together.")
                 default: return qsTr("Starting…")
                 }

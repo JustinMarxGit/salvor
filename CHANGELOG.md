@@ -30,6 +30,12 @@ tags ending in `-test.N` are test builds.
   pieces only where that checksum proves it. A document whose part can't be found (a
   picture that was overwritten, say) comes back without it, with a new table of
   contents, and opens with everything else. The list says how many of its parts it has.
+- **PDFs in pieces are put back together too** (Deep scan → Files in pieces). A PDF ends
+  with a table saying where each of its parts starts, so Salvor puts every piece where
+  that table says, and joins two pieces only where the part that crosses the break reads
+  as a PDF should (packed parts unpack right to their checksum). A part that can't be
+  found, usually a large picture that broke more than once, is left blank, so the rest
+  still opens with all its text. Whole PDFs that PhotoRec missed are listed too.
 - **Working videos as references.** Give Salvor videos from the same app or camera that
   still play: a rebuilt video whose own header is gone borrows theirs, and pieces that
   are just copies of them are left out.
