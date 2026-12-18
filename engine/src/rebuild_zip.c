@@ -78,6 +78,14 @@
 /* gzip: blocks tried each way for the next piece (a wrong one costs a read of 512 bytes
    and is turned down within bytes, so further than for ZIP) */
 #define GZ_NEAR_BLOCKS 4096u
+/* gzip: how much of a piece's packed data must unpack right before it is joined (or to
+   the member's end), and how many of the bytes it unpacks to must have been checked as
+   XML. With 512-byte blocks, random bytes unpacked by the codes of a drawing's path data
+   (digits, commas, spaces) read as its XML for a block or more; and random bytes that
+   unpack to "<?" or "<!--" start a processing instruction or comment, which takes
+   anything until it ends. A wrong piece taken there makes every break after it look the
+   same. 4 KiB of packed data, and as many bytes checked, never has. */
+#define GZ_EVIDENCE 4096u
 /* and from the latest so many before where a try at one went wrong */
 #define DEEPER_FROM 4u
 /* States kept along a try, at each block. */
@@ -1007,6 +1015,9 @@ typedef struct
   uint8_t depth;            /* [ ] in a declaration */
   uint8_t seen;             /* bytes seen while undecided */
   unsigned char first[4];
+  uint64_t checked;         /* bytes the rules were checked on (not in comments, CDATA,
+                               processing instructions or declarations, which take
+                               anything) */
 } zxml_t;
 
 static int name_start(const unsigned int c)
@@ -1066,6 +1077,8 @@ static size_t xml_feed(zxml_t *x, const unsigned char *p, const size_t n)
         return n;
       }
     }
+    if(x->mode >= X_TEXT && x->mode <= X_AFTVAL)
+      x->checked++;
     if(c < 0x20 && !space(c))
       return i;
     switch(x->mode)
@@ -3113,19 +3126,26 @@ static void checks_cut(zchecks_t *c, const uint64_t x)
 
 /* A gzip member that unpacks to XML broke off at e->fail at the latest: the piece that
    carries it on is looked for nearby (up to GZ_NEAR_BLOCKS each way, nearest first) and taken
-   when the XML goes on right through that piece's first block, or to the member's end. A
-   wrong piece breaks the XML's rules within bytes (112 at most on random data). Unlike a
-   ZIP entry's, a gzip member is long and broken many times, so its pieces are taken one
-   at a time; its CRC-32 at its end proves them all, or none. s gets the state the member
-   goes on from (at its end when it ended there). 1 joined, 0 not, 2 when a piece unpacks
-   right for 512 bytes or more to the member's end but the CRC-32 there is wrong (a piece
-   taken before is wrong, or a byte in one: none of it can be trusted), -1 out of memory. */
+   when the XML goes on right through that piece's first GZ_EVIDENCE bytes (its first block,
+   when blocks are larger), at least GZ_EVIDENCE of the bytes they unpack to checked, or to
+   the member's end. A wrong piece mostly breaks the XML's rules within bytes, but not
+   always within a small block (see GZ_EVIDENCE). Unlike a ZIP entry's, a gzip member is
+   long and broken many times, so its pieces are taken one at a time; its CRC-32 at its
+   end proves them all, or none. A piece that unpacks right for 512 bytes or more to the
+   member's end with the CRC-32 there wrong says a piece taken before is wrong, or a byte
+   in one; or it is wrong itself (random bytes can unpack to text, then to the code that
+   ends the last Deflate block, within a kilobyte). So the others are still tried, and
+   only when none is taken can none of the member be trusted. s gets the state the member
+   goes on from (at its end when it ended there). 1 joined, 0 not, 2 not when such a piece
+   was found, -1 out of memory. */
 static int gz_join(zwalk_t *w, zentry_t *e, zchecks_t *checks, zstate_t *s)
 {
   zip_ctx_t *zc = w->zc;
   const unsigned int block = zc->block;
   const uint64_t hi = e->fail / block * block;
   const uint64_t spent = w->spent;
+  const uint64_t span = block >= GZ_EVIDENCE ? block : (GZ_EVIDENCE + block - 1) / block * block;
+  int wrong_end = 0;
   uint64_t b;
   for(b = hi; b > e->data && b > w->map.open_from && hi - b < MIDDLE_FROM * block; b -= block)
   {
@@ -3141,7 +3161,7 @@ static int gz_join(zwalk_t *w, zentry_t *e, zchecks_t *checks, zstate_t *s)
     if(!content_checked(&at_b))
     {
       state_free(&at_b);
-      return 0;
+      return wrong_end ? 2 : 0;
     }
     near = map_disk(&w->map, b - 1, &together) + 1;
     for(k = 1; k <= GZ_NEAR_BLOCKS; k++)
@@ -3157,7 +3177,7 @@ static int gz_join(zwalk_t *w, zentry_t *e, zchecks_t *checks, zstate_t *s)
         if(w->spent - spent > TRY_BUDGET || zc->budget < w->spent)
         {
           state_free(&at_b);
-          return 0;
+          return wrong_end ? 2 : 0;
         }
         if(res_of(zc, m) != 0 || m == near || usable(zc, m, w->owner) < block || in_map(w, m, b)
             || !packed_looking(zc, m))
@@ -3172,9 +3192,9 @@ static int gz_join(zwalk_t *w, zentry_t *e, zchecks_t *checks, zstate_t *s)
         walk_changed(w);
         t = *e;
         t.strict = 1;
-        r = step(w, &t, s, b + block);
+        r = step(w, &t, s, b + span);
         w->spent += s->at > b ? s->at - b : 0;
-        if(r == STEP_MORE || r == STEP_END)
+        if(r == STEP_END || (r == STEP_MORE && s->xml.checked - at_b.xml.checked >= GZ_EVIDENCE))
         {
           DBG("gz: joined %llu -> disk %llu\n", (unsigned long long)b, (unsigned long long)m);
           t.strict = e->strict;
@@ -3192,17 +3212,19 @@ static int gz_join(zwalk_t *w, zentry_t *e, zchecks_t *checks, zstate_t *s)
           map_copy(&w->map, &keep);
           free(keep.v);
           walk_changed(w);
-          if(r == STEP_NOMEM || crc_wrong)
+          if(r == STEP_NOMEM)
           {
             state_free(&at_b);
-            return r == STEP_NOMEM ? -1 : 2;
+            return -1;
           }
+          if(crc_wrong)
+            wrong_end = 1;
         }
       }
     }
     state_free(&at_b);
   }
-  return 0;
+  return wrong_end ? 2 : 0;
 }
 
 /* The member's data ended at x with what it unpacked to (s): its CRC-32 and size after it

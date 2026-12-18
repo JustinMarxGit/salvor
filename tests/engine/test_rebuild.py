@@ -485,19 +485,20 @@ class SearchCase(unittest.TestCase):
     def tearDown(self):
         self.engine.close()
 
-    def lay_out(self, files, seed, gap=True, lost=(), blocks=(1, 2, 3), noise=True):
-        """Each file cut into pieces of a number of blocks from blocks, the pieces of all
-        of them shuffled over an image of other data (random bytes, or zeros without
-        noise); with gap, other data between every two pieces. The pieces numbered in
-        lost (file, piece) aren't written. Returns, for each file, where its pieces are and
-        how long: [(offset, length), ...]."""
+    def lay_out(self, files, seed, gap=True, lost=(), blocks=(1, 2, 3), noise=True, block=None):
+        """Each file cut into pieces of a number of blocks (of BLOCK bytes, or block) from
+        blocks, the pieces of all of them shuffled over an image of other data (random
+        bytes, or zeros without noise); with gap, other data between every two pieces.
+        The pieces numbered in lost (file, piece) aren't written. Returns, for each file,
+        where its pieces are and how long: [(offset, length), ...]."""
+        block = block or BLOCK
         rnd = random.Random(seed)
         pieces = []
         for p, data in enumerate(files):
             at = 0
             k = 0
             while at < len(data):
-                n = rnd.choice(blocks) * BLOCK
+                n = rnd.choice(blocks) * block
                 pieces.append((p, k, data[at:at + n]))
                 at += n
                 k += 1
@@ -512,12 +513,12 @@ class SearchCase(unittest.TestCase):
                 f.write(other)
             for p, k, chunk in pieces:
                 if gap:
-                    at += rnd.randint(1, 4) * BLOCK
+                    at += rnd.randint(1, 4) * block
                 where[p][k] = (at, len(chunk))
                 if (p, k) not in lost:
                     f.seek(at)
                     f.write(chunk)
-                at += (len(chunk) + BLOCK - 1) // BLOCK * BLOCK
+                at += (len(chunk) + block - 1) // block * block
         return [[w[k] for k in sorted(w)] for w in where]
 
     def scan(self, formats=("jpg",), blocksize=BLOCK, **options):
@@ -2248,6 +2249,42 @@ class ArchiveTests(SearchCase):
                 self.assertEqual((archives["files"], archives["partial"], archives["missed"]), (3, 0, 0))
                 self.assertEqual(archives["joins"], sum(len(runs(p)) - 1 for p in where))
                 self.assertEqual(archives["proven"], archives["joins"])
+
+    def test_small_blocks_take_no_wrong_piece(self):
+        # With 512-byte blocks, random bytes unpacked by the codes of a drawing's path data
+        # read as its XML for more than a block, and those that unpack to "<?" start a
+        # processing instruction, which takes anything until it ends: one wrong piece
+        # taken there made every break after it look the same (these layouts were joined
+        # to up to 13 MB of other data). A piece is joined only once 4 KiB of it unpacks
+        # right, with as many bytes of XML checked.
+        for seed in (13, 16, 19):
+            with self.subTest(seed=seed):
+                self.new_search()
+                where = self.lay_out([f[0] for f in self.files], seed=seed, blocks=(8, 16, 32, 64, 128), block=512)
+                self.scan(blocksize=512)
+                self.check(self.files, where)
+
+    def test_a_piece_ending_it_wrong_doesnt_stop_the_search(self):
+        # Random bytes can unpack to text, then to the code that ends the last Deflate
+        # block, with the CRC-32 after them wrong: that says a piece taken before is wrong,
+        # or this one is. Here a copy of the last piece, its CRC-32 changed, lies nearer
+        # than the last piece itself: it is tried first and ends the file wrong, and the
+        # file is still rebuilt from the right one, every join proven.
+        data, ext = self.files[1]
+        last = (len(data) - 2000) // BLOCK * BLOCK
+        pieces = [data[:8 * BLOCK], data[8 * BLOCK:last], data[last:]]
+        self.assertTrue(512 + 8 < len(pieces[2]) < BLOCK)
+        wrong = pieces[2][:-8] + bytes(b ^ 0xFF for b in pieces[2][-8:-4]) + pieces[2][-4:]
+        near = 3 * MIB + len(pieces[1])
+        at = [MIB, 3 * MIB, near + 6 * BLOCK]
+        blank_image(self.image, 16 * MIB)
+        with open(self.image, "r+b") as f:
+            f.write(random.Random(87).randbytes(16 * MIB))
+            for a, piece in zip(at + [near + BLOCK], pieces + [wrong]):
+                f.seek(a)
+                f.write(piece)
+        self.scan()
+        self.check([(data, ext)], [[(a, len(piece)) for a, piece in zip(at, pieces)]])
 
     def test_a_lost_piece_keeps_it_up_to_there(self):
         # Past a lost piece nothing unpacks: the file is kept up to where the piece was
