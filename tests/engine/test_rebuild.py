@@ -15,6 +15,7 @@ for them. The test with a FAT filesystem needs mkfs.vfat, and the decoding check
 ffmpeg; each is skipped without it.
 """
 import calendar
+import gzip
 import io
 import json
 import os
@@ -23,6 +24,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -2097,6 +2099,253 @@ class RecordingTests(SearchCase):
                 rebuilt = [e for e in self.listed() if "rebuilt" in e]
                 self.assertEqual([e["ext"] for e in rebuilt], [ext])
                 self.assertEqual(finished["rebuilt"]["recordings"]["files"], 1)
+
+
+GZ_DATE = calendar.timegm((2024, 8, 9, 10, 11, 12, 0, 0, 0))
+
+
+def log_text(rnd, size):
+    """Lines as a server writes them to its log."""
+    vocabulary = words(rnd)
+    lines = []
+    length = 0
+    t = GZ_DATE - 86400
+    while length < size:
+        t += rnd.randint(0, 4)
+        line = (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(t)) + f" web{rnd.randint(1, 4)} "
+                f"app[{rnd.randint(100, 9999)}]: " + " ".join(rnd.choice(vocabulary) for _ in range(rnd.randint(3, 14)))
+                + "\n")
+        lines.append(line)
+        length += len(line)
+    return "".join(lines).encode()
+
+
+def gnucash_xml(rnd, size):
+    """A GnuCash book as GnuCash saves one: XML, gzipped."""
+    vocabulary = words(rnd)
+    accounts = ["%032x" % rnd.getrandbits(128) for _ in range(12)]
+    parts = ['<?xml version="1.0" encoding="utf-8" ?>\n<gnc-v2\n'
+             '     xmlns:gnc="http://www.gnucash.org/XML/gnc"\n     xmlns:trn="http://www.gnucash.org/XML/trn"\n'
+             '     xmlns:split="http://www.gnucash.org/XML/split"\n     xmlns:ts="http://www.gnucash.org/XML/ts">\n'
+             '<gnc:book version="2.0.0">\n']
+    length = len(parts[0])
+    t = GZ_DATE - 400 * 86400
+    while length < size:
+        t += rnd.randint(0, 86400)
+        when = time.strftime("%Y-%m-%d %H:%M:%S +0000", time.gmtime(t))
+        cents = rnd.randint(100, 500000)
+        p = (f'<gnc:transaction version="2.0.0">\n  <trn:id type="guid">{rnd.getrandbits(128):032x}</trn:id>\n'
+             f'  <trn:date-posted>\n    <ts:date>{when}</ts:date>\n  </trn:date-posted>\n'
+             f'  <trn:description>{" ".join(rnd.choice(vocabulary) for _ in range(rnd.randint(1, 5)))}</trn:description>\n'
+             '  <trn:splits>\n')
+        for sign in ("", "-"):
+            p += (f'    <trn:split>\n      <split:id type="guid">{rnd.getrandbits(128):032x}</split:id>\n'
+                  f'      <split:value>{sign}{cents}/100</split:value>\n'
+                  f'      <split:account type="guid">{rnd.choice(accounts)}</split:account>\n    </trn:split>\n')
+        p += '  </trn:splits>\n</gnc:transaction>\n'
+        parts.append(p)
+        length += len(p)
+    parts.append("</gnc:book>\n</gnc-v2>\n")
+    return "".join(parts).encode()
+
+
+def svg_xml(rnd, size):
+    """A drawing as Inkscape saves one: paths of numbers."""
+    parts = ['<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n'
+             '<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297">\n<g id="layer1">\n']
+    length = len(parts[0])
+    k = 0
+    while length < size:
+        x = rnd.uniform(0, 210)
+        y = rnd.uniform(0, 297)
+        d = f"m {x:.4f},{y:.4f} " + " ".join(f"{rnd.uniform(-9, 9):.4f},{rnd.uniform(-9, 9):.4f}"
+                                             for _ in range(rnd.randint(3, 40)))
+        p = (f'<path style="fill:#{rnd.getrandbits(24):06x};stroke:#000000;stroke-width:0.26" d="{d} z" '
+             f'id="path{k}" />\n')
+        parts.append(p)
+        length += len(p)
+        k += 1
+    parts.append("</g>\n</svg>\n")
+    return "".join(parts).encode()
+
+
+def gz(data, name="", mtime=GZ_DATE):
+    """data gzipped as gzip does it, with the name it had (without .gz) when given."""
+    out = io.BytesIO()
+    with gzip.GzipFile(filename=name, mode="wb", fileobj=out, mtime=mtime) as g:
+        g.write(data)
+    return out.getvalue()
+
+
+def tarball(seed, form=tarfile.PAX_FORMAT, size=400000):
+    """A backup as tar makes one: logs, XML and a picture, gzipped."""
+    rnd = random.Random(seed)
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w", format=form) as t:
+        def add(name, data):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            info.mtime = GZ_DATE - rnd.randint(0, 9999)
+            info.mode = 0o644
+            t.addfile(info, io.BytesIO(data))
+        folder = tarfile.TarInfo("site/")
+        folder.type = tarfile.DIRTYPE
+        folder.mtime = GZ_DATE
+        t.addfile(folder)
+        add("site/access.log", log_text(rnd, size // 2))
+        add("site/pages.xml", xml_part(rnd, size // 4, words(rnd)))
+        add("site/owl.jpg", photo("owl.jpg"))
+        add("site/" + "a-rather-long-folder-name/" * 5 + "error.log", log_text(rnd, size // 4))
+    return gz(out.getvalue(), name="site.tar.gz")
+
+
+class ArchiveTests(SearchCase):
+    """gzip files in pieces (followed by rebuild_zip.c as ZIP entries are): the Deflate
+    data is unpacked across each break, what it unpacks to checked as XML so that a wrong
+    piece is turned down within bytes, and the CRC-32 at the end proves every join. Plain
+    text and other content can't be checked that way (random bytes unpacked by a text
+    file's codes read as text), so those aren't joined; whole files PhotoRec cut at the
+    wrong size are listed at the right one."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        rnd = random.Random(71)
+        cls.files = [(gz(xml_part(rnd, 600000, words(rnd)), name="report.xml"), "xml.gz"),
+                     (gz(gnucash_xml(rnd, 900000), name="books.gnucash"), "gnucash"),
+                     (gz(svg_xml(rnd, 300000)), "xml.gz")]
+
+    def scan(self, formats=("gz",), **options):
+        return super().scan(formats=formats, **options)
+
+    def check(self, files, where):
+        """Each gzip file back byte for byte, from the pieces it lay in, every join
+        proven by its CRC-32."""
+        rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+        self.assertEqual(len(rebuilt), len(files), sorted(rebuilt))
+        saved = self.save(list(rebuilt.values()))
+        for (data, ext), pieces in zip(files, where):
+            entry = rebuilt[pieces[0][0]]
+            self.assertEqual(entry["ext"], ext)
+            self.assertEqual(entry["name"], f"r{pieces[0][0] // 512}.{ext}")
+            self.assertEqual(entry["format"], self.index["gz"])
+            self.assertEqual(entry["runs"], runs(pieces), ext)
+            self.assertEqual(saved[entry["id"]], data, ext)
+            self.assertEqual(entry["time"], GZ_DATE)
+            info = entry["rebuilt"]
+            self.assertEqual((info["proven"], info["likely"]), (len(runs(pieces)) - 1, 0), ext)
+            self.assertTrue(info["to_end"], ext)
+        return rebuilt
+
+    def test_gzipped_xml_in_pieces_is_joined_back(self):
+        for gap in (True, False):
+            with self.subTest(gap=gap):
+                self.new_search()
+                where = self.lay_out([f[0] for f in self.files], seed=75, gap=gap, blocks=(2, 3, 4, 6))
+                finished = self.scan()
+                self.check(self.files, where)
+                archives = finished["rebuilt"]["archives"]
+                self.assertEqual((archives["files"], archives["partial"], archives["missed"]), (3, 0, 0))
+                self.assertEqual(archives["joins"], sum(len(runs(p)) - 1 for p in where))
+                self.assertEqual(archives["proven"], archives["joins"])
+
+    def test_a_lost_piece_keeps_it_up_to_there(self):
+        # Past a lost piece nothing unpacks: the file is kept up to where the piece was
+        # lost, and unpacks to the XML up to there.
+        data, _ = self.files[1]
+        count = blocks_of(data, 77, (2, 3, 4))
+        where = self.lay_out([data], seed=77, blocks=(2, 3, 4), lost={(0, count // 2)})
+        finished = self.scan()
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual(len(rebuilt), 1, rebuilt)
+        info = rebuilt[0]["rebuilt"]
+        self.assertFalse(info["to_end"])
+        self.assertEqual(info["proven"], 0)
+        self.assertEqual(info["likely"], len(runs(where[0][:count // 2])) - 1)
+        back = self.save(rebuilt)[rebuilt[0]["id"]]
+        lost_from = sum(length for _, length in where[0][:count // 2])
+        self.assertEqual(back, data[:lost_from])
+        xml = zlib.decompressobj(31).decompress(back)
+        self.assertGreater(len(xml), 3 * lost_from)
+        self.assertEqual(xml, gzip.decompress(data)[:len(xml)])
+        archives = finished["rebuilt"]["archives"]
+        self.assertEqual((archives["files"], archives["partial"]), (0, 1))
+
+    def test_a_changed_byte_is_never_behind_a_proven_join(self):
+        # A bit of the second piece's first byte changed. Deflate's codes often fall back
+        # in step a few letters on, and the XML still reads right: the piece is joined,
+        # but the CRC-32 at the end comes out wrong, so the file isn't listed; or, cut
+        # short before its end, it is listed in part with its joins only likely.
+        for data, ext in self.files:
+            with self.subTest(ext=ext):
+                self.new_search()
+                where = self.lay_out([data], seed=79, blocks=(2, 3, 4))
+                at = where[0][1][0]
+                with open(self.image, "r+b") as f:
+                    f.seek(at)
+                    byte = f.read(1)[0]
+                    f.seek(at)
+                    f.write(bytes([byte ^ 0x01]))
+                finished = self.scan()
+                for e in (e for e in self.listed() if "rebuilt" in e):
+                    self.assertEqual(e["rebuilt"]["proven"], 0)
+                    self.assertFalse(e["rebuilt"]["to_end"])
+                archives = finished["rebuilt"]["archives"]
+                self.assertEqual((archives["broken"], archives["files"], archives["proven"]), (1, 0, 0))
+
+    def test_whole_files_photorec_cut_wrong_are_listed_at_their_size(self):
+        # PhotoRec takes a gzip file's size from its first block only: one that runs past
+        # it is cut at the next file PhotoRec finds. Each is listed again at its size;
+        # one that ends in its first block is PhotoRec's already.
+        rnd = random.Random(81)
+        two = gz(log_text(rnd, 90000), name="a.log") + gz(log_text(rnd, 60000), name="b.log")
+        files = [(gz(log_text(rnd, 300000), name="app.log"), "gz"), (tarball(82), "tar.gz"),
+                 (tarball(83, form=tarfile.GNU_FORMAT, size=120000), "tar.gz"), (two, "gz")]
+        small = gz(b"short note\n" * 40)
+        self.assertLess(len(small), 512)
+        blank_image(self.image, 16 * MIB)
+        starts = []
+        with open(self.image, "r+b") as f:
+            f.write(rnd.randbytes(16 * MIB))
+            at = MIB
+            for data, _ in files + [(small, "gz")]:
+                f.seek(at)
+                f.write(data)
+                starts.append(at)
+                at += (len(data) // BLOCK + 3) * BLOCK
+        finished = self.scan()
+        listed = {e["runs"][0][0]: e for e in self.listed()}
+        rebuilt = {at: e for at, e in listed.items() if "rebuilt" in e}
+        self.assertEqual(sorted(rebuilt), starts[:-1])
+        saved = self.save(list(rebuilt.values()))
+        for (data, ext), at in zip(files, starts):
+            entry = rebuilt[at]
+            self.assertEqual(entry["ext"], ext)
+            self.assertEqual(entry["runs"], [[at, len(data)]])
+            self.assertEqual(saved[entry["id"]], data)
+            self.assertEqual(entry["time"], GZ_DATE)
+            self.assertIn("replaces", entry)
+            self.assertEqual((entry["rebuilt"]["pieces"], entry["rebuilt"]["proven"]), (1, 0))
+            self.assertTrue(entry["rebuilt"]["to_end"])
+        self.assertEqual(listed[starts[-1]]["size"], len(small))
+        archives = finished["rebuilt"]["archives"]
+        self.assertEqual((archives["found"], archives["missed"], archives["broken"], archives["files"]), (5, 4, 0, 0))
+
+    def test_plain_text_in_pieces_is_left_to_photorec(self):
+        # Random bytes unpacked by codes made for text read as text: nothing turns a wrong
+        # piece down for 2 to 30 KiB, so a gzipped log in pieces isn't joined.
+        data = gz(log_text(random.Random(84), 400000), name="app.log")
+        self.lay_out([data], seed=85, blocks=(2, 3, 4))
+        finished = self.scan()
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        archives = finished["rebuilt"]["archives"]
+        self.assertEqual((archives["broken"], archives["files"], archives["partial"]), (1, 0, 0))
+
+    def test_only_the_formats_searched_are_rebuilt(self):
+        self.lay_out([self.files[0][0]], seed=86)
+        finished = self.scan(formats=("jpg",))
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        self.assertNotIn("archives", finished["rebuilt"])
 
 
 @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")

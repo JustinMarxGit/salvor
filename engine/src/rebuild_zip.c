@@ -75,6 +75,9 @@
 #define NEAR_BLOCKS 1024u
 #define MIDDLE_DEPTH 2
 #define MIDDLE_FROM 8u
+/* gzip: blocks tried each way for the next piece (a wrong one costs a read of 512 bytes
+   and is turned down within bytes, so further than for ZIP) */
+#define GZ_NEAR_BLOCKS 4096u
 /* and from the latest so many before where a try at one went wrong */
 #define DEEPER_FROM 4u
 /* States kept along a try, at each block. */
@@ -201,6 +204,10 @@ struct zip_ctx
   size_t claim_room;
   uint64_t budget;          /* unpacking left for tries, for all files */
   int no_memory;
+  unsigned int formats;     /* REBUILD_ZIP, REBUILD_GZIP */
+  uint64_t *gz;             /* gzip headers, by place */
+  size_t gz_count;
+  size_t gz_room;
 };
 
 static int grow(void **v, size_t *room, const size_t count, const size_t size)
@@ -480,12 +487,58 @@ static void add_record(zip_ctx_t *zc, const unsigned char *q, const size_t avail
   }
 }
 
+static int gz_magic(const unsigned char *q, const size_t avail);
+
+/* gzip headers in the chunk, wherever they lie: a file's first member starts on a block,
+   the members after it anywhere. */
+static void gz_chunk(zip_ctx_t *zc, const unsigned char *p, const size_t n, const uint64_t offset,
+    const uint64_t range_end, size_t i)
+{
+  while(i < n && !zc->no_memory)
+  {
+    const unsigned char *f = memchr(p + i, 0x1F, n - i);
+    unsigned char h[10];
+    const unsigned char *q;
+    uint64_t at;
+    if(f == NULL)
+      break;
+    i = (size_t)(f - p);
+    at = offset + i;
+    if(at + 10 > range_end)
+      break;
+    q = f;
+    if(i + 10 > n)
+    {
+      if(read_at(&zc->disk, h, 10, at) != 10)
+      {
+        i++;
+        continue;
+      }
+      q = h;
+    }
+    if(gz_magic(q, 10))
+    {
+      if(grow((void **)&zc->gz, &zc->gz_room, zc->gz_count, sizeof(uint64_t)) < 0)
+      {
+        zc->no_memory = 1;
+        return;
+      }
+      zc->gz[zc->gz_count++] = at;
+    }
+    i++;
+  }
+}
+
 void zip_chunk(void *ctx, const unsigned char *p, const size_t n, const uint64_t offset, const uint64_t range_end)
 {
   zip_ctx_t *zc = (zip_ctx_t *)ctx;
   size_t i = offset < zc->scanned_to ? (size_t)(zc->scanned_to - offset) : 0;
   if(zc->no_memory)
     return;
+  if(zc->formats & REBUILD_GZIP)
+    gz_chunk(zc, p, n, offset, range_end, i);
+  if(!(zc->formats & REBUILD_ZIP))
+    i = n;
   while(i < n && !zc->no_memory)
   {
     const unsigned char *f = memchr(p + i, 'P', n - i);
@@ -1225,6 +1278,69 @@ static size_t xml_feed(zxml_t *x, const unsigned char *p, const size_t n)
   return n;
 }
 
+/* What a gzip file unpacks to, when it isn't XML: plain text (logs, SQL dumps, CSV), or a
+   tar archive (.tar.gz), whose headers carry a checksum and whose members are padded with
+   zeros to 512 bytes. Either turns a wrong piece down within a few bytes, as XML does. */
+/* What a gzip file unpacks to, for its name: a tar archive (its first header right), XML
+   or something else. Only XML is checked as it unpacks (see gz_join): random bytes
+   unpacked by codes made for text read as text, so plain text can't turn a wrong piece
+   down until the Deflate block ends, 2 to 30 KiB on. */
+enum { GZ_UNDECIDED, GZ_OTHER, GZ_TAR, GZ_XML };
+#define TAR_BLOCK 512u
+
+typedef struct
+{
+  uint8_t kind;
+  uint16_t have;            /* the first bytes, while undecided */
+  unsigned char buf[TAR_BLOCK];
+} zgz_t;
+
+/* An octal field of a tar header: digits, after spaces, ended by a space or NUL. */
+static int tar_octal(const unsigned char *p, const unsigned int n, uint64_t *v)
+{
+  unsigned int i = 0;
+  unsigned int digits = 0;
+  *v = 0;
+  while(i < n && p[i] == ' ')
+    i++;
+  for(; i < n && p[i] >= '0' && p[i] <= '7'; i++, digits++)
+    *v = *v << 3 | (uint64_t)(p[i] - '0');
+  if(digits == 0)
+    return 0;
+  for(; i < n; i++)
+    if(p[i] != ' ' && p[i] != 0)
+      return 0;
+  return 1;
+}
+
+/* A tar header block ("ustar" at 257, POSIX's or GNU's) whose checksum is right. */
+static int tar_header(const unsigned char *h)
+{
+  uint64_t want;
+  unsigned int sum = 0;
+  int ssum = 0;
+  unsigned int i;
+  if(memcmp(h + 257, "ustar", 5) != 0)
+    return 0;
+  for(i = 0; i < TAR_BLOCK; i++)
+  {
+    const unsigned int c = i >= 148 && i < 156 ? ' ' : h[i];
+    sum += c;
+    ssum += (signed char)c;
+  }
+  return tar_octal(h + 148, 8, &want) && (want == sum || (int64_t)want == ssum);
+}
+
+/* The first bytes a gzip file unpacks to: a tar archive or not. */
+static void gz_feed(zgz_t *g, const unsigned char *p, const size_t n)
+{
+  const size_t k = n < (size_t)(TAR_BLOCK - g->have) ? n : TAR_BLOCK - g->have;
+  memcpy(g->buf + g->have, p, k);
+  g->have = (uint16_t)(g->have + k);
+  if(g->have == TAR_BLOCK)
+    g->kind = tar_header(g->buf) ? GZ_TAR : GZ_OTHER;
+}
+
 /* ======================================================================================
    Checking an entry: its local header, then its data unpacked to its size and CRC-32.
    ====================================================================================== */
@@ -1238,7 +1354,8 @@ typedef struct
   uint32_t crc;
   uint64_t out;
   zxml_t xml;
-  uint64_t xml_bad;         /* where in the file its XML first broke the rules, or 0 */
+  zgz_t gz;                 /* gzip: whether it unpacks to a tar archive */
+  uint64_t xml_bad;         /* where in the file what it unpacks to first broke the rules, or 0 */
 } zstate_t;
 
 typedef struct
@@ -1258,6 +1375,11 @@ typedef struct
   int unsupported;
   int strict;               /* a try: stop where its XML breaks the rules */
   unsigned int index;       /* its record in the table of contents */
+  int gzip;                 /* a gzip file's member: a gzip header, its data, then its CRC-32 and size */
+  int checked;              /* where it went wrong, what it unpacks to was being checked */
+  uint8_t kind;             /* gzip: what it unpacked to (GZ_) */
+  uint32_t mtime;           /* gzip: when its header says it was made */
+  int tar_name;             /* gzip: its header names a .tar */
 } zentry_t;
 
 enum { STEP_MORE, STEP_END, STEP_BAD, STEP_NOMEM };
@@ -1296,6 +1418,107 @@ static int state_start(zstate_t *s, const zentry_t *e)
   return 0;
 }
 
+/* A gzip header: ID1 ID2, Deflate, flags with none of the unused ones set, the time,
+   the packing level used, and the system it was made on. */
+static int gz_magic(const unsigned char *q, const size_t avail)
+{
+  return avail >= 10 && q[0] == 0x1F && q[1] == 0x8B && q[2] == 8 && (q[3] & 0xE0) == 0
+    && (q[8] == 0 || q[8] == 2 || q[8] == 4) && (q[9] <= 13 || q[9] == 255);
+}
+
+/* The rest of a gzip header's optional field at *x: n bytes (or up to and with a NUL when
+   n is 0, at most 64 KiB), added to *crc; the name's last bytes in tail. 0 when it can't
+   be read. */
+static int gz_field(zwalk_t *w, uint64_t *x, size_t n, uint32_t *crc, char *tail, const size_t tail_size)
+{
+  const int to_nul = n == 0;
+  size_t done = 0;
+  if(to_nul)
+    n = 1u << 16;
+  while(done < n)
+  {
+    size_t got;
+    const unsigned char *p = walk_get(w, *x, n - done, &got);
+    size_t k = got;
+    if(p == NULL)
+      return 0;
+    if(to_nul)
+    {
+      const unsigned char *z = memchr(p, 0, got);
+      if(z != NULL)
+        k = (size_t)(z - p) + 1;
+      if(tail != NULL)
+      {
+        size_t i;
+        /* its last tail_size - 1 bytes */
+        for(i = 0; i < k && p[i] != 0; i++)
+        {
+          size_t t = strlen(tail);
+          if(t + 1 == tail_size)
+          {
+            memmove(tail, tail + 1, t);
+            t--;
+          }
+          tail[t] = (char)p[i];
+          tail[t + 1] = 0;
+        }
+      }
+    }
+    *crc = (uint32_t)crc32(*crc, p, (uInt)k);
+    *x += k;
+    done += k;
+    if(to_nul && p[k - 1] == 0)
+      return 1;
+  }
+  return !to_nul;
+}
+
+/* The gzip header of a member at e->start. 1, 0 when it isn't one. */
+static int gz_head(zwalk_t *w, zentry_t *e)
+{
+  unsigned char b[10];
+  uint64_t x = e->start + 10;
+  uint32_t crc;
+  char name[8];
+  e->fail = e->start;
+  e->unsupported = 0;
+  if(!walk_read(w, e->start, b, 10) || !gz_magic(b, 10))
+    return 0;
+  crc = (uint32_t)crc32(0, b, 10);
+  memset(name, 0, sizeof(name));
+  if(b[3] & 4)
+  {
+    unsigned char l[2];
+    if(!walk_read(w, x, l, 2))
+      return 0;
+    crc = (uint32_t)crc32(crc, l, 2);
+    x += 2;
+    if(le16(l) > 0 && !gz_field(w, &x, le16(l), &crc, NULL, 0))
+      return 0;
+  }
+  if((b[3] & 8) && !gz_field(w, &x, 0, &crc, name, sizeof(name)))
+    return 0;
+  if((b[3] & 16) && !gz_field(w, &x, 0, &crc, NULL, 0))
+    return 0;
+  if(b[3] & 2)
+  {
+    unsigned char h[2];
+    if(!walk_read(w, x, h, 2) || le16(h) != (crc & 0xFFFF))
+      return 0;
+    x += 2;
+  }
+  memset(&e->h, 0, sizeof(e->h));
+  e->h.method = DEFLATED;
+  e->mtime = le32(b + 4);
+  e->tar_name = strlen(name) >= 4 && strcasecmp(name + strlen(name) - 4, ".tar") == 0;
+  e->data = x;
+  e->desc = 1;
+  e->known = 0;
+  e->big = 0;
+  e->fail = x;
+  return 1;
+}
+
 /* The local header at e->start, read and checked against what is known of the entry. 1,
    0 when it isn't right (e->fail set), -1 when it is one this can't check. */
 static int entry_head(zwalk_t *w, zentry_t *e)
@@ -1303,6 +1526,8 @@ static int entry_head(zwalk_t *w, zentry_t *e)
   unsigned char buf[HEAD_MAX];
   size_t len;
   size_t have = 0;
+  if(e->gzip)
+    return gz_head(w, e);
   while(have < sizeof(buf))
   {
     size_t got;
@@ -1365,11 +1590,29 @@ static int entry_head(zwalk_t *w, zentry_t *e)
   return 1;
 }
 
+/* What a gzip file unpacked to, as far as s. */
+static uint8_t gz_kind(const zstate_t *s)
+{
+  return s->gz.kind == GZ_TAR ? GZ_TAR : s->xml.mode > X_OFF ? GZ_XML : GZ_OTHER;
+}
+
 /* The data has ended at x: its size, CRC-32 and data descriptor checked. */
 static int data_ended(zwalk_t *w, zentry_t *e, const zstate_t *s, const uint64_t x)
 {
   const uint64_t csize = x - e->data;
   e->fail = x;
+  if(e->gzip)
+  {
+    unsigned char t[8];
+    if(!walk_read(w, x, t, 8) || le32(t) != s->crc || le32(t + 4) != (uint32_t)s->out)
+      return STEP_BAD;
+    e->end = x + 8;
+    e->csize = csize;
+    e->usize = s->out;
+    e->crc = s->crc;
+    e->kind = gz_kind(s);
+    return STEP_END;
+  }
   if(e->known && (csize != e->csize || s->out != e->usize || s->crc != e->crc))
     return STEP_BAD;
   if(!e->desc)
@@ -1407,6 +1650,30 @@ static int data_ended(zwalk_t *w, zentry_t *e, const zstate_t *s, const uint64_t
     return STEP_END;
   }
 }
+
+/* Whether what the entry unpacks to is checked at s (it is XML), so that a wrong piece
+   shows within a few bytes. */
+static int content_checked(const zstate_t *s)
+{
+  return s->xml.mode > X_OFF;
+}
+
+/* Whether what it unpacks to is looked at: XML, or may be once its first bytes decide,
+   and a gzip file's first bytes. */
+static int content_checking(const zentry_t *e, const zstate_t *s)
+{
+  return s->xml.mode != X_OFF || (e->gzip && s->gz.kind == GZ_UNDECIDED);
+}
+
+/* Feeds what the entry unpacked to its checks: the offset of the first byte that breaks
+   the XML's rules, or n. */
+static size_t content_feed(const zentry_t *e, zstate_t *s, const unsigned char *p, const size_t n)
+{
+  if(e->gzip && s->gz.kind == GZ_UNDECIDED)
+    gz_feed(&s->gz, p, n);
+  return xml_feed(&s->xml, p, n);
+}
+
 
 /* Unpacks the entry's data from s on, up to to in the file (or its end). */
 static int step(zwalk_t *w, zentry_t *e, zstate_t *s, const uint64_t to)
@@ -1458,7 +1725,7 @@ static int step(zwalk_t *w, zentry_t *e, zstate_t *s, const uint64_t to)
       int r;
       size_t made;
       s->z.next_out = w->obuf;
-      s->z.avail_out = s->xml.mode != X_OFF && s->xml_bad == 0 ? OUT_STEP : OUT_SIZE;
+      s->z.avail_out = content_checking(e, s) && s->xml_bad == 0 ? OUT_STEP : OUT_SIZE;
       {
         const uInt room = s->z.avail_out;
         r = inflate(&s->z, Z_NO_FLUSH);
@@ -1466,7 +1733,7 @@ static int step(zwalk_t *w, zentry_t *e, zstate_t *s, const uint64_t to)
       }
       if(made > 0)
       {
-        if(s->xml_bad == 0 && xml_feed(&s->xml, w->obuf, made) < made)
+        if(s->xml_bad == 0 && content_feed(e, s, w->obuf, made) < made)
         {
           s->xml_bad = s->at + (got - s->z.avail_in);
           if(e->strict)
@@ -1508,6 +1775,8 @@ static void went_wrong(zentry_t *e, const zstate_t *s)
 {
   if(s->xml_bad > 0 && s->xml_bad < e->fail)
     e->fail = s->xml_bad;
+  e->checked = content_checked(s);
+  e->kind = gz_kind(s);
 }
 
 /* Kept states of an entry's unpacking, at blocks in the file. */
@@ -1805,9 +2074,9 @@ static int find_join(zwalk_t *w, zentry_t *e, zchecks_t *checks, const zanchors_
       return -1;
     if(r == 0)
       continue;
-    /* only XML, and stored blocks' headers, turn a wrong piece down fast enough to try
-       many */
-    r = s.xml.mode > X_OFF || stored_left(&s) > 0 ? middle(w, e, &s, b, a, MIDDLE_DEPTH) : 0;
+    /* only XML (or for gzip, text and tar), and stored blocks' headers, turn a wrong
+       piece down fast enough to try many */
+    r = content_checked(&s) || stored_left(&s) > 0 ? middle(w, e, &s, b, a, MIDDLE_DEPTH) : 0;
     state_free(&s);
     if(r != 0)
       return r;
@@ -1916,9 +2185,9 @@ static int middle(zwalk_t *w, zentry_t *e, zstate_t *at_b, const uint64_t b, con
   uint64_t together;
   const uint64_t near = map_disk(&w->map, b - 1, &together) + 1;
   /* without XML to check, the next stored block's header must be where it belongs */
-  const uint64_t stored = at_b->xml.mode > X_OFF ? 0 : stored_left(at_b);
+  const uint64_t stored = content_checked(at_b) ? 0 : stored_left(at_b);
   unsigned int k;
-  if(e->h.method != DEFLATED || (at_b->xml.mode <= X_OFF && stored == 0))
+  if(e->h.method != DEFLATED || (!content_checked(at_b) && stored == 0))
     return 0;
   for(k = 1; k <= NEAR_BLOCKS; k++)
   {
@@ -2261,11 +2530,13 @@ static void name_seen(znaming_t *nm, const char *name, const size_t len, const u
 typedef struct
 {
   zmap_t map;
-  zentry_t *entries;        /* those checked, in order */
+  zentry_t *entries;        /* those checked, in order (gzip: its members) */
   unsigned int count;
   unsigned int room;
   int complete;             /* to its end: table of contents and all */
   uint64_t end;             /* where its checked part ends, in the file */
+  uint64_t whole_to;        /* gzip: where its last whole member ends */
+  uint8_t kind;             /* gzip: what it unpacks to (GZ_) */
   unsigned int total;       /* entries the file has, when known */
   const zcd_t *cd;          /* its table of contents, when known */
   int unsupported;
@@ -2789,12 +3060,506 @@ static uint64_t whole_at(zip_ctx_t *zc, const uint64_t s, uint64_t *upto, uint64
    Putting it together.
    ====================================================================================== */
 
+/* ======================================================================================
+   gzip files: one member, or several one after another, each a gzip header, Deflate data,
+   then the CRC-32 and size of what it unpacks to. Each member is followed as a ZIP entry
+   is, and its CRC-32 proves every join in it.
+   ====================================================================================== */
+
+static int stopping(const rebuild_out_t *out);
+
+/* Whether the 512 bytes at at look like packed data: Deflate's have nearly every byte
+   value (159 different ones at the fewest, 221 typically), text 65 at most, zeros one.
+   Zeros unpacked by a text file's codes are one letter over and over, which XML takes
+   for text, so pieces that don't look packed are passed over. */
+static int packed_looking(const zip_ctx_t *zc, const uint64_t at)
+{
+  unsigned char b[512];
+  unsigned char seen[256];
+  unsigned int n = 0;
+  unsigned int i;
+  if(read_at(&zc->disk, b, sizeof(b), at) != (int)sizeof(b))
+    return 0;
+  memset(seen, 0, sizeof(seen));
+  for(i = 0; i < sizeof(b); i++)
+    if(!seen[b[i]])
+    {
+      seen[b[i]] = 1;
+      n++;
+    }
+  return n >= 128;
+}
+
+/* The k-th block tried each way from near (side 0 on, 1 back), nearest first; 0 when there
+   is none that way. */
+static int gz_candidate(const zip_ctx_t *zc, const uint64_t near, const unsigned int k, const int side, uint64_t *m)
+{
+  const uint64_t step_by = (uint64_t)k * zc->block;
+  if(side == 0)
+    *m = near + step_by - zc->block;
+  else if(near >= step_by)
+    *m = near - step_by;
+  else
+    return 0;
+  return 1;
+}
+
+/* Drops the kept states past x (they were made along pieces no longer the file's). */
+static void checks_cut(zchecks_t *c, const uint64_t x)
+{
+  while(c->count > 0 && c->v[c->count - 1].at > x)
+    state_free(&c->v[--c->count]);
+}
+
+/* A gzip member that unpacks to XML broke off at e->fail at the latest: the piece that
+   carries it on is looked for nearby (up to GZ_NEAR_BLOCKS each way, nearest first) and taken
+   when the XML goes on right through that piece's first block, or to the member's end. A
+   wrong piece breaks the XML's rules within bytes (112 at most on random data). Unlike a
+   ZIP entry's, a gzip member is long and broken many times, so its pieces are taken one
+   at a time; its CRC-32 at its end proves them all, or none. s gets the state the member
+   goes on from (at its end when it ended there). 1 joined, 0 not, 2 when a piece unpacks
+   right for 512 bytes or more to the member's end but the CRC-32 there is wrong (a piece
+   taken before is wrong, or a byte in one: none of it can be trusted), -1 out of memory. */
+static int gz_join(zwalk_t *w, zentry_t *e, zchecks_t *checks, zstate_t *s)
+{
+  zip_ctx_t *zc = w->zc;
+  const unsigned int block = zc->block;
+  const uint64_t hi = e->fail / block * block;
+  const uint64_t spent = w->spent;
+  uint64_t b;
+  for(b = hi; b > e->data && b > w->map.open_from && hi - b < MIDDLE_FROM * block; b -= block)
+  {
+    zstate_t at_b;
+    uint64_t together;
+    uint64_t near;
+    unsigned int k;
+    int r = state_at(w, e, checks, b, &at_b);
+    if(r < 0)
+      return -1;
+    if(r == 0)
+      continue;
+    if(!content_checked(&at_b))
+    {
+      state_free(&at_b);
+      return 0;
+    }
+    near = map_disk(&w->map, b - 1, &together) + 1;
+    for(k = 1; k <= GZ_NEAR_BLOCKS; k++)
+    {
+      int side;
+      for(side = 0; side < 2; side++)
+      {
+        zmap_t keep;
+        zentry_t t;
+        uint64_t m;
+        if(!gz_candidate(zc, near, k, side, &m))
+          continue;
+        if(w->spent - spent > TRY_BUDGET || zc->budget < w->spent)
+        {
+          state_free(&at_b);
+          return 0;
+        }
+        if(res_of(zc, m) != 0 || m == near || usable(zc, m, w->owner) < block || in_map(w, m, b)
+            || !packed_looking(zc, m))
+          continue;
+        memset(&keep, 0, sizeof(keep));
+        if(map_copy(&keep, &w->map) < 0 || map_join(&w->map, b, m) < 0 || state_copy(s, &at_b) < 0)
+        {
+          free(keep.v);
+          state_free(&at_b);
+          return -1;
+        }
+        walk_changed(w);
+        t = *e;
+        t.strict = 1;
+        r = step(w, &t, s, b + block);
+        w->spent += s->at > b ? s->at - b : 0;
+        if(r == STEP_MORE || r == STEP_END)
+        {
+          DBG("gz: joined %llu -> disk %llu\n", (unsigned long long)b, (unsigned long long)m);
+          t.strict = e->strict;
+          *e = t;
+          free(keep.v);
+          state_free(&at_b);
+          checks_cut(checks, b);
+          return 1;
+        }
+        {
+          /* (a wrong piece can reach the end of the last block within a few bytes, too
+             few for the XML to show it: one that ends that soon is only passed over) */
+          const int crc_wrong = r == STEP_BAD && s->ended && s->xml_bad == 0 && s->at >= b + 512;
+          state_free(s);
+          map_copy(&w->map, &keep);
+          free(keep.v);
+          walk_changed(w);
+          if(r == STEP_NOMEM || crc_wrong)
+          {
+            state_free(&at_b);
+            return r == STEP_NOMEM ? -1 : 2;
+          }
+        }
+      }
+    }
+    state_free(&at_b);
+  }
+  return 0;
+}
+
+/* The member's data ended at x with what it unpacked to (s): its CRC-32 and size after it
+   run over a break into the next piece. The bytes before the break must be the first of
+   them, and the piece that carries the rest on starts with the rest: 8 bytes in all match
+   what they must be. 1 found (the join made, e ended), 0 not, -1 out of memory. */
+static int gz_trailer(zwalk_t *w, zentry_t *e, const zstate_t *s, const uint64_t x)
+{
+  zip_ctx_t *zc = w->zc;
+  const uint64_t bt = (x + zc->block - 1) / zc->block * zc->block;
+  const unsigned int before = (unsigned int)(bt - x);
+  unsigned char want[8];
+  unsigned char got[8];
+  uint64_t together;
+  uint64_t near;
+  unsigned int k;
+  if(bt >= x + 8 || bt <= w->map.open_from)
+    return 0;
+  want[0] = (unsigned char)s->crc;
+  want[1] = (unsigned char)(s->crc >> 8);
+  want[2] = (unsigned char)(s->crc >> 16);
+  want[3] = (unsigned char)(s->crc >> 24);
+  want[4] = (unsigned char)s->out;
+  want[5] = (unsigned char)(s->out >> 8);
+  want[6] = (unsigned char)(s->out >> 16);
+  want[7] = (unsigned char)(s->out >> 24);
+  if(before > 0 && (!walk_read(w, x, got, before) || memcmp(got, want, before) != 0))
+    return 0;
+  near = map_disk(&w->map, bt - 1, &together) + 1;
+  for(k = 1; k <= GZ_NEAR_BLOCKS; k++)
+  {
+    int side;
+    for(side = 0; side < 2; side++)
+    {
+      uint64_t m;
+      if(!gz_candidate(zc, near, k, side, &m) || res_of(zc, m) != 0 || m == near
+          || usable(zc, m, w->owner) < 8 - before || in_map(w, m, bt)
+          || read_at(&zc->disk, got, 8 - before, m) != (int)(8 - before) || memcmp(got, want + before, 8 - before) != 0)
+        continue;
+      if(map_join(&w->map, bt, m) < 0)
+        return -1;
+      walk_changed(w);
+      DBG("gz: trailer joined %llu -> disk %llu\n", (unsigned long long)bt, (unsigned long long)m);
+      e->end = x + 8;
+      e->csize = x - e->data;
+      e->usize = s->out;
+      e->crc = s->crc;
+      e->kind = gz_kind(s);
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* Checks the gzip member at e->start from its header to its CRC-32 and size; with search,
+   joining a piece where it breaks off, as often as it does (and stopping where its XML
+   breaks the rules, not unpacking the wrong piece on). */
+static int gz_member(zwalk_t *w, zentry_t *e, zchecks_t *checks, const int search)
+{
+  zstate_t s;
+  uint64_t last = 0;
+  int r = entry_head(w, e);
+  if(r <= 0)
+    return STEP_BAD;
+  e->strict = search;
+  if(state_start(&s, e) < 0)
+    return STEP_NOMEM;
+  if(checks_add(checks, &s) < 0)
+  {
+    state_free(&s);
+    return STEP_NOMEM;
+  }
+  for(;;)
+  {
+    r = run(w, e, &s, checks);
+    if(r != STEP_BAD)
+      break;
+    went_wrong(e, &s);
+    if(s.ended && s.xml_bad == 0)
+    {
+      /* unpacked to its end, its CRC-32 and size not there: they may run into the next
+         piece; if not, a piece in it is wrong, or a byte, and nothing says which, so none
+         of it counts as checked */
+      const int t = search ? gz_trailer(w, e, &s, s.at) : 0;
+      state_free(&s);
+      if(t != 0)
+        return t < 0 ? STEP_NOMEM : STEP_END;
+      e->checked = 0;
+      return STEP_BAD;
+    }
+    /* each time further on */
+    if(!search || !e->checked || e->fail <= last)
+      break;
+    last = e->fail;
+    state_free(&s);
+    r = gz_join(w, e, checks, &s);
+    if(r == 2)
+      e->checked = 0;
+    if(r != 1)
+      return r < 0 ? STEP_NOMEM : STEP_BAD;
+    if(s.ended)
+    {
+      state_free(&s);
+      return STEP_END;
+    }
+  }
+  state_free(&s);
+  return r;
+}
+
+/* Follows the gzip file at owner, member by member (with search, joining pieces where one
+   breaks off): res->complete when its last member ends with its CRC-32 and size right and
+   no member follows. A member that breaks off and isn't carried on ends it there: when
+   what it unpacks to was being checked, the file is kept up to where the break can be at
+   the latest (res->end), else up to its last whole member. 0, or -1 out of memory. */
+static int gz_follow(zip_ctx_t *zc, const uint64_t owner, const int search, zresult_t *res)
+{
+  zwalk_t w;
+  zchecks_t *checks = malloc(sizeof(zchecks_t));
+  uint64_t x = 0;
+  int result = 0;
+  memset(res, 0, sizeof(*res));
+  memset(&w, 0, sizeof(w));
+  w.zc = zc;
+  w.owner = owner;
+  w.map.open_at = owner;
+  w.win = malloc(WINDOW);
+  w.obuf = malloc(OUT_SIZE);
+  if(checks != NULL)
+    checks->count = 0;
+  if(checks == NULL || w.win == NULL || w.obuf == NULL)
+  {
+    result = -1;
+    goto done;
+  }
+  for(;;)
+  {
+    zentry_t e;
+    unsigned char h[10];
+    int r;
+    memset(&e, 0, sizeof(e));
+    e.start = x;
+    e.gzip = 1;
+    checks_free(checks);
+    checks->every = CHECK_EVERY;
+    r = gz_member(&w, &e, checks, search);
+    if(r == STEP_NOMEM)
+    {
+      result = -1;
+      goto done;
+    }
+    if(r != STEP_END)
+    {
+      /* a member's part that was checked, to the latest block the break can be at */
+      const uint64_t b = e.fail / zc->block * zc->block;
+      res->kind = e.kind;
+      if(e.checked && e.data > 0 && b > e.data)
+        res->end = b;
+      break;
+    }
+    if(add_entry(res, &e) < 0)
+    {
+      result = -1;
+      goto done;
+    }
+    res->kind = e.kind;
+    x = e.end;
+    if(!walk_read(&w, x, h, 10) || !gz_magic(h, 10))
+    {
+      res->complete = 1;
+      break;
+    }
+  }
+  res->whole_to = x;
+  if(res->end < x)
+    res->end = x;
+  map_copy(&res->map, &w.map);
+  zc->budget = zc->budget > w.spent ? zc->budget - w.spent : 0;
+  DBG("gz: follow %llu: %u members%s, to %llu (whole to %llu), %u joins, %llu MB tried\n", (unsigned long long)owner,
+      res->count, res->complete ? " complete" : "", (unsigned long long)res->end, (unsigned long long)res->whole_to,
+      res->map.joins, (unsigned long long)(w.spent >> 20));
+done:
+  if(checks != NULL)
+    checks_free(checks);
+  free(checks);
+  free(w.map.v);
+  free(w.win);
+  free(w.obuf);
+  return result;
+}
+
+static int gz_list(zip_ctx_t *zc, const uint64_t owner, const zresult_t *res, const rebuild_out_t *out,
+    rebuild_chain_stats_t *stats, const int missed)
+{
+  rebuild_file_t file;
+  unsigned int count;
+  rebuild_piece_t *pieces = pieces_of(res, &count);
+  uint64_t size = 0;
+  uint64_t from = 0;
+  unsigned int proven = 0;
+  unsigned int i;
+  if(pieces == NULL)
+    return -1;
+  unclaim(zc, owner);
+  for(i = 0; i < count; i++)
+  {
+    /* a join inside a member that ended with its CRC-32 right is proven by it */
+    if(i > 0 && from <= res->whole_to)
+      proven++;
+    from += pieces[i].length;
+    size += pieces[i].length;
+    if(claim(zc, pieces[i].offset, pieces[i].offset + pieces[i].length, owner) < 0)
+    {
+      free(pieces);
+      return -1;
+    }
+  }
+  memset(&file, 0, sizeof(file));
+  file.ext = res->kind == GZ_TAR || (res->count > 0 && res->entries[0].tar_name) ? "tar.gz"
+    : res->kind == GZ_XML ? "xml.gz" : "gz";
+  file.header = "own";
+  file.pieces = pieces;
+  file.piece_count = count;
+  file.size = size;
+  file.proven = proven;
+  file.likely = res->map.joins - proven;
+  file.picture = res->complete ? 1.0 : 0;
+  file.first_offset = owner;
+  file.time = res->count > 0 ? (time_t)res->entries[0].mtime : 0;
+  stats->joins += res->map.joins;
+  stats->proven += proven;
+  if(missed)
+    stats->missed++;
+  else if(res->complete)
+    stats->files++;
+  else
+    stats->partial++;
+  if(out != NULL && out->file != NULL)
+    out->file(out->ctx, &file);
+  free(pieces);
+  return 0;
+}
+
+/* Each gzip file found by its first member's header, on a block: whole ones taken (and
+   listed when the scan didn't, or listed it at another size), the others put back
+   together. */
+static int gz_finish(zip_ctx_t *zc, const rebuild_out_t *out, rebuild_chain_stats_t *stats)
+{
+  uint64_t *broken = NULL;
+  size_t broken_count = 0;
+  size_t broken_room = 0;
+  uint64_t *missed = NULL;
+  size_t missed_count = 0;
+  size_t missed_room = 0;
+  size_t i;
+  int result = 0;
+  DBG("gz: %zu headers\n", zc->gz_count);
+  /* 1. whole, or not */
+  for(i = 0; i < zc->gz_count; i++)
+  {
+    const uint64_t s = zc->gz[i];
+    zresult_t res;
+    if(res_of(zc, s) != 0 || is_claimed(zc, s))
+      continue;
+    if(stopping(out))
+    {
+      stats->stopped = 1;
+      goto done;
+    }
+    if(gz_follow(zc, s, 0, &res) < 0)
+    {
+      result = -1;
+      goto done;
+    }
+    stats->found++;
+    if(res.complete)
+    {
+      /* PhotoRec knows a gzip file's size only when its first member ends in its first
+         block: a larger one runs on to the next file it finds, and is listed again here at
+         its own size */
+      const int relist = out != NULL && out->listed != NULL && out->listed(out->ctx, s) != res.end;
+      stats->whole++;
+      if(claim(zc, s, s + res.end, s) < 0
+          || (relist && grow((void **)&missed, &missed_room, missed_count, sizeof(uint64_t)) < 0))
+      {
+        result_free(&res);
+        result = -1;
+        goto done;
+      }
+      if(relist)
+        missed[missed_count++] = s;
+    }
+    else if(claim(zc, s, s + (res.end > 0 ? res.end : 1), s) < 0
+        || grow((void **)&broken, &broken_room, broken_count, sizeof(uint64_t)) < 0)
+    {
+      result_free(&res);
+      result = -1;
+      goto done;
+    }
+    else
+      broken[broken_count++] = s;
+    result_free(&res);
+  }
+  stats->broken = (unsigned int)broken_count;
+  /* 2. each that isn't whole, put back together */
+  for(i = 0; i < broken_count; i++)
+  {
+    zresult_t res;
+    if(stopping(out))
+    {
+      stats->stopped = 1;
+      break;
+    }
+    if(gz_follow(zc, broken[i], 1, &res) < 0)
+    {
+      result = -1;
+      break;
+    }
+    if(res.complete && res.map.joins == 0)
+    {
+      stats->whole++;
+      stats->broken--;
+    }
+    else if(res.map.joins > 0 && (res.complete || res.end > 0))
+      result = gz_list(zc, broken[i], &res, out, stats, 0);
+    result_free(&res);
+    if(result < 0)
+      break;
+    if(out != NULL && out->progress != NULL)
+      out->progress(out->ctx, "archives", i + 1, broken_count);
+  }
+  /* 3. whole ones the scan didn't list */
+  for(i = 0; i < missed_count && result == 0 && !stats->stopped; i++)
+  {
+    zresult_t res;
+    if(gz_follow(zc, missed[i], 0, &res) < 0)
+    {
+      result = -1;
+      break;
+    }
+    if(res.complete)
+      result = gz_list(zc, missed[i], &res, out, stats, 1);
+    result_free(&res);
+  }
+done:
+  free(broken);
+  free(missed);
+  return result;
+}
+
 zip_ctx_t *zip_new(const reader_t *disk, const rebuild_range_t *ranges, const unsigned int range_count,
-    const unsigned int block, const uint64_t origin)
+    const unsigned int block, const uint64_t origin, const unsigned int formats)
 {
   zip_ctx_t *zc = calloc(1, sizeof(*zc));
   if(zc == NULL)
     return NULL;
+  zc->formats = formats;
   zc->disk = *disk;
   zc->ranges = ranges;
   zc->range_count = range_count;
@@ -2820,6 +3585,7 @@ void zip_free(zip_ctx_t *zc)
   free(zc->descs);
   free(zc->claims);
   free(zc->hbuf);
+  free(zc->gz);
   free(zc);
 }
 
@@ -2970,7 +3736,7 @@ static int rebuild_one(zip_ctx_t *zc, const uint64_t s, const rebuild_out_t *out
   return result;
 }
 
-int zip_finish(zip_ctx_t *zc, const rebuild_out_t *out, rebuild_zip_stats_t *stats)
+static int zip_files_finish(zip_ctx_t *zc, const rebuild_out_t *out, rebuild_zip_stats_t *stats)
 {
   uint64_t *broken = NULL;
   size_t broken_count = 0;
@@ -3068,4 +3834,18 @@ done:
   free(missed);
   free(starts);
   return result;
+}
+
+int zip_finish(zip_ctx_t *zc, const rebuild_out_t *out, rebuild_zip_stats_t *stats, rebuild_chain_stats_t *archives)
+{
+  if((zc->formats & REBUILD_ZIP) && zip_files_finish(zc, out, stats) < 0)
+    return -1;
+  if(!(zc->formats & REBUILD_GZIP))
+    return 0;
+  if(stats->stopped)
+  {
+    archives->stopped = 1;
+    return 0;
+  }
+  return gz_finish(zc, out, archives);
 }

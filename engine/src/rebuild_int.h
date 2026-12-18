@@ -83,11 +83,12 @@ int jpeg_finish(jpeg_ctx_t *jc, const rebuild_out_t *out, rebuild_jpeg_stats_t *
 int jpeg_no_memory(const jpeg_ctx_t *jc);
 void jpeg_free(jpeg_ctx_t *jc);
 
+/* ZIP-based files and gzip files (formats: REBUILD_ZIP, REBUILD_GZIP) */
 typedef struct zip_ctx zip_ctx_t;
 zip_ctx_t *zip_new(const reader_t *disk, const rebuild_range_t *ranges, unsigned int range_count,
-    unsigned int block, uint64_t origin);
+    unsigned int block, uint64_t origin, unsigned int formats);
 void zip_chunk(void *ctx, const unsigned char *p, size_t n, uint64_t offset, uint64_t range_end);
-int zip_finish(zip_ctx_t *zc, const rebuild_out_t *out, rebuild_zip_stats_t *stats);
+int zip_finish(zip_ctx_t *zc, const rebuild_out_t *out, rebuild_zip_stats_t *stats, rebuild_chain_stats_t *archives);
 int zip_no_memory(const zip_ctx_t *zc);
 void zip_free(zip_ctx_t *zc);
 

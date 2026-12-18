@@ -60,11 +60,14 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     if(w.jpeg == NULL)
       results->photos.out_of_memory = 1;
   }
-  if(formats & REBUILD_ZIP)
+  if(formats & (REBUILD_ZIP | REBUILD_GZIP))
   {
-    w.zip = zip_new(&disk, ranges, range_count, pblock, porigin);
+    w.zip = zip_new(&disk, ranges, range_count, pblock, porigin, formats & (REBUILD_ZIP | REBUILD_GZIP));
     if(w.zip == NULL)
-      results->documents.out_of_memory = 1;
+    {
+      results->documents.out_of_memory = (formats & REBUILD_ZIP) != 0;
+      results->archives.out_of_memory = (formats & REBUILD_GZIP) != 0;
+    }
   }
   if(formats & REBUILD_PDF)
   {
@@ -106,12 +109,23 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
   }
   if(w.zip != NULL)
   {
+    const int zip = (formats & REBUILD_ZIP) != 0;
+    const int gzip = (formats & REBUILD_GZIP) != 0;
     if(zip_no_memory(w.zip))
-      results->documents.out_of_memory = 1;
+    {
+      results->documents.out_of_memory = zip;
+      results->archives.out_of_memory = gzip;
+    }
     else if(results->videos.stopped || results->photos.stopped)
-      results->documents.stopped = 1;
-    else if(zip_finish(w.zip, out, &results->documents) < 0)
-      results->documents.out_of_memory = 1;
+    {
+      results->documents.stopped = zip;
+      results->archives.stopped = gzip;
+    }
+    else if(zip_finish(w.zip, out, &results->documents, &results->archives) < 0)
+    {
+      results->documents.out_of_memory = zip;
+      results->archives.out_of_memory = gzip;
+    }
     zip_free(w.zip);
   }
   if(w.pdf != NULL)

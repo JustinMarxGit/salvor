@@ -68,9 +68,10 @@ typedef struct
   void (*progress)(void *ctx, const char *phase, uint64_t done, uint64_t total);
   /* Non-zero to stop: what was found so far is still joined and listed. */
   int (*stop)(void *ctx);
-  /* Non-zero when the scan has listed a file of its own that starts at offset; NULL when
-     it lists none. Documents found whole that it hasn't are listed too. */
-  int (*listed)(void *ctx, uint64_t offset);
+  /* The size of the file the scan has listed of its own that starts at offset (at least
+     1), or 0 when it has listed none there; NULL when it lists none. Documents found whole
+     that it hasn't are listed too, and gzip files it listed at the wrong size. */
+  uint64_t (*listed)(void *ctx, uint64_t offset);
   void *ctx;
 } rebuild_out_t;
 
@@ -202,6 +203,7 @@ typedef struct
 #define REBUILD_MP3 512u
 #define REBUILD_TS 1024u          /* transport streams of 188-byte packets (.ts, .m2t) */
 #define REBUILD_M2TS 2048u        /* and of 192-byte ones (.m2ts, .mts, .tod) */
+#define REBUILD_GZIP 4096u
 
 typedef struct
 {
@@ -213,6 +215,7 @@ typedef struct
   rebuild_chain_stats_t pngs;
   rebuild_chain_stats_t sounds;
   rebuild_chain_stats_t recordings;
+  rebuild_chain_stats_t archives;    /* gzip */
 } rebuild_results_t;
 
 /* Matroska videos (as rebuild_matroska), JPEG photos and ZIP-based files (formats:
