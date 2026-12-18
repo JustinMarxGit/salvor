@@ -604,6 +604,104 @@ Built with AddressSanitizer and UBSan, the rows above gave no errors.
   shows nothing of whose it is until its first real packet; where another recording's
   stuffing lies just before it, up to a packet's tail can be wrong.
 
+## gzip (R7)
+
+GnuCash saves its books gzipped by default; compressed SVG drawings (`.svgz`), `.xml.gz`
+exports, Scribus and Xournal documents and Ableton sets are gzipped XML too; backups are
+often `.tar.gz` and old logs `.gz`. A gzip file is one or more members, each a 10-byte
+header (with the file's name and date when gzip had them), Deflate data, then the CRC-32
+and size of what it unpacks to. PhotoRec knows a gzip file's size only when its first
+member ends inside its first block; otherwise it cuts the file where the next file it
+finds begins. Each member is followed as R3 follows a ZIP entry.
+
+- **The catalogue.** The same read of the space finds every gzip header at the start of
+  a block.
+- **Whole files.** Each is first followed without joining anything. A file whose members
+  unpack to their CRC-32s and sizes, one after another, is whole; if PhotoRec listed it
+  at another size, it is listed again at its own, in place of PhotoRec's.
+- **Following a file in pieces.** Only a file that unpacks to XML is followed across a
+  break, its text checked as it unpacks with R3's XML lexer. Random bytes unpacked with
+  a text file's codes read as text for 2 to 30 KiB before Deflate finds an error, so a
+  gzipped log or tar archive can't tell its own next piece from any other. Where the
+  data goes wrong, the break is at a block boundary up to 8 blocks before. Blocks
+  nearby are tried as the piece that carries it on, nearest first, up to 4,096 blocks
+  each way. A block that doesn't look packed is passed over: in 512 bytes Deflate's data
+  has at least 159 different byte values (221 typically) and text at most 65, so fewer
+  than 128 means it isn't. (Zeros unpacked with a text file's codes are one letter over
+  and over, which XML takes for text.)
+- **Taking a piece.** A piece is taken when its first 4 KiB of packed data (its first
+  block, when blocks are larger) unpack right, with at least 4,096 of the bytes they
+  unpack to checked as XML; or when it runs to the member's end with the CRC-32 right.
+  Pieces are taken one at a time, and the CRC-32 at the end proves them all, or none. A
+  file whose CRC-32 comes out wrong isn't listed (PhotoRec's own listing has its first
+  piece). A CRC-32 and size that run over a break are joined when the bytes before the
+  break are their first ones and a piece nearby starts with the rest.
+- **When nothing carries on.** Deflate can't start again past a gap: its codes and the
+  last 32 KiB it unpacked are gone. So a file whose next piece isn't found ends there, at
+  the latest block boundary the break can be at, its joins likely, as long as at least
+  one piece was joined; with none, it is PhotoRec's first piece.
+- **What else is known.** The file's date from the header's MTIME, and its kind:
+  PhotoRec's own name for what's inside (`gnucash` for a GnuCash book, `xoj`, `als`,
+  `prproj`…), else `tar.gz` when a tar archive is inside, `xml.gz` for XML and `gz`
+  for anything else.
+
+**Why 4 KiB, and checked bytes.** At first a piece was taken when its first block
+unpacked right. With 4 KiB blocks no wrong piece ever got through, but with 512-byte
+blocks, 7 of 30 layouts of three files came back with other data in them, one with
+13.9 MB of it. Random bytes unpacked with the codes of a drawing's path data come out as
+digits, commas and spaces, which XML takes for an attribute's value, for a block or more.
+Random bytes that unpack to `<?` start a processing instruction, which takes anything
+until `?>`; one GnuCash book took 2,001 pieces of random data that way. Once a wrong piece
+is taken, every break after it looks the same, so the file runs on through the image.
+Asking every piece for 4 KiB of packed data, and as many bytes checked as XML outside
+comments, processing instructions, CDATA and declarations, all 90 came back exactly.
+
+A wrong piece can also end the member by chance: random bytes unpack to text for a
+kilobyte, then to the code that ends the last Deflate block, with the CRC-32 after them
+wrong. That used to mark the whole file as not to be trusted, as it would if a piece
+taken before were wrong. Now the other candidates for that break are still tried. The
+file is distrusted only when none of them is taken.
+
+Measured on 8 files per image, from the test generators: two GnuCash books (0.8–1.6 MB
+of XML, 107–216 KB gzipped), two `.xml.gz` reports like a word processor's (0.55–1.2 MB,
+126–276 KB), two compressed SVG drawings (0.3–0.9 MB, 124–340 KB), each pair made alike,
+and two files that can't be checked: a gzipped server log (170 KB) and a `.tar.gz` backup
+(173 KB) holding logs, XML and a photo. Each image held all 8 cut into pieces and
+shuffled over 16 MiB of random bytes, with other data between the pieces or pieces
+touching; 8 images per row. Only files with XML inside and in more than one piece are
+counted, and with pieces lost, only those whose first piece is there. "Exact" and "wrong"
+as for R5.
+
+**Results** (4 KiB blocks unless noted):
+
+| Pieces | Between pieces | Pieces lost | Files exact | Bytes right | Bytes wrong | Files not listed |
+|---|---|---|---|---|---|---|
+| 16 – 256 KiB | other data | none | 41 of 41 | 100% | 0 | 0 |
+| 16 – 256 KiB | nothing | none | 41 of 41 | 100% | 0 | 0 |
+| 16 – 256 KiB | other data | 10% | 27 of 36 | 85.9% | 0 | 3 |
+| 4 – 64 KiB | other data | none | 48 of 48 | 100% | 0 | 0 |
+| 4 – 64 KiB | nothing | none | 48 of 48 | 100% | 0 | 0 |
+| 4 – 64 KiB | other data | 10% | 17 of 43 | 66.2% | 0 | 4 |
+| 4 – 64 KiB, 512-byte blocks | other data | none | 48 of 48 | 100% | 0 | 0 |
+
+The log and the tar.gz were never joined to anything. With pieces lost, the bytes not
+right are those of the lost pieces and everything after the first one lost in a file,
+and those of files not listed: a file whose second piece is lost is left to PhotoRec,
+which has its first. An image of 8 files takes 0.1 to 0.8 s, 1.3 s at most. Built with
+AddressSanitizer and UBSan, the gzip tests and 12 images (pieces lost, and 512-byte
+blocks) gave no errors.
+
+**Limits.**
+- Only gzip files with XML inside are joined. Text (logs, CSV, SQL dumps), tar archives
+  and other content can't show a wrong piece as they unpack, so they are left to
+  PhotoRec; whole ones it cut at the wrong size are listed at their own.
+- Nothing carries a file on past a lost piece (see above): it is kept up to there.
+- With blocks under 4 KiB, a piece shorter than 4 KiB is taken only when it ends the
+  file: otherwise the check runs on into whatever follows it on the disk, and fails.
+- A piece more than 4,096 blocks from where the file broke off (16 MiB with 4 KiB blocks,
+  2 MiB with 512-byte blocks) isn't found.
+- A file whose own text breaks XML's rules is followed only up to there.
+
 ## Other formats: what proves a join
 
 | Formats | What proves a join | Joins shown as |
@@ -619,7 +717,8 @@ Built with AddressSanitizer and UBSan, the rows above gave no errors.
 | MP3 | frame headers that chain by their lengths, and the bit reservoir (each frame's sound data starts where the last one's ends); LAME's CRC-16 of all the sound, once the whole file is there | likely, proven once the whole file matches |
 | MPEG-TS, M2TS | a 4-bit continuity counter per stream in every packet, and PCR timestamps | likely |
 | SQLite | page size, the page count in the header, and B-tree pages whose keys must fit between their parent's | likely |
-| gzip, 7z, RAR | decompression must keep going across the break; the CRC-32 of the finished file must match | proven, once the whole file checks out |
+| gzip | what it unpacks to must keep reading as XML across the break, for 4 KiB of packed data; the CRC-32 at the member's end must match (other content isn't joined) | proven, once the whole file checks out; likely in a file that breaks off |
+| 7z, RAR | decompression must keep going across the break; the CRC-32 of the finished file must match | proven, once the whole file checks out |
 | everything else | no internal check (WAV and other raw audio, text, many proprietary formats) | not rebuilt: PhotoRec recovers each file's first piece, and Save leftover data (Expert) keeps the rest for manual work |
 
 Order after M2b, most-lost first, each shipped with its own tests alongside M3–M6 so v1.0 has
@@ -632,7 +731,7 @@ all of them:
    reference video comes with M2b's Fix a video file).
 4. **R5** PNG, Ogg, FLAC and MP3 (above).
 5. **R6** MPEG-TS and M2TS (above).
-6. **R7** SQLite, gzip, 7z and RAR.
+6. **R7** gzip (above); SQLite, 7z and RAR.
 
 ## TRIM check (M2)
 

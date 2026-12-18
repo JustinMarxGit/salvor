@@ -176,6 +176,34 @@ private slots:
         QCOMPARE(model.data(model.index(1), FoundFilesModel::KindRole).toString(), QStringLiteral("video"));
     }
 
+    // A two-part extension the engine gives (tar.gz, xml.gz) stays whole: it names the
+    // file's type and kind, and renaming keeps it. One the name doesn't end with doesn't.
+    void twoPartExtensionsStayWhole()
+    {
+        FoundFilesModel model;
+        // (kinds other than archives' "other", to show each saved type is found)
+        QVariantMap saved = kSavedTypes;
+        saved.insert(QStringLiteral("xml.gz"), QVariantList{QStringLiteral("Compressed XML file"), QStringLiteral("documents")});
+        saved.insert(QStringLiteral("rdata"), QVariantList{QStringLiteral("R data file"), QStringLiteral("audio")});
+        model.setFormats(kFormats);
+        model.setSavedTypes(saved);
+        model.setCatalogue(catalogue(QStringLiteral("twopart.jsonl"),
+            "{\"id\":1,\"name\":\"r2904.xml.gz\",\"ext\":\"xml.gz\",\"format\":3,\"size\":100,\"runs\":[[4096,100]]}\n"
+            "{\"id\":2,\"name\":\"f0003080.tar.gz\",\"ext\":\"gz\",\"format\":3,\"size\":100,\"runs\":[[8192,100]]}\n"
+            "{\"id\":3,\"name\":\"f0004096.RData\",\"ext\":\"RData\",\"format\":3,\"size\":100,\"runs\":[[12288,100]]}\n"));
+        QCOMPARE(model.total(), 3);
+        QCOMPARE(model.data(model.index(0), FoundFilesModel::ExtRole).toString(), QStringLiteral("xml.gz"));
+        QCOMPARE(model.data(model.index(0), FoundFilesModel::StemRole).toString(), QStringLiteral("r2904"));
+        QCOMPARE(model.data(model.index(0), FoundFilesModel::KindRole).toString(), QStringLiteral("documents"));
+        QCOMPARE(model.data(model.index(1), FoundFilesModel::ExtRole).toString(), QStringLiteral("gz"));
+        QCOMPARE(model.data(model.index(1), FoundFilesModel::StemRole).toString(), QStringLiteral("f0003080.tar"));
+        QCOMPARE(model.data(model.index(1), FoundFilesModel::KindRole).toString(), QStringLiteral("other"));
+        // saved types are looked up in lower case
+        QCOMPARE(model.data(model.index(2), FoundFilesModel::KindRole).toString(), QStringLiteral("audio"));
+        QVERIFY(model.rename(0, QStringLiteral("books")).isEmpty());
+        QCOMPARE(model.data(model.index(0), FoundFilesModel::NameRole).toString(), QStringLiteral("books.xml.gz"));
+    }
+
     // A photo rebuilt from pieces takes the place of PhotoRec's file that starts where
     // it does: that one isn't shown, counted or saved any more.
     void aRebuiltFileReplacesPhotoRecs()

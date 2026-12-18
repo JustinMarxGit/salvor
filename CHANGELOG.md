@@ -61,6 +61,17 @@ tags ending in `-test.N` are test builds.
   when no other piece fits as well. Recordings keep no checksums, so the list says to
   watch them through before relying on them. A recording that stops where the next
   piece couldn't be found is kept up to there.
+- **Compressed files in pieces are put back together too** (Deep scan → Files in
+  pieces). GnuCash books, compressed SVG drawings, .xml.gz exports and other gzip files
+  with XML inside are unpacked as Salvor follows them. Where one breaks off, Salvor joins
+  the piece whose data unpacks into the XML carrying on correctly, and the checksum
+  (CRC-32) at the file's end then proves every join, or the file isn't listed. One whose
+  next piece couldn't be found is kept up to there. Logs, tar backups and other gzip
+  files can't be checked that way, so PhotoRec keeps their first piece; whole ones it
+  cut at the wrong size are listed at their real size.
+- **Compressed files show what's inside.** A gzip file is listed by what it holds
+  (Compressed XML file, Compressed tar archive, GnuCash accounts…), and names with two
+  extensions, such as books.xml.gz, keep both when you rename or save them.
 - **Working videos as references.** Give Salvor videos from the same app or camera that
   still play: a rebuilt video whose own header is gone borrows theirs, and pieces that
   are just copies of them are left out.

@@ -1007,12 +1007,28 @@ features:
   terms: [SQLite, database, browser history, chat history, app data]
   note: Page size, the page count in the header, and B-tree keys that must fit (likely).
 
+- id: rebuild.gzip
+  title: Rebuild gzip files
+  place: Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces
+  milestone: R7
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
+  terms: [gzip, gz, xml.gz, svgz, GnuCash, compressed, Deflate, CRC-32]
+  note: >-
+    A gzip file is unpacked as it goes, and where it breaks off, the nearby piece whose
+    data unpacks into its content carrying on correctly is taken, one piece at a time;
+    the CRC-32 at the member's end then proves every join, or none. Only XML content
+    (GnuCash books, compressed SVG pictures, .xml.gz) can check a join: unpacked noise
+    reads as text for kilobytes, so text, tar archives and other content are left to
+    PhotoRec. Whole gzip files PhotoRec listed at another size are listed at theirs.
+
 - id: rebuild.archives
-  title: Rebuild gzip, 7z and RAR archives
+  title: Rebuild 7z and RAR archives
   place: Deep scan → Rebuild fragmented files → Archives
   milestone: R7
   status: planned
-  terms: [gzip, tar.gz, tgz, 7z, 7-Zip, RAR, archive]
+  terms: [7z, 7-Zip, RAR, archive]
   note: >-
     Decompression must carry on across each break, and the finished file's CRC-32 must
     match (proven once the whole file checks out).

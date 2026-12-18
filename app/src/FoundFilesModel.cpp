@@ -200,8 +200,13 @@ void FoundFilesModel::readFound(QFile &file)
         e.name = o.value(QStringLiteral("name")).toString();
         if (e.id == 0 || e.name.isEmpty() || m_byId.contains(e.id))
             continue;
+        // The engine's extension when the name ends with it, so two-part ones stay whole
+        // (tar.gz, xml.gz); else what follows the last dot.
+        const QString given = o.value(QStringLiteral("ext")).toString();
         const qsizetype dot = e.name.lastIndexOf(u'.');
-        if (dot > 0 && dot < e.name.size() - 1)
+        if (!given.isEmpty() && e.name.size() > given.size() + 1 && e.name.endsWith(u'.' + given))
+            e.ext = given;
+        else if (dot > 0 && dot < e.name.size() - 1)
             e.ext = e.name.mid(dot + 1);
         e.preview = o.value(QStringLiteral("preview")).toString();
         e.size = qint64(o.value(QStringLiteral("size")).toDouble());

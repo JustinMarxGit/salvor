@@ -107,7 +107,8 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 visible: thumb.status !== Image.Ready
-                text: row.ext.slice(0, 4).toUpperCase()
+                // (of tar.gz or xml.gz, the first part: TAR, XML)
+                text: row.ext.split(".")[0].slice(0, 4).toUpperCase()
                 font.family: Theme.mono
                 font.pixelSize: 8
                 font.weight: Font.Medium

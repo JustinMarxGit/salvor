@@ -1419,8 +1419,31 @@
    ]
   },
   {
+   "id": "rebuild.gzip",
+   "title": "Rebuild gzip files",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
+   "milestone": "R7",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "gzip",
+    "gz",
+    "xml.gz",
+    "svgz",
+    "GnuCash",
+    "compressed",
+    "Deflate",
+    "CRC-32"
+   ]
+  },
+  {
    "id": "rebuild.archives",
-   "title": "Rebuild gzip, 7z and RAR archives",
+   "title": "Rebuild 7z and RAR archives",
    "place": "Deep scan → Rebuild fragmented files → Archives",
    "milestone": "R7",
    "status": "planned",
@@ -1431,9 +1454,6 @@
     "windows"
    ],
    "terms": [
-    "gzip",
-    "tar.gz",
-    "tgz",
     "7z",
     "7-Zip",
     "RAR",

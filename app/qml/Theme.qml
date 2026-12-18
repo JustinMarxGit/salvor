@@ -113,7 +113,17 @@ QtObject {
         // Recordings: PhotoRec's own name for m2ts says Blu-ray only, and HDV and JVC
         // camcorders' have no format of their own (they're found as ts and m2ts).
         m2ts: [qsTr("M2TS video (AVCHD, Blu-ray)"), "video"], m2t: [qsTr("HDV camcorder video"), "video"],
-        tod: [qsTr("JVC camcorder video"), "video"]
+        tod: [qsTr("JVC camcorder video"), "video"],
+        // gzip files: PhotoRec names many by what's packed inside them, with no format of
+        // their own (file_gz.c), and Salvor names gzip files it rebuilds the same way.
+        "tar.gz": [qsTr("Compressed tar archive"), "archives"], tgz: [qsTr("Compressed tar archive"), "archives"],
+        "xml.gz": [qsTr("Compressed XML file"), "archives"], "html.gz": [qsTr("Compressed web page"), "code"],
+        "sla.gz": [qsTr("Scribus document"), "design"], gnucash: [qsTr("GnuCash accounts"), "databases"],
+        kmy: [qsTr("KMyMoney accounts"), "databases"], xoj: [qsTr("Xournal notes"), "documents"],
+        als: [qsTr("Ableton Live set"), "audio"], prproj: [qsTr("Premiere Pro project"), "video"],
+        rdata: [qsTr("R data file"), "science"], schematic: [qsTr("Minecraft schematic"), "games"],
+        bam: [qsTr("BAM sequence alignment"), "science"], bai: [qsTr("BAM index"), "science"],
+        csi: [qsTr("CSI index"), "science"], bgz: [qsTr("BGZF compressed file"), "science"]
     })
     function typeFormat(extension) {
         for (const f of Engine.formats) {
@@ -122,9 +132,10 @@ QtObject {
         }
         return null
     }
-    // What a recovered file is, by its extension: "WAV audio", "JPG picture".
+    // What a recovered file is, by its extension: "WAV audio", "JPG picture". Saved types
+    // are keyed in lower case, as the found-files list looks them up.
     function typeName(extension) {
-        const saved = savedTypes[extension]
+        const saved = savedTypes[String(extension).toLowerCase()]
         if (saved !== undefined)
             return saved[0]
         const format = typeFormat(extension)
@@ -132,7 +143,7 @@ QtObject {
     }
     // Its kind on the sector map: photos, video, documents or other.
     function typeKind(extension) {
-        const saved = savedTypes[extension]
+        const saved = savedTypes[String(extension).toLowerCase()]
         const format = saved === undefined ? typeFormat(extension) : null
         const category = saved !== undefined ? saved[1] : (format !== null && format.categories ? format.categories[0] : "")
         return category === "photos" || category === "video" || category === "documents" ? category : "other"
@@ -147,11 +158,19 @@ QtObject {
         return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + rest : m + ":" + rest
     }
 
-    // How a video, photo, document, picture, sound file or recording rebuilt from pieces
-    // (deep_scan's rebuild) came together, in a line.
+    // How a video, photo, document, picture, sound file, recording or gzip file rebuilt
+    // from pieces (deep_scan's rebuild) came together, in a line.
     function rebuiltText(how) {
         if (!how || how.pieces === undefined)
             return ""
+        if (how.to_end !== undefined && how.start === undefined) {
+            // gzip files: whole ones end with their checksum right; the others are kept up
+            // to where the next piece couldn't be found
+            if (how.pieces <= 1)
+                return how.to_end ? qsTr("Whole, checked against its checksum") : qsTr("Its first piece only, up to where it breaks off")
+            return how.to_end ? qsTr("Rebuilt from %n pieces, checked against its checksum", "", how.pieces)
+                : qsTr("Rebuilt from %n pieces, up to where it breaks off", "", how.pieces)
+        }
         if (how.to_end !== undefined) {
             // Ogg, FLAC and MP3: past a piece that couldn't be found, Ogg and FLAC play on
             // after a gap; an MP3 stops there, and so does a recording (TS, M2TS)
