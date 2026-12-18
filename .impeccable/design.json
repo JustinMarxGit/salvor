@@ -1,0 +1,633 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T19:10:43Z",
+  "title": "Design System: Salvor",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Bench Paper",
+        "canonical": "#F3F1EC",
+        "tonalRamp": [
+          "oklch(15% 0.002 89)",
+          "oklch(26% 0.002 89)",
+          "oklch(38% 0.003 89)",
+          "oklch(49% 0.004 89)",
+          "oklch(61% 0.005 89)",
+          "oklch(72% 0.006 89)",
+          "oklch(84% 0.006 89)",
+          "oklch(95% 0.007 89)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#FAF9F6",
+        "tonalRamp": [
+          "oklch(15% 0.001 91)",
+          "oklch(26% 0.001 91)",
+          "oklch(38% 0.002 91)",
+          "oklch(49% 0.002 91)",
+          "oklch(61% 0.003 91)",
+          "oklch(72% 0.003 91)",
+          "oklch(84% 0.004 91)",
+          "oklch(95% 0.004 91)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#EAE7E0",
+        "tonalRamp": [
+          "oklch(15% 0.003 87)",
+          "oklch(26% 0.004 87)",
+          "oklch(38% 0.005 87)",
+          "oklch(49% 0.006 87)",
+          "oklch(61% 0.007 87)",
+          "oklch(72% 0.008 87)",
+          "oklch(84% 0.009 87)",
+          "oklch(95% 0.010 87)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(26% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(49% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(72% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Hover",
+        "canonical": "#ECE9E1",
+        "tonalRamp": [
+          "oklch(15% 0.003 90)",
+          "oklch(26% 0.004 90)",
+          "oklch(38% 0.006 90)",
+          "oklch(49% 0.007 90)",
+          "oklch(61% 0.008 90)",
+          "oklch(72% 0.009 90)",
+          "oklch(84% 0.010 90)",
+          "oklch(95% 0.011 90)"
+        ]
+      },
+      "selected": {
+        "role": "neutral",
+        "displayName": "Selected",
+        "canonical": "#DDD9CF",
+        "tonalRamp": [
+          "oklch(15% 0.004 89)",
+          "oklch(26% 0.006 89)",
+          "oklch(38% 0.008 89)",
+          "oklch(49% 0.010 89)",
+          "oklch(61% 0.011 89)",
+          "oklch(72% 0.013 89)",
+          "oklch(84% 0.014 89)",
+          "oklch(95% 0.014 89)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1F1E1B",
+        "tonalRamp": [
+          "oklch(15% 0.006 92)",
+          "oklch(26% 0.006 92)",
+          "oklch(38% 0.005 92)",
+          "oklch(49% 0.005 92)",
+          "oklch(61% 0.004 92)",
+          "oklch(72% 0.003 92)",
+          "oklch(84% 0.003 92)",
+          "oklch(95% 0.002 92)"
+        ]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Ink secondary",
+        "canonical": "#57534B",
+        "tonalRamp": [
+          "oklch(15% 0.011 85)",
+          "oklch(26% 0.012 85)",
+          "oklch(38% 0.013 85)",
+          "oklch(49% 0.013 85)",
+          "oklch(61% 0.012 85)",
+          "oklch(72% 0.011 85)",
+          "oklch(84% 0.009 85)",
+          "oklch(95% 0.008 85)"
+        ]
+      },
+      "ink-tertiary": {
+        "role": "neutral",
+        "displayName": "Ink tertiary",
+        "canonical": "#6B665C",
+        "tonalRamp": [
+          "oklch(15% 0.012 85)",
+          "oklch(26% 0.014 85)",
+          "oklch(38% 0.015 85)",
+          "oklch(49% 0.016 85)",
+          "oklch(61% 0.016 85)",
+          "oklch(72% 0.014 85)",
+          "oklch(84% 0.012 85)",
+          "oklch(95% 0.010 85)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#D8D4CA",
+        "tonalRamp": [
+          "oklch(15% 0.005 89)",
+          "oklch(26% 0.006 89)",
+          "oklch(38% 0.008 89)",
+          "oklch(49% 0.010 89)",
+          "oklch(61% 0.011 89)",
+          "oklch(72% 0.013 89)",
+          "oklch(84% 0.014 89)",
+          "oklch(95% 0.014 89)"
+        ]
+      },
+      "line-input": {
+        "role": "neutral",
+        "displayName": "Line input",
+        "canonical": "#CFCAC0",
+        "tonalRamp": [
+          "oklch(15% 0.005 85)",
+          "oklch(26% 0.007 85)",
+          "oklch(38% 0.009 85)",
+          "oklch(49% 0.011 85)",
+          "oklch(61% 0.012 85)",
+          "oklch(72% 0.014 85)",
+          "oklch(84% 0.015 85)",
+          "oklch(95% 0.014 85)"
+        ]
+      },
+      "line-button": {
+        "role": "neutral",
+        "displayName": "Line button",
+        "canonical": "#BDB8AD",
+        "tonalRamp": [
+          "oklch(15% 0.007 86)",
+          "oklch(26% 0.009 86)",
+          "oklch(38% 0.011 86)",
+          "oklch(49% 0.013 86)",
+          "oklch(61% 0.014 86)",
+          "oklch(72% 0.016 86)",
+          "oklch(84% 0.016 86)",
+          "oklch(95% 0.014 86)"
+        ]
+      },
+      "map-line": {
+        "role": "neutral",
+        "displayName": "Map line",
+        "canonical": "#2A2925",
+        "tonalRamp": [
+          "oklch(15% 0.007 95)",
+          "oklch(26% 0.007 95)",
+          "oklch(38% 0.007 95)",
+          "oklch(49% 0.006 95)",
+          "oklch(61% 0.005 95)",
+          "oklch(72% 0.005 95)",
+          "oklch(84% 0.004 95)",
+          "oklch(95% 0.003 95)"
+        ]
+      },
+      "buoy-orange": {
+        "role": "primary",
+        "displayName": "Salvage-buoy Orange",
+        "canonical": "#D35A12",
+        "tonalRamp": [
+          "oklch(15% 0.102 45)",
+          "oklch(26% 0.122 45)",
+          "oklch(38% 0.140 45)",
+          "oklch(49% 0.156 45)",
+          "oklch(61% 0.169 45)",
+          "oklch(72% 0.158 45)",
+          "oklch(84% 0.142 45)",
+          "oklch(95% 0.124 45)"
+        ]
+      },
+      "focus-ring": {
+        "role": "neutral",
+        "displayName": "Focus ring",
+        "canonical": "#A9430B",
+        "tonalRamp": [
+          "oklch(15% 0.103 43)",
+          "oklch(26% 0.119 43)",
+          "oklch(38% 0.133 43)",
+          "oklch(49% 0.145 43)",
+          "oklch(61% 0.138 43)",
+          "oklch(72% 0.125 43)",
+          "oklch(84% 0.109 43)",
+          "oklch(95% 0.093 43)"
+        ]
+      },
+      "write-red": {
+        "role": "status",
+        "displayName": "Write Red",
+        "canonical": "#B3261E",
+        "tonalRamp": [
+          "oklch(15% 0.128 29)",
+          "oklch(26% 0.147 29)",
+          "oklch(38% 0.164 29)",
+          "oklch(49% 0.178 29)",
+          "oklch(61% 0.166 29)",
+          "oklch(72% 0.149 29)",
+          "oklch(84% 0.130 29)",
+          "oklch(95% 0.110 29)"
+        ]
+      },
+      "write-red-edge": {
+        "role": "neutral",
+        "displayName": "Write red edge",
+        "canonical": "#8F1E18",
+        "tonalRamp": [
+          "oklch(15% 0.118 28)",
+          "oklch(26% 0.133 28)",
+          "oklch(38% 0.146 28)",
+          "oklch(49% 0.144 28)",
+          "oklch(61% 0.130 28)",
+          "oklch(72% 0.115 28)",
+          "oklch(84% 0.098 28)",
+          "oklch(95% 0.081 28)"
+        ]
+      },
+      "led-green": {
+        "role": "status",
+        "displayName": "LED Green",
+        "canonical": "#2F8A4F",
+        "tonalRamp": [
+          "oklch(15% 0.081 152)",
+          "oklch(26% 0.095 152)",
+          "oklch(38% 0.108 152)",
+          "oklch(49% 0.119 152)",
+          "oklch(61% 0.122 152)",
+          "oklch(72% 0.111 152)",
+          "oklch(84% 0.099 152)",
+          "oklch(95% 0.085 152)"
+        ]
+      },
+      "led-amber": {
+        "role": "status",
+        "displayName": "LED Amber",
+        "canonical": "#D18F0A",
+        "tonalRamp": [
+          "oklch(15% 0.075 76)",
+          "oklch(26% 0.092 76)",
+          "oklch(38% 0.108 76)",
+          "oklch(49% 0.123 76)",
+          "oklch(61% 0.137 76)",
+          "oklch(72% 0.144 76)",
+          "oklch(84% 0.132 76)",
+          "oklch(95% 0.117 76)"
+        ]
+      },
+      "led-idle": {
+        "role": "status",
+        "displayName": "LED Idle",
+        "canonical": "#9A958A",
+        "tonalRamp": [
+          "oklch(15% 0.009 86)",
+          "oklch(26% 0.011 86)",
+          "oklch(38% 0.013 86)",
+          "oklch(49% 0.015 86)",
+          "oklch(61% 0.016 86)",
+          "oklch(72% 0.016 86)",
+          "oklch(84% 0.015 86)",
+          "oklch(95% 0.013 86)"
+        ]
+      },
+      "dark-canvas": {
+        "role": "neutral",
+        "displayName": "Dark canvas",
+        "canonical": "#1B1A18",
+        "tonalRamp": [
+          "oklch(15% 0.004 85)",
+          "oklch(26% 0.004 85)",
+          "oklch(38% 0.004 85)",
+          "oklch(49% 0.003 85)",
+          "oklch(61% 0.003 85)",
+          "oklch(72% 0.002 85)",
+          "oklch(84% 0.002 85)",
+          "oklch(95% 0.001 85)"
+        ]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "Dark surface",
+        "canonical": "#22211E",
+        "tonalRamp": [
+          "oklch(15% 0.005 92)",
+          "oklch(26% 0.006 92)",
+          "oklch(38% 0.005 92)",
+          "oklch(49% 0.005 92)",
+          "oklch(61% 0.004 92)",
+          "oklch(72% 0.003 92)",
+          "oklch(84% 0.003 92)",
+          "oklch(95% 0.002 92)"
+        ]
+      },
+      "dark-panel": {
+        "role": "neutral",
+        "displayName": "Dark panel",
+        "canonical": "#181715",
+        "tonalRamp": [
+          "oklch(15% 0.004 85)",
+          "oklch(26% 0.004 85)",
+          "oklch(38% 0.004 85)",
+          "oklch(49% 0.003 85)",
+          "oklch(61% 0.003 85)",
+          "oklch(72% 0.002 85)",
+          "oklch(84% 0.002 85)",
+          "oklch(95% 0.001 85)"
+        ]
+      },
+      "dark-field": {
+        "role": "neutral",
+        "displayName": "Dark field",
+        "canonical": "#2A2926",
+        "tonalRamp": [
+          "oklch(15% 0.005 92)",
+          "oklch(26% 0.006 92)",
+          "oklch(38% 0.005 92)",
+          "oklch(49% 0.005 92)",
+          "oklch(61% 0.004 92)",
+          "oklch(72% 0.003 92)",
+          "oklch(84% 0.003 92)",
+          "oklch(95% 0.002 92)"
+        ]
+      },
+      "dark-ink": {
+        "role": "neutral",
+        "displayName": "Dark ink",
+        "canonical": "#ECE9E2",
+        "tonalRamp": [
+          "oklch(15% 0.003 87)",
+          "oklch(26% 0.004 87)",
+          "oklch(38% 0.005 87)",
+          "oklch(49% 0.006 87)",
+          "oklch(61% 0.007 87)",
+          "oklch(72% 0.008 87)",
+          "oklch(84% 0.009 87)",
+          "oklch(95% 0.010 87)"
+        ]
+      },
+      "dark-ink-secondary": {
+        "role": "neutral",
+        "displayName": "Dark ink secondary",
+        "canonical": "#B8B3A8",
+        "tonalRamp": [
+          "oklch(15% 0.007 86)",
+          "oklch(26% 0.009 86)",
+          "oklch(38% 0.011 86)",
+          "oklch(49% 0.013 86)",
+          "oklch(61% 0.015 86)",
+          "oklch(72% 0.016 86)",
+          "oklch(84% 0.016 86)",
+          "oklch(95% 0.014 86)"
+        ]
+      },
+      "dark-ink-tertiary": {
+        "role": "neutral",
+        "displayName": "Dark ink tertiary",
+        "canonical": "#8F8A80",
+        "tonalRamp": [
+          "oklch(15% 0.009 85)",
+          "oklch(26% 0.011 85)",
+          "oklch(38% 0.013 85)",
+          "oklch(49% 0.014 85)",
+          "oklch(61% 0.016 85)",
+          "oklch(72% 0.015 85)",
+          "oklch(84% 0.014 85)",
+          "oklch(95% 0.012 85)"
+        ]
+      },
+      "dark-line": {
+        "role": "neutral",
+        "displayName": "Dark line",
+        "canonical": "#37352F",
+        "tonalRamp": [
+          "oklch(15% 0.009 92)",
+          "oklch(26% 0.010 92)",
+          "oklch(38% 0.010 92)",
+          "oklch(49% 0.009 92)",
+          "oklch(61% 0.008 92)",
+          "oklch(72% 0.007 92)",
+          "oklch(84% 0.006 92)",
+          "oklch(95% 0.005 92)"
+        ]
+      },
+      "dark-buoy-orange": {
+        "role": "neutral",
+        "displayName": "Dark buoy orange",
+        "canonical": "#E2702A",
+        "tonalRamp": [
+          "oklch(15% 0.089 48)",
+          "oklch(26% 0.108 48)",
+          "oklch(38% 0.126 48)",
+          "oklch(49% 0.142 48)",
+          "oklch(61% 0.157 48)",
+          "oklch(72% 0.158 48)",
+          "oklch(84% 0.143 48)",
+          "oklch(95% 0.127 48)"
+        ]
+      },
+      "dark-focus-ring": {
+        "role": "neutral",
+        "displayName": "Dark focus ring",
+        "canonical": "#F0874A",
+        "tonalRamp": [
+          "oklch(15% 0.072 49)",
+          "oklch(26% 0.090 49)",
+          "oklch(38% 0.107 49)",
+          "oklch(49% 0.123 49)",
+          "oklch(61% 0.137 49)",
+          "oklch(72% 0.149 49)",
+          "oklch(84% 0.138 49)",
+          "oklch(95% 0.124 49)"
+        ]
+      },
+      "dark-write-red": {
+        "role": "neutral",
+        "displayName": "Dark write red",
+        "canonical": "#D2453B",
+        "tonalRamp": [
+          "oklch(15% 0.112 28)",
+          "oklch(26% 0.133 28)",
+          "oklch(38% 0.152 28)",
+          "oklch(49% 0.168 28)",
+          "oklch(61% 0.178 28)",
+          "oklch(72% 0.163 28)",
+          "oklch(84% 0.146 28)",
+          "oklch(95% 0.126 28)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "guide-title": {
+        "displayName": "Guide title",
+        "purpose": "One per guide step: the question being asked."
+      },
+      "page-title": {
+        "displayName": "Page title",
+        "purpose": "The drive's name at the top of its page."
+      },
+      "section-title": {
+        "displayName": "Section title",
+        "purpose": "Headings inside a tab; dialog titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Almost all text."
+      },
+      "body-large": {
+        "displayName": "Body large",
+        "purpose": "Tab names and callout titles."
+      },
+      "caddy-label": {
+        "displayName": "Caddy label",
+        "purpose": "Uppercase mono labels above groups of controls."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Sizes, sectors, paths and other measured values."
+      },
+      "readout": {
+        "displayName": "Readout",
+        "purpose": "The big percentage while a scan or search runs."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "toast-fade",
+        "value": "opacity 120ms",
+        "purpose": "The short note at the bottom of the window; the only transition."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "window-min",
+        "value": "960px"
+      },
+      {
+        "name": "window-default",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Most actions.",
+      "html": "<button class=\"ds-btn\">Choose a folder…</button>",
+      "css": ".ds-btn { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #BDB8AD; border-radius: 4px; padding: 8px 14px; cursor: pointer; } .ds-btn:hover, .ds-btn:active { background: #ECE9E1; } .ds-btn:focus-visible { outline: 2px solid #A9430B; outline-offset: 3px; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one next step on a screen.",
+      "html": "<button class=\"ds-btn-primary\">Start the search</button>",
+      "css": ".ds-btn-primary { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #1F1E1B; color: #FAF9F6; border: 1px solid #1F1E1B; border-radius: 4px; padding: 8px 14px; cursor: pointer; } .ds-btn-primary:hover, .ds-btn-primary:active { background: #57534B; border-color: #57534B; } .ds-btn-primary:focus-visible { outline: 2px solid #A9430B; outline-offset: 3px; }"
+    },
+    {
+      "name": "Write Button",
+      "kind": "button",
+      "refersTo": "button-write",
+      "description": "Only for actions that write to a disk.",
+      "html": "<button class=\"ds-btn-write\">Write</button>",
+      "css": ".ds-btn-write { font-family: 'IBM Plex Sans', sans-serif; font-size: 14px; font-weight: 600; background: #B3261E; color: #FFFFFF; border: 1px solid #8F1E18; border-radius: 4px; padding: 9px 14px; cursor: pointer; } .ds-btn-write:active { background: #8F1E18; } .ds-btn-write:focus-visible { outline: 2px solid #A9430B; outline-offset: 3px; }"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Text input; mono for paths and numbers.",
+      "html": "<input class=\"ds-field\" placeholder=\"Search tools and settings\">",
+      "css": ".ds-field { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #CFCAC0; border-radius: 4px; padding: 7px 10px; } .ds-field::placeholder { color: #6B665C; } .ds-field:focus-visible { outline: none; border: 2px solid #A9430B; padding: 6px 9px; }"
+    },
+    {
+      "name": "Tag",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "Marks Expert controls and actions that write to disk.",
+      "html": "<span class=\"ds-tag\">Writes to disk</span>",
+      "css": ".ds-tag { font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 500; letter-spacing: 0.8px; text-transform: uppercase; color: #57534B; border: 1px solid #CFCAC0; border-radius: 2px; padding: 2px 6px; }"
+    },
+    {
+      "name": "Section Label",
+      "kind": "custom",
+      "description": "Caddy-label heading above a group of controls.",
+      "html": "<h3 class=\"ds-label\">Destination</h3>",
+      "css": ".ds-label { font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 400; letter-spacing: 1.3px; text-transform: uppercase; color: #6B665C; margin: 0; }"
+    },
+    {
+      "name": "Callout",
+      "kind": "card",
+      "refersTo": "callout",
+      "description": "Status light, title and plain text on a pale wash.",
+      "html": "<div class=\"ds-callout\"><span class=\"ds-led\"></span><div><strong>This drive uses TRIM</strong><p>Deleted files on it are most likely already erased.</p></div></div>",
+      "css": ".ds-callout { font-family: 'IBM Plex Sans', sans-serif; display: flex; gap: 10px; background: #FBF4E4; border: 1px solid #E6CF9C; border-radius: 4px; padding: 11px 14px; color: #57534B; font-size: 13px; } .ds-callout strong { color: #1F1E1B; font-size: 14px; font-weight: 600; } .ds-callout p { margin: 2px 0 0; } .ds-led { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #D18F0A; box-shadow: 0 0 0 2px rgba(209,143,10,0.18); }"
+    },
+    {
+      "name": "Tab",
+      "kind": "nav",
+      "description": "Tabs on a drive's page; the current one has an orange underline.",
+      "html": "<nav class=\"ds-tabs\"><a class=\"ds-tab ds-tab-current\" href=\"#\">Deep scan</a><a class=\"ds-tab\" href=\"#\">Repair</a></nav>",
+      "css": ".ds-tabs { display: flex; gap: 2px; border-bottom: 1px solid #D8D4CA; } .ds-tab { font-family: 'IBM Plex Sans', sans-serif; font-size: 14px; color: #57534B; text-decoration: none; padding: 8px 12px; border-bottom: 2px solid transparent; } .ds-tab:hover { color: #1F1E1B; } .ds-tab-current { color: #1F1E1B; font-weight: 600; border-bottom-color: #D35A12; } .ds-tab:focus-visible { outline: 2px solid #A9430B; outline-offset: 3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Bench Instrument",
+    "overview": "Salvor looks like a piece of test equipment on a repair bench, not a consumer app or a web\ntemplate. Its references are real hardware: drive-caddy labels in small capitals, status\nlights instead of pill badges, a ruler under the partition map, and a deep-scan sector map\nthat fills in square by square as PhotoRec reads the disk. It should feel calm, exact and\ntrustworthy in a stressful moment: everything measured, labelled and where you expect it.\n\nWarm paper-grey neutrals carry almost everything. One orange accent, the colour of a salvage\nbuoy or a drive-activity light, marks where you are and what is happening. Red appears only on\nthings that write to a disk, so red always means \"this changes the drive\".\n\nRejected outright: gradients, glass and blur, decorative blobs, emoji, grids of icon cards,\nfade-in animations, and buzzword copy.",
+    "keyCharacteristics": [
+      "Flat surfaces separated by 1 px hairlines, not shadows.",
+      "One accent colour; red reserved for writes.",
+      "IBM Plex Sans for words, IBM Plex Mono for anything measured (sizes, sectors, paths, labels).",
+      "Compact, dense rows (26 to 28 px) and small, consistent corner radii (4 px).",
+      "Light and dark themes with the same warm neutrals; the app follows the system setting.",
+      "No decorative motion: state changes are instant."
+    ],
+    "rules": [
+      {
+        "name": "The One Signal Rule",
+        "body": "Orange is the only accent. If something needs attention and isn't a write or a status, it uses ink weight or position, not another colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Means Write Rule",
+        "body": "Red appears only on actions that write to a disk, and every such action is red. A user should be able to trust that nothing red-free can change their drive.",
+        "section": "colors"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Separate things with a 1 px line or a step in tone, never a shadow or a glow. A 2 px line is reserved for focus, the current tab and invalid input.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do take every colour, font and size from `Theme.qml` and the shared components.",
+      "Do put measured values (sizes, sectors, paths, counts) in IBM Plex Mono.",
+      "Do show the TestDisk or PhotoRec name beside the plain name, in small type.",
+      "Do pair every status colour with text, a shape or a tag.",
+      "Do check new colours against both themes, for contrast and colour-blind separation."
+    ],
+    "donts": [
+      "Don't add shadows, gradients, glass, blur, glows or decorative shapes.",
+      "Don't add a second accent colour.",
+      "Don't use red for anything that doesn't write to a disk.",
+      "Don't use pill-shaped badges or icon-card grids; use status lights, tags and plain lists.",
+      "Don't add fade-ins or decorative motion; state changes are instant. The one exception is the short note at the bottom of the window (a 120 ms fade)."
+    ]
+  }
+}
