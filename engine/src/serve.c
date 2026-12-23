@@ -219,6 +219,40 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
       jobs_call(p, id, "stage-partitions", params, "Salvor stopped while making the new partition table. "
           "Nothing was written.");
   }
+  else if(strcmp(method, "partition_types") == 0)
+  {
+    const char *error = NULL;
+    cJSON *result = params != NULL ? partitions_types(params, &error) : NULL;
+    if(result == NULL)
+      proto_error(p, id, "bad_params", error != NULL ? error : "partition_types needs params.");
+    else
+      proto_reply(p, id, result);
+  }
+  else if(strcmp(method, "add_partition") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || partitions_add_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "add_partition needs params.");
+    else
+      jobs_call(p, id, "add-partition", params, "Salvor stopped while looking at the new partition: what "
+          "is there may be damaged. The list is as it was.");
+  }
+  else if(strcmp(method, "save_partitions") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || partitions_save_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "save_partitions needs params.");
+    else
+      jobs_call(p, id, "save-partitions", params, "Salvor stopped while saving the partition list.");
+  }
+  else if(strcmp(method, "load_partitions") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || partitions_load_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "load_partitions needs params.");
+    else
+      jobs_call(p, id, "load-partitions", params, "Salvor stopped while reading the saved partition lists.");
+  }
   else if(strcmp(method, "commit") == 0)
   {
     const char *error = NULL;

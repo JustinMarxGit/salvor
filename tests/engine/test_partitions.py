@@ -20,12 +20,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_files import Fat16, TOTAL, SECTOR  # noqa: E402  (a FAT16 filesystem made by hand)
 
 ENGINE = None
 MIB = 1024 * 1024
+BASIC_DATA = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"     # GPT: Microsoft basic data
+LINUX_DATA = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
+UNUSED = "00000000-0000-0000-0000-000000000000"
 
 
 def have(*tools):
@@ -113,6 +117,15 @@ def mbr(entries):
                          b"\xfe\xff\xff", lba, count)
     data[510:512] = b"\x55\xaa"
     return bytes(data)
+
+
+def applied(data, changes):
+    """data with the changes' new bytes in place: what commit would leave."""
+    out = bytearray(data)
+    for c in changes:
+        new = base64.b64decode(c["new"])
+        out[c["offset"]:c["offset"] + len(new)] = new
+    return bytes(out)
 
 
 def changed_sectors(changes):
@@ -396,14 +409,234 @@ class HandMadeTests(unittest.TestCase):
         longest = copy.deepcopy(found)
         longest[0]["td"].update(type_i386=255, order=255, partname=base64.b64encode(b"n" * 127).decode(),
                                 fsname=base64.b64encode(b"f" * 127).decode())
-        for table in ("intel", "gpt"):
-            reply = self.engine.call("stage_partitions", path=self.image, table=table, partitions=longest)
-            self.assertIn("result", reply, reply)
+        reply = self.engine.call("stage_partitions", path=self.image, table="intel", partitions=longest)
+        self.assertIn("result", reply, reply)
+        for p in longest:                       # read as Intel: written as GPT they need a GPT type
+            p["set_type"] = BASIC_DATA
+        reply = self.engine.call("stage_partitions", path=self.image, table="gpt", partitions=longest)
+        self.assertIn("result", reply, reply)
         reply = self.engine.call("search_partitions", path=self.image, depth=5)
         self.assertEqual(reply.get("error", {}).get("code"), "bad_params", reply)
         reply = self.engine.call("stage_partitions", path=self.image)
         self.assertEqual(reply.get("error", {}).get("code"), "bad_params", reply)
         self.assertEqual(self.image_bytes(), self.original)
+
+    def error_code(self, method, **params):
+        return self.engine.call(method, **params).get("error", {}).get("code")
+
+    def fs_codes(self):
+        listed = self.engine.call("partition_types", table="intel")["result"]["filesystems"]
+        return {f["name"]: f["code"] for f in listed}
+
+    def test_the_types_a_partition_can_have(self):
+        intel = self.engine.call("partition_types", table="intel")
+        self.assertIn("result", intel, intel)
+        intel = intel["result"]
+        codes = {c["code"]: c["name"] for c in intel["codes"]}
+        self.assertEqual((codes[0x06], codes[0x0c], codes[0x83]), ("FAT16 >32M", "FAT32 LBA", "Linux"))
+        for own in (0x00, 0x05, 0x0f, 0x85):        # TestDisk sets these itself
+            self.assertNotIn(own, codes)
+        self.assertTrue(intel["any_code"])
+        names = {f["name"] for f in intel["filesystems"]}
+        self.assertTrue({"FAT16", "FAT32", "NTFS", "ext4", "exFAT"} <= names, names)
+        gpt = self.engine.call("partition_types", table="gpt")["result"]
+        codes = {c["code"]: c["name"] for c in gpt["codes"]}
+        # As GUIDs are written everywhere: TestDisk keeps them in the table's byte order.
+        self.assertEqual(codes["C12A7328-F81F-11D2-BA4B-00A0C93EC93B"], "EFI System")
+        self.assertIn(BASIC_DATA, codes)
+        self.assertIn(LINUX_DATA, codes)
+        self.assertNotIn(UNUSED, codes)
+        self.assertTrue(gpt["any_code"])
+        for table in ("mac", "sun", "xbox"):
+            reply = self.engine.call("partition_types", table=table)["result"]
+            self.assertTrue(reply["codes"], table)
+            self.assertFalse(reply["any_code"], table)
+        self.assertEqual(self.engine.call("partition_types", table="humax")["result"]["codes"], [])
+        self.assertEqual(self.error_code("partition_types", table="bogus"), "bad_params")
+        self.assertEqual(self.error_code("partition_types"), "bad_params")
+
+    def test_changing_a_type(self):
+        listed = self.engine.call("check_partitions", path=self.image, table="intel")["result"]["partitions"]
+        fs = self.fs_codes()
+        self.assertEqual([(p["type_code"], p["fs_code"]) for p in listed], [(0x06, fs["FAT16"])] * 2)
+        changed = copy.deepcopy(listed)
+        changed[0]["set_type"] = 0x0c
+        changed[1]["set_fs"] = fs["FAT32"]
+        reply = self.engine.call("stage_partitions", path=self.image, table="intel", partitions=changed)
+        self.assertIn("result", reply, reply)
+        staged = reply["result"]
+        self.assertEqual([(p["type_code"], p["fs"]) for p in staged["table"]], [(0x0c, "fat16"), (0x06, "fat32")])
+        self.assertEqual([kind for _, kind, _, _ in mbr_entries(applied(self.original, staged["changes"]))],
+                         [0x0c, 0x06])
+        for why, change in (("extended", {"set_type": 0x05}), ("zero", {"set_type": 0}),
+                            ("past a byte", {"set_type": 256}), ("as text", {"set_type": "6"}),
+                            ("a GUID on Intel", {"set_type": BASIC_DATA}),
+                            ("a filesystem TestDisk has no name for", {"set_fs": 9}),
+                            ("fs past a byte", {"set_fs": 256})):
+            with self.subTest(why):
+                bad = copy.deepcopy(listed)
+                bad[0].update(change)
+                self.assertEqual(self.error_code("stage_partitions", path=self.image, table="intel",
+                                                 partitions=bad), "bad_params")
+        # GPT: a type GUID, never all zeros. A partition without one would be left out.
+        self.assertEqual(self.error_code("stage_partitions", path=self.image, table="gpt", partitions=listed),
+                         "no_type")
+        for why, guid in (("unused", UNUSED), ("short", BASIC_DATA[:23]), ("not hex", BASIC_DATA.replace("E", "G")),
+                          ("a number", 6)):
+            with self.subTest(why):
+                bad = copy.deepcopy(listed)
+                for p in bad:
+                    p["set_type"] = guid
+                self.assertEqual(self.error_code("stage_partitions", path=self.image, table="gpt", partitions=bad),
+                                 "bad_params")
+        typed = copy.deepcopy(listed)
+        typed[0]["set_type"] = BASIC_DATA
+        typed[1]["set_type"] = LINUX_DATA.lower()
+        reply = self.engine.call("stage_partitions", path=self.image, table="gpt", partitions=typed)
+        self.assertIn("result", reply, reply)
+        self.assertEqual([p["type_code"] for p in reply["result"]["table"]], [BASIC_DATA, LINUX_DATA])
+        entries = applied(self.original, reply["result"]["changes"])[2 * SECTOR:2 * SECTOR + 256]
+        self.assertEqual((entries[0:16], entries[128:144]),
+                         (uuid.UUID(BASIC_DATA).bytes_le, uuid.UUID(LINUX_DATA).bytes_le))
+        self.assertEqual(self.image_bytes(), self.original)
+
+    def test_adding_a_partition(self):
+        self.wipe_table()
+        wiped = self.image_bytes()
+        first, second = self.STARTS
+
+        def add(start, **extra):
+            extra.setdefault("type", 0x06)
+            return self.engine.call("add_partition", path=self.image, table="intel", start=start,
+                                    end=start + TOTAL - 1, **extra)
+
+        reply = add(first)
+        self.assertIn("result", reply, reply)
+        result = reply["result"]
+        self.assertEqual(result["added"], 0)
+        p = result["partitions"][0]
+        self.assertEqual((p["start"], p["size"], p["fs"], p["label"], p["type_code"]),
+                         (first, TOTAL * SECTOR, "fat16", "CARD", 0x06))
+        # TestDisk's rule for one added by hand: logical where it can be.
+        self.assertEqual(p["status"], "logical")
+        self.assertTrue(result["valid"])
+        reply = add(second, partitions=result["partitions"])
+        self.assertIn("result", reply, reply)
+        both = reply["result"]
+        self.assertEqual(both["added"], 1)
+        self.assertEqual([(q["start"], q["status"]) for q in both["partitions"]],
+                         [(first, "logical"), (second, "logical")])
+        self.assertEqual(add(first, partitions=both["partitions"]).get("error", {}).get("code"), "already_listed")
+        # Over one already listed it can't be anything but deleted, and the list stays valid.
+        reply = add(first + 64, partitions=both["partitions"])
+        self.assertEqual(reply["result"]["partitions"][reply["result"]["added"]]["status"], "deleted")
+        self.assertTrue(reply["result"]["valid"])
+        # fs: what TestDisk takes it for, when what is there isn't what it should be.
+        reply = add(first, fs=self.fs_codes()["FAT32"])
+        self.assertEqual(reply["result"]["partitions"][0]["fs"], "fat32")
+        last = len(wiped) // SECTOR - 1
+        for why, params in (("first sector", {"start": 0, "end": 100, "type": 6}),
+                            ("ends before it starts", {"start": 4096, "end": 4095, "type": 6}),
+                            ("past the end", {"start": 4096, "end": last + 1, "type": 6}),
+                            ("no type", {"start": 4096, "end": 8191}),
+                            ("extended", {"start": 4096, "end": 8191, "type": 5}),
+                            ("no end", {"start": 4096, "type": 6}),
+                            ("half a sector", {"start": 4096.5, "end": 8191, "type": 6})):
+            with self.subTest(why):
+                self.assertEqual(self.error_code("add_partition", path=self.image, table="intel", **params),
+                                 "bad_params")
+        self.assertEqual(self.error_code("add_partition", path=self.image, table="none", start=4096, end=8191),
+                         "bad_params")
+        reply = self.engine.call("add_partition", path=self.image, table="intel", start=4096, end=last, type=0x83)
+        self.assertIn("result", reply, reply)
+        # Written, the two read back from the drive as they were added.
+        staged = self.engine.call("stage_partitions", path=self.image, table="intel", partitions=both["partitions"])
+        self.assertIn("result", staged, staged)
+        self.assertIn("result", self.engine.call("commit", path=self.image, changes=staged["result"]["changes"],
+                                                 backup=self.backup))
+        reply = self.engine.call("check_partitions", path=self.image, table="intel")["result"]
+        self.assertTrue(reply["valid"])
+        self.assertEqual([(q["start"], q["fs"], q["status"]) for q in reply["partitions"]],
+                         [(first, "fat16", "logical"), (second, "fat16", "logical")])
+        with open(self.backup, encoding="utf-8") as f:
+            self.assertIn("result", self.engine.call("undo", path=self.image, changes=json.load(f)["changes"]))
+        self.assertEqual(self.image_bytes(), wiped)
+
+    def test_a_backup_saved_and_loaded(self):
+        listed = self.engine.call("check_partitions", path=self.image, table="intel")["result"]["partitions"]
+        log = os.path.join(self.dir, "backup.log")
+        self.addCleanup(lambda: os.path.exists(log) and os.remove(log))
+        reply = self.engine.call("save_partitions", path=self.image, table="intel", file=log, partitions=listed)
+        self.assertEqual(reply.get("result"), {"file": log, "partitions": 2}, reply)
+        one = copy.deepcopy(listed[:1])
+        one[0]["status"] = "deleted"
+        self.assertIn("result", self.engine.call("save_partitions", path=self.image, table="intel", file=log,
+                                                 partitions=one))
+        with open(log, encoding="ascii") as f:
+            lines = f.read().splitlines()
+        # TestDisk's own lines (savehdr.c), so TestDisk reads the file too.
+        self.assertEqual(len(lines), 5, lines)
+        self.assertRegex(lines[0], r"^#\d+ \S")
+        self.assertEqual(lines[1:3], [" 1 : start=     2048, size=    32768, Id=06, *",
+                                      " 2 : start=    36864, size=    32768, Id=06, P"])
+        self.assertRegex(lines[3], r"^#\d+ \S")
+        self.assertEqual(lines[4], " 1 : start=     2048, size=    32768, Id=06, D")
+        reply = self.engine.call("load_partitions", path=self.image, table="intel", file=log)
+        self.assertIn("result", reply, reply)
+        backups = reply["result"]["backups"]
+        self.assertEqual([[(p["start"], p["status"]) for p in b["partitions"]] for b in backups],
+                         [[(2048, "bootable"), (36864, "primary")], [(2048, "deleted")]])
+        for b in backups:
+            self.assertRegex(b["made"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+            self.assertTrue(b["description"])
+            self.assertEqual({p["fs"] for p in b["partitions"]}, {"fat16"})   # as checked now
+        # Loaded into an empty list after the table is gone, then written back.
+        self.wipe_table()
+        reply = self.engine.call("load_partitions", path=self.image, table="intel", file=log, choose=0)
+        self.assertIn("result", reply, reply)
+        loaded = reply["result"]
+        self.assertTrue(loaded["valid"])
+        self.assertEqual([(p["start"], p["status"]) for p in loaded["partitions"]],
+                         [(2048, "bootable"), (36864, "primary")])
+        # Merged: partitions the list has already aren't added twice.
+        again = self.engine.call("load_partitions", path=self.image, table="intel", file=log, choose=0,
+                                 partitions=loaded["partitions"])["result"]
+        self.assertEqual(len(again["partitions"]), 2)
+        staged = self.engine.call("stage_partitions", path=self.image, table="intel", partitions=loaded["partitions"])
+        self.assertIn("result", self.engine.call("commit", path=self.image, changes=staged["result"]["changes"],
+                                                 backup=self.backup))
+        self.assertEqual([(status, lba, count) for status, _, lba, count in mbr_entries(self.image_bytes())],
+                         [(0x80, 2048, TOTAL), (0, 36864, TOTAL)])
+        for why, params, code in (("no such backup", {"file": log, "choose": 2}, "bad_params"),
+                                  ("choose as text", {"file": log, "choose": "0"}, "bad_params"),
+                                  ("no file", {}, "bad_params"),
+                                  ("no such file", {"file": log + ".missing"}, "read_failed")):
+            with self.subTest(why):
+                self.assertEqual(self.error_code("load_partitions", path=self.image, table="intel", **params), code)
+        self.assertEqual(self.error_code("save_partitions", path=self.image, table="intel", file=log), "bad_params")
+        self.assertEqual(self.error_code("save_partitions", path=self.image, table="intel", partitions=listed),
+                         "bad_params")
+        self.assertEqual(self.error_code("save_partitions", path=self.image, table="intel", partitions=listed,
+                                         file=os.path.join(self.dir, "no such folder", "backup.log")), "write_failed")
+
+    def test_a_long_backup_file(self):
+        """TestDisk reads the first 5 KiB of backup.log and 32-bit sector numbers on Windows:
+        Salvor reads all of it, and 64-bit numbers."""
+        log = os.path.join(self.dir, "long.log")
+        self.addCleanup(lambda: os.path.exists(log) and os.remove(log))
+        with open(log, "w", encoding="ascii", newline="\n") as f:
+            for i in range(100):
+                f.write(f"#{1700000000 + i} backup {i}\n 1 : start=     2048, size=    32768, Id=06, P\n")
+            f.write("#1800000000 far out\n 1 : start=5000000000, size=    32768, Id=83, P\n")
+        self.assertGreater(os.path.getsize(log), 5 * 1024)
+        backups = self.engine.call("load_partitions", path=self.image, table="intel", file=log)["result"]["backups"]
+        self.assertEqual(len(backups), 101)
+        self.assertEqual(backups[99]["description"], "backup 99")
+        self.assertEqual(backups[99]["made"], "2023-11-14T22:14:59Z")
+        self.assertEqual(backups[100]["partitions"][0]["start"], 5000000000)
+        with open(log, "ab") as f:
+            f.write(b"\n" * MIB)
+        self.assertEqual(self.error_code("load_partitions", path=self.image, table="intel", file=log), "read_failed")
 
 
 def sparse_file(path, size):
@@ -556,6 +789,63 @@ class ToolTests(unittest.TestCase):
         self.assertIn("No problems found", verify.stdout, verify.stdout)
         os.remove(backup)
         os.remove(image)
+
+    def test_type_codes_as_other_tools_write_them(self):
+        for label, table, codes in (("dos", "intel", [0x0c, 0x83]), ("gpt", "gpt", [BASIC_DATA, LINUX_DATA])):
+            with self.subTest(table):
+                image = self.make(label)
+                reply = self.engine.call("check_partitions", path=image, table=table)
+                self.assertIn("result", reply, reply)
+                self.assertEqual([p["type_code"] for p in reply["result"]["partitions"]], codes)
+                # Linux's own GPT type too (upstream checks Linux filesystems only under
+                # Microsoft's basic data type).
+                self.assertEqual([p["fs"] for p in reply["result"]["partitions"]], ["fat32", "ext4"])
+                os.remove(image)
+
+    @needs("sgdisk")
+    def test_a_gpt_backup_and_a_partition_added_by_hand(self):
+        image = self.make("gpt")
+        self.addCleanup(os.remove, image)
+        log = image + ".backup.log"
+        self.addCleanup(lambda: os.path.exists(log) and os.remove(log))
+        listed = self.engine.call("check_partitions", path=image, table="gpt")["result"]["partitions"]
+        self.assertIn("result", self.engine.call("save_partitions", path=image, table="gpt", file=log,
+                                                 partitions=listed))
+        with open(image, "r+b") as f:
+            f.write(bytes(34 * 512))
+        loaded = self.engine.call("load_partitions", path=image, table="gpt", file=log, choose=0)["result"]
+        # TestDisk's backup.log has no room for a GPT type: the partitions come back without
+        # one, and TestDisk can't tell what is in them.
+        self.assertEqual([(p["start"], p["fs"], p["type_code"]) for p in loaded["partitions"]],
+                         [(2048, "unknown", UNUSED), (133120, "unknown", UNUSED)])
+        self.assertEqual(self.engine.call("stage_partitions", path=image, table="gpt", partitions=loaded["partitions"])
+                         .get("error", {}).get("code"), "no_type")
+        for p, code in zip(loaded["partitions"], (BASIC_DATA, LINUX_DATA)):
+            p["set_type"] = code
+        # Typed, they are checked again.
+        typed = self.engine.call("check_partitions", path=image, table="gpt", partitions=loaded["partitions"])
+        self.assertIn("result", typed, typed)
+        self.assertEqual([(p["fs"], p["label"], p["type_code"]) for p in typed["result"]["partitions"]],
+                         [("fat32", "CARD", BASIC_DATA), ("ext4", "linuxdata", LINUX_DATA)])
+        reply = self.engine.call("stage_partitions", path=image, table="gpt", partitions=typed["result"]["partitions"])
+        self.assertIn("result", reply, reply)
+        # Added by hand instead: GPT partitions are primary, and need a type GUID.
+        self.assertEqual(self.engine.call("add_partition", path=image, table="gpt", start=2048, end=133119)
+                         .get("error", {}).get("code"), "bad_params")
+        self.assertEqual(self.engine.call("add_partition", path=image, table="gpt", start=2048, end=133119, type=6)
+                         .get("error", {}).get("code"), "bad_params")
+        reply = self.engine.call("add_partition", path=image, table="gpt", start=2048, end=133119, type=BASIC_DATA)
+        self.assertIn("result", reply, reply)
+        added = reply["result"]["partitions"]
+        self.assertEqual([(p["start"], p["fs"], p["label"], p["status"], p["type_code"]) for p in added],
+                         [(2048, "fat32", "CARD", "primary", BASIC_DATA)])
+        reply = self.engine.call("stage_partitions", path=image, table="gpt", partitions=added)
+        self.assertIn("result", reply, reply)
+        backup = image + ".backup.json"
+        self.addCleanup(os.remove, backup)
+        self.assertIn("result", self.engine.call("commit", path=image, changes=reply["result"]["changes"],
+                                                 backup=backup))
+        self.assertEqual(self.layout(image), ("gpt", [(2048, 131072)]))
 
 
 if __name__ == "__main__":

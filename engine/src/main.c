@@ -18,6 +18,9 @@
  *   salvor-engine job search-partitions  the same for TestDisk's Quick or Deeper Search
  *   salvor-engine job check-partitions   the same for reading and checking a partition list
  *   salvor-engine job stage-partitions   the same for making a new table on a staging disk
+ *   salvor-engine job add-partition      the same for a partition added by hand
+ *   salvor-engine job save-partitions    the same for adding a list to a backup.log
+ *   salvor-engine job load-partitions    the same for reading the lists in a backup.log
  *   salvor-engine job commit     the same for writing reviewed changes to a drive (the
  *                                only writer), with a backup first
  *   salvor-engine job undo       the same for putting a backup's old bytes back
@@ -190,6 +193,12 @@ int main(int argc, char **argv)
     return files_save_list_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "search-partitions") == 0)
     return partitions_search_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "add-partition") == 0)
+    return partitions_add_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "save-partitions") == 0)
+    return partitions_save_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "load-partitions") == 0)
+    return partitions_load_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "check-partitions") == 0)
     return partitions_check_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "stage-partitions") == 0)

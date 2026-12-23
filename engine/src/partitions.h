@@ -16,6 +16,14 @@
 int partitions_search_check(const cJSON *params, const char **error);
 int partitions_check_check(const cJSON *params, const char **error);
 int partitions_stage_check(const cJSON *params, const char **error);
+int partitions_add_check(const cJSON *params, const char **error);
+int partitions_save_check(const cJSON *params, const char **error);
+int partitions_load_check(const cJSON *params, const char **error);
+
+/* partition_types: the types a table's partitions can have, and the filesystems
+   TestDisk can take a partition for (TestDisk's T). NULL with *error for a table
+   TestDisk doesn't know. Needs no drive. */
+cJSON *partitions_types(const cJSON *params, const char **error);
 
 /* `salvor-engine job search-partitions`: Quick or Deeper Search, as a job; "stop",
    "skip" and "jump" on its control channel. */
@@ -26,6 +34,15 @@ int partitions_check_worker(void);
 /* `salvor-engine job stage-partitions`: writes the table through a staging disk and
    replies with the changes; nothing reaches the drive. */
 int partitions_stage_worker(void);
+/* `salvor-engine job add-partition`: a partition added by hand (TestDisk's A), checked
+   and given the status TestDisk would give it; replies with the new list. */
+int partitions_add_worker(void);
+/* `salvor-engine job save-partitions`: adds a list to a backup.log (TestDisk's
+   Backup), as the person's user. */
+int partitions_save_worker(void);
+/* `salvor-engine job load-partitions`: the lists in a backup.log, or one of them merged
+   into a list (TestDisk's Load backup). */
+int partitions_load_worker(void);
 
 struct param_disk_struct;
 struct partition_struct;
