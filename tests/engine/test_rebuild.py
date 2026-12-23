@@ -2443,7 +2443,6 @@ class ArchiveTests(SearchCase):
         self.assertNotIn("archives", finished["rebuilt"])
 
 
-@unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
 # ---- SQLite databases ---------------------------------------------------------------------
 
 def database(seed, rows=1500, page_size=4096, index=False, long_rows=0, deleted=None):
@@ -2661,6 +2660,7 @@ class DatabaseTests(SearchCase):
         self.assertNotIn("databases", finished["rebuilt"])
 
 
+@unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
 class FreeSpaceTests(unittest.TestCase):
     def test_pieces_in_a_filesystems_free_space(self):
         out = tempfile.mkdtemp(prefix="salvor-rebuild-fat-")
