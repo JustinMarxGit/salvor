@@ -30,6 +30,7 @@
 #include "found.h"
 #include "jobs.h"
 #include "commit.h"
+#include "partitions.h"
 #include "serve.h"
 
 static cJSON *hello_result(void)
@@ -192,6 +193,32 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
     else
       jobs_start(p, id, "file-list", params);
   }
+  else if(strcmp(method, "search_partitions") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || partitions_search_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "search_partitions needs params.");
+    else
+      jobs_start(p, id, "search-partitions", params);
+  }
+  else if(strcmp(method, "check_partitions") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || partitions_check_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "check_partitions needs params.");
+    else
+      jobs_call(p, id, "check-partitions", params, "Salvor stopped while reading the partition table: it "
+          "may be damaged. Search for partitions instead.");
+  }
+  else if(strcmp(method, "stage_partitions") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || partitions_stage_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "stage_partitions needs params.");
+    else
+      jobs_call(p, id, "stage-partitions", params, "Salvor stopped while making the new partition table. "
+          "Nothing was written.");
+  }
   else if(strcmp(method, "commit") == 0)
   {
     const char *error = NULL;
@@ -214,6 +241,17 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
   {
     const cJSON *job = cJSON_GetObjectItemCaseSensitive(params, "job");
     if(!cJSON_IsNumber(job) || jobs_stop(job->valueint) < 0)
+      proto_error(p, id, "unknown_job", "No job with that number is running.");
+    else
+      proto_reply(p, id, NULL);
+  }
+  else if(strcmp(method, "job_control") == 0)
+  {
+    const cJSON *job = cJSON_GetObjectItemCaseSensitive(params, "job");
+    const char *action = string_param(params, "action");
+    if(action == NULL || (strcmp(action, "skip") != 0 && strcmp(action, "jump") != 0))
+      proto_error(p, id, "bad_params", "action must be skip or jump.");
+    else if(!cJSON_IsNumber(job) || jobs_send(job->valueint, action) < 0)
       proto_error(p, id, "unknown_job", "No job with that number is running.");
     else
       proto_reply(p, id, NULL);

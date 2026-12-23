@@ -51,6 +51,10 @@
 #include "hooks.h"
 #include "child.h"
 #include "platform.h"
+#include "io_redir.h"
+#include "changes.h"
+#include "staging.h"
+#include "partitions.h"
 #include "sources.h"
 #include "files.h"
 
@@ -131,6 +135,12 @@ static int source_check(const cJSON *params, const char **error)
   }
   if(sources_table_param(params, &table, error) < 0)
     return -1;
+  if(cJSON_GetObjectItemCaseSensitive(params, "changes") != NULL &&
+      !cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(params, "changes")))
+  {
+    *error = "changes must be a list.";
+    return -1;
+  }
   if(!optional_bool(params, "deleted") || !optional_bool(params, "streams") || !optional_bool(params, "system"))
   {
     *error = "deleted, streams and system must be true or false.";
@@ -215,6 +225,8 @@ typedef struct
   partition_t *partition;
   dir_data_t dir;
   int open;
+  int redirected; /* reads of the boot sector come from its backup (a partition found
+                     through one, as TestDisk's P key does) */
   int forced;     /* read as the filesystem the request chose (treat_as) */
   const char *kind;  /* fat, exfat, ntfs or ext: whose code reads it */
 } fs_t;
@@ -288,6 +300,9 @@ static void fs_close(fs_t *fs)
   if(fs->open && fs->dir.close != NULL)
     fs->dir.close(&fs->dir);
   fs->open = 0;
+  if(fs->redirected)
+    io_redir_del_redir(fs->disk, fs->partition->part_offset + fs->partition->sborg_offset);
+  fs->redirected = 0;
   part_free_list(fs->list_part);
   fs->list_part = NULL;
   if(fs->disk != NULL)
@@ -317,13 +332,77 @@ static int fs_open(const cJSON *params, fs_t *fs, const char **code, const char 
   autodetect_arch(fs->disk, &arch_none);
   sources_use_table(fs->disk, text_param(params, "table"));
   autoset_unit(fs->disk);
-  fs->list_part = fs->disk->arch->read_part(fs->disk, 0, 0);
-  for(element = fs->list_part; element != NULL; element = element->next)
+  /* Pending changes (a table or boot sector not written yet): read as if they were. */
   {
-    partition_t *part = element->part;
-    if(part->part_offset == start * fs->disk->sector_size && part->part_size == size &&
-        (fs->partition == NULL || fs->partition->upart_type == UP_UNK))
-      fs->partition = part;
+    const cJSON *list = cJSON_GetObjectItemCaseSensitive(params, "changes");
+    disk_t *staged = staging_new(fs->disk);
+    static char failure[600];
+    changes_t changes;
+    int changed = 0;
+    if(staged == NULL)
+    {
+      *code = "open_failed";
+      *message = "Out of memory.";
+      fs_close(fs);
+      return -1;
+    }
+    fs->disk = staged;
+    if(cJSON_GetArraySize(list) > 0)
+    {
+      if(changes_from_json(list, &changes, failure, sizeof(failure)) < 0)
+      {
+        *code = "bad_params";
+        *message = failure;
+        fs_close(fs);
+        return -1;
+      }
+      if(staging_load(staged, &changes, &changed, failure, sizeof(failure)) < 0)
+      {
+        changes_free(&changes);
+        *code = changed ? "drive_changed" : "open_failed";
+        *message = failure;
+        fs_close(fs);
+        return -1;
+      }
+      changes_free(&changes);
+    }
+  }
+  if(cJSON_GetObjectItemCaseSensitive(wanted, "td") != NULL)
+  {
+    /* A partition a search found, not in the table (yet): as the search gave it. */
+    static char failure[600];
+    int insert_error = 0;
+    partition_t *part = partition_new(fs->disk->arch);
+    if(partitions_read_entry(fs->disk, wanted, part, failure, sizeof(failure)) < 0)
+    {
+      free(part);
+      *code = "bad_params";
+      *message = failure;
+      fs_close(fs);
+      return -1;
+    }
+    fs->list_part = insert_new_partition(NULL, part, 1, &insert_error);
+    fs->partition = part;
+    if(part->sb_offset != 0 && part->sb_size != 0)
+    {
+      /* Reads of the boot sector come from its backup. Only for reading: while the
+         redirect is in place the disk's pwrite gets io_redir's data, not the staging
+         disk's, so nothing may write through fs->disk until fs_close removes it. */
+      io_redir_add_redir(fs->disk, part->part_offset + part->sborg_offset, part->sb_size,
+          part->part_offset + part->sb_offset, NULL);
+      fs->redirected = 1;
+    }
+  }
+  else
+  {
+    fs->list_part = fs->disk->arch->read_part(fs->disk, 0, 0);
+    for(element = fs->list_part; element != NULL; element = element->next)
+    {
+      partition_t *part = element->part;
+      if(part->part_offset == start * fs->disk->sector_size && part->part_size == size &&
+          (fs->partition == NULL || fs->partition->upart_type == UP_UNK))
+        fs->partition = part;
+    }
   }
   if(fs->partition == NULL)
   {
@@ -526,7 +605,7 @@ typedef struct
   unsigned int files_done;
   uint64_t bytes;
   uint64_t bytes_done;
-  const char *current;
+  char current[DIR_NAME_LEN * 2]; /* what is being counted or copied; "" for nothing */
   time_t sent;
   /* How it went. */
   unsigned int copied;
@@ -570,7 +649,7 @@ static void send_progress(copy_t *c, const int always)
   cJSON_AddNumberToObject(msg, "bytes", (double)c->bytes);
   cJSON_AddNumberToObject(msg, "files_done", c->files_done);
   cJSON_AddNumberToObject(msg, "bytes_done", (double)c->bytes_done);
-  if(c->current != NULL)
+  if(c->current[0] != '\0')
     cJSON_AddItemToObject(msg, "current", proto_text(c->current));
   hooks_flush();
   proto_send(&worker, msg);
@@ -724,7 +803,7 @@ static copy_file_t copy_staged(copy_t *c, const file_info_t *file, const char *p
 static void copy_one(copy_t *c, const file_info_t *file, const char *path, const char *folder)
 {
   copy_file_t result;
-  c->current = path;
+  snprintf(c->current, sizeof(c->current), "%s", path);
   send_progress(c, 0);
   result = copy_staged(c, file, path, folder);
   if(result == CP_OK)
@@ -920,7 +999,7 @@ static void walk(copy_t *c, const file_info_t *file, const char *path, const cha
     char inside[4400];
     if(c->counting)
     {
-      c->current = path;
+      snprintf(c->current, sizeof(c->current), "%s", path);
       send_progress(c, 0);
       walk_folder(c, file->st_ino, path, folder, parents, depth);
       return;
@@ -1051,6 +1130,7 @@ static void copy_run(const cJSON *request)
     walk(&c, &file, cJSON_GetObjectItemCaseSensitive(item, "path")->valuestring, c.destination, parents, 0);
   }
   c.counting = 0;
+  c.current[0] = '\0';
   send_progress(&c, 1);
   cJSON_ArrayForEach(item, items)
   {
@@ -1069,7 +1149,7 @@ static void copy_run(const cJSON *request)
     }
     walk(&c, &file, path, folder, parents, 0);
   }
-  c.current = NULL;
+  c.current[0] = '\0';
   send_progress(&c, 1);
   {
     char staged[4300];
@@ -1117,7 +1197,9 @@ static int job_worker(int (*check)(const cJSON *, const char **), void (*run)(co
     cJSON_Delete(request);
     return 1;
   }
-  if(thread_start(watch_for_stop, NULL) == NULL)
+  static salvor_thread_t *volatile watcher;   /* runs until the worker ends */
+  watcher = thread_start(watch_for_stop, NULL);
+  if(watcher == NULL)
   {
     finished("failed", "Salvor couldn't start the job.", NULL);
     cJSON_Delete(request);

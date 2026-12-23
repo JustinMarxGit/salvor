@@ -102,7 +102,7 @@ static const struct { const char *id; const arch_fnct_t *arch; } tables[] = {
   { "none", &arch_none }, { "sun", &arch_sun }, { "xbox", &arch_xbox }, { NULL, NULL }
 };
 
-static const char *table_id(const arch_fnct_t *arch)
+const char *sources_table_id(const arch_fnct_t *arch)
 {
   unsigned int i;
   for(i = 0; tables[i].id != NULL; i++)
@@ -111,7 +111,7 @@ static const char *table_id(const arch_fnct_t *arch)
   return "unknown";
 }
 
-static const arch_fnct_t *table_arch(const char *id)
+const arch_fnct_t *sources_table_arch(const char *id)
 {
   unsigned int i;
   for(i = 0; id != NULL && tables[i].id != NULL; i++)
@@ -126,7 +126,7 @@ int sources_table_param(const cJSON *params, const char **table, const char **er
   *table = NULL;
   if(item == NULL || cJSON_IsNull(item))
     return 0;
-  if(!cJSON_IsString(item) || table_arch(item->valuestring) == NULL)
+  if(!cJSON_IsString(item) || sources_table_arch(item->valuestring) == NULL)
   {
     *error = "table must be intel, gpt, humax, mac, none, sun or xbox.";
     return -1;
@@ -137,7 +137,7 @@ int sources_table_param(const cJSON *params, const char **table, const char **er
 
 void sources_use_table(disk_t *disk, const char *table)
 {
-  const arch_fnct_t *arch = table_arch(table);
+  const arch_fnct_t *arch = sources_table_arch(table);
   if(arch == NULL)
     return;
   disk->arch = arch;
@@ -146,7 +146,7 @@ void sources_use_table(disk_t *disk, const char *table)
   log_info("Partition table type (chosen): %s\n", arch->part_name);
 }
 
-static const char *status_id(status_type_t status)
+const char *sources_status_id(status_type_t status)
 {
   switch(status)
   {
@@ -158,6 +158,20 @@ static const char *status_id(status_type_t status)
     case STATUS_EXT_IN_EXT: return "extended_in_extended";
   }
   return "unknown";
+}
+
+int sources_status_from_id(const char *id, status_type_t *status)
+{
+  static const status_type_t all[] = { STATUS_DELETED, STATUS_PRIM, STATUS_PRIM_BOOT, STATUS_LOG, STATUS_EXT,
+    STATUS_EXT_IN_EXT };
+  unsigned int i;
+  for(i = 0; id != NULL && i < sizeof(all) / sizeof(all[0]); i++)
+    if(strcmp(id, sources_status_id(all[i])) == 0)
+    {
+      *status = all[i];
+      return 0;
+    }
+  return -1;
 }
 
 /* "HFS+" → "hfsplus", "Linux SWAP" → "linuxswap": a stable key for colours. */
@@ -195,7 +209,7 @@ static int is_bitlocker(disk_t *disk, const partition_t *partition)
   return found;
 }
 
-static cJSON *partition_object(disk_t *disk, const partition_t *partition, int *bitlocker)
+cJSON *sources_partition(disk_t *disk, const partition_t *partition, int *bitlocker)
 {
   cJSON *p = cJSON_CreateObject();
   const char *fs_name = arch_none.get_partition_typename(partition);
@@ -206,7 +220,7 @@ static cJSON *partition_object(disk_t *disk, const partition_t *partition, int *
   fs_key(fs_name, key, sizeof(key));
   /* 0 for a partition with no number in the table: the whole drive, when it has none. */
   cJSON_AddNumberToObject(p, "index", partition->order == NO_ORDER ? 0 : partition->order);
-  cJSON_AddStringToObject(p, "status", status_id(partition->status));
+  cJSON_AddStringToObject(p, "status", sources_status_id(partition->status));
   cJSON_AddNumberToObject(p, "start", (double)(partition->part_offset / sector));
   cJSON_AddNumberToObject(p, "end", (double)((partition->part_offset + partition->part_size) / sector) - 1);
   cJSON_AddNumberToObject(p, "size", (double)partition->part_size);
@@ -246,11 +260,11 @@ static void add_drive_fields(cJSON *obj, disk_t *disk, const device_extra_t *ext
 static void add_table(cJSON *obj, disk_t *disk, int chosen)
 {
   cJSON *table = cJSON_AddObjectToObject(obj, "table");
-  cJSON_AddStringToObject(table, "type", table_id(disk->arch));
+  cJSON_AddStringToObject(table, "type", sources_table_id(disk->arch));
   add_text(table, "name", disk->arch != NULL ? disk->arch->part_name : NULL);
   cJSON_AddBoolToObject(table, "detected", disk->arch_autodetected != NULL);
   if(disk->arch_autodetected != NULL)
-    cJSON_AddStringToObject(table, "detected_type", table_id(disk->arch_autodetected));
+    cJSON_AddStringToObject(table, "detected_type", sources_table_id(disk->arch_autodetected));
   else
     cJSON_AddNullToObject(table, "detected_type");
   cJSON_AddBoolToObject(table, "chosen", chosen);
@@ -406,7 +420,7 @@ cJSON *sources_open(const char *path, const char *table, const char **error)
   for(element = list_part; element != NULL; element = element->next)
   {
     int encrypted = 0;
-    cJSON_AddItemToArray(partitions, partition_object(disk, element->part, &encrypted));
+    cJSON_AddItemToArray(partitions, sources_partition(disk, element->part, &encrypted));
     bitlocker |= encrypted;
   }
   warnings = cJSON_AddArrayToObject(result, "warnings");

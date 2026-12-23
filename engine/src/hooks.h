@@ -27,6 +27,11 @@ void hooks_set_progress(void (*progress)(const char *site, uint64_t done, uint64
 /* Set by a job whose TestDisk code checks ui_stop_requested; NULL: never stop. */
 void hooks_set_stop(int (*stop_requested)(const char *site));
 
+/* Messages (ui_message) go to take first, without the end of line: when it returns
+   non-zero it has dealt with the message, else it goes to the app as a message event.
+   NULL: all go to the app. */
+void hooks_set_messages(int (*take)(const char *site, const char *text));
+
 /* Also writes every log line to f, until called again (NULL stops). */
 void hooks_copy_log(FILE *f);
 

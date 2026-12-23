@@ -24,6 +24,9 @@ void jobs_call(proto_t *p, const cJSON *id, const char *kind, const cJSON *param
 
 /* Asks job n to stop. 0, or -1 when no such job is running. */
 int jobs_stop(int n);
+/* Sends job n a line on its control channel ("stop", or "skip" and "jump" for a
+   partition search). 0, or -1 when no such job is running. */
+int jobs_send(int n, const char *what);
 
 /* Whether any job is still running. */
 int jobs_running(void);

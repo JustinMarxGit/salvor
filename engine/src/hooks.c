@@ -91,6 +91,8 @@ static void on_log(const unsigned int level, const char *format, va_list ap)
   }
 }
 
+static int (*take_message)(const char *site, const char *text) = NULL;
+
 static void on_message(const char *site, const char *text)
 {
   char trimmed[4096];
@@ -99,6 +101,8 @@ static void on_message(const char *site, const char *text)
   len = strlen(trimmed);
   while(len > 0 && (trimmed[len - 1] == '\n' || trimmed[len - 1] == '\r'))
     trimmed[--len] = '\0';
+  if(take_message != NULL && take_message(site, trimmed))
+    return;
   send_event("message", "site", site, trimmed);
 }
 
@@ -165,6 +169,11 @@ void hooks_set_progress(void (*progress)(const char *site, uint64_t done, uint64
 void hooks_set_stop(int (*stop_requested)(const char *site))
 {
   engine_hooks.stop_requested = stop_requested;
+}
+
+void hooks_set_messages(int (*take)(const char *site, const char *text))
+{
+  take_message = take;
 }
 
 void hooks_copy_log(FILE *f)

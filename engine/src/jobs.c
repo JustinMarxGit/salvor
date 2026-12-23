@@ -20,7 +20,7 @@ struct job
   proto_t *p;
   child_t *child;
   salvor_thread_t *reader;
-  int reported;  /* the worker sent its own job_finished */
+  int reported;  /* the worker sent its own job_finished: it takes no more stop, skip or jump */
   int done;      /* the worker has exited and its events are all out */
   job_t *next;
 };
@@ -35,6 +35,7 @@ static void pass_events_on(void *arg)
   job_t *job = arg;
   char *line;
   int code;
+  int reported;
   while((line = child_read_line(job->child)) != NULL)
   {
     cJSON *msg = cJSON_Parse(line);
@@ -46,13 +47,20 @@ static void pass_events_on(void *arg)
       continue;
     }
     if(strcmp(event->valuestring, "job_finished") == 0)
+    {
+      mutex_lock(lock);
       job->reported = 1;
+      mutex_unlock(lock);
+    }
     cJSON_DeleteItemFromObjectCaseSensitive(msg, "job");
     cJSON_AddNumberToObject(msg, "job", job->n);
     proto_send(job->p, msg);
   }
   code = child_wait(job->child);
-  if(!job->reported)
+  mutex_lock(lock);
+  reported = job->reported;
+  mutex_unlock(lock);
+  if(!reported)
   {
     cJSON *msg = cJSON_CreateObject();
     char text[200];
@@ -286,6 +294,11 @@ void jobs_start(proto_t *p, const cJSON *id, const char *kind, const cJSON *para
 
 int jobs_stop(int n)
 {
+  return jobs_send(n, "stop");
+}
+
+int jobs_send(int n, const char *what)
+{
   job_t *job;
   int found = -1;
   if(lock == NULL)
@@ -296,11 +309,12 @@ int jobs_stop(int n)
     if(job->n != n)
       continue;
     mutex_lock(lock);
-    done = job->done;
+    done = job->done || job->reported;
     mutex_unlock(lock);
     if(!done)
     {
-      child_write(job->child, "stop\n", 5);
+      child_write(job->child, what, strlen(what));
+      child_write(job->child, "\n", 1);
       found = 0;
     }
   }

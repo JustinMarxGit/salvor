@@ -887,7 +887,9 @@ int recover_found_worker(void)
     cJSON_Delete(request);
     return 1;
   }
-  if(thread_start(watch_for_stop, NULL) == NULL)
+  static salvor_thread_t *volatile watcher;   /* runs until the worker ends */
+  watcher = thread_start(watch_for_stop, NULL);
+  if(watcher == NULL)
   {
     finished("failed", "Salvor couldn't start saving the files.", NULL);
     cJSON_Delete(request);

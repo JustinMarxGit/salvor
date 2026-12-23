@@ -15,6 +15,9 @@
  *   salvor-engine job copy-files  the same for copying files out of a partition
  *   salvor-engine job ntfs-deleted  the same for finding an NTFS partition's deleted files
  *   salvor-engine job file-list  the same for saving a list of every file on a partition
+ *   salvor-engine job search-partitions  the same for TestDisk's Quick or Deeper Search
+ *   salvor-engine job check-partitions   the same for reading and checking a partition list
+ *   salvor-engine job stage-partitions   the same for making a new table on a staging disk
  *   salvor-engine job commit     the same for writing reviewed changes to a drive (the
  *                                only writer), with a backup first
  *   salvor-engine job undo       the same for putting a backup's old bytes back
@@ -48,6 +51,7 @@
 #include "found.h"
 #include "files.h"
 #include "commit.h"
+#include "partitions.h"
 #include "serve.h"
 
 /* PhotoRec's stop flag. Upstream defines it beside main() in phmain.c and
@@ -184,6 +188,12 @@ int main(int argc, char **argv)
     return files_ntfs_deleted_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "file-list") == 0)
     return files_save_list_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "search-partitions") == 0)
+    return partitions_search_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "check-partitions") == 0)
+    return partitions_check_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "stage-partitions") == 0)
+    return partitions_stage_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "commit") == 0)
     return commit_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "undo") == 0)
