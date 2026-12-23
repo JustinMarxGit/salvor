@@ -113,7 +113,11 @@ job, never the engine, and the engine keeps answering requests while jobs run.
 
 The method that starts a job replies `{"job": n}`; the job's events follow the reply,
 each with `"job": n`. `log` and `message` events come from the job too. A job ends with
-exactly one `job_finished`, even when its process crashes.
+exactly one `job_finished`, even when its process crashes. It comes once the worker
+process has exited, so by then the drive and every file the job wrote are closed. The
+same holds for a request answered by a worker (such as `list_dir` or `stage_partitions`):
+its reply comes after the worker has exited. On Windows an open file can't be deleted and
+a volume with a handle open can't be locked, so this matters before the next write.
 
 ```json
 {"event": "job_progress", "job": 1, "phase": "main", "pass": 1, "done": 1291386880,
