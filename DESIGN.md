@@ -12,8 +12,9 @@ colors:
   ink-secondary: "#57534B"
   ink-tertiary: "#6B665C"
   line: "#D8D4CA"
-  line-input: "#CFCAC0"
-  line-button: "#BDB8AD"
+  line-control: "#86827A"
+  line-box: "#CFCAC0"
+  line-frame: "#BDB8AD"
   map-line: "#2A2925"
   buoy-orange: "#D35A12"
   focus-ring: "#A9430B"
@@ -30,6 +31,7 @@ colors:
   dark-ink-secondary: "#B8B3A8"
   dark-ink-tertiary: "#8F8A80"
   dark-line: "#37352F"
+  dark-line-control: "#79766E"
   dark-buoy-orange: "#E2702A"
   dark-focus-ring: "#F0874A"
   dark-write-red: "#D2453B"
@@ -165,7 +167,12 @@ darker, rather than inverting to cold greys.
 - **Field** (#FFFFFF / #2A2926): inputs, default buttons, the partition map's track.
 - **Ink** (#1F1E1B / #ECE9E2), **Secondary ink** (#57534B / #B8B3A8), **Tertiary ink**
   (#6B665C / #8F8A80): text in three steps, from headings to labels and hints.
-- **Hairline** (#D8D4CA / #37352F) and its input and button variants: every divider and edge.
+- **Hairline** (#D8D4CA / #37352F): every divider, and in two softer-than-ink variants the
+  edges of boxes that are only drawn, not used: tags and key caps (#CFCAC0 / #45423B),
+  popup and dialog frames and the map's legend (#BDB8AD / #57534B).
+- **Control edge** (#86827A / #79766E): the edge of everything you click or type into
+  (fields, buttons, tick boxes, radio marks). At least 3:1 against every background it
+  sits on (WCAG 2.2, 1.4.11), so a control can be found by its outline alone.
 - **Map line** (#2A2925 / #0E0D0C): the dark outline of the partition map, like a printed
   instrument scale.
 

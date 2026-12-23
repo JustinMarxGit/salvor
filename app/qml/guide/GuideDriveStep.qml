@@ -80,7 +80,8 @@ ColumnLayout {
             : qsTr("Reading drives needs admin rights, and this computer has no way to ask for them (polkit isn't installed). Start Salvor as an administrator, or open a disk image file instead.")
         SButton {
             visible: Engine.canElevate
-            kind: "primary"
+            // the step's main action only until something is chosen: then it's Next
+            kind: page.guide.drivePath.length === 0 ? "primary" : "default"
             enabled: !Engine.elevating
             text: Engine.elevating ? qsTr("Waiting for the password prompt…") : qsTr("Allow Salvor to read drives")
             onClicked: {
@@ -91,12 +92,21 @@ ColumnLayout {
     }
 
     // ---- the drives ----
+    // The chosen drive drawn to scale, the part to be searched at full strength.
+    Component {
+        id: stripOfChosen
+        DriveStrip {
+            result: page.guide.driveResult
+            selectedIndex: page.guide.part !== null ? page.guide.part.index : -1
+        }
+    }
     GuideChoice {
         visible: page.chosenIsImage
         text: Desktop.fileName(page.guide.drivePath)
         detail: qsTr("Disk image file")
         facts: page.guide.driveResult ? Theme.bytes(page.guide.driveResult.source.size) : ""
         chosen: true
+        below: page.guide.driveResult !== null ? stripOfChosen : null
     }
     Repeater {
         model: Engine.drives
@@ -107,6 +117,7 @@ ColumnLayout {
             facts: Theme.bytes(modelData.size)
             tag: modelData.system ? qsTr("System") : ""
             chosen: page.guide.drivePath === modelData.path
+            below: chosen && page.guide.driveResult !== null ? stripOfChosen : null
             onClicked: page.guide.chooseDrive(modelData.path)
         }
     }
@@ -233,7 +244,7 @@ ColumnLayout {
             delegate: GuideChoice {
                 required property var modelData
                 text: page.guide.partTitle(modelData)
-                detail: modelData.fs_name || modelData.fs
+                detail: qsTr("%1 file system").arg(modelData.fs_name || modelData.fs)
                 facts: Theme.bytes(modelData.size)
                 chosen: page.guide.part !== null && page.guide.part.start === modelData.start
                 onClicked: page.guide.choosePart(modelData)
@@ -254,11 +265,24 @@ ColumnLayout {
         text: page.guide.situation === "lost-partition"
             ? qsTr("Salvor will search the whole drive, %1, since its map of parts can't be trusted.").arg(Theme.bytes(page.guide.searchSize))
             : page.guide.part !== null
-                ? qsTr("Salvor will search %1 (%2).").arg(page.guide.partTitle(page.guide.part)).arg(page.guide.partFacts(page.guide.part))
+                ? qsTr("Salvor will search %1 (%2).").arg(page.guide.partTitle(page.guide.part)).arg(Theme.bytes(page.guide.part.size))
                 : qsTr("Salvor will search the whole drive, %1.").arg(Theme.bytes(page.guide.searchSize))
         font.family: Theme.sans
         font.pixelSize: 14
         color: Theme.text2
+        wrapMode: Text.Wrap
+    }
+    // the file system in small type, with what it is, for whoever wonders
+    Text {
+        Layout.fillWidth: true
+        Layout.topMargin: -2
+        readonly property string fs: page.guide.part !== null ? (page.guide.part.fs_name || page.guide.part.fs || "") : ""
+        visible: page.guide.driveResult !== null && !page.guide.asksForPart && page.guide.situation !== "lost-partition"
+            && fs.length > 0
+        text: qsTr("Its file system is %1: the way it keeps track of the files on it.").arg(fs)
+        font.family: Theme.sans
+        font.pixelSize: 12
+        color: Theme.text3
         wrapMode: Text.Wrap
     }
 

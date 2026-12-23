@@ -70,7 +70,7 @@ Rectangle {
                 Layout.bottomMargin: 6
                 visible: Engine.state === Engine.Ready && !Engine.admin
                 tone: panel.adminMessage.length > 0 ? "warn" : "info"
-                title: Engine.drives.length > 0 ? qsTr("Some drives may be missing") : qsTr("Admin access needed for drives")
+                title: Engine.drives.length > 0 ? qsTr("Some drives may be missing") : qsTr("Drives need your permission")
                 text: {
                     if (panel.adminMessage.length > 0)
                         return panel.adminMessage
@@ -80,7 +80,7 @@ Rectangle {
                 }
                 SButton {
                     visible: Engine.canElevate
-                    text: Engine.elevating ? qsTr("Waiting for the password prompt…") : qsTr("Grant admin access")
+                    text: Engine.elevating ? qsTr("Waiting for the password prompt…") : qsTr("Allow Salvor to read drives")
                     enabled: !Engine.elevating
                     onClicked: {
                         panel.adminMessage = ""

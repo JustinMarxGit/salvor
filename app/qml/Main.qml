@@ -328,7 +328,7 @@ ApplicationWindow {
             window.refreshing = false
             const count = Engine.drives.length
             if (count === 0 && !Engine.admin)
-                toast.show(qsTr("Drive list refreshed. Drives appear once Salvor has admin access."))
+                toast.show(qsTr("Drive list refreshed. Drives appear once you allow Salvor to read them."))
             else if (count === 0)
                 toast.show(qsTr("Drive list refreshed: no drives found"))
             else
@@ -398,6 +398,7 @@ ApplicationWindow {
     }
 
     footer: StatusBar {
+        simple: window.view === "guide"
         onGrantAdmin: window.grantAdmin()
         onShowJob: (path, tab) => window.showJob(path, tab)
     }

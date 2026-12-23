@@ -50,7 +50,12 @@ Rectangle {
          { title: qsTr("Act soon"),
            text: qsTr("Every file saved onto that drive from now on can land on top of the ones you want back.") }],
         [{ title: qsTr("Can't see your drive?"),
-           text: qsTr("Plug it in, wait a few seconds, then press Refresh. Memory cards need a card reader. Phones and tablets don't show up as drives: Salvor can only search their memory card, if they have one.") },
+           // Refresh is there only once Salvor may read drives
+           text: Engine.admin
+               ? qsTr("Plug it in, wait a few seconds, then press Refresh. Memory cards need a card reader. Phones and tablets don't show up as drives: Salvor can only search their memory card, if they have one.")
+               : Engine.canElevate
+                   ? qsTr("Plug it in, then press Allow Salvor to read drives: drives show up once it can. Memory cards need a card reader. Phones and tablets don't show up as drives: Salvor can only search their memory card, if they have one.")
+                   : qsTr("Plug it in. Drives show up once Salvor can read them: the note beside the list says how. Memory cards need a card reader. Phones and tablets don't show up as drives: Salvor can only search their memory card, if they have one.") },
          { title: qsTr("Parts of a drive"),
            text: qsTr("A drive can be divided into parts (partitions), each with its own name or drive letter. Salvor asks which one when there's more than one.") }],
         [{ title: qsTr("Why choose?"),
@@ -202,6 +207,9 @@ Rectangle {
             Layout.fillHeight: true
             contentWidth: availableWidth
             clip: true
+            // shown whenever there's more below, so nothing looks like the last option
+            // when it isn't
+            ScrollBar.vertical.policy: scroll.contentHeight > scroll.availableHeight ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
 
             GridLayout {
                 x: page.margin
@@ -214,8 +222,8 @@ Rectangle {
                     Layout.alignment: Qt.AlignTop
                     Layout.fillWidth: true
                     Layout.maximumWidth: 740
-                    Layout.topMargin: 32
-                    Layout.bottomMargin: page.wide ? 40 : 0
+                    Layout.topMargin: 24
+                    Layout.bottomMargin: page.wide ? 24 : 0
                     spacing: 0
 
                     GuideSituationStep {

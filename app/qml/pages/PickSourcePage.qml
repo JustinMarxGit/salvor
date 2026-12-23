@@ -49,11 +49,11 @@ Rectangle {
             visible: Engine.state === Engine.Ready && !Engine.admin
             tone: "info"
             title: qsTr("Don't see your drive?")
-            text: qsTr("Drives appear once Salvor has admin access. Image files open without it.")
+            text: qsTr("Drives appear once you allow Salvor to read them. Disk image files open without that.")
             SButton {
                 visible: Engine.canElevate
                 enabled: !Engine.elevating
-                text: Engine.elevating ? qsTr("Waiting for the password prompt…") : qsTr("Grant admin access")
+                text: Engine.elevating ? qsTr("Waiting for the password prompt…") : qsTr("Allow Salvor to read drives")
                 onClicked: Engine.grantAdmin()
             }
         }

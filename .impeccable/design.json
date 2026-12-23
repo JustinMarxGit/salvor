@@ -154,9 +154,24 @@
           "oklch(95% 0.014 89)"
         ]
       },
-      "line-input": {
+      "line-control": {
         "role": "neutral",
-        "displayName": "Line input",
+        "displayName": "Line control",
+        "canonical": "#86827A",
+        "tonalRamp": [
+          "oklch(15% 0.005 85)",
+          "oklch(26% 0.007 85)",
+          "oklch(38% 0.009 85)",
+          "oklch(49% 0.01 85)",
+          "oklch(61% 0.011 85)",
+          "oklch(72% 0.013 85)",
+          "oklch(84% 0.013 85)",
+          "oklch(95% 0.011 85)"
+        ]
+      },
+      "line-box": {
+        "role": "neutral",
+        "displayName": "Line box",
         "canonical": "#CFCAC0",
         "tonalRamp": [
           "oklch(15% 0.005 85)",
@@ -169,9 +184,9 @@
           "oklch(95% 0.014 85)"
         ]
       },
-      "line-button": {
+      "line-frame": {
         "role": "neutral",
-        "displayName": "Line button",
+        "displayName": "Line frame",
         "canonical": "#BDB8AD",
         "tonalRamp": [
           "oklch(15% 0.007 86)",
@@ -530,7 +545,7 @@
       "refersTo": "button-default",
       "description": "Most actions.",
       "html": "<button class=\"ds-btn\">Choose a folder…</button>",
-      "css": ".ds-btn { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #BDB8AD; border-radius: 4px; padding: 8px 14px; cursor: pointer; } .ds-btn:hover, .ds-btn:active { background: #ECE9E1; } .ds-btn:focus-visible { outline: 2px solid #A9430B; outline-offset: 3px; }"
+      "css": ".ds-btn { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #86827A; border-radius: 4px; padding: 8px 14px; cursor: pointer; } .ds-btn:hover, .ds-btn:active { background: #ECE9E1; } .ds-btn:focus-visible { outline: 2px solid #A9430B; outline-offset: 3px; }"
     },
     {
       "name": "Primary Button",
@@ -554,7 +569,7 @@
       "refersTo": "field",
       "description": "Text input; mono for paths and numbers.",
       "html": "<input class=\"ds-field\" placeholder=\"Search tools and settings\">",
-      "css": ".ds-field { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #CFCAC0; border-radius: 4px; padding: 7px 10px; } .ds-field::placeholder { color: #6B665C; } .ds-field:focus-visible { outline: none; border: 2px solid #A9430B; padding: 6px 9px; }"
+      "css": ".ds-field { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #86827A; border-radius: 4px; padding: 7px 10px; } .ds-field::placeholder { color: #6B665C; } .ds-field:focus-visible { outline: none; border: 2px solid #A9430B; padding: 6px 9px; }"
     },
     {
       "name": "Tag",

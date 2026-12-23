@@ -10,6 +10,9 @@ Rectangle {
     // A running job was clicked: show its drive's tab (a scan, or the Files tab's jobs) or
     // its folder (saving).
     signal showJob(string path, string tab)
+    // In the guide: only what a beginner needs (a search running, read-only, the
+    // permission); pending changes, the log, Expert and versions wait for the tools.
+    property bool simple: false
     implicitHeight: 30
     color: Theme.panel
 
@@ -107,21 +110,25 @@ Rectangle {
             }
             StatusText { text: qsTr("Read-only until you press Write") }
         }
-        StatusText { text: qsTr("No pending changes") }
+        StatusText {
+            visible: !status.simple
+            text: qsTr("No pending changes")
+        }
         StatusText {
             visible: Engine.state === Engine.Ready && Engine.admin
-            text: qsTr("Admin access")
+            text: qsTr("Reading drives allowed")
         }
         SButton {
             visible: Engine.state === Engine.Ready && !Engine.admin
             kind: "link"
             font.family: Theme.mono
             font.pixelSize: 12
-            text: Engine.elevating ? qsTr("Asking for admin access…") : qsTr("Images only · Grant admin access")
+            text: Engine.elevating ? qsTr("Asking for your permission…") : qsTr("Disk images only · Allow Salvor to read drives")
             enabled: Engine.canElevate && !Engine.elevating
             onClicked: status.grantAdmin()
         }
         SButton {
+            visible: !status.simple
             kind: "link"
             font.family: Theme.mono
             font.pixelSize: 12
@@ -133,6 +140,7 @@ Rectangle {
 
         AbstractButton {
             id: expert
+            visible: !status.simple
             HandCursor {}
             hoverEnabled: true
             checkable: true
@@ -166,6 +174,7 @@ Rectangle {
         // little room. Rounded up: the layout rounds widths down, and a fraction of a
         // pixel short is enough for the text to be shortened.
         StatusText {
+            visible: !status.simple
             Layout.fillWidth: true
             Layout.minimumWidth: 80
             Layout.preferredWidth: Math.ceil(implicitWidth)

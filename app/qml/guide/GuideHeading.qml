@@ -25,7 +25,7 @@ ColumnLayout {
     }
     Text {
         Layout.fillWidth: true
-        Layout.maximumWidth: 640
+        Layout.maximumWidth: 680
         visible: heading.text.length > 0
         text: heading.text
         font.family: Theme.sans

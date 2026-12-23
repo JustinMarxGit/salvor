@@ -94,7 +94,7 @@ Rectangle {
                 TextField {
                     id: field
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Search tools and settings, e.g. “Rebuild BS” or “paranoid”")
+                    placeholderText: qsTr("Find a tool or setting, e.g. “deleted files” or “paranoid”")
                     placeholderTextColor: Theme.text3
                     color: Theme.text
                     selectionColor: Theme.accent
@@ -127,7 +127,7 @@ Rectangle {
                     radius: 3
                     color: "transparent"
                     border.width: 1
-                    border.color: Theme.inputLine
+                    border.color: Theme.boxLine
                     Text {
                         id: kbd
                         anchors.centerIn: parent
@@ -149,7 +149,7 @@ Rectangle {
                     radius: 4
                     color: Theme.field
                     border.width: 1
-                    border.color: Theme.inputLine
+                    border.color: Theme.boxLine
                 }
                 contentItem: ColumnLayout {
                     spacing: 0

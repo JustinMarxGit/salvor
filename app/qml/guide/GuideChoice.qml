@@ -17,9 +17,11 @@ AbstractButton {
     property string tag: ""
     // Shown under the detail once chosen.
     property string more: ""
+    // Drawn under the text (the chosen drive's strip), when given.
+    property Component below: null
     Layout.fillWidth: true
     hoverEnabled: true
-    padding: 12
+    padding: 10
     leftPadding: 16
     rightPadding: 16
     Accessible.role: multiple ? Accessible.CheckBox : Accessible.RadioButton
@@ -109,6 +111,14 @@ AbstractButton {
                 color: Theme.text
                 wrapMode: Text.Wrap
                 lineHeight: 1.15
+            }
+            Loader {
+                Layout.fillWidth: true
+                Layout.topMargin: 8
+                Layout.bottomMargin: 2
+                active: choice.below !== null
+                visible: active
+                sourceComponent: choice.below
             }
         }
 

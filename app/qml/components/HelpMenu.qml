@@ -24,7 +24,7 @@ Popup {
         radius: 4
         color: Theme.field
         border.width: 1
-        border.color: Theme.inputLine
+        border.color: Theme.boxLine
     }
 
     component MenuRow: AbstractButton {

@@ -147,9 +147,6 @@ Item {
         const name = Theme.partitionName(drivePath, p.index)
         return name.length > 0 ? name : qsTr("Partition")
     }
-    function partFacts(p) {
-        return (p.fs_name || p.fs) + " · " + Theme.bytes(p.size)
-    }
     // Where the search reads, in a few words.
     function scopeText() {
         if (part === null)

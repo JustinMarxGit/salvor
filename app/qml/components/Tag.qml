@@ -11,7 +11,7 @@ Rectangle {
     radius: 2
     color: "transparent"
     border.width: 1
-    border.color: Theme.inputLine
+    border.color: Theme.boxLine
 
     Text {
         id: label

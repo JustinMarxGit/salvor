@@ -90,6 +90,7 @@ qt_add_qml_module(salvor
     qml/Main.qml
     qml/Theme.qml
     qml/components/Callout.qml
+    qml/components/DriveStrip.qml
     qml/components/Glyph.qml
     qml/components/HandCursor.qml
     qml/components/HelpMenu.qml

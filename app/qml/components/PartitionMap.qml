@@ -16,47 +16,11 @@ ColumnLayout {
     Accessible.name: qsTr("Partition map, drawn to scale")
 
     readonly property real driveSize: result ? result.source.size : 0
-    readonly property var segments: {
-        if (!result)
-            return []
-        const size = result.source.size
-        const sector = result.source.sector_size
-        const parts = result.partitions
-            .filter(p => p.status !== "extended" && p.status !== "extended_in_extended" && p.status !== "deleted")
-            .slice().sort((a, b) => a.start - b.start)
-        // Alignment gaps (usually 1 MiB) aren't worth drawing.
-        const minGap = Math.max(16 * 1024 * 1024, size * 0.002)
-        const segs = []
-        let pos = 0
-        for (const p of parts) {
-            const start = p.start * sector
-            if (start - pos > minGap)
-                segs.push({ kind: "free", size: start - pos })
-            segs.push({ kind: "part", part: p, size: p.size })
-            pos = Math.max(pos, start + p.size)
-        }
-        if (size - pos > minGap)
-            segs.push({ kind: "free", size: size - pos })
-        if (segs.length === 0)
-            segs.push({ kind: "free", size: size })
-        return segs
-    }
+    readonly property var segments: Theme.mapSegments(result)
     readonly property real freeBytes: segments.reduce((sum, s) => sum + (s.kind === "free" ? s.size : 0), 0)
-
-    // Small partitions keep a few pixels so they can still be seen and clicked;
-    // the rest share what's left in proportion.
+    // Small partitions keep a few pixels so they can still be seen and clicked.
     function widths(total) {
-        const sum = segments.reduce((a, s) => a + s.size, 0) || 1
-        const minimum = 6
-        let w = segments.map(s => Math.max(minimum, s.size / sum * total))
-        const excess = w.reduce((a, x) => a + x, 0) - total
-        if (excess > 0) {
-            const slack = w.map(x => x > minimum ? x - minimum : 0)
-            const slackSum = slack.reduce((a, x) => a + x, 0)
-            if (slackSum > 0)
-                w = w.map((x, i) => x - excess * slack[i] / slackSum)
-        }
-        return w
+        return Theme.mapWidths(segments, total, 6)
     }
 
     Rectangle {
@@ -274,7 +238,7 @@ ColumnLayout {
                     const ctx = getContext("2d")
                     ctx.fillStyle = Theme.hatchB
                     ctx.fillRect(0, 0, width, height)
-                    ctx.strokeStyle = Theme.buttonLine
+                    ctx.strokeStyle = Theme.frameLine
                     ctx.lineWidth = 2
                     for (let x = -10; x < 20; x += 4) {
                         ctx.beginPath()

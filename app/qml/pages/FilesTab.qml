@@ -808,12 +808,12 @@ ColumnLayout {
                 if (code === "damaged" && filesTab.listed === null)
                     bits.push(qsTr("If you know which filesystem it had, Treat as… reads it as that. Deep scan finds files by their contents, whatever state the filesystem is in."))
                 if (code === "open_failed" && !Engine.admin && Engine.canElevate)
-                    bits.push(qsTr("Reading a drive needs admin access."))
+                    bits.push(qsTr("Reading a drive needs your permission."))
                 return bits.join(" ")
             }
             SButton {
                 visible: problemBox.code === "open_failed" && !Engine.admin && Engine.canElevate
-                text: qsTr("Grant admin access")
+                text: qsTr("Allow Salvor to read drives")
                 onClicked: Engine.grantAdmin()
             }
             SButton {

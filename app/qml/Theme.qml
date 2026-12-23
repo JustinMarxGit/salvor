@@ -30,8 +30,14 @@ QtObject {
     // Lines
     readonly property color line: dark ? "#37352F" : "#D8D4CA"
     readonly property color lineSoft: dark ? "#2C2A26" : "#ECE9E1"
-    readonly property color inputLine: dark ? "#45423B" : "#CFCAC0"
-    readonly property color buttonLine: dark ? "#57534B" : "#BDB8AD"
+    // Edges of what you click or type into (fields, buttons, tick boxes, radio circles):
+    // at least 3:1 against every background they sit on (WCAG 1.4.11).
+    readonly property color inputLine: dark ? "#79766E" : "#86827A"
+    readonly property color buttonLine: inputLine
+    // Edges of boxes that are only drawn, not used: tags, key caps, popup and dialog
+    // frames, the map's legend. Hairlines, softer.
+    readonly property color boxLine: dark ? "#45423B" : "#CFCAC0"
+    readonly property color frameLine: dark ? "#57534B" : "#BDB8AD"
     readonly property color mapLine: dark ? "#0E0D0C" : "#2A2925"
     readonly property color rulerTick: dark ? "#6F6A60" : "#8A857A"
 
@@ -54,6 +60,48 @@ QtObject {
     // Type
     readonly property string sans: "IBM Plex Sans"
     readonly property string mono: "IBM Plex Mono"
+
+    // A drive drawn to scale (the partition map, and the guide's strip): its partitions in
+    // order, with the free space between them where it's worth drawing.
+    function mapSegments(result) {
+        if (!result)
+            return []
+        const size = result.source.size
+        const sector = result.source.sector_size
+        const parts = result.partitions
+            .filter(p => p.status !== "extended" && p.status !== "extended_in_extended" && p.status !== "deleted")
+            .slice().sort((a, b) => a.start - b.start)
+        // Alignment gaps (usually 1 MiB) aren't worth drawing.
+        const minGap = Math.max(16 * 1024 * 1024, size * 0.002)
+        const segs = []
+        let pos = 0
+        for (const p of parts) {
+            const start = p.start * sector
+            if (start - pos > minGap)
+                segs.push({ kind: "free", size: start - pos })
+            segs.push({ kind: "part", part: p, size: p.size })
+            pos = Math.max(pos, start + p.size)
+        }
+        if (size - pos > minGap)
+            segs.push({ kind: "free", size: size - pos })
+        if (segs.length === 0)
+            segs.push({ kind: "free", size: size })
+        return segs
+    }
+    // Their widths in total pixels: each at least minimum, so small ones can still be
+    // seen, the rest sharing what's left in proportion.
+    function mapWidths(segments, total, minimum) {
+        const sum = segments.reduce((a, s) => a + s.size, 0) || 1
+        let w = segments.map(s => Math.max(minimum, s.size / sum * total))
+        const excess = w.reduce((a, x) => a + x, 0) - total
+        if (excess > 0) {
+            const slack = w.map(x => x > minimum ? x - minimum : 0)
+            const slackSum = slack.reduce((a, x) => a + x, 0)
+            if (slackSum > 0)
+                w = w.map((x, i) => x - excess * slack[i] / slackSum)
+        }
+        return w
+    }
 
     // One fixed colour per filesystem, the same everywhere.
     function fsColor(fs) {

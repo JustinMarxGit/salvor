@@ -32,7 +32,7 @@ Popup {
         radius: 6
         color: Theme.surface
         border.width: 1
-        border.color: Theme.buttonLine
+        border.color: Theme.frameLine
     }
 
     readonly property var categories: [
