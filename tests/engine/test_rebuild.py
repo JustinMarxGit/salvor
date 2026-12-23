@@ -21,6 +21,7 @@ import json
 import os
 import random
 import shutil
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -2443,6 +2444,215 @@ class ArchiveTests(SearchCase):
 
 
 @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")
+# ---- SQLite databases ---------------------------------------------------------------------
+
+def database(seed, rows=1500, page_size=4096, index=False, long_rows=0, deleted=None):
+    """A database as an app keeps one: a table of notes, some too long for one page (the
+    rest of each on overflow pages) when long_rows, an index on their titles when index,
+    and the rows numbered in deleted (first, last) taken out again (their pages then on the
+    free list), made by SQLite itself."""
+    rnd = random.Random(seed)
+    vocabulary = words(rnd)
+    folder = tempfile.mkdtemp(prefix="salvor-db-")
+    try:
+        path = os.path.join(folder, "notes.sqlite")
+        con = sqlite3.connect(path)
+        con.execute(f"PRAGMA page_size={page_size}")
+        con.execute("CREATE TABLE notes(id INTEGER PRIMARY KEY, title TEXT, body TEXT, made REAL)")
+        if index:
+            con.execute("CREATE INDEX notes_by_title ON notes(title)")
+        for i in range(rows):
+            title = " ".join(rnd.choice(vocabulary) for _ in range(rnd.randint(2, 6)))
+            body = " ".join(rnd.choice(vocabulary) for _ in range(rnd.randint(5, 60)))
+            con.execute("INSERT INTO notes(title, body, made) VALUES (?, ?, ?)", (title, body, 1.7e9 + i * 37.5))
+        for i in range(long_rows):
+            body = " ".join(rnd.choice(vocabulary) for _ in range(rnd.randint(1500, 3000)))
+            con.execute("UPDATE notes SET body = ? WHERE id = ?", (body, rnd.randint(1, rows)))
+        if deleted:
+            con.execute("DELETE FROM notes WHERE id BETWEEN ? AND ?", deleted)
+        con.commit()
+        con.close()
+        with open(path, "rb") as f:
+            return f.read()
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def page_size(data):
+    """A database's page size, from its header."""
+    size = struct.unpack_from(">H", data, 16)[0]
+    return 65536 if size == 1 else size
+
+
+def rows_of(data):
+    """The notes a database holds, read by SQLite: what an app would see."""
+    folder = tempfile.mkdtemp(prefix="salvor-db-")
+    try:
+        path = os.path.join(folder, "back.sqlite")
+        with open(path, "wb") as f:
+            f.write(data)
+        con = sqlite3.connect(path)
+        try:
+            check = con.execute("PRAGMA integrity_check").fetchall()
+            rows = con.execute("SELECT id, title, body, made FROM notes ORDER BY id").fetchall()
+        finally:
+            con.close()
+        return check, rows
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+class DatabaseTests(SearchCase):
+    """SQLite databases in pieces (rebuild_sqlite.c): each laid out from its header, the
+    piece after a break found by the rows its pages must hold, as the pages that name them
+    say, among the table pages in the space. Joins are likely: no checksum proves them,
+    and a database is called consistent only when every page in use is there, each is
+    what the page naming it says, and each index has as many rows as its table.
+    Not found: a piece holding only the end of one page and the start of the next (pages
+    bigger than a block), and the last page of a long row's overflow chain alone in its
+    piece (nothing names where it lies). Two copies of one database are flagged, not
+    told apart."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.files = [database(81, rows=1500, long_rows=12), database(82, rows=2500, index=True)]
+
+    def scan(self, formats=("sqlite",), **options):
+        return super().scan(formats=formats, **options)
+
+    def check(self, files, where):
+        """Each database back byte for byte, from the pieces it lay in, and SQLite reads it."""
+        rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+        self.assertEqual(len(rebuilt), len(files), sorted(rebuilt))
+        saved = self.save(list(rebuilt.values()))
+        for data, pieces in zip(files, where):
+            entry = rebuilt[pieces[0][0]]
+            self.assertEqual(entry["ext"], "sqlite")
+            self.assertEqual(entry["format"], self.index["sqlite"])
+            self.assertEqual(entry["runs"], runs(pieces))
+            self.assertEqual(saved[entry["id"]], data)
+            info = entry["rebuilt"]
+            self.assertEqual((info["proven"], info["likely"]), (0, len(runs(pieces)) - 1))
+            self.assertEqual(info["pages"], info["pages_total"])
+            self.assertEqual(info["pages_total"], len(data) // page_size(data))
+            self.assertTrue(info["consistent"])
+            self.assertNotIn("blank", info)
+            check, rows = rows_of(saved[entry["id"]])
+            self.assertEqual(check, [("ok",)])
+            self.assertEqual(rows, rows_of(data)[1])
+        return rebuilt
+
+    def test_databases_in_pieces_are_joined_back(self):
+        for gap in (True, False):
+            with self.subTest(gap=gap):
+                self.new_search()
+                where = self.lay_out(self.files, seed=85, gap=gap, blocks=(2, 3, 4, 6))
+                finished = self.scan()
+                self.check(self.files, where)
+                databases = finished["rebuilt"]["databases"]
+                self.assertEqual((databases["files"], databases["partial"], databases["missed"]), (2, 0, 0))
+                self.assertEqual(databases["joins"], sum(len(runs(p)) - 1 for p in where))
+
+    def test_small_and_large_pages(self):
+        # 1 KiB pages, four to a block, in trees three deep; 8 KiB pages, each over two
+        # blocks, in pieces of whole pages (a piece holding the end of one page and the
+        # start of the next has no page whole to check it by).
+        small = [database(95, rows=900, page_size=1024, index=True),
+                 database(96, rows=700, page_size=1024, long_rows=5)]
+        large = [database(97, rows=2000, page_size=8192, index=True, long_rows=8)]
+        for files, blocks, seed in ((small, (2, 3, 4, 6), 1), (large, (2, 4, 6), 0)):
+            with self.subTest(page_size=page_size(files[0])):
+                self.new_search()
+                where = self.lay_out(files, seed=seed, blocks=blocks)
+                finished = self.scan()
+                self.check(files, where)
+                self.assertEqual(finished["rebuilt"]["databases"]["files"], len(files))
+
+    def test_a_lost_piece_is_left_blank(self):
+        # What a lost piece held is left blank (spaces when saved), and so are pages only
+        # it named; nothing else is put in its place. Not every page is there, so the
+        # database isn't called consistent.
+        data = self.files[0]
+        count = blocks_of(data, 3, (2, 3, 4, 6))
+        where = self.lay_out([data], seed=3, blocks=(2, 3, 4, 6), lost={(0, count // 2)})
+        finished = self.scan()
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual(len(rebuilt), 1, rebuilt)
+        info = rebuilt[0]["rebuilt"]
+        self.assertFalse(info["consistent"])
+        self.assertLess(info["pages"], info["pages_total"])
+        self.assertGreaterEqual(info["blank"], where[0][count // 2][1])
+        self.assertTrue(any(run[0] == -1 for run in rebuilt[0]["runs"]))
+        back = self.save(rebuilt)[rebuilt[0]["id"]]
+        self.assertEqual(len(back), len(data))
+        lost_from = sum(length for _, length in where[0][:count // 2])
+        lost_to = lost_from + where[0][count // 2][1]
+        self.assertEqual(back[lost_from:lost_to], b" " * (lost_to - lost_from))
+        self.assertTrue(all(back[i] == 0x20 for i in range(len(data)) if back[i] != data[i]))
+        databases = finished["rebuilt"]["databases"]
+        self.assertEqual((databases["files"], databases["partial"]), (0, 1))
+
+    def test_deleted_rows_pages_are_left_out(self):
+        # Pages freed by deleted rows hold nothing anyone reads: the free list is followed,
+        # but the pages it lists needn't be found. Every row left is back, and SQLite finds
+        # nothing wrong.
+        data = database(93, rows=2000, deleted=(300, 900))
+        where = self.lay_out([data], seed=0, blocks=(2, 3, 4, 6))
+        finished = self.scan()
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual(len(rebuilt), 1, rebuilt)
+        info = rebuilt[0]["rebuilt"]
+        self.assertEqual(rebuilt[0]["runs"][0][0], where[0][0][0])
+        self.assertTrue(info["consistent"])
+        self.assertEqual(info["pages"], info["pages_total"])
+        self.assertLess(info["pages_total"], len(data) // BLOCK)
+        check, rows = rows_of(self.save(rebuilt)[rebuilt[0]["id"]])
+        self.assertEqual(check, [("ok",)])
+        self.assertEqual(rows, rows_of(data)[1])
+        self.assertEqual(finished["rebuilt"]["databases"]["files"], 1)
+
+    def test_copies_of_one_database_are_never_called_consistent_wrongly(self):
+        # Two copies of one database, before and after rows were added: each one's pages
+        # fit the other's in the same places. Each is put together from pieces of both,
+        # and called consistent only if it came back exactly.
+        files = [database(91, rows=1200, index=True), database(91, rows=1300, index=True)]
+        for seed in (0, 1):
+            with self.subTest(seed=seed):
+                self.new_search()
+                where = self.lay_out(files, seed=seed, blocks=(2, 3, 4, 6))
+                finished = self.scan()
+                rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+                saved = self.save(list(rebuilt.values()))
+                consistent = 0
+                for data, pieces in zip(files, where):
+                    entry = rebuilt.get(pieces[0][0])
+                    if entry is not None and entry["rebuilt"]["consistent"]:
+                        self.assertEqual(saved[entry["id"]], data)
+                        consistent += 1
+                self.assertEqual(finished["rebuilt"]["databases"]["files"], consistent)
+
+    def test_a_whole_database_is_photorecs(self):
+        data = self.files[1]
+        blank_image(self.image, 4 * MIB)
+        with open(self.image, "r+b") as f:
+            f.write(random.Random(4).randbytes(4 * MIB))
+            f.seek(MIB)
+            f.write(data)
+        finished = self.scan()
+        listed = self.listed()
+        self.assertEqual([e for e in listed if "rebuilt" in e], [])
+        self.assertEqual([e["size"] for e in listed if e["runs"][0][0] == MIB], [len(data)])
+        databases = finished["rebuilt"]["databases"]
+        self.assertEqual((databases["found"], databases["missed"], databases["broken"], databases["files"]), (1, 0, 0, 0))
+
+    def test_only_the_formats_searched_are_rebuilt(self):
+        self.lay_out([self.files[0]], seed=86)
+        finished = self.scan(formats=("jpg",))
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        self.assertNotIn("databases", finished["rebuilt"])
+
+
 class FreeSpaceTests(unittest.TestCase):
     def test_pieces_in_a_filesystems_free_space(self):
         out = tempfile.mkdtemp(prefix="salvor-rebuild-fat-")

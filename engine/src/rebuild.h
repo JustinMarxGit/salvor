@@ -204,6 +204,7 @@ typedef struct
 #define REBUILD_TS 1024u          /* transport streams of 188-byte packets (.ts, .m2t) */
 #define REBUILD_M2TS 2048u        /* and of 192-byte ones (.m2ts, .mts, .tod) */
 #define REBUILD_GZIP 4096u
+#define REBUILD_SQLITE 8192u
 
 typedef struct
 {
@@ -216,6 +217,7 @@ typedef struct
   rebuild_chain_stats_t sounds;
   rebuild_chain_stats_t recordings;
   rebuild_chain_stats_t archives;    /* gzip */
+  rebuild_chain_stats_t databases;   /* SQLite */
 } rebuild_results_t;
 
 /* Matroska videos (as rebuild_matroska), JPEG photos and ZIP-based files (formats:
@@ -239,8 +241,14 @@ typedef struct
    found to carry it on, can have been cut short there and counts as rebuilt in part.
    progress phases: "rebuild" (the read), "joining" (videos, then photos), "photos"
    (following each photo from its header), "documents" (each ZIP-based file), "pdfs"
-   (each PDF), "movies" (MP4, MOV, AVI), "pngs", "sounds" (Ogg, FLAC, MP3) and
-   "recordings" (transport streams).
+   (each PDF), "movies" (MP4, MOV, AVI), "pngs", "sounds" (Ogg, FLAC, MP3),
+   "recordings" (transport streams), "archives" (gzip) and "databases" (SQLite).
+   An SQLite database in pieces is laid out from its header page by page: a piece runs
+   on until a page in it isn't what the page that names it says it must be (a table
+   page holding rows numbered between two cells' keys, an index page, an overflow page
+   carrying a long row on), and the piece that carries it on is the one whose pages are
+   that, found by the rows they must hold among the table pages seen, or next to the
+   piece before. Joins are likely; a piece that can't be found is left blank.
    Photos' and documents' pieces are looked for at piece_block (from piece_origin) when
    it isn't 0: a photo is judged a block at a time, and a sector is too little to judge
    by; a document's pieces are found faster at the drive's real blocks. */

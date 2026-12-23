@@ -119,4 +119,13 @@ int chain_finish(chain_ctx_t *cc, const rebuild_out_t *out, rebuild_chain_stats_
 int chain_no_memory(const chain_ctx_t *cc);
 void chain_free(chain_ctx_t *cc);
 
+/* SQLite databases (rebuild_sqlite.c) */
+typedef struct sqlite_ctx sqlite_ctx_t;
+sqlite_ctx_t *sqlite_new(const reader_t *disk, const rebuild_range_t *ranges, unsigned int range_count,
+    unsigned int block, uint64_t origin);
+void sqlite_chunk(void *ctx, const unsigned char *p, size_t n, uint64_t offset, uint64_t range_end);
+int sqlite_finish(sqlite_ctx_t *sc, const rebuild_out_t *out, rebuild_chain_stats_t *stats);
+int sqlite_no_memory(const sqlite_ctx_t *sc);
+void sqlite_free(sqlite_ctx_t *sc);
+
 #endif

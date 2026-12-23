@@ -19,6 +19,7 @@ typedef struct
   pdf_ctx_t *pdf;
   movie_ctx_t *movie;
   chain_ctx_t *chain;
+  sqlite_ctx_t *sqlite;
 } watchers_t;
 
 static void watch_chunk(void *ctx, const unsigned char *p, const size_t n, const uint64_t offset, const uint64_t range_end)
@@ -34,6 +35,8 @@ static void watch_chunk(void *ctx, const unsigned char *p, const size_t n, const
     movie_chunk(w->movie, p, n, offset, range_end);
   if(w->chain != NULL)
     chain_chunk(w->chain, p, n, offset, range_end);
+  if(w->sqlite != NULL)
+    sqlite_chunk(w->sqlite, p, n, offset, range_end);
 }
 
 int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
@@ -45,7 +48,7 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
   const reader_t disk = { read, source, source_size };
   const unsigned int pblock = piece_block > 0 ? piece_block : (block > 0 ? block : 512);
   const uint64_t porigin = piece_block > 0 ? piece_origin : origin;
-  watchers_t w = { NULL, NULL, NULL, NULL, NULL };
+  watchers_t w = { NULL, NULL, NULL, NULL, NULL, NULL };
   const unsigned int chains = formats & (REBUILD_PNG | REBUILD_OGG | REBUILD_FLAC | REBUILD_MP3 | REBUILD_TS | REBUILD_M2TS);
   const unsigned int sound = REBUILD_OGG | REBUILD_FLAC | REBUILD_MP3;
   const unsigned int recording = REBUILD_TS | REBUILD_M2TS;
@@ -91,11 +94,18 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
       results->recordings.out_of_memory = (chains & recording) != 0;
     }
   }
+  if(formats & REBUILD_SQLITE)
+  {
+    w.sqlite = sqlite_new(&disk, ranges, range_count, pblock, porigin);
+    if(w.sqlite == NULL)
+      results->databases.out_of_memory = 1;
+  }
   watch.chunk = watch_chunk;
   watch.ctx = &w;
   result = rebuild_matroska_with(read, source, source_size, ranges, range_count, block, origin, references,
       (formats & REBUILD_MATROSKA) != 0,
-      w.jpeg != NULL || w.zip != NULL || w.pdf != NULL || w.movie != NULL || w.chain != NULL ? &watch : NULL, out,
+      w.jpeg != NULL || w.zip != NULL || w.pdf != NULL || w.movie != NULL || w.chain != NULL || w.sqlite != NULL
+      ? &watch : NULL, out,
       &results->videos);
   if(w.jpeg != NULL)
   {
@@ -171,6 +181,19 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
       results->recordings.out_of_memory = (chains & recording) != 0;
     }
     chain_free(w.chain);
+  }
+  if(w.sqlite != NULL)
+  {
+    const int stopped = results->videos.stopped || results->photos.stopped || results->documents.stopped
+      || results->pdfs.stopped || results->movies.stopped || results->pngs.stopped || results->sounds.stopped
+      || results->recordings.stopped || results->archives.stopped;
+    if(sqlite_no_memory(w.sqlite))
+      results->databases.out_of_memory = 1;
+    else if(stopped)
+      results->databases.stopped = 1;
+    else if(sqlite_finish(w.sqlite, out, &results->databases) < 0)
+      results->databases.out_of_memory = 1;
+    sqlite_free(w.sqlite);
   }
   return result;
 }
