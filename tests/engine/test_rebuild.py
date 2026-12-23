@@ -2178,6 +2178,34 @@ def gz(data, name="", mtime=GZ_DATE):
     return out.getvalue()
 
 
+def ending_past_a_break(packed, xml, seed, tries=400000):
+    """(k, head): a break k blocks into the gzip file packed, in the text of the XML it
+    unpacks to, and 64 bytes that unpack from there to more text, then to the end of the
+    Deflate data, as other data can on from a break. Found by trying, from the bytes
+    this Python's zlib packed (it differs between zlib and zlib-ng, and between their
+    versions), so the test is the same whichever packed them."""
+    start = packed.index(b"\0", 10) + 1 if packed[3] & 8 else 10
+    text = set(range(32, 127)) - set(b"<&]")
+    states = []
+    for k in range(12, len(packed) // BLOCK - 2):
+        d = zlib.decompressobj(-15)
+        u = len(d.decompress(packed[start:k * BLOCK]))
+        if xml.rfind(b">", 0, u) > xml.rfind(b"<", 0, u):
+            states.append((k, d))
+    rnd = random.Random(seed)
+    for _ in range(tries):
+        head = rnd.randbytes(64)
+        for k, d in states:
+            c = d.copy()
+            try:
+                out = c.decompress(head)
+            except zlib.error:
+                continue
+            if c.eof and set(out) <= text:
+                return k, head
+    raise AssertionError("no bytes found that end the Deflate data past a break")
+
+
 def tarball(seed, form=tarfile.PAX_FORMAT, size=400000):
     """A backup as tar makes one: logs, XML and a picture, gzipped."""
     rnd = random.Random(seed)
@@ -2212,7 +2240,8 @@ class ArchiveTests(SearchCase):
     def setUpClass(cls):
         super().setUpClass()
         rnd = random.Random(71)
-        cls.files = [(gz(xml_part(rnd, 600000, words(rnd)), name="report.xml"), "xml.gz"),
+        cls.report = xml_part(rnd, 600000, words(rnd))
+        cls.files = [(gz(cls.report, name="report.xml"), "xml.gz"),
                      (gz(gnucash_xml(rnd, 900000), name="books.gnucash"), "gnucash"),
                      (gz(svg_xml(rnd, 300000)), "xml.gz")]
 
@@ -2269,9 +2298,15 @@ class ArchiveTests(SearchCase):
         # block, with the CRC-32 after them wrong: that says a piece taken before is wrong,
         # or this one is. Here a copy of the last piece, its CRC-32 changed, lies nearer
         # than the last piece itself: it is tried first and ends the file wrong, and the
-        # file is still rebuilt from the right one, every join proven.
-        data, ext = self.files[1]
-        last = (len(data) - 2000) // BLOCK * BLOCK
+        # file is still rebuilt from the right one, every join proven. (The books' size is
+        # picked so that past their last whole block there are 2000 bytes or more, however
+        # zlib packed them.)
+        for size in range(900000, 1000000, 997):
+            data = gz(gnucash_xml(random.Random(88), size), name="books.gnucash")
+            if len(data) % BLOCK >= 2000:
+                break
+        ext = "gnucash"
+        last = len(data) // BLOCK * BLOCK
         pieces = [data[:8 * BLOCK], data[8 * BLOCK:last], data[last:]]
         self.assertTrue(512 + 8 < len(pieces[2]) < BLOCK)
         wrong = pieces[2][:-8] + bytes(b ^ 0xFF for b in pieces[2][-8:-4]) + pieces[2][-4:]
@@ -2281,6 +2316,28 @@ class ArchiveTests(SearchCase):
         with open(self.image, "r+b") as f:
             f.write(random.Random(87).randbytes(16 * MIB))
             for a, piece in zip(at + [near + BLOCK], pieces + [wrong]):
+                f.seek(a)
+                f.write(piece)
+        self.scan()
+        self.check([(data, ext)], [[(a, len(piece)) for a, piece in zip(at, pieces)]])
+
+    def test_other_data_ending_it_past_a_break_doesnt_stop_it(self):
+        # On from a break, other data can unpack to text, then to the code that ends the
+        # last Deflate block, within bytes, the CRC-32 after it wrong. That isn't where the
+        # file ends: the piece that carries it on is looked for there (this put a file in
+        # about one layout in a hundred out of the list, and in most of those packed by
+        # zlib-ng at level 1). Here the block after the first piece is such data, and the
+        # second piece lies after it.
+        data, ext = self.files[0]
+        k, head = ending_past_a_break(data, self.report, seed=89)
+        pieces = [data[:k * BLOCK], data[k * BLOCK:]]
+        at = [MIB, MIB + (k + 1) * BLOCK]
+        blank_image(self.image, 16 * MIB)
+        with open(self.image, "r+b") as f:
+            f.write(random.Random(90).randbytes(16 * MIB))
+            f.seek(MIB + k * BLOCK)
+            f.write(head)
+            for a, piece in zip(at, pieces):
                 f.seek(a)
                 f.write(piece)
         self.scan()

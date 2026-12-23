@@ -3306,14 +3306,33 @@ static int gz_member(zwalk_t *w, zentry_t *e, zchecks_t *checks, const int searc
     if(s.ended && s.xml_bad == 0)
     {
       /* unpacked to its end, its CRC-32 and size not there: they may run into the next
-         piece; if not, a piece in it is wrong, or a byte, and nothing says which, so none
-         of it counts as checked */
-      const int t = search ? gz_trailer(w, e, &s, s.at) : 0;
+         piece. Or the member broke off just before, and what lies on from the break (other
+         data, or another file) unpacked to text, then to the code that ends the last
+         Deflate block, as random bytes do within a kilobyte: the piece that carries it on
+         is looked for there, as where it breaks off. If neither, a piece in it is wrong, or
+         a byte, and nothing says which, so none of it counts as checked. */
+      int t = search ? gz_trailer(w, e, &s, s.at) : 0;
       state_free(&s);
       if(t != 0)
         return t < 0 ? STEP_NOMEM : STEP_END;
-      e->checked = 0;
-      return STEP_BAD;
+      if(!search || !e->checked || e->fail <= last)
+      {
+        e->checked = 0;
+        return STEP_BAD;
+      }
+      last = e->fail;
+      t = gz_join(w, e, checks, &s);
+      if(t != 1)
+      {
+        e->checked = 0;
+        return t < 0 ? STEP_NOMEM : STEP_BAD;
+      }
+      if(s.ended)
+      {
+        state_free(&s);
+        return STEP_END;
+      }
+      continue;
     }
     /* each time further on */
     if(!search || !e->checked || e->fail <= last)
