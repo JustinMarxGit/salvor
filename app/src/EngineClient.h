@@ -36,16 +36,25 @@ class EngineClient : public QObject
     Q_PROPERTY(bool listing READ listing NOTIFY sourcesChanged)
     // Jobs this session, oldest first (docs/protocol.md, "Jobs"). Each is a map: id
     // (the app's number), kind (deep-scan; save, saving found files; preview, one found
-    // file to look at; copy, ntfs-deleted and file-list, from the Files tab), path,
-    // params, state (starting, running, stopping or finished),
-    // progress (the last job_progress), phases (those seen, in order), finished (the
-    // job_finished) and started (ms since the epoch).
+    // file to look at; copy, ntfs-deleted and file-list, from the Files tab;
+    // partition-search, from the Partitions tab), path, params, state (starting, running,
+    // stopping or finished), progress (the last job_progress), phases (those seen, in
+    // order), found (a partition search's lines so far), finished (the job_finished) and
+    // started (ms since the epoch).
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
     Q_PROPERTY(bool jobRunning READ jobRunning NOTIFY jobsChanged)
     // PhotoRec's file formats (list_formats), each with its categories; empty until
     // loadFormats() has an answer.
     Q_PROPERTY(QVariantList formats READ formats NOTIFY formatsChanged)
     Q_PROPERTY(QVariantList formatCategories READ formatCategories CONSTANT)
+    // What would be written to each drive, by path, while the person looks elsewhere:
+    // the Partitions tab's list once it differs from the table on the drive. Each entry
+    // is the tab's own map ({path, what, partitions, table, ...}); the status bar lists
+    // them. Kept for this session only.
+    Q_PROPERTY(QVariantMap pending READ pending NOTIFY pendingChanged)
+    // Writes this session, oldest first: {id, path, name, what, backup, made (ms since the
+    // epoch), result (commit's reply), undone}. Each has its Undo in Activity.
+    Q_PROPERTY(QVariantList writes READ writes NOTIFY writesChanged)
 
 public:
     enum State { Starting, Ready, Failed };
@@ -68,6 +77,8 @@ public:
     bool jobRunning() const;
     QVariantList formats() const { return m_formats; }
     QVariantList formatCategories() const { return m_formatCategories; }
+    QVariantMap pending() const { return m_pending; }
+    QVariantList writes() const { return m_writes; }
 
     Q_INVOKABLE void restart();
     Q_INVOKABLE void refreshSources();
@@ -99,6 +110,23 @@ public:
     Q_INVOKABLE int findNtfsDeleted(const QVariantMap &params);
     Q_INVOKABLE int saveFileList(const QVariantMap &params);
     Q_INVOKABLE void stopJob(int id);
+    // Partitions tab: search_partitions as a job of kind partition-search. Its found
+    // lines collect in the job's found.
+    Q_INVOKABLE int searchPartitions(const QVariantMap &params);
+    // TestDisk's keys while a partition search runs: "skip" (F) or "jump" (+).
+    Q_INVOKABLE void controlJob(int id, const QString &action);
+    // Keeps what would be written to a drive (pending), or forgets it.
+    Q_INVOKABLE void setPending(const QString &path, const QVariantMap &entry);
+    Q_INVOKABLE void discardPending(const QString &path);
+    // Writes reviewed changes: commit with {path, changes, size}, the backup made in
+    // backupFolder() and named after the drive and the time. what says what was written,
+    // for Activity ("the partition table"). callback(result, error) as for call(). Once
+    // written, it's added to writes and the drive's pending entry goes.
+    Q_INVOKABLE void writeChanges(const QVariantMap &params, const QString &what, const QJSValue &callback);
+    // Puts a write back from its backup file (undo). callback(result, error).
+    Q_INVOKABLE void undoWrite(int id, const QJSValue &callback);
+    // Where commits keep their backups: Salvor's data folder, never the drive written.
+    Q_INVOKABLE QString backupFolder() const;
     // A request that isn't a job (e.g. trim_check, list_dir; both get the drive's chosen
     // table type): callback(result, error), with error
     // {code, message} when it failed, and empty when it didn't.
@@ -128,6 +156,8 @@ signals:
     void engineMessage(const QString &text);
     void jobsChanged();
     void formatsChanged();
+    void pendingChanged();
+    void writesChanged();
     // A job didn't start: id is 0 when it never got one.
     void jobRefused(const QString &path, const QString &message, const QString &kind, int id, const QVariantMap &params);
     void jobEnded(const QVariantMap &job);
@@ -149,6 +179,7 @@ private:
         QVariantList mapTypes;  // the file types its numbers stand for
         QVariantList newest;  // the newest files, likewise
         QVariantMap saved;    // files saved so far by extension as saved, likewise
+        QVariantList found;   // a partition search's lines, each job_progress adding its own
         qint64 started = 0;
         bool stopWanted = false;
     };
@@ -162,6 +193,8 @@ private:
     Job *job(int id);
     static QVariantMap jobMap(const Job &job);
     void jobsUpdated();
+    // Answers a QML callback(result, error).
+    void answer(const QJSValue &callback, const QVariantMap &result, const QVariantMap &error);
     EngineConnection *connectEngine(int mode);
     void hello(EngineConnection *connection, bool elevated);
     void setState(State state, const QString &problem = {});
@@ -180,6 +213,9 @@ private:
     QList<Job> m_jobs;
     QVariantList m_jobList;  // m_jobs for QML, made again on each change
     int m_lastJob = 0;
+    QVariantMap m_pending;
+    QVariantList m_writes;
+    int m_lastWrite = 0;
     QVariantList m_formats;
     QVariantList m_formatCategories;
     bool m_loadingFormats = false;

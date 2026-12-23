@@ -9,7 +9,9 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -303,23 +305,167 @@ QVariantMap EngineClient::scanDefaults(const QVariantMap &params) const
     return with;
 }
 
+void EngineClient::answer(const QJSValue &callback, const QVariantMap &result, const QVariantMap &error)
+{
+    QJSEngine *js = qjsEngine(this);
+    if (js && callback.isCallable())
+        QJSValue(callback).call({js->toScriptValue(result), js->toScriptValue(error)});
+}
+
 void EngineClient::call(const QString &method, const QVariantMap &params, const QJSValue &callback)
 {
-    const auto answer = [this, callback](const QVariantMap &result, const QVariantMap &error) {
-        QJSEngine *js = qjsEngine(this);
-        if (js && callback.isCallable())
-            QJSValue(callback).call({js->toScriptValue(result), js->toScriptValue(error)});
-    };
     if (!m_engine || m_state != Ready) {
-        answer({}, {{QStringLiteral("code"), QStringLiteral("not_ready")},
-                    {QStringLiteral("message"), m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem}});
+        answer(callback, {}, {{QStringLiteral("code"), QStringLiteral("not_ready")},
+                              {QStringLiteral("message"), m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem}});
         return;
     }
     const QVariantMap sent = method == QLatin1String("trim_check") || method == QLatin1String("list_dir")
         ? withTable(params) : params;
-    m_engine->request(method, QJsonObject::fromVariantMap(sent), [answer](const QJsonObject &reply) {
-        answer(reply.value(QStringLiteral("result")).toObject().toVariantMap(),
+    m_engine->request(method, QJsonObject::fromVariantMap(sent), [this, callback](const QJsonObject &reply) {
+        answer(callback, reply.value(QStringLiteral("result")).toObject().toVariantMap(),
                reply.value(QStringLiteral("error")).toObject().toVariantMap());
+    });
+}
+
+// ---- pending changes, writes and undo ------------------------------------------------
+
+void EngineClient::setPending(const QString &path, const QVariantMap &entry)
+{
+    if (m_pending.value(path).toMap() == entry)
+        return;
+    m_pending.insert(path, entry);
+    emit pendingChanged();
+}
+
+void EngineClient::discardPending(const QString &path)
+{
+    if (m_pending.remove(path) > 0)
+        emit pendingChanged();
+}
+
+QString EngineClient::backupFolder() const
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/backups");
+}
+
+void EngineClient::writeChanges(const QVariantMap &params, const QString &what, const QJSValue &callback)
+{
+    const QString path = params.value(QStringLiteral("path")).toString();
+    if (!m_engine || m_state != Ready) {
+        answer(callback, {}, {{QStringLiteral("code"), QStringLiteral("not_ready")},
+                              {QStringLiteral("message"), m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem}});
+        return;
+    }
+    // The backup: named after the drive and the time, in a folder only Salvor uses. The
+    // engine makes it, and refuses one that's there already.
+    const QString folder = backupFolder();
+    if (!QDir().mkpath(folder)) {
+        answer(callback, {}, {{QStringLiteral("code"), QStringLiteral("backup_failed")},
+                              {QStringLiteral("message"), tr("Salvor couldn't make its backup folder, %1. Nothing was written.").arg(folder)}});
+        return;
+    }
+    QString name = QFileInfo(path).fileName();
+    name.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9._ -]")), QStringLiteral("_"));
+    if (name.isEmpty())
+        name = QStringLiteral("drive");
+    const QString stem = folder + QLatin1Char('/') + name + QLatin1Char(' ')
+                       + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HHmmss"));
+    QString backup = stem + QStringLiteral(".json");
+    for (int n = 2; QFileInfo::exists(backup); ++n)
+        backup = stem + QStringLiteral(" (%1).json").arg(n);
+
+    QVariantMap sent = params;
+    sent.insert(QStringLiteral("backup"), QDir::toNativeSeparators(backup));
+    if (!sent.contains(QStringLiteral("drive"))) {
+        // What finds the drive again for Undo, when its path has changed.
+        const QVariantMap source = listedSource(path);
+        QVariantMap drive;
+        for (const char *key : {"model", "serial", "size"}) {
+            const QString k = QString::fromLatin1(key);
+            if (source.contains(k))
+                drive.insert(k, source.value(k));
+        }
+        sent.insert(QStringLiteral("drive"), drive);
+    }
+    AppLog::write(QStringLiteral("writing %1 to %2 (%3 changes), backup %4")
+                      .arg(what, path).arg(params.value(QStringLiteral("changes")).toList().size()).arg(backup));
+    m_engine->request(QStringLiteral("commit"), QJsonObject::fromVariantMap(sent),
+                      [this, callback, path, what, backup](const QJsonObject &reply) {
+        const QVariantMap result = reply.value(QStringLiteral("result")).toObject().toVariantMap();
+        const QVariantMap error = reply.value(QStringLiteral("error")).toObject().toVariantMap();
+        if (error.isEmpty()) {
+            m_writes << QVariantMap{{QStringLiteral("id"), ++m_lastWrite},
+                                    {QStringLiteral("path"), path},
+                                    {QStringLiteral("name"), QFileInfo(path).fileName()},
+                                    {QStringLiteral("what"), what},
+                                    {QStringLiteral("backup"), result.value(QStringLiteral("backup"), backup)},
+                                    {QStringLiteral("made"), QDateTime::currentMSecsSinceEpoch()},
+                                    {QStringLiteral("result"), result},
+                                    {QStringLiteral("undone"), false}};
+            AppLog::write(QStringLiteral("wrote %1 to %2: %3 bytes, re-read %4")
+                              .arg(what, path).arg(result.value(QStringLiteral("written")).toLongLong())
+                              .arg(result.value(QStringLiteral("reread")).toString()));
+            emit writesChanged();
+            discardPending(path);
+        } else {
+            AppLog::write(QStringLiteral("writing %1 to %2 failed: %3 %4")
+                              .arg(what, path, error.value(QStringLiteral("code")).toString(),
+                                   error.value(QStringLiteral("message")).toString()));
+        }
+        answer(callback, result, error);
+    });
+}
+
+void EngineClient::undoWrite(int id, const QJSValue &callback)
+{
+    int at = -1;
+    for (int i = 0; i < m_writes.size(); ++i) {
+        if (m_writes.at(i).toMap().value(QStringLiteral("id")).toInt() == id)
+            at = i;
+    }
+    if (at < 0 || m_writes.at(at).toMap().value(QStringLiteral("undone")).toBool()) {
+        answer(callback, {}, {{QStringLiteral("code"), QStringLiteral("bad_params")},
+                              {QStringLiteral("message"), tr("That write has been undone already.")}});
+        return;
+    }
+    if (!m_engine || m_state != Ready) {
+        answer(callback, {}, {{QStringLiteral("code"), QStringLiteral("not_ready")},
+                              {QStringLiteral("message"), m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem}});
+        return;
+    }
+    const QVariantMap write = m_writes.at(at).toMap();
+    const QString path = write.value(QStringLiteral("path")).toString();
+    const QString backup = write.value(QStringLiteral("backup")).toString();
+    QFile file(backup);
+    QJsonObject saved;
+    if (file.open(QIODevice::ReadOnly))
+        saved = QJsonDocument::fromJson(file.readAll()).object();
+    if (saved.value(QStringLiteral("salvor_backup")).toInt() != 1 || !saved.value(QStringLiteral("changes")).isArray()) {
+        answer(callback, {}, {{QStringLiteral("code"), QStringLiteral("read_failed")},
+                              {QStringLiteral("message"), tr("Salvor couldn't read the backup, %1. Nothing was changed.").arg(backup)}});
+        return;
+    }
+    QJsonObject params{{"path", path}, {"changes", saved.value(QStringLiteral("changes"))}};
+    if (saved.contains(QStringLiteral("size")))
+        params.insert(QStringLiteral("size"), saved.value(QStringLiteral("size")));
+    AppLog::write(QStringLiteral("undoing %1 on %2 from %3").arg(write.value(QStringLiteral("what")).toString(), path, backup));
+    m_engine->request(QStringLiteral("undo"), params, [this, callback, id](const QJsonObject &reply) {
+        const QVariantMap result = reply.value(QStringLiteral("result")).toObject().toVariantMap();
+        const QVariantMap error = reply.value(QStringLiteral("error")).toObject().toVariantMap();
+        if (error.isEmpty()) {
+            for (QVariant &item : m_writes) {
+                QVariantMap w = item.toMap();
+                if (w.value(QStringLiteral("id")).toInt() == id) {
+                    w.insert(QStringLiteral("undone"), true);
+                    item = w;
+                }
+            }
+            emit writesChanged();
+        }
+        AppLog::write(error.isEmpty() ? QStringLiteral("undone")
+                                      : QStringLiteral("undo failed: %1 %2").arg(error.value(QStringLiteral("code")).toString(),
+                                                                                error.value(QStringLiteral("message")).toString()));
+        answer(callback, result, error);
     });
 }
 
@@ -374,6 +520,7 @@ QVariantMap EngineClient::jobMap(const Job &job)
                        {QStringLiteral("mapTypes"), job.mapTypes},
                        {QStringLiteral("newest"), job.newest},
                        {QStringLiteral("saved"), job.saved},
+                       {QStringLiteral("found"), job.found},
                        {QStringLiteral("started"), job.started}};
 }
 
@@ -424,6 +571,19 @@ int EngineClient::saveFileList(const QVariantMap &params)
     return startJob(QStringLiteral("save_file_list"), QStringLiteral("file-list"), withTable(params));
 }
 
+int EngineClient::searchPartitions(const QVariantMap &params)
+{
+    return startJob(QStringLiteral("search_partitions"), QStringLiteral("partition-search"), withTable(params));
+}
+
+void EngineClient::controlJob(int id, const QString &action)
+{
+    Job *job = this->job(id);
+    if (!job || job->state != QStringLiteral("running") || !job->engine)
+        return;
+    job->engine->request(QStringLiteral("job_control"), QJsonObject{{"job", job->engineJob}, {"action", action}}, nullptr);
+}
+
 int EngineClient::startJob(const QString &method, const QString &kind, const QVariantMap &params)
 {
     const QString path = params.value(QStringLiteral("path")).toString();
@@ -456,6 +616,8 @@ int EngineClient::startJob(const QString &method, const QString &kind, const QVa
         AppLog::write(QStringLiteral("looking for deleted NTFS files on %1").arg(path));
     else if (kind == QStringLiteral("file-list"))
         AppLog::write(QStringLiteral("listing every file on %1 into %2").arg(path, params.value(QStringLiteral("file")).toString()));
+    else if (kind == QStringLiteral("partition-search"))
+        AppLog::write(QStringLiteral("partition search of %1, depth %2").arg(path).arg(params.value(QStringLiteral("depth")).toInt()));
     else
         AppLog::write(QStringLiteral("%1 of %2 found files from %3 into %4")
                           .arg(kind).arg(params.value(QStringLiteral("files")).toList().size()).arg(path, destination));
@@ -523,16 +685,21 @@ void EngineClient::jobEvent(EngineConnection *engine, const QJsonObject &event)
         if (event.contains(QStringLiteral("saved")))
             job.saved = event.value(QStringLiteral("saved")).toObject().toVariantMap();
         if (kind == QStringLiteral("job_progress")) {
+            // A partition search sends the lines found since the last progress.
+            job.found << event.value(QStringLiteral("found")).toArray().toVariantList();
             job.progress = event.toVariantMap();
             job.progress.remove(QStringLiteral("map"));
             job.progress.remove(QStringLiteral("map_types"));
             job.progress.remove(QStringLiteral("newest"));
             job.progress.remove(QStringLiteral("saved"));
+            job.progress.remove(QStringLiteral("found"));
             const QString phase = event.value(QStringLiteral("phase")).toString();
             if (!phase.isEmpty() && (job.phases.isEmpty() || job.phases.constLast() != phase))
                 job.phases << phase;
             jobsUpdated();
         } else {
+            if (event.value(QStringLiteral("found")).isArray())
+                job.found = event.value(QStringLiteral("found")).toArray().toVariantList();
             finishJob(job, event.toVariantMap());
         }
         return;

@@ -314,6 +314,21 @@ if(TARGET salvor-engine)
   add_dependencies(tst_jobs salvor-engine)
   add_test(NAME app-jobs COMMAND tst_jobs)
 
+  # Partition search, pending changes, write and undo through the real engine.
+  qt_add_executable(tst_partitions "${PROJECT_SOURCE_DIR}/tests/app/tst_partitions.cpp"
+    src/AppLog.cpp src/AppSettings.cpp src/EngineClient.cpp src/EngineConnection.cpp src/FormatCatalog.cpp)
+  target_include_directories(tst_partitions PRIVATE src)
+  target_compile_definitions(tst_partitions PRIVATE
+    "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\""
+    "SALVOR_ENGINE_RELATIVE_DIR=\".\""
+    "SALVOR_ENGINE_PATH=\"$<TARGET_FILE:salvor-engine>\"")
+  target_link_libraries(tst_partitions PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
+  if(WIN32)
+    target_link_libraries(tst_partitions PRIVATE shell32)
+  endif()
+  add_dependencies(tst_partitions salvor-engine)
+  add_test(NAME app-partitions COMMAND tst_partitions)
+
   # Identify files through Identifier and the real engine's fidentify.
   qt_add_executable(tst_identify "${PROJECT_SOURCE_DIR}/tests/app/tst_identify.cpp"
     src/AppLog.cpp src/AppSettings.cpp src/EngineClient.cpp src/EngineConnection.cpp src/FormatCatalog.cpp
