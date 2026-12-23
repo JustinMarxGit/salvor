@@ -909,6 +909,86 @@ Progress: `{"event": "job_progress", "job": 5, "phase": "listing", "files": 120,
 `no_space`, `cannot_write` or `failed`, with `files`, `folders`, `unreadable` (folders
 that couldn't be read) and `file`.
 
+### commit
+
+Writes changes to a drive or image: the only request that writes to one. Everything
+else opens drives read-only, and requests that change a drive (from M4 on) return their
+changes instead (**Changes**, below); the app keeps them, shows them in Review changes,
+and sends them here once the person presses Write. Runs in a worker process, like
+`list_dir`; the reply comes when it is done. In order, and each step only if every one
+before it worked:
+
+1. The drive is opened to write, and only if nothing else is using it. Linux opens a
+   drive exclusively (`O_EXCL`, with no second try without it), which fails while any
+   of its partitions is mounted or held by swap, RAID, LVM or an encrypted volume, and
+   locks an image file (`flock`). Windows writes only to images for now, opened with no
+   sharing; a drive (`\\.\PhysicalDriveN`, `\\.\C:`) is refused until the lock and
+   dismount it needs are built.
+2. Each change's place is read: it must hold the change's `old` bytes, or already its
+   `new` ones (a write that stopped part-way, sent again: those are skipped). Anything
+   else and nothing is written.
+3. The old bytes are saved in the backup file, which must not exist yet, and synced to
+   its disk. On Linux through pkexec this step runs as the user who asked
+   (`PKEXEC_UID`), in a process of its own: the file is theirs and a folder only they
+   can reach works, while the rest of the commit keeps admin rights for step 5.
+4. The new bytes are written and synced, the system's copy of those blocks is dropped,
+   and each change is read back from the drive and compared.
+5. Linux asks the kernel to read the partition table again (`BLKRRPART`).
+
+| Param | |
+|---|---|
+| `path` | The drive or image. |
+| `changes` | The changes to write (**Changes**): at most 5 MiB of new bytes at once. |
+| `backup` | The backup file to make, a full path; it must not exist. The app chooses it, on another drive (a folder on the drive being written can't be used anyway: its partition would be mounted, and step 1 refuses). |
+| `drive` | Optional: an object kept as it is in the backup file (the app puts the drive's model, serial and size there, to find the drive again for Undo). |
+| `size` | Optional: the drive's size in bytes when the changes were made; refused if it has changed. |
+
+```json
+{"written": 1024, "changes": 2, "already": 0, "backup": "/home/me/Salvor backups/sdb 2026-12-23 210405.json",
+ "reread": "done"}
+```
+
+`written` is the bytes written, `changes` how many changes there were, `already` how many
+the drive held already. `reread` is `done`, `not_needed` (an image, or a partition rather
+than a whole drive) or `failed`, with `reread_message`: the write is complete, but the
+system keeps the old partition list until it restarts or the drive is plugged in again.
+
+**The backup file** is one line of JSON:
+
+```json
+{"salvor_backup": 1, "made": "2026-12-23T21:04:05Z", "device": "/dev/sdb", "size": 64021856256,
+ "drive": {"model": "SanDisk Ultra", "serial": "4C530001"}, "changes": [{"offset": 0, "old": "…", "new": "…"}]}
+```
+
+`made` is UTC; `changes` holds every change sent, `old` as the drive held it. Undo sends
+them back.
+
+Errors, and nothing is written for any but the last three: `bad_params` (changes that
+aren't valid, overlap, lie past the end of the drive, or are more than 5 MiB);
+`in_use`; `open_failed` (can't be opened to write: not found, read-only, no admin
+access, not a drive or image, or a drive on Windows); `drive_changed` (a place holds
+neither the old nor the new bytes, or the size differs: make the changes again);
+`read_failed`; `backup_failed`. Then `write_failed` (stopped part-way, or the drive
+didn't confirm it), `verify_failed` (it doesn't read back as written) and
+`worker_failed`: some changes may have reached the drive, and the message names the
+backup that Undo can use.
+
+### undo
+
+Puts back what a commit wrote, from its backup file: the app reads the file and sends
+its `changes`. The same steps as `commit`, the other way (each place must hold the
+written bytes, or the old ones already), without a backup of its own: the one it comes
+from holds both.
+
+| Param | |
+|---|---|
+| `path` | The drive or image. |
+| `changes` | The backup file's `changes`, as they are. |
+| `size` | Optional: the backup's `size`; refused if the drive's differs (another drive). |
+
+The reply is as for `commit`, without `backup`. Errors as for `commit`; `drive_changed`
+means something has written there since, and undoing would overwrite it.
+
 ### job_stop
 
 | Param | |
@@ -958,6 +1038,22 @@ Closing the channel does the same.
 | `type` | The partition type as the table records it, or `null`. |
 | `info` | TestDisk's extra detail, or `null`. |
 | `bitlocker` | The partition starts with a BitLocker header. |
+
+**Changes**
+
+A list of changes to a drive, by offset, none overlapping. Each holds the bytes there
+now and the bytes to write, both in base64 (RFC 4648, with padding) and the same length:
+
+```json
+[{"offset": 0, "old": "6wOQTVNET1M1LjA…", "new": "6wOQTVNET1M1LjA…"}]
+```
+
+Requests that change a drive run TestDisk's own code over a staging disk: it writes
+there as to any drive, reads see what it wrote, and nothing reaches the drive. What it
+wrote comes back as changes, whole sectors at a time and only sectors whose bytes
+differ. The app keeps them for that drive as pending changes and sends them back with
+any request that must see them; the engine first checks the drive still holds each
+change's `old` bytes, and refuses with `drive_changed` when it doesn't.
 
 ## Compatibility
 

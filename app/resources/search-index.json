@@ -2229,7 +2229,7 @@
    "title": "Review changes before writing",
    "place": "Status bar → pending changes",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -2239,7 +2239,9 @@
    "terms": [
     "pending changes",
     "review",
-    "staged"
+    "staged",
+    "write",
+    "commit"
    ]
   },
   {
@@ -2247,7 +2249,7 @@
    "title": "Undo last write",
    "place": "Activity (and the tab that wrote)",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [

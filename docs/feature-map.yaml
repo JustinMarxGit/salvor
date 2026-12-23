@@ -1511,17 +1511,30 @@ features:
   title: Review changes before writing
   place: Status bar → pending changes
   milestone: M4
-  status: planned
-  terms: [pending changes, review, staged]
-  note: Salvor's own. Old and new sectors, sectors touched, backup location; then the red Write button.
+  status: in-progress
+  engine: commit
+  test: tests/engine/test_commit.py
+  terms: [pending changes, review, staged, write, commit]
+  note: >-
+    Salvor's own. Old and new sectors, sectors touched, backup location; then the red
+    Write button. Engine done: TestDisk's writes go to a staging disk and come back as
+    changes (tests/engine/test_staging.c); commit opens the drive exclusively, checks
+    nothing has changed, saves the backup as the user, writes, reads back and re-reads
+    the table. Windows writes only to images until the lock and dismount (M4 part 4).
+    The dialog comes with the Partitions tab.
 
 - id: app.undo-last-write
   title: Undo last write
   place: Activity (and the tab that wrote)
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: undo
+  test: tests/engine/test_commit.py
   terms: [undo, restore, backup sectors]
-  note: Salvor's own. Puts back the original sectors saved before the commit.
+  note: >-
+    Salvor's own. Puts back the original sectors saved before the commit, from its
+    backup file, only while the drive still holds what was written. Engine done; the
+    button comes with the Partitions tab.
 
 - id: app.updates
   title: Updates
