@@ -29,13 +29,15 @@ static job_t *jobs = NULL;
 static salvor_mutex_t *lock = NULL;
 static int last_n = 0;
 
-/* Passes the worker's events on, marked with the job's number. */
+/* Passes the worker's events on, marked with the job's number. Its job_finished waits
+   until the worker has exited, so a finished job no longer holds the drive or its files
+   open (Windows won't delete an open file, or lock a volume with a handle open). */
 static void pass_events_on(void *arg)
 {
   job_t *job = arg;
   char *line;
   int code;
-  int reported;
+  cJSON *finished = NULL;
   while((line = child_read_line(job->child)) != NULL)
   {
     cJSON *msg = cJSON_Parse(line);
@@ -46,21 +48,25 @@ static void pass_events_on(void *arg)
       cJSON_Delete(msg);
       continue;
     }
+    cJSON_DeleteItemFromObjectCaseSensitive(msg, "job");
+    cJSON_AddNumberToObject(msg, "job", job->n);
     if(strcmp(event->valuestring, "job_finished") == 0)
     {
       mutex_lock(lock);
       job->reported = 1;
       mutex_unlock(lock);
+      if(finished == NULL)
+        finished = msg;
+      else
+        cJSON_Delete(msg);
     }
-    cJSON_DeleteItemFromObjectCaseSensitive(msg, "job");
-    cJSON_AddNumberToObject(msg, "job", job->n);
-    proto_send(job->p, msg);
+    else
+      proto_send(job->p, msg);
   }
   code = child_wait(job->child);
-  mutex_lock(lock);
-  reported = job->reported;
-  mutex_unlock(lock);
-  if(!reported)
+  if(finished != NULL)
+    proto_send(job->p, finished);
+  else
   {
     cJSON *msg = cJSON_CreateObject();
     char text[200];
@@ -123,11 +129,13 @@ struct call
 
 static call_t *calls = NULL;
 
+/* Passes the worker's events on, and its reply once it has exited: as with a job, the
+   answer means the worker no longer holds the drive or its files open. */
 static void answer_call(void *arg)
 {
   call_t *call = arg;
   char *line;
-  int replied = 0;
+  cJSON *reply = NULL;
   while((line = child_read_line(call->child)) != NULL)
   {
     cJSON *msg = cJSON_Parse(line);
@@ -140,24 +148,30 @@ static void answer_call(void *arg)
     }
     if(strcmp(event->valuestring, "reply") == 0)
     {
-      const cJSON *error = cJSON_GetObjectItemCaseSensitive(msg, "error");
-      if(!replied && cJSON_IsObject(error))
-      {
-        const cJSON *code = cJSON_GetObjectItemCaseSensitive(error, "code");
-        const cJSON *message = cJSON_GetObjectItemCaseSensitive(error, "message");
-        proto_error(call->p, call->id, cJSON_IsString(code) ? code->valuestring : "failed",
-            cJSON_IsString(message) ? message->valuestring : "");
-      }
-      else if(!replied)
-        proto_reply(call->p, call->id, cJSON_DetachItemFromObjectCaseSensitive(msg, "result"));
-      replied = 1;
-      cJSON_Delete(msg);
+      if(reply == NULL)
+        reply = msg;
+      else
+        cJSON_Delete(msg);
     }
     else
       proto_send(call->p, msg);
   }
   child_wait(call->child);
-  if(!replied)
+  if(reply != NULL)
+  {
+    const cJSON *error = cJSON_GetObjectItemCaseSensitive(reply, "error");
+    if(cJSON_IsObject(error))
+    {
+      const cJSON *code = cJSON_GetObjectItemCaseSensitive(error, "code");
+      const cJSON *message = cJSON_GetObjectItemCaseSensitive(error, "message");
+      proto_error(call->p, call->id, cJSON_IsString(code) ? code->valuestring : "failed",
+          cJSON_IsString(message) ? message->valuestring : "");
+    }
+    else
+      proto_reply(call->p, call->id, cJSON_DetachItemFromObjectCaseSensitive(reply, "result"));
+    cJSON_Delete(reply);
+  }
+  else
     proto_error(call->p, call->id, "worker_failed", call->crashed);
   mutex_lock(lock);
   call->done = 1;

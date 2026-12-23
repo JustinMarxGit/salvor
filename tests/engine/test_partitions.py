@@ -562,6 +562,27 @@ class HandMadeTests(unittest.TestCase):
             self.assertIn("result", self.engine.call("undo", path=self.image, changes=json.load(f)["changes"]))
         self.assertEqual(self.image_bytes(), wiped)
 
+    def workers(self):
+        """The engine's worker processes still running or not yet reaped (Linux): each
+        thread's children, read straight after the reply."""
+        pids = []
+        tasks = f"/proc/{self.engine.proc.pid}/task"
+        for task in os.listdir(tasks):
+            try:
+                with open(f"{tasks}/{task}/children") as f:
+                    pids += f.read().split()
+            except OSError:
+                pass
+        return pids
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "reads /proc")
+    def test_a_reply_after_the_worker_ends(self):
+        """A reply comes once its worker has exited, so nothing holds the drive open after it
+        (on Windows an open file can't be deleted, nor a volume locked)."""
+        for _ in range(40):
+            self.assertIn("result", self.engine.call("check_partitions", path=self.image, table="intel"))
+            self.assertEqual(self.workers(), [])
+
     def test_a_backup_saved_and_loaded(self):
         listed = self.engine.call("check_partitions", path=self.image, table="intel")["result"]["partitions"]
         log = os.path.join(self.dir, "backup.log")
