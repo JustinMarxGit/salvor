@@ -652,7 +652,10 @@ def sparse_file(path, size):
                                                           FSCTL_SET_SPARSE, None, 0, None, 0,
                                                           ctypes.byref(returned), None):
                 raise ctypes.WinError()
-        f.truncate(size)
+        # Not truncate: on Windows it writes the zeros (the C runtime's _chsize), sparse
+        # or not. A byte at the end leaves the rest a hole.
+        f.seek(size - 1)
+        f.write(b"\0")
 
 
 class StopTests(unittest.TestCase):
