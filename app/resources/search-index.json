@@ -371,7 +371,7 @@
    "title": "Change a partition's type",
    "place": "Partitions → Results → Change type…",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -390,7 +390,7 @@
    "title": "Add a partition by hand",
    "place": "Partitions → Results → Add partition…",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -407,7 +407,7 @@
    "title": "Save the partition list (backup.log)",
    "place": "Partitions → Results → Save backup",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -425,7 +425,7 @@
    "title": "Load a saved partition list",
    "place": "Partitions → Load backup…",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [

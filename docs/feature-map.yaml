@@ -280,7 +280,9 @@ features:
   title: Change a partition's type
   place: Partitions → Results → Change type…
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: partition_types, set_type and set_fs on a partition
+  test: tests/engine/test_partitions.py
   terms: [T, partition type, type code, GUID]
   up: [manual:testdisk:partition-list:type, menu:chgtypen.c:menuType:Q]
   note: >-
@@ -291,7 +293,9 @@ features:
   title: Add a partition by hand
   place: Partitions → Results → Add partition…
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: add_partition
+  test: tests/engine/test_partitions.py
   terms: [A, add partition]
   up: [manual:testdisk:partition-list:add,
        menu:parti386n.c:menuGeometry:c, menu:parti386n.c:menuGeometry:h,
@@ -310,26 +314,37 @@ features:
   note: >-
     Fields per table type: start/end cylinder-head-sector and type (Intel), start/end
     sector and type (GPT, Mac, XBox), start/end cylinder and type (Sun). Not
-    expert-only upstream (intrface.c offers A to everyone).
+    expert-only upstream (intrface.c offers A to everyone). The engine takes sectors;
+    the app turns cylinders, heads and sectors into them.
 
 - id: partitions.backup-save
   title: Save the partition list (backup.log)
   place: Partitions → Results → Save backup
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: save_partitions
+  test: tests/engine/test_partitions.py
   terms: [Backup, backup.log, B]
   up: [menu:tanalyse.c:menuAnalyse:B, cmd:backup, flag:testdisk:backup,
        manual:testdisk:partition-list:save-backup]
-  note: Written to the destination folder, never the source disk.
+  note: >-
+    Written where the user chooses, never the source disk, in TestDisk's own lines so
+    TestDisk loads it too. Sector numbers are written in full (TestDisk on Windows writes
+    at most 32 bits).
 
 - id: partitions.backup-load
   title: Load a saved partition list
   place: Partitions → Load backup…
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: load_partitions
+  test: tests/engine/test_partitions.py
   terms: [Load, backup.log, L]
   up: [menu:tload.c:menuLoadBackup:L, manual:testdisk:partition-list:load-backup]
-  note: Merges into the results list. Fork fixes the Humax NULL call on load.
+  note: >-
+    Merges into the results list. Reads the whole file (TestDisk reads its first 5 KiB).
+    backup.log keeps no GPT types, so GPT partitions come back without one and the app
+    asks for it before writing. Fork fixes the Humax NULL call on load.
 
 - id: partitions.extended
   title: Extended partition size (smallest or largest)

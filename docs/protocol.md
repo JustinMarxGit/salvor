@@ -1000,7 +1000,7 @@ list the app has changed. Runs in a worker process, like `list_dir`, and only re
 |---|---|
 | `path` | The drive or image. |
 | `table` | As for `open_source`. |
-| `partitions` | Optional: a list `search_partitions` or an earlier check gave, with statuses changed (at most 1024). Left out, the table on the drive. |
+| `partitions` | Optional: a list `search_partitions` or an earlier check gave, with statuses or types changed (at most 1024). Left out, the table on the drive. |
 | `changes` | Optional: the drive's pending changes (**Changes**): the drive is read as if they were written. |
 
 ```json
@@ -1085,10 +1085,124 @@ them to `commit`. Runs in a worker process, like `list_dir`.
   differ, so `max_extended` changes what is written; `max` is what was used.
 
 Errors: `bad_params`; `unsupported` (a Mac, Sun, Xbox, Humax or None table: the message says
-why, and what to do instead); `invalid_structure` (the list can't be one table: some
+why, and what to do instead); `no_type` (a GPT partition to write has no type GUID, as
+one loaded from a backup has: TestDisk would leave it out of the table, so the app asks
+for its type first); `invalid_structure` (the list can't be one table: some
 partitions overlap, or there are too many primary ones); `write_failed` (TestDisk
 couldn't make the table, or it would be more than 5 MiB); `open_failed`,
 `drive_changed`, `read_failed` and `worker_failed` as for `check_partitions`.
+
+### partition_types
+
+The types a partition can be given in a kind of table, for TestDisk's Change type. Reads
+nothing.
+
+| Param | |
+|---|---|
+| `table` | As for `open_source`. |
+
+```json
+{"codes": [{"code": 6, "name": "FAT16 >32M"}, ...], "any_code": true,
+ "filesystems": [{"code": 11, "name": "FAT16"}, ...]}
+```
+
+- `codes`: the table's own type codes TestDisk has a name for. Numbers for Intel, Mac,
+  Sun and Xbox tables; type GUIDs (`"EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"`, as GUIDs
+  are usually written) for GPT; none for Humax. Intel leaves out 0 and the extended
+  types, which TestDisk sets itself.
+- `any_code`: other codes may be typed in too (Intel: any byte TestDisk takes; GPT: any
+  type GUID but all zeros).
+- `filesystems`: the filesystems TestDisk can take a partition for, by `fs_code`, for
+  `set_fs`.
+
+Errors: `bad_params` (no `table`, or one TestDisk doesn't know).
+
+### add_partition
+
+TestDisk's Add partition: a partition the user knows is there, by its first and last
+sector. TestDisk checks what is there and names it. Runs in a worker process and only
+reads.
+
+| Param | |
+|---|---|
+| `path`, `table`, `changes` | As for `check_partitions`. |
+| `start`, `end` | Its first and last sector. |
+| `type` | Its type: a number or a GPT type GUID, as `partition_types` lists them. Needed in every table with types (all but None and Humax). |
+| `fs` | Optional: the filesystem to take it for (`set_fs`), when what TestDisk finds there isn't it. |
+| `partitions` | Optional: the list to add it to, as for `check_partitions`. |
+
+```json
+{"partitions": [Partition, ...], "added": 0, "valid": true, "can_write": true}
+```
+
+- `partitions` is the list with it added, in TestDisk's order; `added` is its index.
+- Its status is TestDisk's for one added by hand: logical where it can be one, else
+  bootable, else primary, while the list stays valid; deleted when it can't be any of
+  them (it overlaps one already listed). GPT partitions are primary.
+- `valid`, `can_write` and `cannot_write` as for `check_partitions`.
+
+Errors: `bad_params` (no `start` or `end`, the first sector of the drive, an end before
+the start or past the end of the drive, no `type`, a type TestDisk doesn't take there,
+or a None table, which has nothing to add to); `already_listed` (the list has it, same
+place, size and type); `open_failed`, `drive_changed`, `read_failed` and
+`worker_failed` as for `check_partitions`.
+
+### save_partitions
+
+TestDisk's Save backup: adds the list to a backup file, as TestDisk's `backup.log`, which
+TestDisk can load too. Each save is added after the others. Runs in a worker process;
+the file is written as the user (Linux: `PKEXEC_UID`), never on the drive.
+
+| Param | |
+|---|---|
+| `path`, `table`, `changes` | As for `check_partitions`. |
+| `file` | The backup file to add to. |
+| `partitions` | The list to save. |
+
+```json
+{"file": "/home/me/backup.log", "partitions": 2}
+```
+
+The file holds TestDisk's lines: a `#` line with the time and the drive's description,
+then one line per partition: its number, first sector, sectors, type code and status
+(`P`, `*`, `L` or `D`). GPT type GUIDs and partition names aren't kept, as in TestDisk.
+Sector numbers are written in full (TestDisk on Windows writes at most 32 bits).
+
+Errors: `bad_params` (no `file` or `partitions`); `write_failed` (the file can't be
+written: the message says why); `open_failed`, `drive_changed`, `read_failed` and
+`worker_failed` as for `check_partitions`.
+
+### load_partitions
+
+TestDisk's Load backup: the saves in a backup file, then one of them added to the list.
+Runs in a worker process and only reads.
+
+| Param | |
+|---|---|
+| `path`, `table`, `changes` | As for `check_partitions`. |
+| `file` | The backup file, as `save_partitions` or TestDisk wrote it. |
+| `choose` | Optional: the save to load, from 0 in the file's order. Left out, every save is listed. |
+| `partitions` | Optional, with `choose`: the list to add it to. |
+
+Without `choose`:
+
+```json
+{"backups": [{"made": "2026-12-23T14:05:00Z", "description": "Disk /dev/sdb - 64 GB …",
+              "partitions": [Partition, ...]}, ...]}
+```
+
+With `choose`, as `check_partitions` replies: the list with that save's partitions added
+(TestDisk's merge: one the list has already isn't added twice), `valid` and `can_write`.
+
+- Each partition is checked as it is now, as TestDisk's Load backup does: `fs` and
+  `label` say what is there. A GPT partition comes back without a type (`type_code`
+  all zeros) and so `unknown`: give it its type (`set_type`) before writing.
+- The whole file is read, up to 1 MiB (TestDisk reads its first 5 KiB, so later saves
+  were lost). Reading stops at a line that isn't TestDisk's, as in TestDisk.
+
+Errors: `bad_params` (no `file`, `choose` isn't a save in the file); `read_failed` (the
+file can't be read, or is over 1 MiB); `open_failed`, `drive_changed`, `read_failed`
+and `worker_failed` as for `check_partitions`.
 
 ### job_stop
 
@@ -1155,8 +1269,20 @@ From `check_partitions`, `search_partitions` and `stage_partitions`, also:
 | Field | |
 |---|---|
 | `backup_boot_sector` | Found through its backup boot sector: its own needs rebuilding once the table is written (Repair). |
+| `type_code` | The table's own code for its type: a number, a GPT type GUID (as `partition_types` lists them; all zeros for none), or `null` in a table without types. |
+| `fs_code` | The filesystem TestDisk takes it for, by code (`partition_types`' `filesystems`). |
 | `statuses` | The statuses it can be given in this table, its own first: the ones TestDisk's arrow keys go through. Not in `stage_partitions`' `table`. |
-| `td` | TestDisk's own record of the partition. The app keeps it as it is and sends it back with the partition (`partitions`, or `partition` to browse it); only `status` is the app's to change. |
+| `td` | TestDisk's own record of the partition. The app keeps it as it is and sends it back with the partition (`partitions`, or `partition` to browse it); only `status` is the app's to change, and the type through the fields below. |
+
+A partition sent back in `partitions` may also carry:
+
+| Field | |
+|---|---|
+| `set_type` | TestDisk's Change type: a new `type_code`, as `partition_types` lists them. The table's own type field changes; what TestDisk takes the partition for doesn't, except that one it couldn't name is checked again under its new type. |
+| `set_fs` | A new `fs_code`: the filesystem TestDisk takes it for, and so how the partition is read when browsed. |
+
+The list is for the request's `table`: a partition read in another kind of table takes
+this table's types (one read as Intel and written as GPT needs a GPT `set_type`).
 
 **Changes**
 

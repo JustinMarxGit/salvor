@@ -21,6 +21,8 @@ behave exactly as before unless a front end turns the new code on.
 | Fix: FAT times on Windows | FAT and exFAT times were read eight hours off on Windows: the time zone came from a variable that can still hold its default | Not yet |
 | Partition search | Quick and Deeper Search, and the table Write makes, without the text interface: Stop, skip and jump through `ui_hooks`, each partition found as a message | Not yet |
 | Fix: a partition's line overruns | `aff_part_aux()` could write past its 200-byte line when a partition's names were long | Not yet |
+| Fix: Linux GPT partitions unknown | Analyse named no filesystem in a GPT partition of Linux's own types (filesystem data, /home, /srv), so its files couldn't be listed | Not yet |
+| Fix: Load backup on Humax | Load backup called a check Humax tables don't have, and crashed | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 and fixes found on the way.
@@ -189,6 +191,22 @@ each `snprintf()` returns to its position. That is the length it would have writ
 a long line (a long GPT name and label) carried the position past the end, the next
 size wrapped round to a huge number, and the label was written past the buffer. The
 position now stops at the end of the buffer, and a line that long is cut short.
+
+## Fix: Linux GPT partitions unknown
+
+`check_part_gpt()` (`partgpt.c`) looked for Linux filesystems only in partitions of
+Microsoft's basic data type, as older Linux tools made them. Linux installers now give
+their filesystems Linux's own types: "Linux filesystem data" (`0FC63DAF-…`), and /home
+and /srv. Analyse found no filesystem in those, so it showed ext4 and the others as
+unknown, and their files couldn't be listed. They now get the same Linux check
+(`check_linux()`: ext2/3/4, XFS, btrfs, JFS, ReiserFS, F2FS, LUKS and others).
+
+## Fix: Load backup on Humax
+
+`interface_load()` (`tload.c`) checks each partition of the chosen backup with
+`arch->check_part`, which Humax tables don't have: Load backup on a Humax drive called a
+null pointer. It now checks only where the table type has a check. (salvor-engine's
+own `load_partitions` doesn't use `interface_load()`, which needs ncurses to choose.)
 
 ## log_set_handler
 
