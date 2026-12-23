@@ -205,6 +205,7 @@ typedef struct
 #define REBUILD_M2TS 2048u        /* and of 192-byte ones (.m2ts, .mts, .tod) */
 #define REBUILD_GZIP 4096u
 #define REBUILD_SQLITE 8192u
+#define REBUILD_7Z 16384u
 
 typedef struct
 {
@@ -218,6 +219,7 @@ typedef struct
   rebuild_chain_stats_t recordings;
   rebuild_chain_stats_t archives;    /* gzip */
   rebuild_chain_stats_t databases;   /* SQLite */
+  rebuild_chain_stats_t sevenz;      /* 7z */
 } rebuild_results_t;
 
 /* Matroska videos (as rebuild_matroska), JPEG photos and ZIP-based files (formats:
@@ -242,7 +244,12 @@ typedef struct
    progress phases: "rebuild" (the read), "joining" (videos, then photos), "photos"
    (following each photo from its header), "documents" (each ZIP-based file), "pdfs"
    (each PDF), "movies" (MP4, MOV, AVI), "pngs", "sounds" (Ogg, FLAC, MP3),
-   "recordings" (transport streams), "archives" (gzip) and "databases" (SQLite).
+   "recordings" (transport streams), "archives" (gzip), "databases" (SQLite) and "7z".
+   A 7z archive in pieces is followed from its start with the header at its end, found
+   by its CRC-32: each folder unpacked through the pieces found, the piece after a break
+   the one with which the unpacking checks out to the end of the next LZMA2 chunk past
+   it, and the CRC-32 of every file proving it all. Archives packed in other ways
+   (PPMd, BZip2, BCJ2, encrypted) aren't followed.
    An SQLite database in pieces is laid out from its header page by page: a piece runs
    on until a page in it isn't what the page that names it says it must be (a table
    page holding rows numbered between two cells' keys, an index page, an overflow page

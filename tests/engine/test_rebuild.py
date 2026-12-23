@@ -18,6 +18,7 @@ import calendar
 import gzip
 import io
 import json
+import lzma
 import os
 import random
 import shutil
@@ -2658,6 +2659,348 @@ class DatabaseTests(SearchCase):
         finished = self.scan(formats=("jpg",))
         self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
         self.assertNotIn("databases", finished["rebuilt"])
+
+
+# ---- 7z archives --------------------------------------------------------------------------
+
+SZ_DATE = calendar.timegm((2024, 6, 7, 8, 9, 10, 0, 0, 0))
+LZMA2, LZMA1, BCJ_LZMA2 = "lzma2", "lzma", "bcj+lzma2"
+
+
+def sz_number(n):
+    """A number as 7z writes one: the first byte's high bits say how many bytes follow."""
+    extra = 0
+    while extra < 8 and n >= 1 << (7 * (extra + 1)):
+        extra += 1
+    if extra == 8:
+        return b"\xff" + n.to_bytes(8, "little")
+    first = ((0xFF << (8 - extra)) & 0xFF) | (n >> (8 * extra))
+    return bytes([first]) + (n & ((1 << (8 * extra)) - 1)).to_bytes(extra, "little")
+
+
+def sz_coders(method, dict_size):
+    """The coders of a folder, first to last as 7-Zip lists them: (id, properties)."""
+    if method == LZMA1:
+        return [(b"\x03\x01\x01", bytes([(2 * 5 + 0) * 9 + 3]) + dict_size.to_bytes(4, "little"))]
+    prop = next(p for p in range(41) if (2 | (p & 1)) << (p // 2 + 11) >= dict_size)
+    if method == LZMA2:
+        return [(b"\x21", bytes([prop]))]
+    return [(b"\x21", bytes([prop])), (b"\x03\x03\x01\x03", b"")]
+
+
+def sz_pack(method, data, dict_size, preset=6):
+    lz = {"id": lzma.FILTER_LZMA1 if method == LZMA1 else lzma.FILTER_LZMA2, "preset": preset, "dict_size": dict_size}
+    filters = [{"id": lzma.FILTER_X86}, lz] if method == BCJ_LZMA2 else [lz]
+    return lzma.compress(data, format=lzma.FORMAT_RAW, filters=filters)
+
+
+def sz_folder(method, dict_size):
+    coders = sz_coders(method, dict_size)
+    out = sz_number(len(coders))
+    for cid, props in coders:
+        out += bytes([len(cid) | (0x20 if props else 0)]) + cid
+        if props:
+            out += sz_number(len(props)) + props
+    if len(coders) == 2:
+        out += sz_number(1) + sz_number(0)   # BCJ's input (in 1) is LZMA2's output (out 0)
+    return out
+
+
+def sz_streams(pack_pos, packed, folders, sizes, crcs, sub=None):
+    """Streams info: where the packed streams lie and how big they are, each folder's
+    coders, what they unpack to and its CRC-32; with sub, the files in each folder."""
+    digests = lambda values: b"\x0a\x01" + b"".join(struct.pack("<I", v) for v in values)
+    out = (b"\x06" + sz_number(pack_pos) + sz_number(len(packed)) + b"\x09"
+           + b"".join(sz_number(n) for n in packed) + b"\x00")
+    out += b"\x07\x0b" + sz_number(len(folders)) + b"\x00" + b"".join(sz_folder(m, d) for m, d in folders)
+    out += b"\x0c" + b"".join(sz_number(n) for n in sizes)
+    if crcs:
+        out += digests(crcs)
+    out += b"\x00"
+    if sub is not None:
+        counts, file_sizes, file_crcs = sub
+        out += b"\x08"
+        if any(c != 1 for c in counts):
+            out += b"\x0d" + b"".join(sz_number(c) for c in counts)
+        if file_sizes:
+            out += b"\x09" + b"".join(sz_number(n) for n in file_sizes)
+        if file_crcs:
+            out += digests(file_crcs)
+        out += b"\x00"
+    return out + b"\x00"
+
+
+def seven_zip(files, method=LZMA2, solid=True, packed_header=True, dict_size=1 << 20, mtime=SZ_DATE):
+    """files ([(name, bytes)]) in a 7z archive as 7-Zip writes one: in one folder (solid)
+    or one each, its header packed with LZMA after them (as 7-Zip does) or as it is."""
+    groups = [files] if solid else [[f] for f in files]
+    packed, folders, sizes, crcs = [], [], [], []
+    counts, file_sizes, file_crcs = [], [], []
+    for group in groups:
+        data = b"".join(d for _, d in group)
+        packed.append(sz_pack(method, data, dict_size))
+        folders.append((method, dict_size))
+        sizes += [len(data)] * len(sz_coders(method, dict_size))
+        crcs.append(zlib.crc32(data))
+        counts.append(len(group))
+        file_sizes += [len(d) for _, d in group[:-1]]
+        file_crcs += [zlib.crc32(d) for _, d in group]
+    one_each = all(c == 1 for c in counts)
+    names = b"".join(n.encode("utf-16-le") + b"\0\0" for n, _ in files)
+    ticks = (mtime + 11644473600) * 10000000
+    times = b"\x01\x00" + b"".join(struct.pack("<Q", ticks + k * 10000000) for k in range(len(files)))
+    header = (b"\x01\x04" + sz_streams(0, [len(p) for p in packed], folders, sizes, crcs if one_each else [],
+                                       (counts, file_sizes, [] if one_each else file_crcs))
+              + b"\x05" + sz_number(len(files)) + b"\x11" + sz_number(len(names) + 1) + b"\0" + names
+              + b"\x14" + sz_number(len(times)) + times + b"\x00\x00")
+    body = b"".join(packed)
+    if packed_header:
+        hp = sz_pack(LZMA1, header, 1 << 16)
+        header = b"\x17" + sz_streams(len(body), [len(hp)], [(LZMA1, 1 << 16)], [len(header)], [zlib.crc32(header)])
+        body += hp
+    start = struct.pack("<QQI", len(body), len(header), zlib.crc32(header))
+    return b"7z\xbc\xaf\x27\x1c\x00\x04" + struct.pack("<I", zlib.crc32(start)) + start + body + header
+
+
+def project(seed, size=750000):
+    """A folder as someone keeps one: notes, a log, a drawing and a photo."""
+    rnd = random.Random(seed)
+    return [("notes/report.xml", xml_part(rnd, size * 8 // 15, words(rnd))),
+            ("logs/app.log", log_text(rnd, size * 4 // 15)), ("drawings/plan.svg", svg_xml(rnd, size // 5)),
+            ("photos/owl.jpg", photo("owl.jpg"))]
+
+
+def notes(seed, size=400000):
+    """Text only: notes and a log, which every way of packing them checks closely."""
+    rnd = random.Random(seed)
+    return [("notes/report.xml", xml_part(rnd, size, words(rnd))), ("logs/app.log", log_text(rnd, size // 2))]
+
+
+def program(seed, size=500000):
+    """Machine code, roughly as a compiler leaves it: short instructions, constants, and
+    calls (E8 and a 32-bit distance) to functions near them, which BCJ makes absolute."""
+    rnd = random.Random(seed)
+    ops = [bytes.fromhex(h) for h in ("55", "4889e5", "4883ec20", "c3", "31c0", "8b4508", "89c7", "0f1f4000",
+                                      "488b45f8", "4c89e7", "85c0", "7405", "eb0e", "5d", "41544155")]
+    functions = [0]
+    out = bytearray()
+    while len(out) < size:
+        roll = rnd.random()
+        if roll < 0.04:
+            functions.append(len(out))
+        if roll < 0.16:
+            out += b"\xe8" + struct.pack("<i", rnd.choice(functions[-60:]) - (len(out) + 5))
+        elif roll < 0.24:
+            out += b"\xb8" + struct.pack("<I", rnd.choice((rnd.randrange(256), rnd.getrandbits(32))))
+        else:
+            out += rnd.choice(ops)
+    return bytes(out[:size])
+
+
+def sz_unpacked(data, method=LZMA2, dict_size=1 << 20):
+    """What the one folder of an archive made here unpacks to (its header as it is)."""
+    size = struct.unpack_from("<Q", data, 12)[0]
+    lz = {"id": lzma.FILTER_LZMA1 if method == LZMA1 else lzma.FILTER_LZMA2, "dict_size": dict_size}
+    filters = [{"id": lzma.FILTER_X86}, lz] if method == BCJ_LZMA2 else [lz]
+    return lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=filters).decompress(data[32:32 + size])
+
+
+class SevenZipTests(SearchCase):
+    """7z archives in pieces (rebuild_7z.c): the header, found by its CRC-32 a whole
+    number of blocks from the archive's start, says where each folder's packed stream
+    lies and what it unpacks to. Each is unpacked from the start, a piece at a time: past
+    a break, the piece that carries it on is the one whose bytes unpack without error to
+    where an LZMA2 chunk ends exactly (or, with LZMA, for 16 KiB), and the CRC-32 of every
+    file in it proves the joins. The pieces are tried by a decoder made for this, whose
+    state is copied at each break."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.files = [seven_zip(project(91)), seven_zip(project(92), solid=False, packed_header=False),
+                     seven_zip([("bin/tool.exe", program(93)), ("bin/README.txt", log_text(random.Random(94), 60000))],
+                               method=BCJ_LZMA2)]
+        cls.counts = [4, 4, 2]
+
+    def scan(self, formats=("7z",), **options):
+        return super().scan(formats=formats, **options)
+
+    def check(self, files, where, counts):
+        """Each archive back byte for byte, from the pieces it lay in, every join proven
+        by the CRC-32s of the files in it."""
+        rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+        self.assertEqual(len(rebuilt), len(files), sorted(rebuilt))
+        saved = self.save(list(rebuilt.values()))
+        for data, pieces, count in zip(files, where, counts):
+            entry = rebuilt[pieces[0][0]]
+            self.assertEqual(entry["ext"], "7z")
+            self.assertEqual(entry["name"], f"r{pieces[0][0] // 512}.7z")
+            self.assertEqual(entry["format"], self.index["7z"])
+            self.assertEqual(entry["runs"], runs(pieces))
+            self.assertEqual(saved[entry["id"]], data)
+            info = entry["rebuilt"]
+            self.assertEqual((info["proven"], info["likely"]), (len(runs(pieces)) - 1, 0))
+            self.assertEqual((info["entries"], info["entries_total"]), (count, count))
+            self.assertTrue(info["to_end"])
+            self.assertNotIn("blank", info)
+        return rebuilt
+
+    def test_archives_in_pieces_are_joined_back(self):
+        # Solid with its header packed, as 7-Zip writes one; a folder for each file with
+        # the header as it is; and a program, packed with BCJ before LZMA2. Pieces of 16
+        # to 64 KiB, with other data between them or with none.
+        for gap in (True, False):
+            with self.subTest(gap=gap):
+                self.new_search()
+                where = self.lay_out(self.files, seed=95, gap=gap, blocks=(4, 8, 16))
+                finished = self.scan()
+                self.check(self.files, where, self.counts)
+                stats = finished["rebuilt"]["7z"]
+                self.assertEqual((stats["files"], stats["partial"], stats["missed"]), (3, 0, 0))
+                self.assertEqual(stats["joins"], sum(len(runs(p)) - 1 for p in where))
+                self.assertEqual(stats["proven"], stats["joins"])
+
+    def test_a_big_archive(self):
+        # 3 MB of files with a 16 MiB dictionary, as 7-Zip's usual setting packs them. At
+        # one break (seed 2001) the right piece unpacks less far than a wrong one; at the
+        # last (seed 2002) the photo's end is stored as it is, which only its CRC-32
+        # checks.
+        files = [seven_zip(project(99, size=3000000), dict_size=16 << 20)]
+        for seed in (2001, 2002):
+            with self.subTest(seed=seed):
+                self.new_search()
+                where = self.lay_out(files, seed=seed, blocks=(4, 8, 16, 32))
+                self.scan()
+                self.check(files, where, [4])
+
+    def test_lzma_archives(self):
+        # LZMA, as older 7-Zip packs: no chunks, so a piece is taken once 16 KiB of it
+        # unpack without error, and the CRC-32s prove it at the end.
+        files = [seven_zip(notes(96), method=LZMA1), seven_zip(notes(97, size=300000), method=LZMA1, solid=False)]
+        for gap in (True, False):
+            with self.subTest(gap=gap):
+                self.new_search()
+                where = self.lay_out(files, seed=98, gap=gap, blocks=(2, 3, 4, 6))
+                self.scan()
+                self.check(files, where, [2, 2])
+
+    def test_small_blocks(self):
+        # 512-byte blocks, pieces of 16 to 64 KiB: eight times as many places a break
+        # may be, so text and a program here (in a photo wrong pieces unpack so far that
+        # the time allowed runs out first: see the test below).
+        files = [seven_zip(notes(12)), self.files[2]]
+        for seed in (13, 16):
+            with self.subTest(seed=seed):
+                self.new_search()
+                where = self.lay_out(files, seed=seed, blocks=(32, 64, 128), block=512)
+                self.scan(blocksize=512)
+                self.check(files, where, [2, 2])
+
+    def test_pieces_too_small_to_tell_are_never_joined_wrong(self):
+        # Several breaks in one LZMA2 chunk, or in data stored as it is (a zip in a 7z):
+        # a wrong piece may unpack as far as the right one before its error, and only
+        # the CRC-32s can tell. What is rebuilt may be in part, but what it says checks
+        # out does.
+        files = self.files + [seven_zip([("backup/photos.zip", random.Random(5).randbytes(300000)),
+                                         ("notes/log.txt", log_text(random.Random(6), 200000))])]
+        for seed, blocks, block in ((21, (2, 3, 4, 6), 4096), (22, (8, 16, 32, 64), 512)):
+            with self.subTest(seed=seed):
+                self.new_search()
+                where = self.lay_out(files, seed=seed, blocks=blocks, block=block)
+                self.scan(blocksize=block)
+                rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+                saved = self.save(list(rebuilt.values()))
+                for data, pieces in zip(files, where):
+                    entry = rebuilt.get(pieces[0][0])
+                    if entry is None:
+                        continue
+                    info = entry["rebuilt"]
+                    if info["to_end"] or info["proven"]:
+                        self.assertEqual(saved[entry["id"]], data)
+                    else:
+                        self.assertLess(info["entries"], info["entries_total"])
+
+    def test_a_lost_piece_is_left_blank(self):
+        # A folder for each file: past a lost piece, the folder it was in can't be
+        # unpacked, and is left blank from the block it went wrong in; the folders after
+        # it start where the header says, and are followed from there.
+        data = self.files[1]
+        count = blocks_of(data, 99, (2, 3, 4))
+        lost = count // 3
+        where = self.lay_out([data], seed=99, blocks=(2, 3, 4), lost={(0, lost)})
+        finished = self.scan()
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual(len(rebuilt), 1, rebuilt)
+        entry = rebuilt[0]
+        info = entry["rebuilt"]
+        self.assertFalse(info["to_end"])
+        self.assertEqual(info["proven"], 0)
+        self.assertEqual(info["entries_total"], 4)
+        self.assertIn(info["entries"], (2, 3))
+        self.assertGreaterEqual(info["blank"], where[0][lost][1])
+        self.assertTrue(any(run[0] == -1 for run in entry["runs"]))
+        back = self.save(rebuilt)[entry["id"]]
+        self.assertEqual(len(back), len(data))
+        lost_from = sum(length for _, length in where[0][:lost])
+        lost_to = lost_from + where[0][lost][1]
+        self.assertEqual(back[lost_from:lost_to], b" " * (lost_to - lost_from))
+        self.assertTrue(all(back[i] == 0x20 for i in range(len(data)) if back[i] != data[i]))
+        stats = finished["rebuilt"]["7z"]
+        self.assertEqual((stats["files"], stats["partial"]), (0, 1))
+
+    def test_a_changed_byte_is_never_behind_a_proven_join(self):
+        # A bit of the second piece's first byte changed: what it unpacks to goes wrong
+        # there, or at the latest at the CRC-32 of the file it is in.
+        for k, data in enumerate(self.files):
+            with self.subTest(archive=k):
+                self.new_search()
+                where = self.lay_out([data], seed=79, blocks=(2, 3, 4))
+                at = where[0][1][0]
+                with open(self.image, "r+b") as f:
+                    f.seek(at)
+                    byte = f.read(1)[0]
+                    f.seek(at)
+                    f.write(bytes([byte ^ 0x01]))
+                finished = self.scan()
+                for e in (e for e in self.listed() if "rebuilt" in e):
+                    self.assertEqual(e["rebuilt"]["proven"], 0)
+                    self.assertFalse(e["rebuilt"]["to_end"])
+                    self.assertLess(e["rebuilt"]["entries"], e["rebuilt"]["entries_total"])
+                stats = finished["rebuilt"]["7z"]
+                self.assertEqual((stats["broken"], stats["files"], stats["proven"]), (1, 0, 0))
+
+    def test_a_whole_archive_is_photorecs(self):
+        data = self.files[0]
+        blank_image(self.image, 4 * MIB)
+        with open(self.image, "r+b") as f:
+            f.write(random.Random(4).randbytes(4 * MIB))
+            f.seek(MIB)
+            f.write(data)
+        finished = self.scan()
+        listed = self.listed()
+        self.assertEqual([e for e in listed if "rebuilt" in e], [])
+        self.assertEqual([e["size"] for e in listed if e["runs"][0][0] == MIB], [len(data)])
+        stats = finished["rebuilt"]["7z"]
+        self.assertEqual((stats["found"], stats["missed"], stats["broken"], stats["files"]), (1, 0, 0, 0))
+
+    @unittest.skipUnless(shutil.which("bsdtar"), "needs bsdtar")
+    def test_the_archives_made_here_are_7z(self):
+        # What libarchive reads them as: the files in them, unchanged.
+        for k, (data, files) in enumerate(((self.files[0], project(91)), (self.files[1], project(92)))):
+            with self.subTest(archive=k):
+                path = os.path.join(self.out, "a.7z")
+                with open(path, "wb") as f:
+                    f.write(data)
+                for name, content in files:
+                    got = subprocess.run(["bsdtar", "-xOf", path, name], check=True, capture_output=True).stdout
+                    self.assertEqual(got, content, name)
+        self.assertEqual(sz_unpacked(seven_zip([("a", b"x" * 5000)], packed_header=False)), b"x" * 5000)
+
+    def test_only_the_formats_searched_are_rebuilt(self):
+        self.lay_out([self.files[0]], seed=86)
+        finished = self.scan(formats=("jpg",))
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        self.assertNotIn("7z", finished["rebuilt"])
 
 
 @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")

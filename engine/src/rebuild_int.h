@@ -128,4 +128,13 @@ int sqlite_finish(sqlite_ctx_t *sc, const rebuild_out_t *out, rebuild_chain_stat
 int sqlite_no_memory(const sqlite_ctx_t *sc);
 void sqlite_free(sqlite_ctx_t *sc);
 
+/* 7z archives (rebuild_7z.c); before: gzip files already counted under "archives" */
+typedef struct sevenz_ctx sevenz_ctx_t;
+sevenz_ctx_t *sevenz_new(const reader_t *disk, const rebuild_range_t *ranges, unsigned int range_count,
+    unsigned int block, uint64_t origin);
+void sevenz_chunk(void *ctx, const unsigned char *p, size_t n, uint64_t offset, uint64_t range_end);
+int sevenz_finish(sevenz_ctx_t *sc, const rebuild_out_t *out, rebuild_chain_stats_t *stats);
+int sevenz_no_memory(const sevenz_ctx_t *sc);
+void sevenz_free(sevenz_ctx_t *sc);
+
 #endif
