@@ -254,3 +254,8 @@ int drop_to_user(char *error, size_t size)
   (void)size;
   return 0;
 }
+
+int run_as_user(int (*fn)(void *arg, char *error, size_t size), void *arg, char *error, size_t size)
+{
+  return fn(arg, error, size);
+}

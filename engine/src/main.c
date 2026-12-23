@@ -15,6 +15,9 @@
  *   salvor-engine job copy-files  the same for copying files out of a partition
  *   salvor-engine job ntfs-deleted  the same for finding an NTFS partition's deleted files
  *   salvor-engine job file-list  the same for saving a list of every file on a partition
+ *   salvor-engine job commit     the same for writing reviewed changes to a drive (the
+ *                                only writer), with a backup first
+ *   salvor-engine job undo       the same for putting a backup's old bytes back
  *   salvor-engine fidentify [--check] [--time] [--json] [+ext] [folder|file]...
  *                                PhotoRec's fidentify: what each file is, by what's
  *                                inside it (--json: a JSON object per file)
@@ -44,6 +47,7 @@
 #include "deepscan.h"
 #include "found.h"
 #include "files.h"
+#include "commit.h"
 #include "serve.h"
 
 /* PhotoRec's stop flag. Upstream defines it beside main() in phmain.c and
@@ -180,6 +184,10 @@ int main(int argc, char **argv)
     return files_ntfs_deleted_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "file-list") == 0)
     return files_save_list_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "commit") == 0)
+    return commit_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "undo") == 0)
+    return undo_worker();
   if(argc >= 2 && strcmp(argv[1], "fidentify") == 0)
   {
     /* Each line as soon as it's known: the app shows them as they come. (--json

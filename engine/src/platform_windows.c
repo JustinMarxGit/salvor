@@ -300,3 +300,184 @@ FILE *platform_open_to_append(const char *path)
 {
   return open_wide(path, L"ab");
 }
+
+/* ---- Writing to an image (commit and undo) -------------------------------------------- */
+
+struct platform_device
+{
+  HANDLE h;
+  uint64_t size;
+};
+
+/* Windows' own words for an error, in UTF-8. */
+static void windows_error(const DWORD code, char *text, const size_t size)
+{
+  wchar_t wide[400];
+  const DWORD n = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, code, 0,
+      wide, (DWORD)(sizeof(wide) / sizeof(wide[0])), NULL);
+  const int len = n > 0 ? WideCharToMultiByte(CP_UTF8, 0, wide, (int)n, text, (int)size - 1, NULL, NULL) : 0;
+  size_t end;
+  if(len <= 0)
+  {
+    snprintf(text, size, "error %lu", (unsigned long)code);
+    return;
+  }
+  end = (size_t)len;
+  text[end] = '\0';
+  while(end > 0 && (text[end - 1] == '\n' || text[end - 1] == '\r' || text[end - 1] == ' ' || text[end - 1] == '.'))
+    text[--end] = '\0';
+}
+
+platform_device_t *platform_device_open(const char *path, int *busy, char *error, size_t size)
+{
+  platform_device_t *d;
+  wchar_t *wide;
+  HANDLE h;
+  LARGE_INTEGER length;
+  *busy = 0;
+  /* \\.\PhysicalDriveN and \\.\C: need their volumes locked and dismounted before a
+     write; until that is built, only images. */
+  if(strncmp(path, "\\\\.\\", 4) == 0 || strncmp(path, "\\\\?\\", 4) == 0)
+  {
+    snprintf(error, size, "On Windows, Salvor can't write to drives yet, only to disk images. "
+        "Make an image of the drive (Create image) and work on that, or use Salvor on Linux.");
+    return NULL;
+  }
+  wide = wide_path(path);
+  if(wide == NULL)
+  {
+    snprintf(error, size, "Salvor couldn't open %s to write: the name isn't valid.", path);
+    return NULL;
+  }
+  /* No sharing: nothing else may read or write the image while this writes. */
+  h = CreateFileW(wide, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+  free(wide);
+  if(h == INVALID_HANDLE_VALUE)
+  {
+    const DWORD code = GetLastError();
+    char text[300];
+    if(code == ERROR_SHARING_VIOLATION || code == ERROR_LOCK_VIOLATION)
+    {
+      *busy = 1;
+      snprintf(error, size, "%s is open in another program. Close it there and try again.", path);
+    }
+    else if(code == ERROR_ACCESS_DENIED || code == ERROR_WRITE_PROTECT)
+      snprintf(error, size, "%s is read-only, or Salvor isn't allowed to write to it.", path);
+    else
+    {
+      windows_error(code, text, sizeof(text));
+      snprintf(error, size, "Salvor couldn't open %s to write: %s", path, text);
+    }
+    return NULL;
+  }
+  if(!GetFileSizeEx(h, &length))
+  {
+    char text[300];
+    windows_error(GetLastError(), text, sizeof(text));
+    snprintf(error, size, "Salvor couldn't find the size of %s: %s", path, text);
+    CloseHandle(h);
+    return NULL;
+  }
+  d = calloc(1, sizeof(*d));
+  if(d == NULL)
+  {
+    snprintf(error, size, "Out of memory.");
+    CloseHandle(h);
+    return NULL;
+  }
+  d->h = h;
+  d->size = (uint64_t)length.QuadPart;
+  return d;
+}
+
+uint64_t platform_device_size(const platform_device_t *d)
+{
+  return d->size;
+}
+
+static int windows_errno(const DWORD code)
+{
+  switch(code)
+  {
+    case ERROR_DISK_FULL:
+    case ERROR_HANDLE_DISK_FULL:
+      return ENOSPC;
+    case ERROR_ACCESS_DENIED:
+    case ERROR_WRITE_PROTECT:
+      return EACCES;
+    default:
+      return EIO;
+  }
+}
+
+int platform_device_read(platform_device_t *d, void *buf, size_t size, uint64_t offset)
+{
+  unsigned char *p = buf;
+  while(size > 0)
+  {
+    OVERLAPPED at;
+    DWORD n = 0;
+    const DWORD want = size > 0x40000000u ? 0x40000000u : (DWORD)size;
+    memset(&at, 0, sizeof(at));
+    at.Offset = (DWORD)offset;
+    at.OffsetHigh = (DWORD)(offset >> 32);
+    if(!ReadFile(d->h, p, want, &n, &at) || n == 0)
+    {
+      errno = n == 0 && GetLastError() == ERROR_SUCCESS ? EIO : windows_errno(GetLastError());
+      return -1;
+    }
+    p += n;
+    size -= n;
+    offset += n;
+  }
+  return 0;
+}
+
+int platform_device_write(platform_device_t *d, const void *buf, size_t size, uint64_t offset)
+{
+  const unsigned char *p = buf;
+  while(size > 0)
+  {
+    OVERLAPPED at;
+    DWORD n = 0;
+    const DWORD want = size > 0x40000000u ? 0x40000000u : (DWORD)size;
+    memset(&at, 0, sizeof(at));
+    at.Offset = (DWORD)offset;
+    at.OffsetHigh = (DWORD)(offset >> 32);
+    if(!WriteFile(d->h, p, want, &n, &at) || n == 0)
+    {
+      errno = n == 0 && GetLastError() == ERROR_SUCCESS ? ENOSPC : windows_errno(GetLastError());
+      return -1;
+    }
+    p += n;
+    size -= n;
+    offset += n;
+  }
+  return 0;
+}
+
+int platform_device_sync(platform_device_t *d)
+{
+  if(!FlushFileBuffers(d->h))
+  {
+    errno = windows_errno(GetLastError());
+    return -1;
+  }
+  return 0;
+}
+
+int platform_device_reread(platform_device_t *d, char *error, size_t size)
+{
+  (void)d;
+  (void)error;
+  (void)size;
+  return 0;
+}
+
+void platform_device_close(platform_device_t *d)
+{
+  if(d == NULL)
+    return;
+  CloseHandle(d->h);
+  free(d);
+}

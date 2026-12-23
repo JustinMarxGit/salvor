@@ -46,4 +46,11 @@ void worker_detach(void);
    nothing to do; -1 with a message when the switch failed (the job must not go on). */
 int drop_to_user(char *error, size_t size);
 
+/* Runs fn(arg, error, size) as the user who asked, for a step that must make files of
+   theirs while the rest of the job keeps admin rights (commit writes its backup file,
+   then the drive). Linux through pkexec: in a process of its own that drops to
+   PKEXEC_UID and exits, so this one never does; otherwise fn is just called. Returns
+   fn's result: 0, or -1 with a message. */
+int run_as_user(int (*fn)(void *arg, char *error, size_t size), void *arg, char *error, size_t size);
+
 #endif

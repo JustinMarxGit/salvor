@@ -53,7 +53,7 @@ else()
   set(_engine_threads Threads::Threads)
 endif()
 add_executable(salvor-engine
-  src/main.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/protocol.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_chain.c src/rebuild_png.c src/rebuild_ogg.c src/rebuild_flac.c src/rebuild_mp3.c src/rebuild_ts.c src/rebuild_zip.c src/rebuild_sqlite.c src/rebuild_7z.c src/rebuild_lzma.c src/serve.c src/sources.c
+  src/main.c src/changes.c src/commit.c src/staging.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/protocol.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_chain.c src/rebuild_png.c src/rebuild_ogg.c src/rebuild_flac.c src/rebuild_mp3.c src/rebuild_ts.c src/rebuild_zip.c src/rebuild_sqlite.c src/rebuild_7z.c src/rebuild_lzma.c src/serve.c src/sources.c
   ${_engine_platform})
 # zlib unpacks and checks ZIP-based files when they are rebuilt from pieces.
 find_package(ZLIB REQUIRED)
@@ -89,4 +89,16 @@ if(Python3_FOUND)
   add_test(NAME engine-files
     COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_files.py"
             "$<TARGET_FILE:salvor-engine>")
+  # Commit and undo: reviewed changes written to images, with a backup, and refusals.
+  add_test(NAME engine-commit
+    COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_commit.py"
+            "$<TARGET_FILE:salvor-engine>")
 endif()
+
+# The staging disk on its own: writes kept as changes, reads that see them.
+add_executable(test-staging "${PROJECT_SOURCE_DIR}/tests/engine/test_staging.c" src/staging.c src/changes.c)
+target_include_directories(test-staging PRIVATE src "${TD_CONFIG_DIR}" "${TD_SRC}")
+target_compile_definitions(test-staging PRIVATE HAVE_CONFIG_H)
+target_link_libraries(test-staging PRIVATE cjson)
+target_compile_options(test-staging PRIVATE -Wall -Wextra)
+add_test(NAME engine-staging COMMAND test-staging)

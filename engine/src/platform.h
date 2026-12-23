@@ -7,6 +7,8 @@
 #ifndef SALVOR_PLATFORM_H
 #define SALVOR_PLATFORM_H
 
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <time.h>
 
@@ -50,5 +52,26 @@ FILE *platform_open_to_read(const char *path);
 /* Opened to write from the start ("wb"), or to add to the end ("ab"). */
 FILE *platform_open_to_write(const char *path);
 FILE *platform_open_to_append(const char *path);
+
+/* A drive or image opened to write: only commit and undo open one. */
+typedef struct platform_device platform_device_t;
+/* Opens path to read and write, and only if nothing else is using it. A drive is
+   opened exclusively (Linux O_EXCL), which fails while any of its partitions is
+   mounted or held by swap, RAID, LVM or an encrypted volume; an image file is locked.
+   Windows writes only to images for now (drives need a lock and a dismount first).
+   NULL with a message; *busy is set when the reason is that something is using it. */
+platform_device_t *platform_device_open(const char *path, int *busy, char *error, size_t size);
+uint64_t platform_device_size(const platform_device_t *d);
+/* All of size bytes at offset. 0, or -1 with errno. */
+int platform_device_read(platform_device_t *d, void *buf, size_t size, uint64_t offset);
+int platform_device_write(platform_device_t *d, const void *buf, size_t size, uint64_t offset);
+/* Makes what was written reach the drive, and drops what the system kept of it, so
+   reads after this come from the drive itself. 0, or -1 with errno. */
+int platform_device_sync(platform_device_t *d);
+/* After a write: asks the system to read the drive's partition table again. 1 when
+   it did, 0 when there's nothing to re-read (an image, or a partition rather than a
+   whole drive), -1 with a message when it couldn't. */
+int platform_device_reread(platform_device_t *d, char *error, size_t size);
+void platform_device_close(platform_device_t *d);
 
 #endif

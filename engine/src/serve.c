@@ -29,6 +29,7 @@
 #include "deepscan.h"
 #include "found.h"
 #include "jobs.h"
+#include "commit.h"
 #include "serve.h"
 
 static cJSON *hello_result(void)
@@ -190,6 +191,24 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
       proto_error(p, id, "bad_params", error != NULL ? error : "save_file_list needs params.");
     else
       jobs_start(p, id, "file-list", params);
+  }
+  else if(strcmp(method, "commit") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || commit_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "commit needs params.");
+    else
+      jobs_call(p, id, "commit", params, "The process writing to the drive stopped unexpectedly. Some of the "
+          "changes may have reached the drive: the backup file can put back what was there.");
+  }
+  else if(strcmp(method, "undo") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || undo_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "undo needs params.");
+    else
+      jobs_call(p, id, "undo", params, "The process putting the old bytes back stopped unexpectedly. "
+          "Try Undo again.");
   }
   else if(strcmp(method, "job_stop") == 0)
   {

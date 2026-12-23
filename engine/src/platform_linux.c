@@ -10,9 +10,13 @@
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
 #include <string.h>
+#include <sys/file.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <linux/fs.h>
 #include "platform.h"
 
 const char *platform_name(void)
@@ -283,4 +287,159 @@ FILE *platform_open_to_write(const char *path)
 FILE *platform_open_to_append(const char *path)
 {
   return fopen(path, "ab");
+}
+
+/* ---- Writing to a drive or image (commit and undo) ---------------------------------- */
+
+struct platform_device
+{
+  int fd;
+  int block;  /* a block device rather than an image file */
+  uint64_t size;
+};
+
+platform_device_t *platform_device_open(const char *path, int *busy, char *error, size_t size)
+{
+  platform_device_t *d;
+  struct stat st;
+  /* O_EXCL without O_CREAT claims a block device for this process alone (it fails
+     with EBUSY while anything holds it) and means nothing for a file. Unlike
+     TestDisk's own open, there is no second try without it. */
+  const int fd = open(path, O_RDWR | O_EXCL | O_CLOEXEC);
+  *busy = 0;
+  if(fd < 0)
+  {
+    const int e = errno;
+    if(e == EBUSY)
+    {
+      *busy = 1;
+      snprintf(error, size, "%s is in use: a partition on it is mounted, or the system uses it "
+          "(swap, RAID, LVM or an encrypted volume). Unmount it and try again.", path);
+    }
+    else if(e == EROFS || (e == EACCES && geteuid() == 0))
+      snprintf(error, size, "%s is read-only: it may be write-protected.", path);
+    else if(e == EACCES || e == EPERM)
+      snprintf(error, size, "Salvor needs admin access to write to %s.", path);
+    else
+      snprintf(error, size, "Salvor couldn't open %s to write: %s", path, strerror(e));
+    return NULL;
+  }
+  if(fstat(fd, &st) != 0 || !(S_ISBLK(st.st_mode) || S_ISREG(st.st_mode)))
+  {
+    snprintf(error, size, "%s isn't a drive or a disk image.", path);
+    close(fd);
+    return NULL;
+  }
+  /* An image: no one else may write to it while this does (Salvor's other writes,
+     or any program that locks it the same way). */
+  if(S_ISREG(st.st_mode) && flock(fd, LOCK_EX | LOCK_NB) != 0)
+  {
+    const int e = errno;
+    *busy = e == EWOULDBLOCK;
+    snprintf(error, size, e == EWOULDBLOCK ? "%s is open in another program that is writing to it." :
+        "Salvor couldn't lock %s: %s", path, strerror(e));
+    close(fd);
+    return NULL;
+  }
+  d = calloc(1, sizeof(*d));
+  if(d == NULL)
+  {
+    snprintf(error, size, "Out of memory.");
+    close(fd);
+    return NULL;
+  }
+  d->fd = fd;
+  d->block = S_ISBLK(st.st_mode);
+  d->size = (uint64_t)st.st_size;
+  if(d->block && ioctl(fd, BLKGETSIZE64, &d->size) != 0)
+  {
+    snprintf(error, size, "Salvor couldn't find the size of %s: %s", path, strerror(errno));
+    platform_device_close(d);
+    return NULL;
+  }
+  return d;
+}
+
+uint64_t platform_device_size(const platform_device_t *d)
+{
+  return d->size;
+}
+
+int platform_device_read(platform_device_t *d, void *buf, size_t size, uint64_t offset)
+{
+  unsigned char *p = buf;
+  while(size > 0)
+  {
+    const ssize_t n = pread(d->fd, p, size, (off_t)offset);
+    if(n < 0 && errno == EINTR)
+      continue;
+    if(n <= 0)
+    {
+      if(n == 0)
+        errno = EIO;
+      return -1;
+    }
+    p += n;
+    size -= (size_t)n;
+    offset += (uint64_t)n;
+  }
+  return 0;
+}
+
+int platform_device_write(platform_device_t *d, const void *buf, size_t size, uint64_t offset)
+{
+  const unsigned char *p = buf;
+  while(size > 0)
+  {
+    const ssize_t n = pwrite(d->fd, p, size, (off_t)offset);
+    if(n < 0 && errno == EINTR)
+      continue;
+    if(n <= 0)
+    {
+      if(n == 0)
+        errno = ENOSPC;
+      return -1;
+    }
+    p += n;
+    size -= (size_t)n;
+    offset += (uint64_t)n;
+  }
+  return 0;
+}
+
+int platform_device_sync(platform_device_t *d)
+{
+  if(fsync(d->fd) != 0)
+    return -1;
+  /* The kernel's copy of the drive's blocks goes, so reading back checks the drive. */
+  if(d->block)
+    (void)ioctl(d->fd, BLKFLSBUF, 0);
+  else
+    (void)posix_fadvise(d->fd, 0, 0, POSIX_FADV_DONTNEED);
+  return 0;
+}
+
+int platform_device_reread(platform_device_t *d, char *error, size_t size)
+{
+  if(!d->block)
+    return 0;
+  if(ioctl(d->fd, BLKRRPART) == 0)
+    return 1;
+  /* A partition, or a drive the kernel doesn't partition (a loop device without
+     partition scanning): nothing to re-read. */
+  if(errno == EINVAL)
+    return 0;
+  snprintf(error, size, errno == EBUSY ?
+      "The system is still using a partition on this drive, so it keeps the old partition list "
+      "until it restarts or the drive is plugged in again." :
+      "The system couldn't read the new partition table: %s", strerror(errno));
+  return -1;
+}
+
+void platform_device_close(platform_device_t *d)
+{
+  if(d == NULL)
+    return;
+  close(d->fd);
+  free(d);
 }

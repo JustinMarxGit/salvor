@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -237,4 +238,53 @@ int drop_to_user(char *error, size_t size)
     return -1;
   }
   return 0;
+}
+
+int run_as_user(int (*fn)(void *arg, char *error, size_t size), void *arg, char *error, size_t size)
+{
+  const char *uid_text = getenv("PKEXEC_UID");
+  char *shared;
+  pid_t pid;
+  int status = 0;
+  if(geteuid() != 0 || uid_text == NULL || uid_text[0] == '\0')
+    return fn(arg, error, size);
+  /* The child's message comes back through memory both processes see. */
+  shared = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+  if(shared == MAP_FAILED)
+  {
+    snprintf(error, size, "Out of memory.");
+    return -1;
+  }
+  shared[0] = '\0';
+  pid = fork();
+  if(pid < 0)
+  {
+    snprintf(error, size, "Salvor couldn't start a process as your user: %s", strerror(errno));
+    munmap(shared, size);
+    return -1;
+  }
+  if(pid == 0)
+  {
+    if(drop_to_user(shared, size) < 0)
+      _exit(1);
+    _exit(fn(arg, shared, size) == 0 ? 0 : 1);
+  }
+  while(waitpid(pid, &status, 0) < 0)
+    if(errno != EINTR)
+    {
+      snprintf(error, size, "Salvor lost the process it started as your user: %s", strerror(errno));
+      munmap(shared, size);
+      return -1;
+    }
+  if(WIFEXITED(status) && WEXITSTATUS(status) == 0)
+  {
+    munmap(shared, size);
+    return 0;
+  }
+  if(shared[0] != '\0')
+    snprintf(error, size, "%s", shared);
+  else
+    snprintf(error, size, "The process Salvor started as your user stopped unexpectedly.");
+  munmap(shared, size);
+  return -1;
 }
