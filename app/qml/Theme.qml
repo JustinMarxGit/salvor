@@ -171,7 +171,9 @@ QtObject {
         als: [qsTr("Ableton Live set"), "audio"], prproj: [qsTr("Premiere Pro project"), "video"],
         rdata: [qsTr("R data file"), "science"], schematic: [qsTr("Minecraft schematic"), "games"],
         bam: [qsTr("BAM sequence alignment"), "science"], bai: [qsTr("BAM index"), "science"],
-        csi: [qsTr("CSI index"), "science"], bgz: [qsTr("BGZF compressed file"), "science"]
+        csi: [qsTr("CSI index"), "science"], bgz: [qsTr("BGZF compressed file"), "science"],
+        // PhotoRec's own name says only "SQLite"
+        sqlite: [qsTr("SQLite database"), "databases"]
     })
     function typeFormat(extension) {
         for (const f of Engine.formats) {
@@ -206,8 +208,8 @@ QtObject {
         return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + rest : m + ":" + rest
     }
 
-    // How a video, photo, document, picture, sound file, recording or gzip file rebuilt
-    // from pieces (deep_scan's rebuild) came together, in a line.
+    // How a video, photo, document, picture, sound file, recording, gzip file or database
+    // rebuilt from pieces (deep_scan's rebuild) came together, in a line.
     function rebuiltText(how) {
         if (!how || how.pieces === undefined)
             return ""
@@ -229,6 +231,16 @@ QtObject {
                 : qsTr("plays to %1").arg(playTime(how.end))
             if (how.pieces <= 1)
                 return some ? qsTr("Its first piece only, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
+            return some ? qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some) : qsTr("Rebuilt from %n pieces", "", how.pieces)
+        }
+        if (how.pages !== undefined) {
+            // SQLite databases: pages that couldn't be found are left blank; one whose
+            // pages don't all agree may have some from another copy of itself
+            const some = how.pages < how.pages_total
+                ? qsTr("%1 of %2 pages, the rest left blank").arg(how.pages).arg(how.pages_total)
+                : !how.consistent ? qsTr("some pages may be from another copy") : ""
+            if (how.pieces <= 1)
+                return some ? qsTr("Its first piece, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
             return some ? qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some) : qsTr("Rebuilt from %n pieces", "", how.pieces)
         }
         if (how.frames !== undefined) {

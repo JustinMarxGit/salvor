@@ -675,6 +675,12 @@ of both. Now a member that ends with its CRC-32 wrong is first taken to have bro
 just before, and a piece is looked for there; after that change all 1,440 came back
 exactly.
 
+Looking for a piece at every wrong ending must not let a damaged file through. With one
+byte changed in each of 600 files, in one of their pieces, none came back whole or with
+a join proven, before the change or after it. More were kept up to the damage (205,
+from 188), and the scan took longer (85.3 s, from 45.9 s), as a piece is now looked for
+at each of those endings.
+
 Measured on 8 files per image, from the test generators: two GnuCash books (0.8–1.6 MB
 of XML, 107–216 KB gzipped), two `.xml.gz` reports like a word processor's (0.55–1.2 MB,
 126–276 KB), two compressed SVG drawings (0.3–0.9 MB, 124–340 KB), each pair made alike,
@@ -715,6 +721,110 @@ blocks) gave no errors.
   2 MiB with 512-byte blocks) isn't found.
 - A file whose own text breaks XML's rules is followed only up to there.
 
+## SQLite (R7)
+
+Browsers keep their history, bookmarks and cookies in SQLite databases; so do chat and
+mail apps, photo libraries and catalogues, and countless other apps on phones and
+computers. A database is pages of one size (512 bytes to 64 KiB, 4 KiB by default),
+page 1 starting with a 100-byte header that gives the page size and, since SQLite
+3.7.0, the number of pages. Every other page is named by one page: a table's rows sit
+in a tree of pages (B-tree) ordered by row number, each index in a tree ordered by its
+keys, a row too long for its page carries on through a chain of overflow pages, and
+pages freed by deleted rows go on the free list. Nothing in a database is a checksum.
+PhotoRec takes the size from the header, so a database in pieces is listed whole, with
+whatever lies after its first piece.
+
+- **The catalogue.** The same read of the space notes every database header on a block,
+  every page that looks like a table page by its first and last row numbers, every
+  index page by its first and last keys, each block that may be an overflow page by the
+  page it names next, and each that may be a free list page.
+- **Laying it out.** Each database is laid out from its header, as far as the space it
+  lies in goes. Then its pages are walked from the header: the schema on page 1 names
+  each tree's first page, and each page names the pages below it and what they must
+  hold. A table page must hold rows numbered between the two keys its parent gives it,
+  in order; an index page, keys between its parent's (not ordered, as an app's own
+  collation can sort them otherwise); an overflow page, the next page of its chain or
+  the rest of the row; a free list page, free pages. The first page that isn't what it
+  must be ends its piece.
+- **The piece that carries it on.** Each page missing after a break is looked up by
+  what it must hold: a table page by its row numbers among the table pages seen, an
+  index page by its keys, an overflow page among the blocks that name the page after
+  it (a chain SQLite writes runs page by page), a free list page by how many free pages
+  it lists. A page whose rows start just after its lower bound and end at its upper
+  bound is tried first. An inner page is looked up by the page its first entry names,
+  whose last row is that entry's key. Pieces next to those either side are tried too.
+  A place is taken when the pages it puts there check out, the inner ones with the
+  pages they name, and when it beats every other place tried.
+- **Pages over two blocks.** With pages bigger than a block, a page can be cut by a
+  break. A short gap between two pieces is tried at each place the break can fall in it.
+- **What isn't found.** A page that can't be found is left blank, and so are the pages
+  only it named. Free list pages hold deleted rows nobody reads, so a database is whole
+  without them.
+- **Consistent.** A database whose pages are all there, each what the page naming it
+  says, and whose every index holds the same rows as its table (as many, with the same
+  row numbers) is called consistent. Others are listed with their pages left blank,
+  flagged: some of their pages may come from another copy of the same database.
+- **More than one database.** A consistent database keeps its pieces from the others.
+  Those that aren't are laid out again once every consistent one has, so a piece goes to
+  the database it fits, not to the first one that needed a page there.
+
+**Copies, and checking row numbers.** Two copies of one database, before and after
+rows were added, hold many pages alike, and many pages of one fit the other. With the
+row counts alone checked, a copy put together from pieces of both could come out with
+every page fitting and its index as long as its table, though three of its index pages
+and its last table page were the other copy's: SQLite's own check finds rows missing
+from the index. Each index entry ends with its row's number, so each index must now hold
+exactly the row numbers of its table (compared as a sum of the numbers, each mixed).
+Every copy put together that way is flagged.
+
+**Inner pages.** In a tree three pages deep (1 KiB pages, a few hundred rows), the
+inner pages couldn't be found: their bounds are open on one side (from the first row,
+or to the last), and the 32 nearest table pages of both databases fit them. And once a
+break cut the piece before an inner page, the leaves it named were let go, as nothing
+named them any more. Looking up an inner page by the leaf its first entry names, and
+letting a page tried after another only end the place tried there, not rule it out,
+took 1 KiB pages from 17 of 48 exact to 43.
+
+Measured on 4 KiB blocks, two layouts per database in each row (other data between the
+pieces, or none), six seeds each, over 16 MiB of random bytes; each image takes well
+under a second. "Every row" means SQLite reads back every row and finds nothing wrong,
+with free pages left blank. "Flagged" means not called consistent.
+
+| Databases | Pieces | Exact | Every row | Flagged | Not listed |
+|---|---|---|---|---|---|
+| One with 12 long rows (142 pages), one with an index (186) | 8 – 24 KiB | 24 of 24 | | 0 | 0 |
+| the same | 4 – 12 KiB | 12 of 24 | | 11 | 1 |
+| 1 KiB pages, trees three deep (304 and 268 pages) | 8 – 24 KiB | 20 of 24 | | 4 | 0 |
+| the same | 4 – 12 KiB | 23 of 24 | | 1 | 0 |
+| One with 600 rows deleted (pages on the free list), one with 30 long rows | 8 – 24 KiB | 0 | 12 | 12 | 0 |
+| the same | 4 – 12 KiB | 0 | 10 | 14 | 0 |
+| Two copies of one database, 100 rows apart | 8 – 24 KiB | 2 | | 22 | 0 |
+| the same | 4 – 12 KiB | 0 | | 24 | 0 |
+| 8 KiB pages (94), long rows and an index | 8 – 24 KiB | 0 | | 12 | 0 |
+| the same | 4 – 12 KiB | 0 | | 9 | 3 |
+
+None was called consistent wrongly. Of the database with 30 long rows, the pieces
+holding only the last page of an overflow chain weren't found. The 8 KiB pages lie over
+two blocks each, and a piece of an odd number of blocks holds the end of one page and the
+start of the next, with no page whole to check it by. In pieces of whole pages (16, 32
+or 48 KiB, 8 layouts), 1 came back exactly and the other 7 with one to three pages left
+blank and nothing else wrong. Two databases with a piece of one lost (8 layouts): the
+other came back exactly every time, and the damaged one with blanks where its piece was
+and nothing from the other. Built with AddressSanitizer and UBSan, the database tests
+gave no errors.
+
+**Limits.**
+- No join is proven: nothing in a database is a checksum. A consistent database is
+  very likely right, not certainly. Check it in the app that uses it.
+- A piece holding only the end of one page and the start of the next (pages bigger than
+  a block) isn't found, nor is a piece holding only the last page of an overflow chain:
+  nothing names where it lies.
+- Copies of one database are flagged, not told apart.
+- Rows deleted before the loss stay deleted: free list pages aren't looked for.
+- Changes still in the write-ahead log beside the database (`-wal`) aren't in it.
+- Databases from SQLite before 3.7.0 (no page count kept in the header), encrypted ones
+  (no header to find) and ones over 256 MiB aren't rebuilt.
+
 ## Other formats: what proves a join
 
 | Formats | What proves a join | Joins shown as |
@@ -729,7 +839,7 @@ blocks) gave no errors.
 | FLAC | CRC-8 on every frame header, CRC-16 on every frame, frame numbers | proven |
 | MP3 | frame headers that chain by their lengths, and the bit reservoir (each frame's sound data starts where the last one's ends); LAME's CRC-16 of all the sound, once the whole file is there | likely, proven once the whole file matches |
 | MPEG-TS, M2TS | a 4-bit continuity counter per stream in every packet, and PCR timestamps | likely |
-| SQLite | page size, the page count in the header, and B-tree pages whose keys must fit between their parent's | likely |
+| SQLite | every page must be what the page naming it says (rows numbered between its parent's keys, an index's keys, the rest of a long row); each index must hold its table's row numbers | likely |
 | gzip | what it unpacks to must keep reading as XML across the break, for 4 KiB of packed data; the CRC-32 at the member's end must match (other content isn't joined) | proven, once the whole file checks out; likely in a file that breaks off |
 | 7z, RAR | decompression must keep going across the break; the CRC-32 of the finished file must match | proven, once the whole file checks out |
 | everything else | no internal check (WAV and other raw audio, text, many proprietary formats) | not rebuilt: PhotoRec recovers each file's first piece, and Save leftover data (Expert) keeps the rest for manual work |
@@ -744,7 +854,7 @@ all of them:
    reference video comes with M2b's Fix a video file).
 4. **R5** PNG, Ogg, FLAC and MP3 (above).
 5. **R6** MPEG-TS and M2TS (above).
-6. **R7** gzip (above); SQLite, 7z and RAR.
+6. **R7** gzip and SQLite (above); 7z and RAR.
 
 ## TRIM check (M2)
 

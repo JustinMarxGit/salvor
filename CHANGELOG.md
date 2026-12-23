@@ -69,6 +69,16 @@ tags ending in `-test.N` are test builds.
   next piece couldn't be found is kept up to there. Logs, tar backups and other gzip
   files can't be checked that way, so PhotoRec keeps their first piece; whole ones it
   cut at the wrong size are listed at their real size.
+- **SQLite databases in pieces are put back together too** (Deep scan → Files in
+  pieces). Browsers keep their history, bookmarks and cookies in these, and so do chat
+  and mail apps, photo libraries and many other apps. Each page of a database says
+  which pages come below it and what they must hold, so Salvor follows a database page
+  by page from its start, and where one breaks off it puts there the piece whose pages
+  hold exactly what the database expects. A page that can't be found is left blank. A
+  database is called consistent only when every page is back and each index lists the
+  same rows as its table; others are flagged, as some of their pages may come from
+  another copy of the same database. PhotoRec lists a database in pieces as one whole
+  file, so Salvor's rebuilt copy takes its place in the list.
 - **Compressed files show what's inside.** A gzip file is listed by what it holds
   (Compressed XML file, Compressed tar archive, GnuCash accounts…), and names with two
   extensions, such as books.xml.gz, keep both when you rename or save them.

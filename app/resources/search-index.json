@@ -1405,9 +1405,9 @@
   {
    "id": "rebuild.sqlite",
    "title": "Rebuild SQLite databases",
-   "place": "Deep scan → Rebuild fragmented files → Databases",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
    "milestone": "R7",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1416,10 +1416,14 @@
    ],
    "terms": [
     "SQLite",
+    "sqlite",
     "database",
+    "db",
     "browser history",
     "chat history",
-    "app data"
+    "app data",
+    "B-tree",
+    "pages"
    ]
   },
   {

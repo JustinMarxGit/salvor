@@ -1001,11 +1001,19 @@ features:
 
 - id: rebuild.sqlite
   title: Rebuild SQLite databases
-  place: Deep scan → Rebuild fragmented files → Databases
+  place: Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces
   milestone: R7
-  status: planned
-  terms: [SQLite, database, browser history, chat history, app data]
-  note: Page size, the page count in the header, and B-tree keys that must fit (likely).
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
+  terms: [SQLite, sqlite, database, db, browser history, chat history, app data, B-tree, pages]
+  note: >-
+    A database is laid out from its header page by page, each page checked against what
+    the page naming it says (rows numbered between two keys, an index's keys, the rest of
+    a long row); where one isn't, the piece that carries it on is looked up by the rows
+    that page must hold. Joins are likely. Pages not found are left blank; one whose pages
+    don't all agree (each index holding its table's row numbers) is flagged, as it may
+    hold another copy's pages.
 
 - id: rebuild.gzip
   title: Rebuild gzip files
