@@ -701,9 +701,12 @@ class StopTests(unittest.TestCase):
         # Skip: on to the next place the table points at.
         self.assertNotIn("error", self.engine.call("job_control", job=job, action="skip"))
         self.progress_until(job, self.LISTED * 512)
-        # Stop, then a skip straight after it: the stop holds.
+        # Stop, then a skip straight after it: the stop holds. The search can end before the
+        # skip arrives (seen on a busy machine); then there is no job left to take it.
         self.assertNotIn("error", self.engine.call("job_stop", job=job))
-        self.assertNotIn("error", self.engine.call("job_control", job=job, action="skip"))
+        reply = self.engine.call("job_control", job=job, action="skip")
+        if "error" in reply:
+            self.assertEqual(reply["error"]["code"], "unknown_job", reply)
         done = self.engine.until(job, "job_finished")
         self.assertEqual(done["result"], "stopped", done)
         self.assertEqual(done["partitions"], [])
