@@ -1403,7 +1403,8 @@ features:
   terms: [guided start, guided recovery, what happened, drive list]
   note: >-
     Salvor's own. The guided recovery (app.guided-recovery) or straight to the drive
-    list. Also on the guide's first step: "Next time, open straight to the drive list".
+    list. Also beside the guide's first step, under its notes: "Next time, open straight
+    to the drive list".
 
 - id: settings.save-folder
   title: Where found files are saved

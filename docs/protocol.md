@@ -64,7 +64,7 @@ Error messages are plain sentences meant for the user. `code` is for the app to 
 | `bad_request` | The line isn't a JSON object, or has no `method`. `id` is `null` if it couldn't be read. |
 | `not_greeted` | A method other than `hello` came before a successful `hello`. |
 | `protocol_mismatch` | `hello` named another protocol version. |
-| `build_mismatch` | `hello` named another build. The app says "Salvor was updated while it was open. Restart Salvor." |
+| `build_mismatch` | `hello` named another build. The app says "Salvor was updated while it was open. Restart Salvor." and offers Restart Salvor, which starts the program on disk once the window has closed. It doesn't ask for admin rights again until then. |
 | `bad_token` | `hello` carried a missing or wrong token (elevated Windows engine). |
 | `bad_params` | A required parameter is missing. |
 | `open_failed` | `open_source` couldn't open the drive or file. |

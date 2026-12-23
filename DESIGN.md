@@ -239,6 +239,8 @@ drives are sold (1.0 TB).
 - Rows are compact (26 to 28 px); the app is dense by design, for scanning long lists of
   partitions and found files.
 - The guide is a full-window, one-question-per-step layout with body text held to 640 px.
+  Notes on the step sit in a 280 px margin column on the right, and so does anything that
+  isn't an answer to the question (such as skipping the guide next time), under the notes.
 
 ## Elevation & Depth
 
