@@ -586,9 +586,11 @@ XML, or when it runs to the member's end with the CRC-32 right. Only XML content
 random data unpacked with a text file's code tables still reads as text until its block
 ends, 2 to 30 KiB later, so text, tar archives and other content can't prove a join and
 are left to PhotoRec. The CRC-32 at the end of the member proves every join in it, or
-none: a file whose CRC-32 comes out wrong isn't trusted at all, and nor is one where a
-piece runs to the end with it wrong after at least 512 packed bytes and no other piece
-is taken for that break. A file whose next piece couldn't be found is kept up to the
+none. A member that unpacks to its end with the CRC-32 wrong is first taken to have
+broken off just before (what lies on from a break can unpack to an end within bytes),
+and a piece is searched for there; a file where none is taken isn't trusted at all, and
+nor is one where a piece runs to the end with it wrong after at least 512 packed bytes
+and no other piece is taken for that break. A file whose next piece couldn't be found is kept up to the
 break, `to_end: false`, with its joins likely. A CRC-32 and size split over a break are
 joined too. Pieces are looked for up to 4096 blocks either side of the break. Whole
 gzip files PhotoRec listed at another size (it knows a gzip file's size only when the

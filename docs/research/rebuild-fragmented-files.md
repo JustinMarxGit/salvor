@@ -633,8 +633,9 @@ finds begins. Each member is followed as R3 follows a ZIP entry.
   block, when blocks are larger) unpack right, with at least 4,096 of the bytes they
   unpack to checked as XML; or when it runs to the member's end with the CRC-32 right.
   Pieces are taken one at a time, and the CRC-32 at the end proves them all, or none. A
-  file whose CRC-32 comes out wrong isn't listed (PhotoRec's own listing has its first
-  piece). A CRC-32 and size that run over a break are joined when the bytes before the
+  member that unpacks to its end with the CRC-32 wrong is first taken to have broken off
+  just before it, and a piece is looked for there; a file where none is taken isn't
+  listed (PhotoRec's own listing has its first piece). A CRC-32 and size that run over a break are joined when the bytes before the
   break are their first ones and a piece nearby starts with the rest.
 - **When nothing carries on.** Deflate can't start again past a gap: its codes and the
   last 32 KiB it unpacked are gone. So a file whose next piece isn't found ends there, at
@@ -661,6 +662,18 @@ kilobyte, then to the code that ends the last Deflate block, with the CRC-32 aft
 wrong. That used to mark the whole file as not to be trusted, as it would if a piece
 taken before were wrong. Now the other candidates for that break are still tried. The
 file is distrusted only when none of them is taken.
+
+The same happens with no candidate at all: the data that lies on from a break, other
+data or another file's piece, unpacks to text and ends the member, often within bytes.
+That too distrusted the file before any piece was looked for at that break. It showed
+up when the tests first ran on Windows, whose Python packs with zlib-ng, so the test
+files lay differently on the image. Across 1,440 layouts (the test files packed by zlib
+and by zlib-ng at every level from 1 to 9, 40 layouts each, with and without other data
+between the pieces), 72 files were left out: 60 of them packed by zlib-ng at level 1,
+whose quick Deflate ends that way far more often, and 12 spread over the other levels
+of both. Now a member that ends with its CRC-32 wrong is first taken to have broken off
+just before, and a piece is looked for there; after that change all 1,440 came back
+exactly.
 
 Measured on 8 files per image, from the test generators: two GnuCash books (0.8–1.6 MB
 of XML, 107–216 KB gzipped), two `.xml.gz` reports like a word processor's (0.55–1.2 MB,
