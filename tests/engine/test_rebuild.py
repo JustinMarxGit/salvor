@@ -2571,27 +2571,35 @@ class DatabaseTests(SearchCase):
 
     def test_a_lost_piece_is_left_blank(self):
         # What a lost piece held is left blank (spaces when saved), and so are pages only
-        # it named; nothing else is put in its place. Not every page is there, so the
-        # database isn't called consistent.
-        data = self.files[0]
-        count = blocks_of(data, 3, (2, 3, 4, 6))
-        where = self.lay_out([data], seed=3, blocks=(2, 3, 4, 6), lost={(0, count // 2)})
-        finished = self.scan()
-        rebuilt = [e for e in self.listed() if "rebuilt" in e]
-        self.assertEqual(len(rebuilt), 1, rebuilt)
-        info = rebuilt[0]["rebuilt"]
-        self.assertFalse(info["consistent"])
-        self.assertLess(info["pages"], info["pages_total"])
-        self.assertGreaterEqual(info["blank"], where[0][count // 2][1])
-        self.assertTrue(any(run[0] == -1 for run in rebuilt[0]["runs"]))
-        back = self.save(rebuilt)[rebuilt[0]["id"]]
-        self.assertEqual(len(back), len(data))
-        lost_from = sum(length for _, length in where[0][:count // 2])
-        lost_to = lost_from + where[0][count // 2][1]
-        self.assertEqual(back[lost_from:lost_to], b" " * (lost_to - lost_from))
-        self.assertTrue(all(back[i] == 0x20 for i in range(len(data)) if back[i] != data[i]))
-        databases = finished["rebuilt"]["databases"]
-        self.assertEqual((databases["files"], databases["partial"]), (0, 1))
+        # it named: nothing else is put in its place, though pages of the other database
+        # fit there, and that one comes back whole. Not every page of the first is there,
+        # so it isn't called consistent.
+        for seed in (85, 1):
+            with self.subTest(seed=seed):
+                self.new_search()
+                where = self.lay_out(self.files, seed=seed, blocks=(2, 3, 4, 6), lost={(1, 20)})
+                finished = self.scan()
+                rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+                self.assertEqual(len(rebuilt), 2, sorted(rebuilt))
+                saved = self.save(list(rebuilt.values()))
+                whole = rebuilt[where[0][0][0]]
+                self.assertTrue(whole["rebuilt"]["consistent"])
+                self.assertEqual(saved[whole["id"]], self.files[0])
+                data = self.files[1]
+                entry = rebuilt[where[1][0][0]]
+                info = entry["rebuilt"]
+                self.assertFalse(info["consistent"])
+                self.assertLess(info["pages"], info["pages_total"])
+                self.assertGreaterEqual(info["blank"], where[1][20][1])
+                self.assertTrue(any(run[0] == -1 for run in entry["runs"]))
+                back = saved[entry["id"]]
+                self.assertEqual(len(back), len(data))
+                lost_from = sum(length for _, length in where[1][:20])
+                lost_to = lost_from + where[1][20][1]
+                self.assertEqual(back[lost_from:lost_to], b" " * (lost_to - lost_from))
+                self.assertTrue(all(back[i] == 0x20 for i in range(len(data)) if back[i] != data[i]))
+                databases = finished["rebuilt"]["databases"]
+                self.assertEqual((databases["files"], databases["partial"]), (1, 1))
 
     def test_deleted_rows_pages_are_left_out(self):
         # Pages freed by deleted rows hold nothing anyone reads: the free list is followed,

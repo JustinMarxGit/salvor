@@ -182,6 +182,8 @@ typedef struct
   size_t tree_count;
   size_t tree_room;
   uint64_t *cells;          /* by root page: the rows its tree holds, as walked */
+  uint64_t *rowids;         /* and a sum over their row numbers, each mixed */
+  uint8_t *unread;          /* an index some of whose row numbers lie on overflow pages */
   sq_run_t *rejected;       /* units taken back where a page in them was wrong (len unused) */
   size_t rejected_count;
   size_t rejected_room;
@@ -1336,6 +1338,103 @@ static const unsigned char *page_bytes(sq_db_t *db, const uint32_t k, const uint
   return page_into(db, k, b, try_n, db->page);
 }
 
+/* A row number mixed, so that sums of them tell different sets apart. */
+static uint64_t mixed(const uint64_t v)
+{
+  uint64_t z = v + 0x9e3779b97f4a7c15ULL;
+  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+  z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+  return z ^ (z >> 31);
+}
+
+/* The last column of the record at r (local bytes of payload here), as an integer: an
+   index's row number. 0 when it isn't one, or lies further on than here. */
+static int record_last_int(const unsigned char *r, const uint32_t local, const uint64_t payload, uint64_t *v)
+{
+  uint64_t h;
+  uint64_t at;
+  uint64_t last = 0;
+  int64_t size;
+  const unsigned char *t;
+  unsigned int l = varint(r, r + local, &h);
+  unsigned int columns = 0;
+  unsigned int i;
+  if(l == 0 || h > local || h > payload)
+    return 0;
+  at = h;
+  for(t = r + l; t < r + h; t += l)
+  {
+    uint64_t type;
+    l = varint(t, r + h, &type);
+    if(l == 0)
+      return 0;
+    if(columns++ > 0)
+    {
+      size = serial_size(last);
+      if(size < 0)
+        return 0;
+      at += (uint64_t)size;
+    }
+    last = type;
+  }
+  if(columns == 0 || last < 1 || last > 9 || last == 7)
+    return 0;
+  size = serial_size(last);
+  if(at + (uint64_t)size > local || at + (uint64_t)size > payload)
+    return 0;
+  *v = last == 8 ? 0 : last == 9 ? 1 : 0;
+  for(i = 0; i < (unsigned int)size; i++)
+    *v = (*v << 8) | r[at + i];
+  /* sign-extended, as SQLite stores them */
+  if(size > 0 && size < 8 && (r[at] & 0x80))
+    *v |= ~0ULL << (8 * size);
+  return 1;
+}
+
+/* The rows on page k (its header at q, the page at p), counted to its tree, with their
+   row numbers: a table leaf's keys, an index's last column. */
+static void count_rows(sq_db_t *db, const uint32_t k, const unsigned char *q, const unsigned char *p)
+{
+  const uint32_t root = db->root[k];
+  const unsigned int t = q[0];
+  const unsigned int n = be16(q + 3);
+  const unsigned int hl = t == 2 || t == 5 ? 12 : 8;
+  const unsigned char *end = p + db->usable;
+  unsigned int i;
+  db->cells[root] += n;
+  for(i = 0; i < n; i++)
+  {
+    const unsigned char *c = p + be16(q + hl + 2 * i);
+    uint64_t payload;
+    uint64_t v;
+    unsigned int l;
+    if(t == 2)
+      c += 4;
+    l = varint(c, end, &payload);
+    if(l == 0)
+    {
+      db->unread[root] = 1;
+      continue;
+    }
+    c += l;
+    if(t == 13)
+    {
+      if(varint(c, end, &v) == 0)
+        db->unread[root] = 1;
+      else
+        db->rowids[root] += mixed(v);
+      continue;
+    }
+    {
+      const uint32_t local = local_size(db, payload, 0);
+      if(c + local > end || !record_last_int(c, local, payload, &v))
+        db->unread[root] = 1;
+      else
+        db->rowids[root] += mixed(v);
+    }
+  }
+}
+
 /* What every page laid out must be, from the schema and the header down; the first one
    that isn't, in db->bad. */
 static void walk(sq_db_t *db)
@@ -1344,6 +1443,8 @@ static void walk(sq_db_t *db)
   memset(db->kind, 0, (size_t)db->N + 1);
   memset(db->state, 0, (size_t)db->N + 1);
   memset(db->cells, 0, ((size_t)db->N + 1) * sizeof(uint64_t));
+  memset(db->rowids, 0, ((size_t)db->N + 1) * sizeof(uint64_t));
+  memset(db->unread, 0, (size_t)db->N + 1);
   db->tree_count = 0;
   db->known = 1;
   db->bad = 0;
@@ -1387,14 +1488,14 @@ static void walk(sq_db_t *db)
       db->state[k] = db->kind[k] == K_OVERFLOW && r < 2 ? S_WEAK : S_OK;
       /* rows: a table's on its leaves, an index's on every page */
       if((db->kind[k] == K_TABLE && p[off0] == 13) || db->kind[k] == K_INDEX)
-        db->cells[db->root[k]] += be16(p + off0 + 3);
+        count_rows(db, k, p + off0, p);
     }
   }
 }
 
-/* Whether every index holds as many rows as its table (unless it holds only some, a
-   partial index), as SQLite's own check has it: when not, pages of another copy of the
-   database may have been taken. */
+/* Whether every index holds as many rows as its table, and the same row numbers (unless
+   it holds only some, a partial index), as SQLite's own check has it: when not, pages of
+   another copy of the database may have been taken. */
 static int rows_agree(const sq_db_t *db)
 {
   size_t i;
@@ -1407,11 +1508,22 @@ static int rows_agree(const sq_db_t *db)
     for(j = 0; j < db->tree_count; j++)
     {
       const sq_tree_t *t = &db->trees[j];
-      if(!t->index && t->name == x->table && db->cells[t->root] != db->cells[x->root])
+      if(t->index || t->name != x->table)
+        continue;
+      if(db->cells[t->root] != db->cells[x->root])
       {
         DBG("sqlite: %llu: index at page %u holds %llu rows, its table at page %u %llu\n",
             (unsigned long long)db->head, x->root, (unsigned long long)db->cells[x->root], t->root,
             (unsigned long long)db->cells[t->root]);
+        return 0;
+      }
+      /* an index of a table with row numbers holds each row's number, as SQLite's own
+         check finds */
+      if(db->kind[t->root] == K_TABLE && !db->unread[t->root] && !db->unread[x->root]
+          && db->rowids[t->root] != db->rowids[x->root])
+      {
+        DBG("sqlite: %llu: index at page %u doesn't hold the rows of its table at page %u\n",
+            (unsigned long long)db->head, x->root, t->root);
         return 0;
       }
     }
@@ -2194,6 +2306,8 @@ static void db_free(sq_db_t *db)
   free(db->rejected);
   free(db->trees);
   free(db->cells);
+  free(db->rowids);
+  free(db->unread);
   free(db->tried);
   free(db->tried_end);
   free(db->tried_after);
@@ -2229,8 +2343,11 @@ static int keep_wrong(const sq_db_t *db, const uint32_t k)
 }
 
 /* Lays out the database whose header is h, and lists it if it was put back together
-   from pieces (or found whole where the scan listed nothing). */
-static int rebuild_db(sqlite_ctx_t *sc, const sq_head_t *h, const rebuild_out_t *out, rebuild_chain_stats_t *stats)
+   from pieces (or found whole where the scan listed nothing). Before the last round, one
+   whose pages don't all agree is left for it (2): by then the databases whose pages do
+   have kept their pieces from it. */
+static int rebuild_db(sqlite_ctx_t *sc, const sq_head_t *h, const rebuild_out_t *out, rebuild_chain_stats_t *stats,
+    const int last_round)
 {
   sq_db_t db;
   const rebuild_range_t *r = range_of(sc, h->at);
@@ -2263,6 +2380,8 @@ static int rebuild_db(sqlite_ctx_t *sc, const sq_head_t *h, const rebuild_out_t 
   db.more = calloc((size_t)db.N + 1, sizeof(uint32_t));
   db.stack = malloc(((size_t)db.N + 1) * sizeof(uint32_t));
   db.cells = calloc((size_t)db.N + 1, sizeof(uint64_t));
+  db.rowids = calloc((size_t)db.N + 1, sizeof(uint64_t));
+  db.unread = calloc((size_t)db.N + 1, 1);
   db.tried = calloc(db.units, sizeof(uint32_t));
   db.tried_end = calloc(db.units, sizeof(uint32_t));
   db.tried_after = calloc(db.units, sizeof(uint64_t));
@@ -2272,7 +2391,8 @@ static int rebuild_db(sqlite_ctx_t *sc, const sq_head_t *h, const rebuild_out_t 
   db.found = malloc(SQ_PER_ROOT * sizeof(sq_take_t));
   if(db.pos == NULL || db.img == NULL || db.kind == NULL || db.state == NULL || db.tolerated == NULL || db.strength == NULL
       || db.root == NULL || db.lo == NULL || db.hi == NULL || db.more == NULL || db.stack == NULL || db.cells == NULL
-      || db.tried == NULL || db.tried_end == NULL || db.tried_after == NULL || db.page == NULL || db.page2 == NULL || db.try_buf == NULL || db.found == NULL)
+      || db.tried == NULL || db.tried_end == NULL || db.tried_after == NULL || db.page == NULL || db.page2 == NULL || db.try_buf == NULL || db.found == NULL
+      || db.rowids == NULL || db.unread == NULL)
   {
     db_free(&db);
     return -1;
@@ -2401,6 +2521,12 @@ static int rebuild_db(sqlite_ctx_t *sc, const sq_head_t *h, const rebuild_out_t 
     /* every page accounted for, each what its parent says, and the indexes agree with
        their tables: else something taken may not be this database's */
     sound = db.bad == 0 && db.known == db.N && rows_agree(&db);
+    if(!sound && !last_round)
+    {
+      free(pieces);
+      db_free(&db);
+      return 2;
+    }
     whole = count == 1 && placed == 1 && sound;
     if(whole)
       stats->whole++;
@@ -2432,7 +2558,9 @@ static int rebuild_db(sqlite_ctx_t *sc, const sq_head_t *h, const rebuild_out_t 
         else
           stats->partial++;
       }
-      for(i = 0; i < count; i++)
+      /* a database whose pages all agree keeps its pieces from the others; one that may
+         hold another's pieces leaves them to the one they belong to */
+      for(i = 0; i < count && sound; i++)
         if(pieces[i].offset != REBUILD_BLANK && claim(sc, pieces[i].offset, pieces[i].offset + pieces[i].length) < 0)
           result = -1;
     }
@@ -2499,18 +2627,43 @@ int sqlite_finish(sqlite_ctx_t *sc, const rebuild_out_t *out, rebuild_chain_stat
   DBG("sqlite: %zu index pages\n", sc->ipage_count);
   DBG("sqlite: %zu headers, %zu table pages%s, %zu blocks that may be overflow pages%s\n", sc->head_count,
       sc->page_count, sc->full ? " (more not noted)" : "", sc->next_count, sc->nexts_full ? " (more not noted)" : "");
-  for(i = 0; i < sc->head_count; i++)
   {
-    if(stopping(out))
-    {
-      stats->stopped = 1;
-      break;
-    }
-    if(out->progress != NULL)
-      out->progress(out->ctx, "databases", i + 1, sc->head_count);
-    stats->found++;
-    if(rebuild_db(sc, &sc->heads[i], out, stats) < 0)
+    /* those whose pages all agree first, then the others */
+    unsigned char *later = calloc(sc->head_count + 1, 1);
+    size_t left = 0;
+    size_t done = 0;
+    int round;
+    if(later == NULL)
       return -1;
+    for(round = 0; round < 2; round++)
+      for(i = 0; i < sc->head_count; i++)
+      {
+        int r;
+        if(round == 1 && !later[i])
+          continue;
+        if(stopping(out))
+        {
+          stats->stopped = 1;
+          free(later);
+          return 0;
+        }
+        if(out->progress != NULL)
+          out->progress(out->ctx, "databases", ++done, sc->head_count + left);
+        if(round == 0)
+          stats->found++;
+        r = rebuild_db(sc, &sc->heads[i], out, stats, round == 1);
+        if(r < 0)
+        {
+          free(later);
+          return -1;
+        }
+        if(r == 2)
+        {
+          later[i] = 1;
+          left++;
+        }
+      }
+    free(later);
   }
   return 0;
 }
