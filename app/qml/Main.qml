@@ -426,6 +426,11 @@ ApplicationWindow {
              : doing === "copy" ? qsTr("Salvor is copying files") : qsTr("Salvor is reading a partition")
         padding: 20
         width: Math.min(460, window.width - 40)
+        // Kept going (or Escape): a "Restart Salvor" that led here waits for another go.
+        onClosed: {
+            if (!window.closeAnyway)
+                Desktop.restartWhenClosed(false)
+        }
         background: Rectangle {
             radius: 6
             color: Theme.surface

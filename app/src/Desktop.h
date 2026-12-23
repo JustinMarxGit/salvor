@@ -63,4 +63,13 @@ public:
     Q_INVOKABLE bool writeText(const QString &path, const QString &text) const;
     // Development aid for screenshots: SALVOR_DEV_<NAME> from the environment.
     Q_INVOKABLE QString devOption(const QString &name) const;
+    // "Restart Salvor": once the window has closed (the usual question still comes first
+    // if something is running), main() starts Salvor again from its file, which is the
+    // new version when it was updated while open. False takes the wish back.
+    Q_INVOKABLE void restartWhenClosed(bool restart) const;
+    static bool restartWanted();
+    // Starts a new copy, with the drive or image it opened at start: the Windows
+    // launcher if there is one (it picks the newest version), the AppImage file, or
+    // this program's file. False if it couldn't be started.
+    static bool startAgain();
 };

@@ -117,6 +117,18 @@ private slots:
         QVERIFY(desktop.writeText(big, QString(1024 * 1024 + 1, QLatin1Char('x'))));
         QCOMPARE(desktop.readText(big), QString());
     }
+
+    // "Restart Salvor" asks for a new start once the window has closed; keeping a job
+    // going in the closing question takes the wish back. (main() does the starting.)
+    void restartIsWantedOnlyWhenAsked()
+    {
+        Desktop desktop;
+        QVERIFY(!Desktop::restartWanted());
+        desktop.restartWhenClosed(true);
+        QVERIFY(Desktop::restartWanted());
+        desktop.restartWhenClosed(false);
+        QVERIFY(!Desktop::restartWanted());
+    }
 };
 
 QTEST_GUILESS_MAIN(DesktopTest)

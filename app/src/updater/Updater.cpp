@@ -147,22 +147,6 @@ bool moveOver(const QString &from, const QString &to, QString *why)
         *why = QString::fromLocal8Bit(std::strerror(errno));
     return false;
 }
-
-// The new AppImage mounts itself afresh: nothing may point into this one's mount,
-// which goes away when this copy closes.
-QProcessEnvironment newCopyEnvironment()
-{
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    const QString appDir = env.value(QStringLiteral("APPDIR"));
-    const QStringList keys = env.keys();
-    for (const QString &key : keys) {
-        if (!appDir.isEmpty() && env.value(key).contains(appDir))
-            env.remove(key);
-    }
-    for (const char *key : {"APPIMAGE", "APPDIR", "ARGV0", "OWD"})
-        env.remove(QLatin1String(key));
-    return env;
-}
 #endif
 
 } // namespace
@@ -772,7 +756,7 @@ void Updater::startNewCopy(const QString &program)
     process.setProgram(program);
     process.setArguments({QStringLiteral("--update-pipe"), m_server->fullServerName()});
 #if defined(Q_OS_UNIX)
-    process.setProcessEnvironment(newCopyEnvironment());
+    process.setProcessEnvironment(AppSettings::freshEnvironment());
 #endif
     if (!process.startDetached(&m_newPid)) {
         m_newPid = 0;

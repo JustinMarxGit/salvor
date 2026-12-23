@@ -264,6 +264,28 @@ Rectangle {
                             text: modelData.text
                         }
                     }
+                    // A setting rather than an answer, so it sits with the notes, where
+                    // it isn't taken for one of the answers or cut off below them.
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: wizard.step === 0
+                        spacing: 12
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: Theme.line
+                        }
+                        SCheck {
+                            id: skipGuide
+                            Layout.fillWidth: true
+                            textWidth: skipGuide.width - skipGuide.indicator.width - skipGuide.spacing
+                            checked: AppSettings.startScreen === "drives"
+                            onToggled: AppSettings.startScreen = checked ? "drives" : "guided"
+                            text: qsTr("Next time, open straight to the drive list")
+                            description: qsTr("For people who know their way around. The guide stays under Help.")
+                            ink: Theme.text2
+                        }
+                    }
                 }
             }
         }

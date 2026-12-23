@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QObject>
+#include <QProcessEnvironment>
 #include <QSettings>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
@@ -53,6 +54,10 @@ public:
     static QString installRoot();
     // This program runs from app-<version> under the Windows launcher.
     static bool underLauncher();
+    // The environment for starting a copy of Salvor from its file: without the AppImage
+    // variables, and without anything pointing into this copy's AppImage mount, which
+    // goes away when this copy closes. The new copy mounts itself afresh.
+    static QProcessEnvironment freshEnvironment();
     // The settings store: salvor.ini for a portable copy, otherwise the system's own.
     static std::unique_ptr<QSettings> openSettings();
 

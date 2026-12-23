@@ -26,6 +26,9 @@ class EngineClient : public QObject
     Q_PROPERTY(bool canElevate READ canElevate CONSTANT)
     // Why the engine isn't working, in plain words; empty when it is.
     Q_PROPERTY(QString problem READ problem NOTIFY stateChanged)
+    // The engine on disk is from another build (Salvor was updated while open): only
+    // starting Salvor again brings it back, so this stays set until then.
+    Q_PROPERTY(bool outdated READ outdated NOTIFY stateChanged)
     // The hello reply: versions, platform, admin.
     Q_PROPERTY(QVariantMap info READ info NOTIFY stateChanged)
     Q_PROPERTY(QVariantList drives READ drives NOTIFY sourcesChanged)
@@ -56,6 +59,7 @@ public:
     bool elevating() const { return m_elevating; }
     bool canElevate() const;
     QString problem() const { return m_problem; }
+    bool outdated() const { return m_outdated; }
     QVariantMap info() const { return m_info; }
     QVariantList drives() const { return m_drives; }
     QVariantList volumes() const { return m_volumes; }
@@ -168,6 +172,7 @@ private:
     bool m_admin = false;
     bool m_elevating = false;
     bool m_listing = false;
+    bool m_outdated = false;
     QString m_problem;
     QVariantMap m_info;
     QVariantList m_drives;

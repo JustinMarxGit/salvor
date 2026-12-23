@@ -13,6 +13,16 @@ ColumnLayout {
     spacing: 8
 
     property string adminMessage: ""
+    // After an update while Salvor was open only a new start helps (the window still asks
+    // first if something is running); otherwise the engine is started again.
+    function engineAgain() {
+        if (!Engine.outdated) {
+            Engine.restart()
+            return
+        }
+        Desktop.restartWhenClosed(true)
+        Window.window.close()
+    }
     Connections {
         target: Engine
         function onAdminFailed(message) {
@@ -62,29 +72,35 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: Engine.state === Engine.Failed
         tone: "warn"
-        title: qsTr("Salvor's engine isn't running")
+        title: Engine.outdated ? qsTr("Salvor needs to restart") : qsTr("Salvor's engine isn't running")
         text: Engine.problem
         SButton {
-            text: qsTr("Try again")
-            onClicked: Engine.restart()
+            kind: "primary"
+            text: Engine.outdated ? qsTr("Restart Salvor") : qsTr("Try again")
+            onClicked: page.engineAgain()
         }
     }
     Callout {
         Layout.fillWidth: true
         Layout.bottomMargin: 6
         visible: Engine.state === Engine.Ready && !Engine.admin
-        tone: page.adminMessage.length > 0 ? "warn" : "info"
-        title: qsTr("Salvor needs your permission to read drives")
+        tone: page.adminMessage.length > 0 || Engine.outdated ? "warn" : "info"
+        title: Engine.outdated ? qsTr("Salvor needs to restart") : qsTr("Salvor needs your permission to read drives")
         text: page.adminMessage.length > 0 ? page.adminMessage
             : Engine.canElevate ? qsTr("Your computer asks for your password once. Salvor uses it only to read drives, never to change them.")
             : qsTr("Reading drives needs admin rights, and this computer has no way to ask for them (polkit isn't installed). Start Salvor as an administrator, or open a disk image file instead.")
         SButton {
             visible: Engine.canElevate
             // the step's main action only until something is chosen: then it's Next
-            kind: page.guide.drivePath.length === 0 ? "primary" : "default"
+            kind: page.guide.drivePath.length === 0 || Engine.outdated ? "primary" : "default"
             enabled: !Engine.elevating
-            text: Engine.elevating ? qsTr("Waiting for the password prompt…") : qsTr("Allow Salvor to read drives")
+            text: Engine.outdated ? qsTr("Restart Salvor")
+                : Engine.elevating ? qsTr("Waiting for the password prompt…") : qsTr("Allow Salvor to read drives")
             onClicked: {
+                if (Engine.outdated) {
+                    page.engineAgain()
+                    return
+                }
                 page.adminMessage = ""
                 Engine.grantAdmin()
             }
@@ -169,7 +185,8 @@ ColumnLayout {
     // ---- the drive chosen ----
     RowLayout {
         Layout.topMargin: 14
-        visible: page.guide.driveReading
+        // the drive is read once the engine is up
+        visible: page.guide.driveReading && Engine.state === Engine.Ready
         spacing: 10
         Led {
             color: Theme.warn
@@ -279,7 +296,10 @@ ColumnLayout {
         readonly property string fs: page.guide.part !== null ? (page.guide.part.fs_name || page.guide.part.fs || "") : ""
         visible: page.guide.driveResult !== null && !page.guide.asksForPart && page.guide.situation !== "lost-partition"
             && fs.length > 0
-        text: qsTr("Its file system is %1: the way it keeps track of the files on it.").arg(fs)
+        readonly property var source: page.guide.driveSource
+        text: (source && source.image ? qsTr("File system: %1, the way the image keeps track of its files.")
+             : source && source.bus === "sd" ? qsTr("File system: %1, the way the card keeps track of its files.")
+             : qsTr("File system: %1, the way the drive keeps track of its files.")).arg(fs)
         font.family: Theme.sans
         font.pixelSize: 12
         color: Theme.text3

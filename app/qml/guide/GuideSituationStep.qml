@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 // Guided recovery, step 1: what happened. Each answer says what Salvor will do about
-// it, plainly, including what it can't do yet.
+// it, plainly, including what it can't do yet. (The choice to skip the guide next time
+// is in the margin, GuidePage.)
 import QtQuick
 import QtQuick.Layouts
 import Salvor
@@ -49,12 +50,4 @@ ColumnLayout {
         }
     }
 
-    SCheck {
-        Layout.topMargin: 18
-        checked: AppSettings.startScreen === "drives"
-        onToggled: AppSettings.startScreen = checked ? "drives" : "guided"
-        text: qsTr("Next time, open straight to the drive list")
-        description: qsTr("For people who know their way around. The guide stays under Help.")
-        ink: Theme.text2
-    }
 }

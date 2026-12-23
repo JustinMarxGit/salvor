@@ -108,7 +108,8 @@ Rectangle {
                 glow: false
                 color: Theme.ok
             }
-            StatusText { text: qsTr("Read-only until you press Write") }
+            // The guide has no Write button to wait for.
+            StatusText { text: status.simple ? qsTr("Read-only: Salvor never changes the drive it reads") : qsTr("Read-only until you press Write") }
         }
         StatusText {
             visible: !status.simple

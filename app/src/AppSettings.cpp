@@ -68,6 +68,20 @@ bool AppSettings::underLauncher()
 #endif
 }
 
+QProcessEnvironment AppSettings::freshEnvironment()
+{
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    const QString appDir = env.value(QStringLiteral("APPDIR"));
+    const QStringList keys = env.keys();
+    for (const QString &key : keys) {
+        if (!appDir.isEmpty() && env.value(key).contains(appDir))
+            env.remove(key);
+    }
+    for (const char *key : {"APPIMAGE", "APPDIR", "ARGV0", "OWD"})
+        env.remove(QLatin1String(key));
+    return env;
+}
+
 QString AppSettings::installRoot()
 {
     QDir dir(QCoreApplication::applicationDirPath());

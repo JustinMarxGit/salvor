@@ -10,6 +10,16 @@ Rectangle {
     id: panel
     property string currentPath: ""
     property string adminMessage: ""
+    // After an update while Salvor was open only a new start helps (the window still asks
+    // first if something is running); otherwise the engine is started again.
+    function engineAgain() {
+        if (!Engine.outdated) {
+            Engine.restart()
+            return
+        }
+        Desktop.restartWhenClosed(true)
+        Window.window.close()
+    }
     signal open(string path)
     signal openImage()
     signal refresh()
@@ -50,11 +60,11 @@ Rectangle {
                 Layout.rightMargin: 12
                 visible: Engine.state === Engine.Failed
                 tone: "warn"
-                title: qsTr("Salvor's engine isn't running")
+                title: Engine.outdated ? qsTr("Salvor needs to restart") : qsTr("Salvor's engine isn't running")
                 text: Engine.problem
                 SButton {
-                    text: qsTr("Try again")
-                    onClicked: Engine.restart()
+                    text: Engine.outdated ? qsTr("Restart Salvor") : qsTr("Try again")
+                    onClicked: panel.engineAgain()
                 }
                 SButton {
                     kind: "quiet"
@@ -69,8 +79,9 @@ Rectangle {
                 Layout.rightMargin: 12
                 Layout.bottomMargin: 6
                 visible: Engine.state === Engine.Ready && !Engine.admin
-                tone: panel.adminMessage.length > 0 ? "warn" : "info"
-                title: Engine.drives.length > 0 ? qsTr("Some drives may be missing") : qsTr("Drives need your permission")
+                tone: panel.adminMessage.length > 0 || Engine.outdated ? "warn" : "info"
+                title: Engine.outdated ? qsTr("Salvor needs to restart")
+                     : Engine.drives.length > 0 ? qsTr("Some drives may be missing") : qsTr("Drives need your permission")
                 text: {
                     if (panel.adminMessage.length > 0)
                         return panel.adminMessage
@@ -80,9 +91,14 @@ Rectangle {
                 }
                 SButton {
                     visible: Engine.canElevate
-                    text: Engine.elevating ? qsTr("Waiting for the password prompt…") : qsTr("Allow Salvor to read drives")
+                    text: Engine.outdated ? qsTr("Restart Salvor")
+                        : Engine.elevating ? qsTr("Waiting for the password prompt…") : qsTr("Allow Salvor to read drives")
                     enabled: !Engine.elevating
                     onClicked: {
+                        if (Engine.outdated) {
+                            panel.engineAgain()
+                            return
+                        }
                         panel.adminMessage = ""
                         Engine.grantAdmin()
                     }

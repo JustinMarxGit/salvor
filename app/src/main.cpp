@@ -129,5 +129,8 @@ int main(int argc, char *argv[])
             QCoreApplication::exit(code);
         });
     }
-    return app.exec();
+    const int code = app.exec();
+    if (code == 0 && Desktop::restartWanted())
+        Desktop::startAgain();
+    return code;
 }

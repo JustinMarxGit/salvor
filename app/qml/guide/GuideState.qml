@@ -34,7 +34,9 @@ Item {
             if (drivePath.length === 0)
                 return qsTr("Choose the drive to go on.")
             if (driveReading)
-                return qsTr("Reading the drive…")
+                return Engine.outdated ? qsTr("Restart Salvor to go on.")
+                     : Engine.state === Engine.Failed ? qsTr("Salvor's engine isn't running.")
+                     : Engine.state === Engine.Starting ? qsTr("Waiting for Salvor's engine…") : qsTr("Reading the drive…")
             if (driveResult === null)
                 return qsTr("Salvor couldn't read this drive.")
             return ""

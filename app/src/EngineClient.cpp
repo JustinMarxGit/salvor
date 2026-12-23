@@ -103,6 +103,11 @@ void EngineClient::hello(EngineConnection *connection, bool elevated)
             if (error.value(QStringLiteral("code")).toString() == QStringLiteral("engine_stopped"))
                 return;
             const QString message = error.value(QStringLiteral("message")).toString();
+            if (error.value(QStringLiteral("code")).toString() == QStringLiteral("build_mismatch")
+                && (connection == m_elevated || connection == m_engine)) {
+                m_outdated = true;
+                emit stateChanged();
+            }
             if (elevated && connection == m_elevated) {
                 m_elevated = nullptr;
                 m_elevating = false;
@@ -159,6 +164,11 @@ void EngineClient::grantAdmin()
         // The admin engine replaces this one, which would stop the scan.
         emit adminFailed(tr("Wait for the search or the saving to finish, or stop it: switching to admin access "
                             "restarts Salvor's engine, which would stop it."));
+        return;
+    }
+    if (m_outdated) {
+        // The engine on disk is another build: it would ask for the password, then refuse.
+        emit adminFailed(tr("Salvor was updated while it was open. Restart Salvor to use the new version."));
         return;
     }
     auto *elevated = new EngineConnection(EngineConnection::Mode::Elevated, enginePath(), this);

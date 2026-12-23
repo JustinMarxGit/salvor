@@ -2,6 +2,7 @@
 #include "Desktop.h"
 
 #include "AppLog.h"
+#include "AppSettings.h"
 #include "SearchFolders.h"
 #include "updater/SameDrive.h"
 
@@ -13,6 +14,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QPalette>
+#include <QProcess>
 #include <QSaveFile>
 #include <QStorageInfo>
 
@@ -20,6 +22,7 @@
 
 namespace {
 QString g_startupPath;
+bool g_restart = false;
 }
 
 Desktop::Desktop(QObject *parent) : QObject(parent) {}
@@ -223,4 +226,38 @@ QVariantMap Desktop::inspectFolder(const QString &folder, const QString &source)
     if (!problem.isEmpty())
         info.insert(QStringLiteral("problem"), problem);
     return info;
+}
+
+void Desktop::restartWhenClosed(bool restart) const
+{
+    g_restart = restart;
+}
+
+bool Desktop::restartWanted()
+{
+    return g_restart;
+}
+
+bool Desktop::startAgain()
+{
+    QProcess process;
+    // Qt keeps the path it found at start, from before an update replaced the file.
+    process.setProgram(QCoreApplication::applicationFilePath());
+#if defined(Q_OS_WIN)
+    if (AppSettings::underLauncher())
+        process.setProgram(QDir(AppSettings::installRoot()).filePath(QStringLiteral("salvor.exe")));
+#else
+    // This copy's own file is inside its AppImage mount, which goes when it closes.
+    const QString appImage = qEnvironmentVariable("APPIMAGE");
+    if (!appImage.isEmpty()) {
+        process.setProgram(appImage);
+        process.setProcessEnvironment(AppSettings::freshEnvironment());
+    }
+#endif
+    if (!g_startupPath.isEmpty())
+        process.setArguments({g_startupPath});
+    const bool started = process.startDetached();
+    AppLog::write(started ? QStringLiteral("restart: started %1").arg(process.program())
+                          : QStringLiteral("restart: %1 couldn't be started: %2").arg(process.program(), process.errorString()));
+    return started;
 }
