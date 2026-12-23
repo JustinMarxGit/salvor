@@ -78,13 +78,13 @@ features:
     Licensing). 4Kn images need the sector-size override in Disk tools → Geometry.
 
 - id: sources.admin
-  title: Grant admin access
-  place: Sources → Grant admin access (also the status bar)
+  title: Allow Salvor to read drives
+  place: Sources → Allow Salvor to read drives (also the guide and the status bar)
   milestone: M1
   status: in-progress
   engine: hello
   test: tests/engine/test_protocol.py
-  terms: [Sudo, root, administrator, pkexec, UAC]
+  terms: [Grant admin access, admin, Sudo, root, administrator, permission, password, pkexec, UAC]
   up: [menu:nodisk.c:menuSudo:S, menu:tdisksel.c:menuMain:S, menu:pdiskseln.c:menuMain:S]
   note: >-
     Starts the engine broker through pkexec (Linux) or UAC (Windows). Declined or no

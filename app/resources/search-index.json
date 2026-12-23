@@ -56,8 +56,8 @@
   },
   {
    "id": "sources.admin",
-   "title": "Grant admin access",
-   "place": "Sources → Grant admin access (also the status bar)",
+   "title": "Allow Salvor to read drives",
+   "place": "Sources → Allow Salvor to read drives (also the guide and the status bar)",
    "milestone": "M1",
    "status": "in-progress",
    "writes": false,
@@ -67,9 +67,13 @@
     "windows"
    ],
    "terms": [
+    "Grant admin access",
+    "admin",
     "Sudo",
     "root",
     "administrator",
+    "permission",
+    "password",
     "pkexec",
     "UAC"
    ]

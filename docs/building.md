@@ -70,7 +70,7 @@ sudo ~/.cache/salvor/build/dev/engine/salvor-engine --list-disks
 ```
 
 Run from the build folder, the app finds the engine beside it. Drives appear once you press
-**Grant admin access**, which asks for your password through polkit (`pkexec`). As a normal
+**Allow Salvor to read drives**, which asks for your password through polkit (`pkexec`). As a normal
 user, `--list-disks` lists nothing.
 
 ## Windows
