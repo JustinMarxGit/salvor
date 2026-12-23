@@ -1450,11 +1450,11 @@
    ]
   },
   {
-   "id": "rebuild.archives",
-   "title": "Rebuild 7z and RAR archives",
-   "place": "Deep scan → Rebuild fragmented files → Archives",
+   "id": "rebuild.7z",
+   "title": "Rebuild 7z archives",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
    "milestone": "R7",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1464,7 +1464,29 @@
    "terms": [
     "7z",
     "7-Zip",
+    "archive",
+    "LZMA",
+    "LZMA2",
+    "BCJ",
+    "compressed",
+    "CRC-32"
+   ]
+  },
+  {
+   "id": "rebuild.rar",
+   "title": "Rebuild RAR archives",
+   "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
+   "milestone": "R7",
+   "status": "planned",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
     "RAR",
+    "WinRAR",
     "archive"
    ]
   },

@@ -208,11 +208,21 @@ QtObject {
         return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + rest : m + ":" + rest
     }
 
-    // How a video, photo, document, picture, sound file, recording, gzip file or database
-    // rebuilt from pieces (deep_scan's rebuild) came together, in a line.
+    // How a video, photo, document, picture, sound file, recording, gzip file, database or
+    // 7z archive rebuilt from pieces (deep_scan's rebuild) came together, in a line.
     function rebuiltText(how) {
         if (!how || how.pieces === undefined)
             return ""
+        if (how.to_end !== undefined && how.entries_total !== undefined) {
+            // 7z archives: every file in one checked against its checksum, or only some
+            // (parts that couldn't be found are left blank)
+            const some = how.to_end ? qsTr("every file in it checked against its checksum")
+                : how.blank > 0 ? qsTr("%1 of %2 files in it check out, the parts not found left blank").arg(how.entries).arg(how.entries_total)
+                : qsTr("%1 of %2 files in it check out").arg(how.entries).arg(how.entries_total)
+            if (how.pieces <= 1)
+                return how.to_end ? qsTr("Whole, missing from PhotoRec's list, %1").arg(some) : qsTr("Its first piece only, %1").arg(some)
+            return qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some)
+        }
         if (how.to_end !== undefined && how.start === undefined) {
             // gzip files: whole ones end with their checksum right; the others are kept up
             // to where the next piece couldn't be found

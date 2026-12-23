@@ -79,6 +79,14 @@ tags ending in `-test.N` are test builds.
   same rows as its table; others are flagged, as some of their pages may come from
   another copy of the same database. PhotoRec lists a database in pieces as one whole
   file, so Salvor's rebuilt copy takes its place in the list.
+- **7z archives in pieces are put back together too** (Deep scan → Files in pieces).
+  7-Zip packs its data in chunks of at most 64 KiB, and data from the wrong place almost
+  never unpacks to the exact end of one. So Salvor unpacks each archive from its start,
+  and where it goes wrong, puts there the piece with which it unpacks right to the next
+  chunk's end. Every file in a 7z archive has a checksum (CRC-32), so an archive whose
+  files all check out is proven right. A part that can't be found is left blank, and the
+  list says how many of the archive's files check out: 7-Zip can still take those out.
+  Archives packed the usual way (LZMA or LZMA2) are followed; encrypted ones aren't.
 - **Compressed files show what's inside.** A gzip file is listed by what it holds
   (Compressed XML file, Compressed tar archive, GnuCash accounts…), and names with two
   extensions, such as books.xml.gz, keep both when you rename or save them.

@@ -825,6 +825,101 @@ gave no errors.
 - Databases from SQLite before 3.7.0 (no page count kept in the header), encrypted ones
   (no header to find) and ones over 256 MiB aren't rebuilt.
 
+## 7z (R7)
+
+7-Zip's own format, and the archive most people make with it. An archive starts with 32
+bytes: a signature, then where its header lies, how long it is and the header's CRC-32.
+The header, at the end (7-Zip packs it too, with LZMA and a CRC-32 of its own), lists the
+archive's folders: where each one's packed stream lies, how it was packed (LZMA2 by
+default, LZMA in older versions, often with the x86 filter BCJ for programs) and what it
+unpacks to, with a CRC-32 for every file. A solid archive is one folder for all its
+files; otherwise each file is its own.
+
+- **The catalogue.** The same read of the space notes every signature header on a block,
+  and every place that could be the start of a header.
+- **The header.** It is looked for by its CRC-32 among those places that lie a whole
+  number of blocks from the archive's start, the one right after it first. Its own
+  packed stream is taken to lie just before it in the same piece.
+- **Following a folder.** Each folder is unpacked from the start of its packed stream,
+  through the pieces found so far, by a decoder written for this (`rebuild_lzma.c`)
+  whose whole state can be copied, so a piece is tried from the state at the break, not
+  from the start. LZMA2 comes in chunks of at most 64 KiB packed, each ending exactly
+  where its header says with the range coder finished: data from the wrong place almost
+  never passes that. Measured with text packed with 1 and 16 MiB dictionaries, even
+  9.5 MB into a stream: about 95% of wrong data goes wrong within 1 KiB, 1 in 500 runs
+  past 4 KiB, and none of about 7,700 tries passed a chunk's end. In a photo, wrong data
+  runs 2 to 4 KiB, and the luckiest of the thousands tried at a break 10 to 16 KiB.
+- **Taking a piece.** Where unpacking goes wrong, the break lies at a block a little
+  before. The piece after it is the one with which unpacking reaches the next chunk's
+  exact end (or the stream's end, where the archive ends): the piece the header lies in
+  first, then blocks nearby, nearest first, up to 4,096 blocks each way. With LZMA,
+  which has no chunks, a piece is taken once 16 KiB unpack after it without error, and
+  what unpacked counts as checked only once 8 KiB more have, so a break just past it is
+  still caught.
+- **Two breaks in one chunk.** A piece that unpacks at least a block past the break
+  (2 KiB of it checked) before going wrong may be right, with another break after it. The 8 that went
+  farthest at a block are kept as guesses, each carried on from where it went wrong.
+  Guesses are tried farthest ahead first, each set back at every join by as far as the
+  wrong pieces tried at that block went by chance (the 8th farthest), plus 6 KiB, and
+  12 KiB at least. So the right piece, which carries unpacking on to the next break,
+  soon gets ahead of a wrong one that went far by luck. The blocks before the one where
+  unpacking went wrong, as far back as wrong data ran there, count as soon as that one.
+  Each break may try 64 MiB of packed data, each scan 16 GiB.
+- **Data kept as it is.** LZMA2 keeps data that doesn't pack smaller as it is (a zip, a
+  video or an already packed photo inside the archive). Unpacking checks nothing in it,
+  so a break inside it shows only at the next chunk, and the piece taken there may be
+  joined a block or more off. When a folder unpacks but a file's CRC-32 is wrong, each
+  join inside such data is moved a block at a time across it and the folder unpacked
+  again (64 times at most); the place where the most files check out is kept.
+- **When nothing carries on.** A folder whose next piece can't be found is left blank
+  from the block where it went wrong, and the folders after it are followed from where
+  the header says they start. The archive is listed with how many of its files check
+  out, which 7-Zip can still take out. Every join is proven when every file checks out,
+  else likely.
+
+**How it was tested.** Archives written by the tests' own 7z writer (read back with
+`bsdtar`), packed with Python's LZMA: a solid one with a packed header (an XML report, a
+log, an SVG drawing and a photo, 750 KB); the same with a folder for each file and its
+header as it is; a program (synthetic x86 code with calls) and a README packed with BCJ
+and LZMA2; text packed with LZMA, solid and not; and a 3 MB folder with a 16 MiB
+dictionary. Cut into pieces of a whole number of blocks and shuffled over 16 MiB of
+random data, with other data between pieces or none; 4 seeds each. "Exact" as for R5;
+"wrong" is an archive listed as whole, or with a proven join, that isn't byte for byte
+right.
+
+**Results** (4 KiB blocks unless noted):
+
+| Archives | Pieces | Exact | Wrong | Time per image |
+|---|---|---|---|---|
+| mixed (LZMA2, BCJ, a photo inside) | 16 – 64 KiB | 24 of 24 | 0 | 0.6 – 1.0 s |
+| LZMA, text | 16 – 64 KiB | 16 of 16 | 0 | 0.1 s |
+| 3 MB, 16 MiB dictionary | 16 – 128 KiB | 8 of 8 | 0 | 1.2 – 1.3 s |
+| mixed | 8 – 24 KiB | 18 of 24 | 0 | 7 s |
+| LZMA, text | 8 – 24 KiB | 12 of 16 | 0 | 4.4 s |
+| mixed, 512-byte blocks | 8 – 64 KiB | 13 of 24 | 0 | 9 s |
+| mixed, 512-byte blocks | 4 – 32 KiB | 6 of 24 | 0 | 11 s |
+
+The others came back in part, saying how many of their files check out. With pieces
+under a chunk, two breaks fall in one chunk, and among the thousands of pieces tried
+there some unpack as far as the right one before going wrong, so only the CRC-32s at the
+end could tell them apart. In a photo, wrong data unpacks so far that with 512-byte
+blocks the break could lie at any of about 25 blocks, and the 64 MiB allowed runs out
+first. Built with AddressSanitizer and UBSan, the 7z tests and five more layouts (small
+pieces, 512-byte blocks, a lost piece, LZMA, the 3 MB archive) gave no reports from the
+rebuild.
+
+**Limits.**
+- Breaks closer together than an LZMA2 chunk (64 KiB packed) are found only when each
+  piece unpacks clearly farther than any wrong one.
+- More than one break in a run of data kept as it is can't be placed: the CRC-32s
+  settle one join at a time.
+- LZMA (no chunks) with a photo or other data that hardly packs: wrong data unpacks 12
+  to 15 KiB without error there, so the 16 KiB check can't tell.
+- The header's own packed stream must lie in the piece the header ends in.
+- Not followed: encrypted archives, PPMd, BZip2, Deflate and BCJ2 folders, dictionaries
+  over 256 MiB. A folder stored as it is (Copy) is rebuilt only when it is whole.
+- A piece more than 4,096 blocks from the break isn't found.
+
 ## Other formats: what proves a join
 
 | Formats | What proves a join | Joins shown as |
@@ -841,7 +936,8 @@ gave no errors.
 | MPEG-TS, M2TS | a 4-bit continuity counter per stream in every packet, and PCR timestamps | likely |
 | SQLite | every page must be what the page naming it says (rows numbered between its parent's keys, an index's keys, the rest of a long row); each index must hold its table's row numbers | likely |
 | gzip | what it unpacks to must keep reading as XML across the break, for 4 KiB of packed data; the CRC-32 at the member's end must match (other content isn't joined) | proven, once the whole file checks out; likely in a file that breaks off |
-| 7z, RAR | decompression must keep going across the break; the CRC-32 of the finished file must match | proven, once the whole file checks out |
+| 7z | LZMA2 must unpack to the exact end of its next chunk (LZMA: 16 KiB without error); the CRC-32 of every file must match | proven, once every file checks out; likely in an archive that doesn't |
+| RAR | decompression must keep going across the break; the CRC-32 of the finished file must match | proven, once the whole file checks out |
 | everything else | no internal check (WAV and other raw audio, text, many proprietary formats) | not rebuilt: PhotoRec recovers each file's first piece, and Save leftover data (Expert) keeps the rest for manual work |
 
 Order after M2b, most-lost first, each shipped with its own tests alongside M3–M6 so v1.0 has
@@ -854,7 +950,7 @@ all of them:
    reference video comes with M2b's Fix a video file).
 4. **R5** PNG, Ogg, FLAC and MP3 (above).
 5. **R6** MPEG-TS and M2TS (above).
-6. **R7** gzip and SQLite (above); 7z and RAR.
+6. **R7** gzip, SQLite and 7z (above); RAR.
 
 ## TRIM check (M2)
 

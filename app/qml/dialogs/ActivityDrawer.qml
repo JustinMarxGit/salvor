@@ -193,6 +193,8 @@ Drawer {
                                 return bits.concat([qsTr("following compressed files")]).join(" · ")
                             if (p.phase === "databases")
                                 return bits.concat([qsTr("following databases")]).join(" · ")
+                            if (p.phase === "7z")
+                                return bits.concat([qsTr("following 7z archives")]).join(" · ")
                             if (p.phase === "joining")
                                 return bits.concat([qsTr("joining pieces")]).join(" · ")
                             bits.push(p.files === 1 ? qsTr("1 file") : qsTr("%1 files").arg(Theme.grouped(p.files || 0)))
