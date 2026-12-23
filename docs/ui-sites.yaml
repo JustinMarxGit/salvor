@@ -134,13 +134,15 @@ sites:
   godmode.c:ask_mbr_order_i386:wgetch#1:
     status: todo
   godmode.c:ask_write_partition_table:ask_confirmation#1:
-    status: todo
+    status: waived
+    reason: salvor-engine doesn't call it; stage_partitions stages partitions_to_write's table and the app's Review changes asks before commit writes it
   godmode.c:interface_part_bad_ncurses:wgetch#1:
     status: todo
   godmode.c:search_part:ask_confirmation#1:
-    status: todo
+    status: waived
+    reason: Stop comes from the front end through ui_stop_requested, already confirmed there
   godmode.c:search_part:check_enter_key_or_s#1:
-    status: todo
+    status: hooked
   godmode.c:warning_geometry_ncurses:wgetch#1:
     status: todo
   hiddenn.c:interface_check_hidden_ncurses:wmenuSelect_ext#1:
@@ -338,6 +340,13 @@ hooks:
     stop_requested: dimage.c:disk_image
   display_message:
     message: intrfn.c:display_message
+  godmode.beyond_end:
+    message: godmode.c:search_part
+  godmode.found:
+    message: godmode.c:search_part
+  godmode.search:
+    stop_requested: godmode.c:search_part
+    progress: godmode.c:search_part
   ntfs_udl.scan:
     progress: ntfs_udl.c:scan_disk
     stop_requested: ntfs_udl.c:scan_disk

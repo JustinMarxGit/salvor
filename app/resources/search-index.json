@@ -261,7 +261,7 @@
    "title": "Check the partition table",
    "place": "Partitions → Current table",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -279,7 +279,7 @@
    "title": "Search for lost partitions",
    "place": "Partitions → Search",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -296,7 +296,7 @@
    "title": "Stop, skip ahead or jump ahead during a search",
    "place": "Partitions → Search (while running)",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -314,7 +314,7 @@
    "title": "Deeper Search",
    "place": "Partitions → Results → Deeper Search",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -330,7 +330,7 @@
    "title": "Results list and partition status",
    "place": "Partitions → Results",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -354,7 +354,7 @@
    "title": "Browse files of a found partition",
    "place": "Partitions → Results → Browse files",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -443,7 +443,7 @@
    "title": "Extended partition size (smallest or largest)",
    "place": "Partitions → Results → Extended partition",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -461,7 +461,7 @@
    "title": "Write partition table",
    "place": "Partitions → Write…",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": true,
    "expert": false,
    "platforms": [

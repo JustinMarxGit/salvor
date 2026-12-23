@@ -198,62 +198,83 @@ features:
   title: Check the partition table
   place: Partitions → Current table
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: check_partitions
+  test: tests/engine/test_partitions.py
   terms: [Analyse, Analyze, structure]
   up: [menu:tdiskop.c:menuMain:A, cmd:analyze, cmd:analyse]
-  note: Reads the on-disk table and checks its structure before any search.
+  note: >-
+    Reads the on-disk table and checks its structure before any search. Engine done:
+    the table read as Analyse reads it, with its messages, the structure check, and
+    whether TestDisk can write this table type.
 
 - id: partitions.quick-search
   title: Search for lost partitions
   place: Partitions → Search
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: search_partitions (depth 0)
+  test: tests/engine/test_partitions.py
   terms: [Quick Search, lost partition]
   up: [menu:tanalyse.c:menuAnalyse:Q]
   note: >-
     In /cmd, Quick Search runs after analyse without a keyword. Uses the UI-free search
-    exported by fork patch 2.
+    exported by fork patch 2. Engine done.
 
 - id: partitions.search-controls
   title: Stop, skip ahead or jump ahead during a search
   place: Partitions → Search (while running)
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: job_stop, job_control
+  test: tests/engine/test_partitions.py
   terms: [Stop, skip, jump ahead]
   up: [manual:testdisk:search:stop, manual:testdisk:search:skip,
        manual:testdisk:search:jump-ahead]
   note: >-
     Upstream keys while searching: Enter or s stops (after a confirm), F skips to the
     next likely spot, + jumps ahead (godmode.c search_part, intrfn.c
-    check_enter_key_or_s).
+    check_enter_key_or_s). Engine done: Stop through job_stop, F and + through
+    job_control.
 
 - id: partitions.deeper-search
   title: Deeper Search
   place: Partitions → Results → Deeper Search
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: search_partitions (depth 1, 2)
+  test: tests/engine/test_partitions.py
   terms: [Deeper Search]
   up: [menu:tpartwr.c:menuWrite:S, cmd:search]
+  note: Engine done. Depth 2 is TestDisk's Deeper Search after a Deeper Search.
 
 - id: partitions.results
   title: Results list and partition status
   place: Partitions → Results
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: check_partitions, search_partitions (statuses)
+  test: tests/engine/test_partitions.py
   terms: [Primary, Bootable, Logical, Extended, Deleted, P, '*', L, D]
   up: [manual:testdisk:partition-list:status]
   note: >-
     Each row's status cycles like TestDisk's left/right keys; TestDisk's P * L D keys
-    also work. Warnings: disk too small, heads per cylinder, invalid structure.
+    also work. Warnings: disk too small, heads per cylinder, invalid structure. Engine
+    done: each partition lists the statuses it can take, check_partitions checks an
+    edited list, and a search reports partitions past the end and the heads they suggest.
 
 - id: partitions.browse-found
   title: Browse files of a found partition
   place: Partitions → Results → Browse files
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: list_dir (partition with td, changes)
+  test: tests/engine/test_partitions.py
   terms: [P, list files]
   up: [manual:testdisk:partition-list:list-files, cmd:list]
-  note: Before anything is written, so the user can tell which result is right.
+  note: >-
+    Before anything is written, so the user can tell which result is right. Engine done:
+    list_dir and the other file requests take a found partition, and pending changes.
 
 - id: partitions.change-type
   title: Change a partition's type
@@ -314,23 +335,28 @@ features:
   title: Extended partition size (smallest or largest)
   place: Partitions → Results → Extended partition
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: stage_partitions (max_extended)
+  test: tests/engine/test_partitions.py
   terms: [Extd Part, extended, logical]
   up: [menu:tpartwr.c:menuWrite:E]
-  note: Intel tables only.
+  note: Intel tables only. Engine done.
 
 - id: partitions.write
   title: Write partition table
   place: Partitions → Write…
   milestone: M4
-  status: planned
+  status: in-progress
   writes: true
+  engine: stage_partitions, commit
+  test: tests/engine/test_partitions.py
   terms: [Write, write partition table]
   up: [menu:tpartwr.c:menuWrite:W, cmd:write, manual:testdisk:write:reboot-notice]
   note: >-
-    Intel and GPT. Mac, Sun, XBox and Humax say why not. After the commit: kernel
-    re-read (BLKRRPART/BLKPG) instead of upstream's "reboot", and boot-sector repair
-    offered for partitions found through a backup boot sector.
+    Intel and GPT. Mac, Sun, XBox, Humax and None say why not (upstream's writers for
+    them are still to do). After the commit: kernel re-read (BLKRRPART/BLKPG) instead of
+    upstream's "reboot", and boot-sector repair offered for partitions found through a
+    backup boot sector. Engine done: the table staged, then written by commit.
 
 # ---- Files tab (TestDisk List / Undelete) -------------------------------------------
 - id: files.browse

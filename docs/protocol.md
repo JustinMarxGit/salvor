@@ -69,7 +69,7 @@ Error messages are plain sentences meant for the user. `code` is for the app to 
 | `bad_params` | A required parameter is missing. |
 | `open_failed` | `open_source` couldn't open the drive or file. |
 | `job_failed` | A job's worker process couldn't be started. |
-| `unknown_job` | `job_stop` named a job that isn't running. |
+| `unknown_job` | `job_stop` or `job_control` named a job that isn't running, or one that has sent its `job_finished`. |
 | `unknown_method` | The engine doesn't know the method. |
 
 ### Events
@@ -784,13 +784,14 @@ only that request; the reply comes when the folder has been read. It only reads.
 | Param | |
 |---|---|
 | `path` | The drive or image. |
-| `partition` | `{"start": sector, "size": bytes}` from `open_source`. |
+| `partition` | `{"start": sector, "size": bytes}` from `open_source`, or a partition from `search_partitions` or `check_partitions` with its `td`: one that was found but isn't in the table yet (TestDisk's P on a search's results). |
 | `table` | As for `deep_scan`. |
 | `inode` | Optional: the folder, by the `inode` its entry had. Left out, the root. |
 | `deleted` | Optional, `true` to list deleted files and folders too, where the filesystem keeps them (FAT, exFAT, ext2/3/4: `can_show.deleted`). |
 | `streams` | Optional, `true` to list NTFS's alternate data streams (`can_show.streams`). |
 | `system` | Optional, `true` to list NTFS's own files (`$MFT`, `$Bitmap`…): Expert mode. |
 | `treat_as` | Optional: read the partition as this filesystem whatever its boot sector says (TestDisk's Type, "not saved on disk"): `fat12`, `fat16`, `fat32`, `exfat`, `ntfs`, `ext2`, `ext3` or `ext4`, as `open_source` names them in `fs`. Nothing is written. |
+| `changes` | Optional: the drive's pending changes (**Changes**). The drive is read as if they were written, so a partition in a pending table can be browsed. |
 
 ```json
 {"root": 0, "inode": 0, "can_show": {"deleted": true, "streams": false},
@@ -810,7 +811,8 @@ Errors: `bad_params`; `open_failed` (the drive or image can't be opened);
 `unsupported` (a filesystem Salvor doesn't browse, or none: the message points to
 Deep scan); `not_built` (this build hasn't the library for it, e.g. ext on Windows);
 `damaged` (the filesystem or the folder can't be read, or isn't the one `treat_as`
-chose); `worker_failed` (the worker ended without answering).
+chose); `drive_changed` and `read_failed` (the pending changes, as for `check_partitions`);
+`worker_failed` (the worker ended without answering).
 
 ### copy_files
 
@@ -819,7 +821,7 @@ It only reads the source.
 
 | Param | |
 |---|---|
-| `path`, `partition`, `table`, `treat_as` | As for `list_dir`. |
+| `path`, `partition`, `table`, `treat_as`, `changes` | As for `list_dir`. |
 | `deleted`, `streams`, `system` | As for `list_dir`: what a folder's copy takes in. |
 | `destination` | An existing folder. |
 | `keep_folders` | Optional, default `true`: each item goes under its path from the partition's root (`/DCIM/100CANON/IMG_0001.JPG` → `DCIM/100CANON/IMG_0001.JPG` in the destination). `false` puts each item straight in the destination. |
@@ -868,7 +870,7 @@ file has taken. Only reads.
 
 | Param | |
 |---|---|
-| `path`, `partition`, `table`, `treat_as` | As for `list_dir`. |
+| `path`, `partition`, `table`, `treat_as`, `changes` | As for `list_dir`. |
 
 Progress: `{"event": "job_progress", "job": 4, "phase": "scanning", "done": 4096, "total": 65536}`,
 in MFT records.
@@ -893,7 +895,7 @@ Writes a list of every file and folder on a partition to a CSV file, as a job (T
 
 | Param | |
 |---|---|
-| `path`, `partition`, `table`, `treat_as` | As for `list_dir`. |
+| `path`, `partition`, `table`, `treat_as`, `changes` | As for `list_dir`. |
 | `deleted`, `streams`, `system` | As for `list_dir`: what the list takes in. |
 | `file` | The CSV file to write, in a folder that exists. A file there already is replaced. |
 
@@ -989,6 +991,105 @@ from holds both.
 The reply is as for `commit`, without `backup`. Errors as for `commit`; `drive_changed`
 means something has written there since, and undoing would overwrite it.
 
+### check_partitions
+
+TestDisk's Analyse: reads the partition table on the drive and checks it, or checks a
+list the app has changed. Runs in a worker process, like `list_dir`, and only reads.
+
+| Param | |
+|---|---|
+| `path` | The drive or image. |
+| `table` | As for `open_source`. |
+| `partitions` | Optional: a list `search_partitions` or an earlier check gave, with statuses changed (at most 1024). Left out, the table on the drive. |
+| `changes` | Optional: the drive's pending changes (**Changes**): the drive is read as if they were written. |
+
+```json
+{"partitions": [Partition, ...], "valid": true, "can_write": true,
+ "messages": ["Partition sector doesn't have the endmark 0xAA55"]}
+```
+
+- `partitions` each carry `statuses` and `td` (**Partition**, below).
+- `valid` is TestDisk's structure check: true when the list can be one table (no two
+  partitions overlap, no more than four primary ones in an MBR, logical ones inside
+  one extended partition, …). TestDisk writes only a valid list.
+- `can_write` is false for a table type TestDisk doesn't write (it writes Intel and GPT),
+  and `cannot_write` then says why and what to do instead, for the user.
+- `messages`, only when reading the table on the drive: what TestDisk's Analyse shows
+  about it, one line each (an MBR that's gone says "Partition sector doesn't have the
+  endmark 0xAA55").
+- The table on the drive is listed without the extended partitions that hold logical
+  ones, as a search lists it: TestDisk makes them again when it writes. `open_source`
+  lists them.
+
+Errors: `bad_params` (a partition's `td` isn't as a search or check gave it, its `status`
+is `extended`, `extended_in_extended` or `unknown`, or it lies outside the drive and
+isn't deleted); `open_failed`; `drive_changed` (the drive no longer holds
+a pending change's `old` bytes: make the changes again); `read_failed` (the drive can't be
+read where a pending change is); `worker_failed`.
+
+### search_partitions
+
+TestDisk's Quick Search and Deeper Search, as a job: looks across the drive for the
+start of every filesystem TestDisk knows, trying the places the current table points
+at first. Only reads.
+
+| Param | |
+|---|---|
+| `path`, `table`, `changes` | As for `check_partitions`. |
+| `depth` | Optional: `0` Quick Search (the default), which steps over each partition it finds. `1` Deeper Search: looks inside them too, at more places, and for NTFS partitions from their backup boot sector. `2`: Deeper Search a second time, looking at more places on every track (TestDisk's Deeper Search after a Deeper Search). |
+| `align` | Optional, default `true`: round each partition's end up to a cylinder boundary, or to 1 MiB for one that starts on one, as TestDisk's Align option does. |
+
+**job_progress** about once a second: `phase` (`quick` or `deeper`), `done` and `total`
+(bytes into the drive, and its size), `elapsed` (seconds) and `found` (TestDisk's line
+for each partition found since the last `job_progress`, as its search screen shows them).
+
+**job_finished**: `result` (`completed`, `stopped` or `failed`), `depth`, `elapsed`,
+`partitions` (what was found, with the statuses TestDisk proposes for them, each with
+`statuses` and `td`), `valid`, `can_write` and `cannot_write` (as for
+`check_partitions`), `found` (every line, as in `job_progress`) and `beyond_end` (the
+lines of partitions that end past the end of the drive, left out of `partitions`: the
+drive seems smaller than it was, as after copying it to a smaller one, or with a hidden
+area). `geometry` is there when the partitions found suggest another number of heads
+than the drive reports (Intel and Sun tables, whose entries count in cylinders):
+`{"heads": 16, "suggested_heads": 255}`. With `failed`, `code` (`open_failed`,
+`drive_changed`, `read_failed` or `bad_params`) and `message`.
+
+After Stop the search still tries the places the table points at, and `partitions`
+holds what it found. Stop it with `job_stop`; `job_control` skips ahead.
+
+### stage_partitions
+
+TestDisk's Write, on the staging disk: makes the partition table for a list and returns
+the changes. Nothing reaches the drive: the app shows them in Review changes and sends
+them to `commit`. Runs in a worker process, like `list_dir`.
+
+| Param | |
+|---|---|
+| `path`, `table`, `changes` | As for `check_partitions`. `table` is the kind of table written. |
+| `partitions` | The list to write, as a search or check gave it, statuses changed. Those whose status is `deleted` aren't written. |
+| `max_extended` | Optional, Intel only: `true` for the largest extended partition that fits around the logical ones, `false` (the default) for the smallest (TestDisk's Extd Part). |
+
+```json
+{"changes": [{"offset": 0, "old": "…", "new": "…"}], "bytes": 512,
+ "table": [Partition, ...],
+ "lines": [" 1 * FAT16 <32M               0  32 33     2  42 40      32768 [CARD]"],
+ "extended": {"can_choose": false, "max": false}}
+```
+
+- `changes` are every change to the drive with this table written, the pending changes
+  sent with the request included: they replace them.
+- `bytes` is how many bytes they hold.
+- `table` is the partitions as written, in table order, with the extended partition
+  TestDisk adds for logical ones. `lines` are TestDisk's own lines for them.
+- `extended.can_choose` is true when the smallest and largest extended partitions
+  differ, so `max_extended` changes what is written; `max` is what was used.
+
+Errors: `bad_params`; `unsupported` (a Mac, Sun, Xbox, Humax or None table: the message says
+why, and what to do instead); `invalid_structure` (the list can't be one table: some
+partitions overlap, or there are too many primary ones); `write_failed` (TestDisk
+couldn't make the table, or it would be more than 5 MiB); `open_failed`,
+`drive_changed`, `read_failed` and `worker_failed` as for `check_partitions`.
+
 ### job_stop
 
 | Param | |
@@ -999,6 +1100,16 @@ Asks the job to stop and replies `{}` at once; the job then ends with `job_finis
 deep scan finishes the block it is on and saves its session. Saving found files stops
 before its next MiB, and removes the file it was writing. `unknown_job` when no such
 job is running.
+
+### job_control
+
+| Param | |
+|---|---|
+| `job` | A `search_partitions` job's number. |
+| `action` | `skip`: on to the next place the table or a partition found points at (TestDisk's F while it searches). `jump`: about 5% of the drive further on (TestDisk's +). |
+
+Replies `{}` at once. Other jobs ignore it. `bad_params` for another `action`,
+`unknown_job` when no such job is running.
 
 ### shutdown
 
@@ -1038,6 +1149,14 @@ Closing the channel does the same.
 | `type` | The partition type as the table records it, or `null`. |
 | `info` | TestDisk's extra detail, or `null`. |
 | `bitlocker` | The partition starts with a BitLocker header. |
+
+From `check_partitions`, `search_partitions` and `stage_partitions`, also:
+
+| Field | |
+|---|---|
+| `backup_boot_sector` | Found through its backup boot sector: its own needs rebuilding once the table is written (Repair). |
+| `statuses` | The statuses it can be given in this table, its own first: the ones TestDisk's arrow keys go through. Not in `stage_partitions`' `table`. |
+| `td` | TestDisk's own record of the partition. The app keeps it as it is and sends it back with the partition (`partitions`, or `partition` to browse it); only `status` is the app's to change. |
 
 **Changes**
 

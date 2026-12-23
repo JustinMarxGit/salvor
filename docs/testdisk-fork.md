@@ -19,9 +19,11 @@ behave exactly as before unless a front end turns the new code on.
 | NTFS undelete | The deleted-file scan and undelete without ncurses, to a folder the caller gives, with progress and Stop | Not yet |
 | Fix: NTFS listing stops early | A name whose MFT record can't be opened ended the folder's listing there; it's now skipped | Not yet |
 | Fix: FAT times on Windows | FAT and exFAT times were read eight hours off on Windows: the time zone came from a variable that can still hold its default | Not yet |
+| Partition search | Quick and Deeper Search, and the table Write makes, without the text interface: Stop, skip and jump through `ui_hooks`, each partition found as a message | Not yet |
+| Fix: a partition's line overruns | `aff_part_aux()` could write past its 200-byte line when a partition's names were long | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
-partition search without the text interface, and fixes found on the way.
+and fixes found on the way.
 
 ## ui_hooks
 
@@ -162,6 +164,31 @@ computer's zone is from UTC to turn it into Unix time. Where `struct tm` has no
 can still hold its default of 28800 (eight hours west) at that point: every FAT time came
 out eight hours off from what Windows itself shows. With mingw it now reads UTC's clock
 time as local time with `mktime()` and takes the difference, daylight saving included.
+
+## Partition search
+
+TestDisk's Quick and Deeper Search (`search_part()`, `godmode.c`) and the list its Write
+makes were reachable only through `interface_recovery()`'s ncurses screens. `godmode.h`
+now declares three of its functions for a front end:
+
+| Call | Does |
+|---|---|
+| `search_part(disk, list_part_org, verbose, dump_ind, fast_mode, current_cmd)` | The search, as before (it was `static`). Built without ncurses, it asks `ui_stop_requested("godmode.search")` at each step: 1 stops, 2 skips to the next place to look first (TestDisk's F), 3 jumps about 5% ahead (TestDisk's +). It reports `ui_progress("godmode.search", position, end)` about once a second, each partition found as `ui_message("godmode.found", line)`, and each one that ends past the end of the disk as `ui_message("godmode.beyond_end", line)` |
+| `align_structure(list_part, disk, align)` | Rounds each partition's end up, as after a search (it was `static`) |
+| `partitions_to_write(disk, list_part_org, max_ext, verbose, &can_ask_minmax_ext)` | The list `ask_write_partition_table()` writes: partitions not deleted, sorted, with the Intel extended partition made around the logical ones (the smallest, or the largest with `max_ext`), in table order. `can_ask_minmax_ext` says whether the two differ |
+
+`ask_write_partition_table()` now calls `partitions_to_write()` for its list, so TestDisk
+itself writes what it wrote before. Built with ncurses, `search_part()` is unchanged.
+salvor-engine uses them for `search_partitions` and `stage_partitions`
+(`engine/src/partitions.c`).
+
+## Fix: a partition's line overruns
+
+`aff_part_aux()` (`intrf.c`) builds a partition's line in a 200-byte buffer, adding what
+each `snprintf()` returns to its position. That is the length it would have written, so
+a long line (a long GPT name and label) carried the position past the end, the next
+size wrapped round to a huge number, and the label was written past the buffer. The
+position now stops at the end of the buffer, and a line that long is cut short.
 
 ## log_set_handler
 
