@@ -251,11 +251,22 @@ add_test(NAME app-settings COMMAND tst_settings)
 qt_add_executable(tst_languages "${PROJECT_SOURCE_DIR}/tests/app/tst_languages.cpp" src/Languages.cpp src/Languages.h)
 target_include_directories(tst_languages PRIVATE src)
 target_link_libraries(tst_languages PRIVATE Qt6::Qml Qt6::Test)
-qt_add_lrelease(LRELEASE_TARGET tst_languages_lrelease NO_GLOBAL_TARGET
-  TS_FILES i18n/salvor_en.ts "${PROJECT_SOURCE_DIR}/tests/app/i18n/salvor_de.ts"
-  QM_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-i18n")
-add_dependencies(tst_languages tst_languages_lrelease)
-target_compile_definitions(tst_languages PRIVATE "SALVOR_TEST_QM_DIR=\"${CMAKE_CURRENT_BINARY_DIR}/test-i18n\"")
+# lrelease is run directly: qt_add_lrelease's QM_OUTPUT_DIRECTORY needs Qt 6.9, and the
+# English file's own output location belongs to the app's translations.
+set(SALVOR_TEST_QM_DIR "${CMAKE_CURRENT_BINARY_DIR}/test-i18n")
+add_custom_command(
+  OUTPUT "${SALVOR_TEST_QM_DIR}/salvor_en.qm" "${SALVOR_TEST_QM_DIR}/salvor_de.qm"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${SALVOR_TEST_QM_DIR}"
+  COMMAND Qt6::lrelease -silent "${CMAKE_CURRENT_SOURCE_DIR}/i18n/salvor_en.ts"
+          -qm "${SALVOR_TEST_QM_DIR}/salvor_en.qm"
+  COMMAND Qt6::lrelease -silent "${PROJECT_SOURCE_DIR}/tests/app/i18n/salvor_de.ts"
+          -qm "${SALVOR_TEST_QM_DIR}/salvor_de.qm"
+  DEPENDS i18n/salvor_en.ts "${PROJECT_SOURCE_DIR}/tests/app/i18n/salvor_de.ts" Qt6::lrelease
+  VERBATIM)
+add_custom_target(tst_languages_qm
+  DEPENDS "${SALVOR_TEST_QM_DIR}/salvor_en.qm" "${SALVOR_TEST_QM_DIR}/salvor_de.qm")
+add_dependencies(tst_languages tst_languages_qm)
+target_compile_definitions(tst_languages PRIVATE "SALVOR_TEST_QM_DIR=\"${SALVOR_TEST_QM_DIR}\"")
 add_test(NAME app-languages COMMAND tst_languages)
 set_tests_properties(app-languages PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
