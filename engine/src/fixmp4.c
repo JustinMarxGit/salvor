@@ -1355,6 +1355,11 @@ typedef struct
   uint64_t aac_at;
   int aac_track;
   uint32_t aac_len;
+  /* how long a run of samples of the tracks it can't read can be (a timecode, a phone's
+     metadata, sound of a kind it can't read), from the working video's: 0 when every
+     track is read. Their samples can be shorter than any of the working video's (sound
+     that varies in size), so a run can be as short as a byte. */
+  uint64_t gap_most;
 } walk_t;
 
 static uint32_t aac_at(walk_t *w, const int ti, const uint64_t at)
@@ -1374,7 +1379,42 @@ static uint32_t aac_at(walk_t *w, const int ti, const uint64_t at)
 #endif
 }
 
-/* Whether something this can read begins at `at` (or the data ends there). */
+static int video_here(walk_t *w, const uint64_t at, msample_t *s);
+static int plausible(walk_t *w, const uint64_t at);
+
+/* Where something readable begins after a run of samples of the tracks it can't read
+   that starts at `at`; limit when the data ends first; 0 when nothing does within as long
+   as such a run can be. Loosely, a video unit that can begin a frame or an AAC frame (to
+   tell that a frame before the run ends there); strictly, a whole video frame or AAC
+   frame with something readable after it (to go on from there: a unit that only looks
+   like one, inside the run, would lead past the real frame). */
+static uint64_t past_unread(walk_t *w, const uint64_t at, const int strict)
+{
+  uint64_t g;
+  for(g = 1; g <= w->gap_most; g++)
+  {
+    const uint64_t next = at + g;
+    unsigned int i;
+    nal_t u;
+    msample_t s;
+    if(next >= w->limit)
+      return w->limit;
+    if(w->video >= 0 && (strict ? video_here(w, next, &s) == F_FOUND
+                                : read_nal(&w->m->t[w->video], w->in, next, w->limit, &u) != 0 && u.starts))
+      return next;
+    for(i = 0; i < w->m->count; i++)
+      if(w->m->t[i].readable && w->m->t[i].kind == K_AAC)
+      {
+        const uint32_t len = aac_at(w, (int)i, next);
+        if(len > 0 && (!strict || plausible(w, next + len)))
+          return next;
+      }
+  }
+  return 0;
+}
+
+/* Whether something this can read begins at `at` (or the data ends there), or after a run
+   of samples of the tracks it can't read. */
 static int plausible(walk_t *w, const uint64_t at)
 {
   unsigned int i;
@@ -1394,7 +1434,7 @@ static int plausible(walk_t *w, const uint64_t at)
     if(t->readable && t->kind == K_PCM)
       return 1;
   }
-  return 0;
+  return past_unread(w, at, 0) != 0;
 }
 
 /* A video frame at `at` that something readable follows. */
@@ -1871,14 +1911,21 @@ static uint64_t rescale(const uint64_t v, const uint32_t from, const uint32_t to
    the frames a video's B-frame order holds back, or the sound an AAC encoder primes
    with, as the working video had it), and how long it's shown, in the movie's time. */
 static void track_times(const mtrack_t *t, const int is_video, const uint32_t video_delta, const int ordered,
-    const int32_t delay, const uint32_t movie_ts, uint64_t *media, int64_t *start, uint64_t *shown)
+    const int32_t delay, const uint64_t span, const uint32_t movie_ts, uint64_t *media, int64_t *start,
+    uint64_t *shown)
 {
   const uint32_t delta = is_video ? video_delta : t->delta;
   *media = (uint64_t)(t->kind == K_PCM ? t->frames : t->n) * delta;
   *start = 0;
   if(is_video && ordered)
+  {
+    /* the frames are shown from the first in showing order, for as many places as they
+       take: the start moves, the length doesn't shrink */
     *start = (int64_t)delay * delta;
-  else if(!is_video && t->audio_skip > 0 && (uint64_t)t->audio_skip < *media)
+    *shown = rescale(span * delta, t->timescale, movie_ts);
+    return;
+  }
+  if(!is_video && t->audio_skip > 0 && (uint64_t)t->audio_skip < *media)
     *start = t->audio_skip;
   *shown = rescale(*media - (uint64_t)*start, t->timescale, movie_ts);
 }
@@ -1964,6 +2011,7 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
   uint32_t video_delta = 0;
   int32_t *video_off = NULL;
   int32_t video_delay = 0;
+  uint64_t video_span = 0;
   uint64_t keys = 0;
   unsigned char *ref_ftyp = NULL;
   uint64_t ref_ftyp_len = 0;
@@ -2079,7 +2127,7 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
       cJSON_AddStringToObject(d, "needs", "reference");
       cJSON_AddStringToObject(d, "format", mp4_ext(file, own.brand));
       fv_finished("failed", "This video's index, which MP4 and MOV videos keep at the end, is missing. A working "
-          "video made by the same camera or app, with the same settings, lets Salvor rebuild it.", d);
+          "video made by the same phone, camera or app, with the same settings, lets Salvor rebuild it.", d);
       return;
     }
     if(fv_src_open(&ref, reference) < 0)
@@ -2130,6 +2178,7 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
   w.aac_at = UINT64_MAX;
   w.aac_track = -1;
   w.aac_len = 0;
+  w.gap_most = 0;
   for(i = 0; i < m.count; i++)
   {
     mtrack_t *t = &m.t[i];
@@ -2159,7 +2208,12 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
 #endif
     if(!t->readable && t->handler != 0 && t->max_chunk * 2 + 65536 > expected_gap)
       expected_gap = t->max_chunk * 2 + 65536;
+    /* its chunks sit between the frames of the others: two of each track's longest */
+    if(!t->readable && t->handler != 0)
+      w.gap_most += t->max_chunk * 2;
   }
+  if(w.gap_most > (1u << 20))
+    w.gap_most = 1u << 20;
 
   pr.phase = "checking";
   pr.start = time(NULL);
@@ -2242,6 +2296,15 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
     if(matched)
       continue;
     {
+      /* samples of the tracks it can't read, then what it can: they aren't a gap */
+      const uint64_t past = past_unread(&w, pos, 1);
+      if(past != 0 && past < w.limit)
+      {
+        pos = past;
+        continue;
+      }
+    }
+    {
       const uint64_t next = resync(&w, pos + 1);
       if(next >= w.limit)
       {
@@ -2290,9 +2353,17 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
       }
     if(!any || (w.video >= 0 && m.t[w.video].n == 0))
     {
-      fv_finished("failed", borrowed ? "None of this file matches the working video's tracks. Pick a video made by "
-          "the same camera or app, with the same settings." : "Salvor found no frames in this video that can be "
-          "played.", NULL);
+      /* A working video recorded another way: the app offers to choose another. */
+      cJSON *d = NULL;
+      if(borrowed)
+      {
+        d = cJSON_CreateObject();
+        cJSON_AddStringToObject(d, "needs", "other_reference");
+        cJSON_AddStringToObject(d, "format", mp4_ext(file, own.brand));
+      }
+      fv_finished("failed", borrowed ? "None of this video matches the working video. Choose another made by the "
+          "same phone, camera or app, with the same settings." : "Salvor found no frames in this video that can be "
+          "played.", d);
       goto done;
     }
   }
@@ -2304,27 +2375,63 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
   if(cut && cut_at < data_end)
     cut_at = data_end;
 
-  /* Durations. A video track recorded at a varying frame rate gets the one that makes it
-     as long as its sound. */
+  /* The sound and the picture of one recording last about as long as each other. With a
+     working video's index, sound much shorter than the picture was taken from what isn't
+     its sound (PCM where this video has AAC, say): the working video doesn't match. */
+  if(w.video >= 0 && borrowed && m.t[w.video].timescale > 0)
+  {
+    const mtrack_t *v = &m.t[w.video];
+    const double picture = (double)v->n * v->delta / v->timescale;
+    for(i = 0; i < m.count; i++)
+    {
+      const mtrack_t *t = &m.t[i];
+      const uint64_t frames = t->kind == K_PCM ? t->frames : t->n;
+      if(t->readable && (t->kind == K_AAC || t->kind == K_PCM) && t->timescale > 0 && picture >= 2 &&
+          (double)frames * t->delta / t->timescale < picture / 2)
+      {
+        cJSON *d = cJSON_CreateObject();
+        cJSON_AddStringToObject(d, "needs", "other_reference");
+        cJSON_AddStringToObject(d, "format", mp4_ext(file, own.brand));
+        fv_finished("failed", "This video's sound doesn't match the working video's. Choose another made by the "
+            "same phone, camera or app, with the same settings.", d);
+        goto done;
+      }
+    }
+  }
+
+  /* Durations. The frames are timed from the sound when the working video's frame rate
+     varies (a phone's), or when, at its rate, the picture would last clearly more or less
+     than the sound (a working video recorded at another frame rate, or a phone that
+     dropped frames in the dark). */
   if(w.video >= 0)
   {
     mtrack_t *v = &m.t[w.video];
     video_delta = v->delta;
-    if(v->varied)
-      for(i = 0; i < m.count; i++)
+    for(i = 0; i < m.count && v->timescale > 0; i++)
+    {
+      const mtrack_t *t = &m.t[i];
+      const uint64_t frames = t->kind == K_PCM ? t->frames : t->n;
+      if(t->readable && (t->kind == K_AAC || t->kind == K_PCM) && t->timescale > 0 && frames > 0 && v->n > 0)
       {
-        const mtrack_t *t = &m.t[i];
-        const uint64_t frames = t->kind == K_PCM ? t->frames : t->n;
-        if(t->readable && (t->kind == K_AAC || t->kind == K_PCM) && t->timescale > 0 && frames > 0 && v->n > 0)
-        {
-          const double secs = (double)frames * t->delta / t->timescale;
-          const double d = secs * v->timescale / v->n;
-          if(secs >= 1 && d > v->delta * 0.8 && d < v->delta * 1.25)
-            video_delta = (uint32_t)(d + 0.5);
-          break;
-        }
+        /* the sound heard: its encoder's priming, which the edit skips, left out */
+        const uint64_t heard = (uint64_t)frames * t->delta;
+        const double secs = (double)(t->audio_skip > 0 && (uint64_t)t->audio_skip < heard ? heard - (uint64_t)t->audio_skip
+                                                                                            : heard) / t->timescale;
+        const double picture = (double)v->n * v->delta / v->timescale;
+        const double d = secs * v->timescale / v->n;
+        const double off = picture > secs ? picture - secs : secs - picture;
+        if(secs >= 1 && d > v->delta * 0.8 && d < v->delta * 1.25 &&
+            (v->varied || off > (secs * 0.05 > 1 ? secs * 0.05 : 1)))
+          video_delta = (uint32_t)(d + 0.5);
+        break;
       }
+    }
     video_off = show_order(v, &video_delay);
+    /* the places the frames take in showing order: one past the last */
+    video_span = v->n;
+    for(i = 0; video_off != NULL && i < v->n; i++)
+      if((int64_t)i + video_off[i] + 1 > (int64_t)video_span)
+        video_span = (uint64_t)((int64_t)i + video_off[i] + 1);
     for(i = 0; i < v->n; i++)
       if(v->s[i].flags & S_SYNC)
         keys++;
@@ -2366,7 +2473,7 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
       int64_t start;
       if(m.t[i].n == 0)
         continue;
-      track_times(&m.t[i], (int)i == w.video, video_delta, video_off != NULL, video_delay, m.timescale, &media,
+      track_times(&m.t[i], (int)i == w.video, video_delta, video_off != NULL, video_delay, video_span, m.timescale, &media,
           &start, &shown);
       if(shown > movie_duration)
         movie_duration = shown;
@@ -2382,7 +2489,7 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
       size_t trak, mdia, minf;
       if(t->n == 0)
         continue;
-      track_times(t, is_video, video_delta, video_off != NULL, video_delay, m.timescale, &media, &start, &shown);
+      track_times(t, is_video, video_delta, video_off != NULL, video_delay, video_span, m.timescale, &media, &start, &shown);
       trak = box_open(&moov, FCC('t','r','a','k'));
       put_with_duration(&moov, t->tkhd, t->tkhd_len, 28, 36, shown);
       if(start > 0)

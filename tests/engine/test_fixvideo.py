@@ -482,6 +482,15 @@ def decodes(path):
     return run.stderr.decode(errors="replace") + ("" if run.returncode == 0 else f"exit {run.returncode}")
 
 
+def discarded(path):
+    """How many video frames ffprobe marks to be dropped (shown outside the edit). Sound
+    has one: the AAC encoder's priming, which the original skips too."""
+    run = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=flags",
+                          "-of", "csv=p=0", path],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
+    return sum(1 for line in run.stdout.decode().splitlines() if "D" in line)
+
+
 def probe_duration(path):
     run = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
@@ -670,7 +679,7 @@ class FixVideoTests(unittest.TestCase):
         mkv_other = Mkv(seed=9, seconds=2, finished=True, video=False)
         reference = self.write("other.mkv", bytes(mkv_other.data))
         done = self.fix(piece, reference=reference)
-        self.assertEqual(done["result"], "failed", done)
+        self.assertEqual((done["result"], done["needs"], done["format"]), ("failed", "other_reference", "mkv"), done)
         self.assertIn("same camera or app", done["message"])
         self.assertEqual(os.listdir(self.out), [])
 
@@ -802,7 +811,8 @@ class Mp4Tests(unittest.TestCase):
         got = read_mp4(done["path"])
         want = read_mp4(original)
         shift = got["data"] - want["data"]
-        kept = [t for t in want["tracks"] if t["handler"] in ("vide", "soun")]
+        left = {t["number"] for t in done.get("left_out", [])}
+        kept = [t for n, t in enumerate(want["tracks"], 1) if t["handler"] in ("vide", "soun") and n not in left]
         self.assertEqual([(t["handler"], t["codec"]) for t in got["tracks"]],
                          [(t["handler"], t["codec"]) for t in kept])
         ends = []
@@ -820,13 +830,28 @@ class Mp4Tests(unittest.TestCase):
         blocks = [len(t["samples"]) for t in got["tracks"]]
         self.assertEqual([t["blocks"] for t in done["tracks"]], blocks)
         self.assertAlmostEqual(done["duration"], got["duration"] / got["timescale"], places=6)
+        # every video frame is shown: none falls outside the edit, which runs from the
+        # first frame in showing order to the end of the last
+        for g in got["tracks"]:
+            if g["handler"] == "vide":
+                delta = g["samples"][1][2] - g["samples"][0][2]
+                pts = [p for _, _, _, p, _ in g["samples"]]
+                self.assertEqual(min(pts), 0)
+                self.assertAlmostEqual((max(pts) + delta) / g["timescale"], got["duration"] / got["timescale"],
+                                       delta=1 / got["timescale"] + 1e-9)
         keys = [s for t in got["tracks"][:1] if t["handler"] == "vide" for s in t["samples"] if s[4]]
         self.assertEqual(done["index"], len(keys))
         # ffmpeg plays the copy through without an error (where it's installed; it must be
         # where SALVOR_TEST_REQUIRE_TOOLS says the tools are)
         if have_ffmpeg() or os.environ.get("SALVOR_TEST_REQUIRE_TOOLS"):
             self.assertEqual(decodes(done["path"]), "")
-            self.assertAlmostEqual(probe_duration(done["path"]), done["duration"], delta=0.002)
+            # ffprobe drops no frame as outside the edit; its length adds up the frames'
+            # durations, so a frame cut off before the last one shown (a hole the one
+            # before it is held over) makes it a frame or two shorter
+            self.assertEqual(discarded(done["path"]), 0)
+            probed = probe_duration(done["path"])
+            self.assertLessEqual(probed, done["duration"] + 0.002)
+            self.assertGreaterEqual(probed, done["duration"] - 0.1)
         return got, max(ends)
 
     def check_borrowed(self, name, keep=0.6):
@@ -835,7 +860,7 @@ class Mp4Tests(unittest.TestCase):
         # Without a working video, it says what it needs.
         done = self.fix(path)
         self.assertEqual((done["result"], done["needs"], done["format"]), ("failed", "reference", ext[1:]), done)
-        self.assertIn("same camera or app", done["message"])
+        self.assertIn("same phone, camera or app", done["message"])
         self.assertEqual(os.listdir(self.out), [])
         done = self.fix(path, reference=os.path.join(VIDEOS, stem + "-working" + ext))
         with open(path, "rb") as f:
@@ -869,6 +894,14 @@ class Mp4Tests(unittest.TestCase):
         done = self.check_borrowed("h264-pcm.mov", keep=0.55)
         self.assertEqual([t["codec"] for t in done["tracks"]], ["avc1", "sowt"])
         self.assertEqual(done["left_out"], [{"number": 3, "type": "other", "codec": "tmcd", "why": "unknown"}])
+
+    def test_sound_it_cant_read_between_frames(self):
+        # Every frame has an Opus packet after it: each is stepped over, not taken for
+        # damage, and the copy has every whole frame, without the sound.
+        done = self.check_borrowed("h264-opus.mp4", keep=0.7)
+        self.assertEqual([t["codec"] for t in done["tracks"]], ["avc1"])
+        self.assertEqual(done["left_out"], [{"number": 2, "type": "audio", "codec": "Opus", "why": "unknown"}])
+        self.assertEqual(done["skipped"], [])
 
     def test_sound_alone(self):
         done = self.check_borrowed("aac.m4a")
@@ -982,11 +1015,34 @@ class Mp4Tests(unittest.TestCase):
         kept = sum(1 for a, s, *_ in video if a + s <= before)
         self.assertAlmostEqual(done["skipped"][0]["from"], kept * frame, places=6)
 
+    def test_a_working_video_at_another_frame_rate(self):
+        # Recorded at 30 frames a second, borrowed from one at 25: the frames are timed
+        # from the sound, so the picture lasts as long as it and plays at its own speed,
+        # to within where the cut falls among sound and picture (2% on a clip this short).
+        path = self.write("recording.mp4", self.cut_short("h264-aac.mp4", 0.6))
+        done = self.fix(path, reference=os.path.join(VIDEOS, "h264-aac-25fps.mp4"))
+        self.assertEqual(done["result"], "completed", done)
+        got = read_mp4(done["path"])
+        want = read_mp4(os.path.join(VIDEOS, "h264-aac.mp4"))
+        video, sound = got["tracks"]
+        frame = (video["samples"][1][2] - video["samples"][0][2]) / video["timescale"]
+        self.assertAlmostEqual(1 / frame, 30, delta=0.6)
+        shift = got["data"] - want["data"]
+        self.assertEqual([(a - shift, n) for a, n, *_ in video["samples"]],
+                         [(a, n) for a, n, *_ in want["tracks"][0]["samples"][:len(video["samples"])]])
+        heard = len(sound["samples"]) * (sound["samples"][1][2] - sound["samples"][0][2]) / sound["timescale"]
+        self.assertAlmostEqual(len(video["samples"]) * frame, heard, delta=0.1)
+
     def test_the_wrong_working_video(self):
         path = self.write("recording.mp4", self.cut_short("h264-aac.mp4", 0.6))
         done = self.fix(path, reference=os.path.join(VIDEOS, "hevc-aac-working.mp4"))
-        self.assertEqual(done["result"], "failed", done)
-        self.assertIn("same camera or app", done["message"])
+        self.assertEqual((done["result"], done["needs"], done["format"]), ("failed", "other_reference", "mp4"), done)
+        self.assertIn("same phone, camera or app", done["message"])
+        # The same picture settings, but PCM sound where this video has AAC: the sound is
+        # never taken from what isn't sound.
+        done = self.fix(path, reference=os.path.join(VIDEOS, "h264-pcm-working.mov"))
+        self.assertEqual((done["result"], done["needs"]), ("failed", "other_reference"), done)
+        self.assertIn("sound", done["message"])
         mkv = self.write("other.mkv", bytes(Mkv(seed=20, seconds=2, finished=True).data))
         done = self.fix(path, reference=mkv)
         self.assertEqual(done["result"], "failed", done)

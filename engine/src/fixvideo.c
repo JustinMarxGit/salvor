@@ -1650,10 +1650,18 @@ static void run(const cJSON *request)
   }
   if(sc.keep_count == 0)
   {
+    /* A working video recorded another way: the app offers to choose another. */
+    details = NULL;
+    if(use == &lent)
+    {
+      details = cJSON_CreateObject();
+      cJSON_AddStringToObject(details, "needs", "other_reference");
+      cJSON_AddStringToObject(details, "format", pick_ext(file, use));
+    }
     fv_finished("failed", use == &lent ?
-        "None of this file matches the working video's tracks. Pick a video made by the same camera or app, "
+        "None of this video matches the working video. Choose another made by the same camera or app, "
         "with the same settings." :
-        "Salvor found no part of this video that can be played.", NULL);
+        "Salvor found no part of this video that can be played.", details);
     goto done;
   }
   duration = duration_of(&sc);
