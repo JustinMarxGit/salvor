@@ -139,6 +139,9 @@ jobs:
         run: |
           chmod +x "$APPIMAGE_FILE"
           ./"$APPIMAGE_FILE" --engine --version
+          # TestDisk's and PhotoRec's own command lines, as Help → Command-line tools gives them.
+          ./"$APPIMAGE_FILE" --engine testdisk /version | grep TestDisk
+          ./"$APPIMAGE_FILE" --engine photorec /version | grep PhotoRec
           mkdir -p screenshots
           # Fails if a QML module is missing: the window then never appears.
           QT_QUICK_BACKEND=software SALVOR_SCREENSHOT="$PWD/screenshots/linux.png" \
@@ -407,6 +410,8 @@ jobs:
         run: |
           chmod +x "dist/$FILE"
           "dist/$FILE" --engine --version
+          "dist/$FILE" --engine testdisk /version | grep TestDisk
+          "dist/$FILE" --engine photorec /version | grep PhotoRec
           # A hello naming another build is refused by name, so the protocol works this way too.
           echo '{"id":1,"method":"hello","params":{"protocol":1,"build_id":"another"}}' \
             | "dist/$FILE" --engine serve > reply.txt
