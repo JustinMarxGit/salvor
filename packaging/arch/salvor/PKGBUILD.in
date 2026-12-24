@@ -1,0 +1,36 @@
+# Salvor built from source, for the AUR. tools/make_distro_files.py fills in the
+# version and checksum; a test version (0.1.0-test.6) becomes pkgver 0.1.0test.6,
+# which pacman sorts before 0.1.0.
+
+pkgname=salvor
+_version=@VERSION@
+pkgver=${_version//-/}
+pkgrel=1
+pkgdesc='Recover lost partitions and deleted files: TestDisk and PhotoRec in a window'
+arch=('x86_64')
+url='https://github.com/JustinMarxGit/salvor'
+license=('GPL-3.0-or-later' 'GPL-2.0-or-later' 'MIT')
+depends=(
+  'e2fsprogs' 'faad2' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libjpeg-turbo' 'libsodium'
+  'ntfs-3g' 'polkit' 'qt6-base' 'qt6-declarative' 'util-linux-libs' 'zlib'
+)
+makedepends=('cmake' 'ninja')
+provides=('bundled-testdisk')
+conflicts=('salvor-bin')
+source=("https://github.com/JustinMarxGit/salvor/releases/download/v${_version}/salvor-${_version}.tar.gz")
+sha256sums=('@SOURCE_SHA256@')
+
+build() {
+  cmake -S "salvor-${_version}" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBEXECDIR=lib \
+    -DSALVOR_UPDATER=packaged
+  cmake --build build
+}
+
+# Salvor's tests need filesystem tools and image files; its own CI runs them.
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

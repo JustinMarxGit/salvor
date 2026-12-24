@@ -10,6 +10,7 @@ this install placed; the installed app finds that engine (salvor --engine-path) 
 engine starts. Needs those validators installed; CI's Arch job has them.
 """
 import argparse
+import gzip
 import os
 import shutil
 import subprocess
@@ -58,7 +59,6 @@ def main():
         "bin/salvor",
         "share/applications/salvor.desktop",
         f"share/metainfo/{APP_ID}.metainfo.xml",
-        "share/man/man1/salvor.1",
         f"share/polkit-1/actions/{APP_ID}.policy",
         "share/icons/hicolor/scalable/apps/salvor.svg",
     ] + [f"share/icons/hicolor/{s}x{s}/apps/salvor.png" for s in (16, 24, 32, 48, 64, 128, 256, 512)]
@@ -67,6 +67,9 @@ def main():
             ok(rel)
         else:
             problem(f"{rel} is missing")
+    # Packages compress man pages (makepkg, dh_compress, rpm).
+    man = next((p for p in (root / "share/man/man1/salvor.1", root / "share/man/man1/salvor.1.gz") if p.is_file()), None)
+    ok(str(man.relative_to(root))) if man else problem("share/man/man1/salvor.1 is missing")
     for path in root.rglob("*"):
         if (path.is_file() and path.suffix in {".xml", ".policy", ".1", ".desktop"}
                 and "@SALVOR_" in path.read_text(encoding="utf-8", errors="replace")):
@@ -125,11 +128,11 @@ def main():
         ok(f"{len(releases)} releases, newest {releases[0].get('version')}") if releases else problem("no releases listed")
 
     print("Man page")
-    man = root / "share/man/man1/salvor.1"
-    if man.is_file() and (groff := tool("groff")):
-        r = run([groff, "-man", "-ww", "-z", str(man)])
+    if man and (groff := tool("groff")):
+        page = (gzip.decompress(man.read_bytes()) if man.suffix == ".gz" else man.read_bytes()).decode("utf-8")
+        r = run([groff, "-man", "-ww", "-z"], input=page)
         ok("groff reads it without warnings") if r.returncode == 0 and not r.stderr.strip() else problem(f"groff:\n{r.stderr}")
-        if engine and engine not in man.read_text(encoding="utf-8"):
+        if engine and engine not in page:
             problem(f"the man page doesn't name the installed engine, {engine}")
 
     print("The installed app and engine")

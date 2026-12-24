@@ -1,0 +1,13 @@
+#!/usr/bin/make -f
+# Salvor for Debian and Ubuntu (Qt 6.8 or newer: Debian 13, Ubuntu 25.04 and later).
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@ --buildsystem=cmake
+
+override_dh_auto_configure:
+	dh_auto_configure -- -DSALVOR_UPDATER=packaged
+
+# Salvor's tests need filesystem tools and image files; its own CI runs them.
+override_dh_auto_test:

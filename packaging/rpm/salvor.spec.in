@@ -1,0 +1,86 @@
+# Salvor for Fedora and openSUSE, also for the openSUSE Build Service.
+# tools/make_distro_files.py fills in the version; a test version (0.1.0-test.6) becomes
+# 0.1.0~test.6, which rpm sorts before 0.1.0.
+%global upstream_version @VERSION@
+
+Name:           salvor
+Version:        @RPM_VERSION@
+Release:        1%{?dist}
+Summary:        Recover lost partitions and deleted files
+# Salvor's app GPL-3.0-or-later; its engine, TestDisk and PhotoRec GPL-2.0-or-later;
+# cJSON MIT.
+License:        GPL-3.0-or-later AND GPL-2.0-or-later AND MIT
+URL:            https://github.com/JustinMarxGit/salvor
+Source0:        %{url}/releases/download/v%{upstream_version}/salvor-%{upstream_version}.tar.gz
+
+BuildRequires:  cmake >= 3.25
+BuildRequires:  gcc
+BuildRequires:  gcc-c++
+BuildRequires:  make
+BuildRequires:  cmake(Qt6Core) >= 6.8
+BuildRequires:  cmake(Qt6Gui)
+BuildRequires:  cmake(Qt6Network)
+BuildRequires:  cmake(Qt6Qml)
+BuildRequires:  cmake(Qt6Quick)
+BuildRequires:  cmake(Qt6QuickControls2)
+BuildRequires:  cmake(Qt6Test)
+BuildRequires:  pkgconfig(com_err)
+BuildRequires:  pkgconfig(ext2fs)
+BuildRequires:  pkgconfig(libjpeg)
+BuildRequires:  pkgconfig(libntfs-3g)
+BuildRequires:  pkgconfig(libsodium)
+BuildRequires:  pkgconfig(uuid)
+BuildRequires:  pkgconfig(zlib)
+BuildRequires:  faad2-devel
+BuildRequires:  desktop-file-utils
+
+Requires:       hicolor-icon-theme
+Requires:       polkit
+# The QML modules the window uses; the libraries come in by themselves.
+%if 0%{?suse_version}
+Requires:       qt6-declarative-imports
+%else
+Requires:       qt6-qtdeclarative
+%endif
+
+Provides:       bundled(testdisk) = 7.3
+Provides:       bundled(cjson)
+
+%description
+Salvor gets back files and partitions that seem lost: deleted photos and
+documents, a memory card that was formatted, a drive that Windows says needs
+formatting, or a partition that disappeared. It is built on TestDisk and
+PhotoRec, the free recovery tools from CGSecurity, and gives them a window,
+with a step-by-step guide for people who haven't recovered files before.
+
+Nothing is written to a drive until you have reviewed the changes and pressed
+Write, and Salvor keeps a backup of what it wrote over, so a write can be undone.
+
+%prep
+%autosetup -n salvor-%{upstream_version}
+
+%build
+%cmake \
+  -DCMAKE_INSTALL_LIBEXECDIR=%{_libexecdir} \
+  -DSALVOR_UPDATER=packaged
+%cmake_build
+
+%install
+%cmake_install
+
+# Salvor's tests need filesystem tools and image files; its own CI runs them.
+%check
+desktop-file-validate %{buildroot}%{_datadir}/applications/salvor.desktop
+
+%files
+%license LICENSE
+%doc README.md CHANGELOG.md
+%{_bindir}/salvor
+%{_libexecdir}/salvor/
+%{_datadir}/applications/salvor.desktop
+%{_datadir}/icons/hicolor/*/apps/salvor.*
+%{_datadir}/metainfo/io.github.justinmarxgit.salvor.metainfo.xml
+%{_mandir}/man1/salvor.1*
+%dir %{_datadir}/polkit-1
+%dir %{_datadir}/polkit-1/actions
+%{_datadir}/polkit-1/actions/io.github.justinmarxgit.salvor.policy

@@ -1,0 +1,52 @@
+# Salvor's own build, for the AUR: the files of the release's AppImage, which brings
+# its own Qt, so nothing needs compiling and an Arch update can't break it.
+# tools/make_distro_files.py fills in the version and checksums.
+
+pkgname=salvor-bin
+_version=@VERSION@
+pkgver=${_version//-/}
+pkgrel=1
+pkgdesc='Recover lost partitions and deleted files: TestDisk and PhotoRec in a window (release build)'
+arch=('x86_64')
+url='https://github.com/JustinMarxGit/salvor'
+license=('GPL-3.0-or-later' 'GPL-2.0-or-later' 'MIT')
+# What the AppImage leaves to the system: the graphics and font libraries.
+depends=('fontconfig' 'freetype2' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libx11' 'libxcb' 'polkit' 'zlib')
+provides=('salvor' 'bundled-testdisk')
+conflicts=('salvor')
+options=('!strip' '!debug')
+_appimage="Salvor-${_version}-x86_64.AppImage"
+source=("https://github.com/JustinMarxGit/salvor/releases/download/v${_version}/${_appimage}"
+        'io.github.justinmarxgit.salvor.policy')
+noextract=("${_appimage}")
+sha256sums=('@APPIMAGE_SHA256@'
+            '@POLICY_SHA256@')
+
+prepare() {
+  chmod +x "${_appimage}"
+  rm -rf squashfs-root
+  # Unpacks the files; doesn't start Salvor.
+  "./${_appimage}" --appimage-extract >/dev/null
+}
+
+package() {
+  install -d "$pkgdir/opt/salvor" "$pkgdir/usr/bin"
+  cp -a squashfs-root/. "$pkgdir/opt/salvor/"
+  # The AppImage's own start script: it sets up the display and folder pickers as
+  # inside the AppImage, and runs usr/bin/salvor.
+  ln -s /opt/salvor/AppRun "$pkgdir/usr/bin/salvor"
+  # Tells Salvor that pacman updates it, so it doesn't offer to update itself.
+  install -Dm644 /dev/null "$pkgdir/opt/salvor/usr/share/salvor/updated-by-package-manager"
+  # The admin prompt for /opt/salvor/usr/bin/salvor-engine, the engine this app starts.
+  install -Dm644 io.github.justinmarxgit.salvor.policy -t "$pkgdir/usr/share/polkit-1/actions"
+  install -Dm644 squashfs-root/usr/share/applications/salvor.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 squashfs-root/usr/share/metainfo/io.github.justinmarxgit.salvor.metainfo.xml \
+    -t "$pkgdir/usr/share/metainfo"
+  local size
+  for size in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "squashfs-root/usr/share/icons/hicolor/${size}x${size}/apps/salvor.png" \
+      -t "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps"
+  done
+  install -Dm644 squashfs-root/usr/share/icons/hicolor/scalable/apps/salvor.svg \
+    -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+}
