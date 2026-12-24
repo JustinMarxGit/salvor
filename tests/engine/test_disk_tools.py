@@ -140,8 +140,10 @@ class DiskToolsTests(unittest.TestCase):
         self.assertGreater(result["source"]["size"], SIZE)
         last = self.engine.ok("read_sectors", path=self.drive, lba=SIZE // 4096 - 1, disk={"sector_size": 4096})
         self.assertEqual(base64.b64decode(last["data"]), bytes(self.data[SIZE - 4096:SIZE]))
+        self.assertEqual((last["sectors"], last["real_sectors"]), (result["source"]["size"] // 4096, SIZE // 4096))
         past = self.engine.call("read_sectors", path=self.drive, lba=SIZE // 4096, disk={"sector_size": 4096})
         self.assertEqual(past.get("error", {}).get("code"), "read_failed", past)
+        self.assertIn("past the drive's real end", past["error"]["message"])
 
     def test_safe_skips_the_geometry_the_table_suggests(self):
         plain = self.engine.ok("open_source", path=self.drive)
@@ -181,6 +183,7 @@ class DiskToolsTests(unittest.TestCase):
         first = self.engine.ok("read_sectors", path=self.drive, lba=0)
         self.assertEqual((first["lba"], first["count"], first["sector_size"], first["sectors"]),
                          (0, 1, SECTOR, SIZE // SECTOR))
+        self.assertEqual(first["real_sectors"], SIZE // SECTOR)
         self.assertEqual(base64.b64decode(first["data"]), bytes(self.data[:SECTOR]))
         self.assertEqual(first["chs"], {"cylinder": 0, "head": 0, "sector": 1})
         # sector 2048 by its place in the 16-head geometry chosen for the drive

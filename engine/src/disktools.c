@@ -41,6 +41,7 @@ cJSON *disktools_read_sectors(const cJSON *params, const char **code, char *erro
   uint64_t lba = 0;
   uint64_t count = 1;
   uint64_t total;
+  uint64_t real;
   CHS_t chs = { 0, 0, 0 };
   disk_t *disk;
   unsigned char *buffer;
@@ -90,13 +91,17 @@ cJSON *disktools_read_sectors(const cJSON *params, const char **code, char *erro
   if(disk == NULL)
     return NULL;
   total = disk->disk_size / disk->sector_size;
+  /* After a geometry change TestDisk counts whole cylinders, which can be past what the
+     drive or image really holds (disk_real_size). */
+  real = disk->disk_real_size > 0 && disk->disk_real_size / disk->sector_size < total ?
+    disk->disk_real_size / disk->sector_size : total;
   if(chs_item != NULL)
   {
     if(chs.head >= disk->geom.heads_per_cylinder || chs.sector > disk->geom.sectors_per_head ||
         chs.cylinder >= disk->geom.cylinders)
     {
       *code = "out_of_range";
-      snprintf(error, size, "The drive's geometry has %lu cylinders, %u heads and %u sectors a track: "
+      snprintf(error, size, "The drive's geometry has %lu cylinders, %u heads and %u sectors per track: "
           "that place isn't on it.", (unsigned long)disk->geom.cylinders, disk->geom.heads_per_cylinder,
           disk->geom.sectors_per_head);
       disk->clean(disk);
@@ -119,8 +124,13 @@ cJSON *disktools_read_sectors(const cJSON *params, const char **code, char *erro
       count * disk->sector_size)
   {
     *code = "read_failed";
-    snprintf(error, size, "The drive didn't return sector %llu: it may have a bad area there.",
-        (long long unsigned)lba);
+    if(lba >= real)
+      snprintf(error, size, "Sector %llu is past the drive's real end: it holds %llu sectors of this size. "
+          "TestDisk counts whole cylinders, which can come to more.", (long long unsigned)lba,
+          (long long unsigned)real);
+    else
+      snprintf(error, size, "The drive didn't return sector %llu: it may have a bad area there.",
+          (long long unsigned)lba);
     free(buffer);
     disk->clean(disk);
     return NULL;
@@ -130,6 +140,7 @@ cJSON *disktools_read_sectors(const cJSON *params, const char **code, char *erro
   cJSON_AddNumberToObject(result, "count", (double)count);
   cJSON_AddNumberToObject(result, "sector_size", disk->sector_size);
   cJSON_AddNumberToObject(result, "sectors", (double)total);
+  cJSON_AddNumberToObject(result, "real_sectors", (double)real);
   place = cJSON_AddObjectToObject(result, "chs");
   cJSON_AddNumberToObject(place, "cylinder", offset2cylinder(disk, lba * disk->sector_size));
   cJSON_AddNumberToObject(place, "head", offset2head(disk, lba * disk->sector_size));
