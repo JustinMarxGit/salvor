@@ -131,6 +131,17 @@ class DiskToolsTests(unittest.TestCase):
         self.assertEqual(result["source"]["sector_size"], 4096)
         # the table's sector numbers are read as 4 KiB sectors, as on a 4Kn drive
         self.assertEqual([(p["start"], p["size"]) for p in result["partitions"]], [(START, PART_SECTORS * 4096)])
+        # TestDisk sizes the drive in whole cylinders after a change, rounded up: past the
+        # real end there's nothing to read
+        g = result["geometry"]
+        track = g["heads"] * g["sectors"]
+        self.assertEqual(g["cylinders"], -(-(SIZE // 4096) // track))
+        self.assertEqual(result["source"]["size"], g["cylinders"] * track * 4096)
+        self.assertGreater(result["source"]["size"], SIZE)
+        last = self.engine.ok("read_sectors", path=self.drive, lba=SIZE // 4096 - 1, disk={"sector_size": 4096})
+        self.assertEqual(base64.b64decode(last["data"]), bytes(self.data[SIZE - 4096:SIZE]))
+        past = self.engine.call("read_sectors", path=self.drive, lba=SIZE // 4096, disk={"sector_size": 4096})
+        self.assertEqual(past.get("error", {}).get("code"), "read_failed", past)
 
     def test_safe_skips_the_geometry_the_table_suggests(self):
         plain = self.engine.ok("open_source", path=self.drive)
