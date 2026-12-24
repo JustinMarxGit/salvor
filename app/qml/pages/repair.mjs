@@ -133,3 +133,87 @@ export function differingRows(a64, b64) {
     }
     return out
 }
+
+// ---- Rebuild's Expert settings (stage_repair's numbers) ----------------------------------
+
+// The FAT cluster sizes TestDisk takes, in sectors.
+const clusterSizes = [1, 2, 4, 8, 16, 32, 64, 128]
+
+// What a box's text comes to for one of stage_repair's numbers ({ site, found, used, min,
+// max }): { value } when it can be used, else { problem }: "number" (not a whole number),
+// "range" (outside TestDisk's limits, given as low and high; 0 never works for these
+// settings), "cluster" (a FAT cluster size is 1, 2, 4… 128 sectors).
+export function settingValue(n, text) {
+    const t = String(text).trim()
+    if (!/^[0-9]{1,16}$/.test(t))
+        return { problem: "number" }
+    const value = Number(t)
+    const low = Math.max(1, n.min === undefined ? 1 : n.min)
+    const high = n.max === undefined ? Number.MAX_SAFE_INTEGER : n.max
+    if (value < low || value > high)
+        return { problem: "range", low: low, high: high }
+    if (n.site === "fat.cluster_size" && clusterSizes.indexOf(value) < 0)
+        return { problem: "cluster" }
+    return { value: value }
+}
+
+// A box's text before it's changed: the value TestDisk used, or "" for one it couldn't
+// work out (0), so the box shows it wasn't found rather than a number it won't take.
+export function usedText(n) {
+    return n.found === 0 && n.used === 0 ? "" : String(n.used)
+}
+
+// A box's text: as typed (texts, by site), else usedText.
+export function settingText(n, texts) {
+    const t = texts ? texts[n.site] : undefined
+    return t === undefined ? usedText(n) : t
+}
+
+// Whether any box says something other than what TestDisk used.
+export function settingsChanged(numbers, texts) {
+    return (numbers || []).some(n => settingText(n, texts).trim() !== usedText(n))
+}
+
+// The first box whose text can't be used, changed or not (a value used last time can
+// be one TestDisk then rejected): { site, problem, low, high }, or null. A box left
+// empty for a value TestDisk couldn't work out is no problem: it works it out again.
+export function settingsProblem(numbers, texts) {
+    for (const n of numbers || []) {
+        const text = settingText(n, texts).trim()
+        if (text === "" && usedText(n) === "")
+            continue
+        const v = settingValue(n, text)
+        if (v.problem)
+            return Object.assign({ site: n.site }, v)
+    }
+    return null
+}
+
+// The numbers to ask for when rebuilding again: each box whose value isn't what TestDisk
+// found. A box left alone keeps the value used last, so an earlier choice stays; the
+// others are TestDisk's to work out again, as a change can move them (FAT2 follows
+// FAT1). Boxes that are empty or can't be used are left out.
+export function chosenSettings(numbers, texts) {
+    const out = {}
+    for (const n of numbers || []) {
+        const v = settingValue(n, settingText(n, texts))
+        if (v.value !== undefined && v.value !== n.found)
+            out[n.site] = v.value
+    }
+    return out
+}
+
+// TestDisk's offer of a new FAT32 root folder, from what it asked (stage_repair's
+// asked): { folders (how many it found), answer }, or null when it didn't offer one.
+export function newRootOffer(asked) {
+    const a = (asked || []).find(q => q.site === "fat.new_root_cluster")
+    if (!a)
+        return null
+    const m = /([0-9]+) first-level/.exec(a.question || "")
+    return { folders: m ? Number(m[1]) : 0, answer: a.answer === true }
+}
+
+// The answers that make TestDisk build that root folder (both its questions), or none.
+export function newRootAnswers(make) {
+    return make ? { "fat.new_root_cluster": true, "fat.new_root_cluster.write": true } : {}
+}

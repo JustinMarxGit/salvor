@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The Repair tab's rules (app/qml/pages/repair.mjs): which repair it suggests for a boot
 // sector and its backup, how it sums up their state, the fsck command for an ext backup
-// superblock, and a sector as a hex view. The module runs here as it does in the app, in
-// Qt's JavaScript engine.
+// superblock, a sector as a hex view, and Rebuild's Expert settings. The module runs here
+// as it does in the app, in Qt's JavaScript engine.
 #include <QJSEngine>
 #include <QtTest>
 
@@ -152,6 +152,68 @@ private slots:
         m_engine.evaluate(QStringLiteral("var other = bytes.slice(); other[50] = 1;"));
         QCOMPARE(js(QStringLiteral("R.differingRows(encode(bytes), encode(other))")), QStringLiteral("[48]"));
         QCOMPARE(js(QStringLiteral("R.differingRows(null, encode(other))")), QStringLiteral("[]"));
+    }
+    void expertSettings()
+    {
+        // stage_repair's numbers for an Expert rebuild (tests/engine/test_repair.py).
+        m_engine.evaluate(QStringLiteral(R"(
+            var numbers = [
+                {"site": "fat.fat1", "found": 32, "used": 32, "min": 0, "max": 1088},
+                {"site": "fat.cluster_size", "found": 1, "used": 1, "min": 0, "max": 128},
+                {"site": "fat.root_cluster", "found": 0, "used": 0, "min": 2, "max": 129023},
+                {"site": "ntfs_adv.mft_lcn", "found": 4, "used": 4}];
+        )"));
+        // A box's text: a whole number within TestDisk's limits, never 0.
+        QCOMPARE(js(QStringLiteral("R.settingValue(numbers[0], ' 64 ')")), QStringLiteral("{\"value\":64}"));
+        QCOMPARE(js(QStringLiteral("R.settingValue(numbers[0], '32.5')")), QStringLiteral("{\"problem\":\"number\"}"));
+        QCOMPARE(js(QStringLiteral("R.settingValue(numbers[0], '')")), QStringLiteral("{\"problem\":\"number\"}"));
+        QCOMPARE(js(QStringLiteral("R.settingValue(numbers[0], '0')")), QStringLiteral("{\"problem\":\"range\",\"low\":1,\"high\":1088}"));
+        QCOMPARE(js(QStringLiteral("R.settingValue(numbers[0], '1089')")), QStringLiteral("{\"problem\":\"range\",\"low\":1,\"high\":1088}"));
+        QCOMPARE(js(QStringLiteral("R.settingValue(numbers[2], '1')")), QStringLiteral("{\"problem\":\"range\",\"low\":2,\"high\":129023}"));
+        // No limits given: any whole number from 1.
+        QCOMPARE(js(QStringLiteral("R.settingValue(numbers[3], '786432')")), QStringLiteral("{\"value\":786432}"));
+        // A FAT cluster is a power of two sectors, up to 128.
+        QCOMPARE(js(QStringLiteral("R.settingValue(numbers[1], '8')")), QStringLiteral("{\"value\":8}"));
+        QCOMPARE(js(QStringLiteral("R.settingValue(numbers[1], '12')")), QStringLiteral("{\"problem\":\"cluster\"}"));
+
+        // Boxes left alone show what was used and change nothing; one TestDisk couldn't
+        // work out (0) is empty.
+        QCOMPARE(js(QStringLiteral("R.settingText(numbers[0], {})")), QStringLiteral("\"32\""));
+        QCOMPARE(js(QStringLiteral("R.settingText(numbers[2], {})")), QStringLiteral("\"\""));
+        QCOMPARE(js(QStringLiteral("R.settingText(numbers[2], {'fat.root_cluster': '5'})")), QStringLiteral("\"5\""));
+        QCOMPARE(js(QStringLiteral("R.settingsChanged(numbers, {})")), QStringLiteral("false"));
+        QCOMPARE(js(QStringLiteral("R.settingsChanged(numbers, {'fat.fat1': ' 32 '})")), QStringLiteral("false"));
+        QCOMPARE(js(QStringLiteral("R.settingsChanged(numbers, {'fat.cluster_size': '8'})")), QStringLiteral("true"));
+        // An empty box for a value TestDisk couldn't work out isn't a problem.
+        QCOMPARE(js(QStringLiteral("R.settingsProblem(numbers, {})")), QStringLiteral("null"));
+        QCOMPARE(js(QStringLiteral("R.settingsChanged(numbers, {'fat.root_cluster': ''})")), QStringLiteral("false"));
+        QCOMPARE(js(QStringLiteral("R.settingsChanged(numbers, {'fat.root_cluster': '2'})")), QStringLiteral("true"));
+        // A value used last time that TestDisk then rejected is shown as a problem too.
+        QCOMPARE(js(QStringLiteral("R.settingsProblem([{site: 'fat.cluster_size', found: 1, used: 12, min: 0, max: 128}], {})")),
+                 QStringLiteral("{\"site\":\"fat.cluster_size\",\"problem\":\"cluster\"}"));
+        QCOMPARE(js(QStringLiteral("R.settingsProblem(numbers, {'fat.cluster_size': '3'})")),
+                 QStringLiteral("{\"site\":\"fat.cluster_size\",\"problem\":\"cluster\"}"));
+
+        // What's sent: each value that isn't what TestDisk found, an earlier choice included.
+        QCOMPARE(js(QStringLiteral("R.chosenSettings(numbers, {})")), QStringLiteral("{}"));
+        QCOMPARE(js(QStringLiteral("R.chosenSettings(numbers, {'fat.cluster_size': '8', 'fat.root_cluster': '2'})")),
+                 QStringLiteral("{\"fat.cluster_size\":8,\"fat.root_cluster\":2}"));
+        QCOMPARE(js(QStringLiteral("R.chosenSettings([{site: 'fat.cluster_size', found: 1, used: 8, min: 0, max: 128}], {})")),
+                 QStringLiteral("{\"fat.cluster_size\":8}"));
+        // Changed back to what TestDisk found: not sent, so it's TestDisk's again.
+        QCOMPARE(js(QStringLiteral("R.chosenSettings([{site: 'fat.cluster_size', found: 1, used: 8, min: 0, max: 128}], {'fat.cluster_size': '1'})")),
+                 QStringLiteral("{}"));
+        QCOMPARE(js(QStringLiteral("R.chosenSettings(numbers, {'fat.cluster_size': '3'})")), QStringLiteral("{}"));
+
+        // TestDisk's offer of a new root folder, and the answers that take it.
+        QCOMPARE(js(QStringLiteral("R.newRootOffer([{site: 'fat.new_root_cluster', answer: false, "
+                                   "question: 'Create a new root cluster with 2 first-level directories (Expert only) (Y/N)'}])")),
+                 QStringLiteral("{\"folders\":2,\"answer\":false}"));
+        QCOMPARE(js(QStringLiteral("R.newRootOffer([{site: 'fat_repair.remove_invalid', answer: true, question: ''}])")), QStringLiteral("null"));
+        QCOMPARE(js(QStringLiteral("R.newRootOffer(undefined)")), QStringLiteral("null"));
+        QCOMPARE(js(QStringLiteral("R.newRootAnswers(true)")),
+                 QStringLiteral("{\"fat.new_root_cluster\":true,\"fat.new_root_cluster.write\":true}"));
+        QCOMPARE(js(QStringLiteral("R.newRootAnswers(false)")), QStringLiteral("{}"));
     }
 };
 

@@ -147,6 +147,7 @@ qt_add_qml_module(salvor
     qml/pages/FilesTab.qml
     qml/pages/photorec.mjs
     qml/pages/OverviewTab.qml
+    qml/pages/RebuildSettings.qml
     qml/pages/partitions.mjs
     qml/pages/PartitionsTab.qml
     qml/pages/PickSourcePage.qml

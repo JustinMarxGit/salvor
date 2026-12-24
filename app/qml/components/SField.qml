@@ -26,5 +26,15 @@ TextField {
         color: Theme.field
         border.width: field.activeFocus || field.wrong ? 2 : 1
         border.color: field.wrong ? Theme.danger : field.activeFocus ? Theme.focus : Theme.inputLine
+        // A box drawn as a problem keeps its red edge: focus shows as a ring outside it.
+        Rectangle {
+            visible: field.wrong && field.activeFocus
+            anchors.fill: parent
+            anchors.margins: -3
+            radius: 6
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.focus
+        }
     }
 }

@@ -22,6 +22,11 @@ ColumnLayout {
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         padding: 2
+        // The focus ring sits outside the title.
+        topInset: -2
+        bottomInset: -2
+        leftInset: -2
+        rightInset: -2
         Accessible.role: Accessible.Button
         Accessible.name: disclosure.title
         Accessible.description: disclosure.open ? qsTr("Open. Activate to close it.") : qsTr("Closed. Activate to open it.")
@@ -61,7 +66,6 @@ ColumnLayout {
             color: "transparent"
             border.width: toggle.visualFocus ? 2 : 0
             border.color: Theme.focus
-            anchors.margins: -2
         }
     }
 

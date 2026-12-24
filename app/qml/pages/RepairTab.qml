@@ -144,6 +144,10 @@ ColumnLayout {
     // The usual fix, when TestDisk offers it now and nothing else is under way.
     readonly property bool suggestedNow: suggested.length > 0 && offered.indexOf(suggested) >= 0
                                          && busy === null && ready === null && Engine.state === Engine.Ready
+                                         && !(suggested === "rebuild" && settingsOffered)
+    // An Expert rebuild that made nothing left its settings under its outcome: rebuilding
+    // goes through them, not the plain Rebuild.
+    readonly property bool settingsOffered: outcomes[partKey] !== undefined && outcomes[partKey].finished !== undefined
     // The usual fix waits for TestDisk's Type: it doesn't know the filesystem, and offers
     // the fix once told (a damaged FAT32 boot sector with a good backup).
     readonly property bool typeNeeded: treatAs.length === 0 && R.heldFix(bootState).length > 0
@@ -256,17 +260,33 @@ ColumnLayout {
     }
 
     // ---- preparing, previewing, writing ------------------------------------------------------
-    function prepare(action) {
+    // extra: Rebuild's Expert settings, { numbers, answers }, from the settings shown with
+    // the last rebuild. In Expert mode a rebuild always asks for them (numbers, even
+    // empty), so TestDisk says what it worked out.
+    function prepare(action, extra) {
         if (busy !== null || ready !== null)
             return
         const drive = action === "mbr_code" || action === "delete_table"
         const p = part
         const key = drive ? path + "|drive" : partKey
         const params = drive ? { path: path, action: action } : Object.assign(partitionParams(p), { action: action })
+        if (action === "rebuild" && (AppSettings.expertMode || extra)) {
+            params.numbers = extra && extra.numbers ? extra.numbers : {}
+            if (extra && extra.answers && Object.keys(extra.answers).length > 0)
+                params.answers = extra.answers
+        }
         outcomes = put(outcomes, key, undefined)
         const id = Engine.stageRepair(params)
         if (id > 0)
             preparing = put(preparing, path, { id: id, key: key, action: action, part: drive ? null : p, treatAs: params.treat_as || "" })
+    }
+    // The rebuild again with other Expert settings, in place of the one prepared here.
+    function rebuildWith(numbers, answers) {
+        if (busy !== null || (ready !== null && !readyHere))
+            return
+        if (readyHere)
+            discard()
+        prepare("rebuild", { numbers: numbers, answers: answers })
     }
     function stopPreparing() {
         if (busy !== null)
@@ -290,13 +310,22 @@ ColumnLayout {
                 })
             return
         }
-        const words = f.result === "completed"
+        const said = (f.messages || []).join(" ").trim()
+        const words = f.result === "completed" && said.length > 0 && f.numbers
+            ? { tone: "warn", title: qsTr("TestDisk built nothing with these settings"),
+                text: qsTr("It said: “%1”. Fill in a setting below it couldn't work out, or change one you know is wrong, and rebuild.").arg(said) }
+            : f.result === "completed" && said.length > 0
+            ? { tone: "warn", title: qsTr("TestDisk made no change"), text: qsTr("It said: “%1”.").arg(said) }
+            : f.result === "completed"
             ? { tone: "ok", title: qsTr("Nothing needed changing"), text: qsTr("TestDisk made no change: what it would write is on the drive already.") }
             : f.result === "stopped"
             ? { tone: "info", title: qsTr("Stopped"), text: qsTr("Nothing was changed.") }
             : f.code === "not_offered"
             ? { tone: "warn", title: qsTr("TestDisk doesn't offer that here now"), text: f.message || "" }
             : { tone: "warn", title: qsTr("The repair couldn't be prepared"), text: f.message || f.result || "" }
+        // An Expert rebuild that made nothing: its settings stay, to try others.
+        if (f.result === "completed" && f.numbers)
+            words.finished = f
         outcomes = put(outcomes, was.key, words)
     }
     // The partition's root folder as it reads with the prepared repair.
@@ -328,7 +357,9 @@ ColumnLayout {
         switch (r.action) {
         case "copy_from_backup": return qsTr("Only the boot sector of %1 changes: its backup is copied over it. The files on the partition aren't touched.").arg(name)
         case "copy_to_backup": return qsTr("Only the backup of %1's boot sector changes: the boot sector is copied over it. The files on the partition aren't touched.").arg(name)
-        case "rebuild": return qsTr("Only the boot sector of %1 changes, to the one TestDisk rebuilt from what the partition holds. The files on the partition aren't touched.").arg(name)
+        case "rebuild": return R.newRootOffer(r.finished.asked) !== null && R.newRootOffer(r.finished.asked).answer
+            ? qsTr("The boot sector of %1 changes, to the one TestDisk rebuilt from what the partition holds, and TestDisk adds a new root folder in free space holding the folders it found (with their entries in the FAT). The files on the partition aren't moved.").arg(name)
+            : qsTr("Only the boot sector of %1 changes, to the one TestDisk rebuilt from what the partition holds. The files on the partition aren't touched.").arg(name)
         case "repair_fat": return qsTr("The file allocation tables of %1 change: TestDisk makes its copies agree and clears entries that lead nowhere. Files whose entries are cleared may not open afterwards.").arg(name)
         case "repair_mft": return qsTr("The MFT of %1 or its mirror changes: the one TestDisk could read the files with is copied over the other.").arg(name)
         case "init_root": return qsTr("The root folder of %1 is emptied. What was in it is no longer listed there; copy what you can off the partition first.").arg(name)
@@ -444,7 +475,7 @@ ColumnLayout {
         switch (highlight) {
         case "repair.boot-sectors": return "boot"
         case "repair.boot-to-backup": case "repair.backup-to-boot": case "repair.rebuild-boot":
-        case "repair.fat-tables": case "repair.init-root": case "repair.mft": return "repairs"
+        case "repair.fat-tables": case "repair.init-root": case "repair.mft": case "repair.rebuild-expert": return "repairs"
         case "repair.dump": return "sectors"
         case "repair.rebuild-preview": return "prepared"
         case "repair.ext-superblocks": return "superblocks"
@@ -922,7 +953,7 @@ ColumnLayout {
                 visible: tab.bootState !== null && tab.bootState.fs_known === false && tab.treatAs.length === 0
                 tone: "warn"
                 title: qsTr("TestDisk can't tell which filesystem this is")
-                text: tab.kind === "fat32"
+                text: tab.kind === "fat32" && tab.bootState.backup === "ok"
                     ? qsTr("The boot sector that would say is the damaged one, so TestDisk won't put the backup back until it knows. The partition's type says FAT32.")
                     : qsTr("The boot sector that would say is the damaged one, so TestDisk offers less until it knows. If you know what the partition held, tell it.")
                 SButton {
@@ -1034,6 +1065,8 @@ ColumnLayout {
                                     case "copy_from_backup": return qsTr("Copies the backup over the damaged boot sector, so the system can open the partition again.")
                                     case "copy_to_backup": return qsTr("Copies the boot sector over its backup, so the backup is a good spare again.")
                                     case "rebuild": return qsTr("TestDisk works out a new boot sector from what the partition holds (where its tables are, its cluster size). You see what it reads with it before anything is written.")
+                                        + " " + (AppSettings.expertMode ? qsTr("In Expert mode you also see the settings it used, and can change them.")
+                                                 : qsTr("Expert mode (in Salvor's Settings) shows the settings it uses, to change them."))
                                     case "repair_fat": return qsTr("Makes the two copies of the file allocation table agree and clears entries that lead nowhere. TestDisk calls it dangerous: copy what you can off the partition first.")
                                     case "repair_mft": return qsTr("The MFT lists every file on NTFS, and NTFS keeps a mirror of its first records. TestDisk copies whichever it can read the files with over the other.")
                                     case "init_root": return qsTr("Empties a root folder full of broken entries so the partition opens again. What was in the root is no longer listed; copy what you can first.")
@@ -1046,6 +1079,7 @@ ColumnLayout {
                             Layout.alignment: Qt.AlignVCenter
                             text: qsTr("Prepare…")
                             enabled: tab.busy === null && tab.ready === null && Engine.state === Engine.Ready
+                                     && !(repairRow.modelData === "rebuild" && tab.settingsOffered)
                             Accessible.name: qsTr("Prepare: %1").arg(Theme.repairName(repairRow.modelData))
                             Accessible.description: qsTr("Nothing is written until you review it and press Write")
                             onClicked: tab.prepare(repairRow.modelData)
@@ -1117,6 +1151,26 @@ ColumnLayout {
             tone: tab.outcomes[tab.partKey] ? tab.outcomes[tab.partKey].tone : "info"
             title: tab.outcomes[tab.partKey] ? tab.outcomes[tab.partKey].title : ""
             text: tab.outcomes[tab.partKey] ? tab.outcomes[tab.partKey].text : ""
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: outcomeSettings.finished !== null
+            spacing: 10
+            RowLayout {
+                spacing: 8
+                SectionLabel { text: qsTr("Settings TestDisk tried") }
+                Tag { text: qsTr("Expert") }
+            }
+            RebuildSettings {
+                id: outcomeSettings
+                Layout.fillWidth: true
+                finished: tab.outcomes[tab.partKey] && tab.outcomes[tab.partKey].finished ? tab.outcomes[tab.partKey].finished : null
+                sectorSize: tab.source ? tab.source.sector_size : 512
+                built: false
+                replaces: false
+                busy: tab.busy !== null || tab.ready !== null
+                onRebuild: (numbers, answers) => tab.rebuildWith(numbers, answers)
+            }
         }
         Prepared {
             id: preparedPart
@@ -1304,6 +1358,8 @@ ColumnLayout {
         id: preparedBox
         readonly property var r: tab.ready
         readonly property var after: preparedBox.r && preparedBox.r.finished.after ? preparedBox.r.finished.after : null
+        property alias settings: preparedSettings
+        property alias settingsOpen: settingsShown.open
         implicitHeight: preparedColumn.implicitHeight + 28
         radius: 4
         color: Theme.surface
@@ -1439,13 +1495,41 @@ ColumnLayout {
                     }
                 }
             }
+            Note {
+                visible: settingsShown.visible && preparedSettings.offer !== null && !preparedSettings.offer.answer
+                font.pixelSize: 12
+                text: qsTr("TestDisk couldn't find the root folder. Under Settings TestDisk used, below, you can have it make a new one from the folders it found.")
+            }
+            // Rebuild in Expert mode: the settings TestDisk used, to change and rebuild.
+            Disclosure {
+                id: settingsShown
+                Layout.fillWidth: true
+                visible: preparedBox.r !== null && preparedBox.r.action === "rebuild" && preparedSettings.numbers.length > 0
+                title: qsTr("Settings TestDisk used")
+                note: preparedSettings.changed ? qsTr("changed, not rebuilt yet") : qsTr("Expert: change one and rebuild")
+                open: preparedSettings.wanted
+                RebuildSettings {
+                    id: preparedSettings
+                    Layout.fillWidth: true
+                    finished: preparedBox.r && preparedBox.r.action === "rebuild" ? preparedBox.r.finished : null
+                    sectorSize: tab.source ? tab.source.sector_size : 512
+                    busy: tab.busy !== null
+                    onRebuild: (numbers, answers) => tab.rebuildWith(numbers, answers)
+                }
+            }
             // What TestDisk asked on the way, and what Salvor answered.
             Disclosure {
+                id: askedShown
+                readonly property var asked: preparedBox.r ? preparedBox.r.finished.asked : []
+                readonly property int no: asked.filter(a => !a.answer).length
                 Layout.fillWidth: true
-                visible: preparedBox.r !== null && preparedBox.r.finished.asked.length > 0
+                visible: preparedBox.r !== null && askedShown.asked.length > 0
                 title: qsTr("What TestDisk asked")
-                note: preparedBox.r && preparedBox.r.finished.asked.length === 1 ? qsTr("1 question, answered yes so you can see the result")
-                    : qsTr("%1 questions, answered yes so you can see the result").arg(preparedBox.r ? preparedBox.r.finished.asked.length : 0)
+                note: askedShown.no > 0
+                    ? (askedShown.asked.length === 1 ? qsTr("1 question, answered no")
+                       : qsTr("%1 questions, %2 answered no").arg(askedShown.asked.length).arg(askedShown.no))
+                    : askedShown.asked.length === 1 ? qsTr("1 question, answered yes so you can see the result")
+                    : qsTr("%1 questions, answered yes so you can see the result").arg(askedShown.asked.length)
                 Repeater {
                     model: preparedBox.r ? preparedBox.r.finished.asked : []
                     delegate: Text {
@@ -1471,9 +1555,14 @@ ColumnLayout {
                 spacing: 10
                 SButton {
                     id: reviewButton
-                    kind: "primary"
+                    // Settings changed but not rebuilt with: what's prepared isn't what they say.
+                    readonly property bool waiting: settingsShown.visible && preparedSettings.changed
+                    // Nor is writing the way on while the partition still can't be read with it.
+                    kind: waiting || (tab.preview !== null && tab.preview.problem !== undefined) ? "default" : "primary"
+                    enabled: !waiting
                     text: Engine.readOnly ? qsTr("Review the changes…") : qsTr("Review and write…")
-                    Accessible.description: qsTr("Shows the bytes that change; nothing is written until you press Write there")
+                    Accessible.description: waiting ? qsTr("Rebuild with the changed settings first, or put them back")
+                        : qsTr("Shows the bytes that change; nothing is written until you press Write there")
                     onClicked: tab.review()
                 }
                 SButton {
@@ -1721,7 +1810,8 @@ ColumnLayout {
     // SALVOR_DEV_REPAIR=<steps>, run once the drive is open and the tab shows, separated by
     // ";": select:<index> (a partition by its number), type:<fs> (Treat as), prepare:<action>
     // (waits for it), review (Review and write…), write (its red Write, on an image file
-    // only), supers (Find the copies).
+    // only), supers (Find the copies); for Rebuild's Expert settings, set:<site>=<text>
+    // (types in a box) and again:<site>=<n>,…,newroot (rebuilds with them, and waits).
     property bool devDone: false
     function devStart() {
         const spec = Desktop.devOption("repair")
@@ -1746,6 +1836,23 @@ ColumnLayout {
                 devTimer.until(() => tab.busy === null && (tab.preview === null || !tab.preview.reading), () => tab.devSteps(rest))
             })
             return
+        } else if (parts[0] === "again") {
+            const numbers = {}
+            let answers = {}
+            for (const item of (parts[1] || "").split(",").filter(x => x.length > 0)) {
+                const [site, value] = item.split("=")
+                if (site === "newroot")
+                    answers = R.newRootAnswers(true)
+                else
+                    numbers[site] = Number(value)
+            }
+            rebuildWith(numbers, answers)
+            devTimer.until(() => tab.busy === null && (tab.preview === null || !tab.preview.reading), () => tab.devSteps(rest))
+            return
+        } else if (parts[0] === "set") {
+            const [site, value] = (parts[1] || "").split("=")
+            preparedPart.settingsOpen = true
+            preparedPart.settings.texts = Object.assign({}, preparedPart.settings.texts, { [site]: value })
         } else if (parts[0] === "review")
             review()
         else if (parts[0] === "write") {
