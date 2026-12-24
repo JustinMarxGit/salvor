@@ -84,6 +84,7 @@ class Engine:
     def close(self):
         self.proc.stdin.close()
         self.proc.wait(timeout=30)
+        self.proc.stdout.close()
 
 
 @unittest.skipUnless(wanted(), "needs root and SALVOR_LOOP_TESTS=1 (CI only: it attaches a loop device)")
@@ -126,6 +127,10 @@ class RereadOnALoopDevice(unittest.TestCase):
                           "size": read("size") * SECTOR})
         return sorted(found, key=lambda p: p["number"])
 
+    def name(self, number):
+        """The partition's name as Linux gives it: loop0p1."""
+        return f"{os.path.basename(self.device)}p{number}"
+
     def hold(self, number):
         """Open a partition the way a file manager or udev would: not exclusively."""
         self.held.append(os.open(f"{self.device}p{number}", os.O_RDONLY))
@@ -163,7 +168,7 @@ class RereadOnALoopDevice(unittest.TestCase):
         # Partition 1 moves (it can't while open) and partition 2 goes (it can).
         result = self.write(FIRST_MOVED)
         self.assertEqual(result["reread"], "partly", result)
-        self.assertIn("except partition 1:", result["reread_message"])
+        self.assertIn(f"except partition {self.name(1)}:", result["reread_message"])
         self.assertEqual(self.system_layout(), layout(FIRST))
         # Undo, with the layout from before: partition 2 comes back the same way.
         with open(self.backup, encoding="utf-8") as f:
@@ -179,7 +184,7 @@ class RereadOnALoopDevice(unittest.TestCase):
         self.hold(1)
         result = self.write(FIRST_MOVED)
         self.assertEqual(result["reread"], "failed", result)
-        self.assertIn("except partition 1:", result["reread_message"])
+        self.assertIn(f"except partition {self.name(1)}:", result["reread_message"])
         self.assertEqual(self.system_layout(), layout(FIRST))
 
     def test_without_a_layout_the_old_answer_stands(self):

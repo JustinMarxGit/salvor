@@ -57,6 +57,10 @@ typedef struct
    units, or one sector where sectors are larger (Linux's msdos.c). */
 uint64_t layout_system_size(const layout_part_t *part, unsigned sector_size);
 
+/* A partition's name as Linux gives it, from the drive's: sdb and 1 make sdb1, and a
+   name ending in a digit takes a "p" (nvme0n1p1, mmcblk0p1, loop0p1). */
+void layout_partition_name(const char *disk, unsigned number, char *out, size_t size);
+
 /* The steps that turn what the system has (have) into wanted: deletions first, then
    resizes, then additions, so no step overlaps a partition that is about to go. steps
    must hold 2 * (have->n + wanted->n). Returns how many. */

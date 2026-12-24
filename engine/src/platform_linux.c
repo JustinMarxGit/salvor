@@ -423,14 +423,25 @@ int platform_device_sync(platform_device_t *d)
 }
 
 /* "1", "1 and 3", "1, 3 and 5" into out. */
-static void number_list(const unsigned *numbers, const size_t n, char *out, const size_t size)
+/* "sdb1, sdb2 and sdb5", named as the system names them (the drive's name from sysfs),
+   or by number if that can't be read. */
+static void name_list(const char *dir, const unsigned *numbers, const size_t n, char *out, const size_t size)
 {
+  char real[PATH_MAX];
+  const char *disk = NULL;
   size_t i;
+  if(realpath(dir, real) != NULL && strrchr(real, '/') != NULL)
+    disk = strrchr(real, '/') + 1;
   out[0] = '\0';
   for(i = 0; i < n; i++)
   {
-    char one[32];
-    snprintf(one, sizeof(one), "%s%u", i == 0 ? "" : i + 1 == n ? " and " : ", ", numbers[i]);
+    char name[NAME_MAX + 16];
+    char one[NAME_MAX + 32];
+    if(disk != NULL && disk[0] != '\0')
+      layout_partition_name(disk, numbers[i], name, sizeof(name));
+    else
+      snprintf(name, sizeof(name), "%u", numbers[i]);
+    snprintf(one, sizeof(one), "%s%s", i == 0 ? "" : i + 1 == n ? " and " : ", ", name);
     strncat(out, one, size - strlen(out) - 1);
   }
 }
@@ -446,6 +457,7 @@ static int reread_by_partition(platform_device_t *d, const layout_t *layout, cha
   reread_step_t *steps;
   unsigned failed[LAYOUT_MAX];
   size_t nfailed = 0;
+  size_t worked = 0;
   size_t n, i;
   int sector = 512;
   int last_errno = 0;
@@ -484,7 +496,10 @@ static int reread_by_partition(platform_device_t *d, const layout_t *layout, cha
     arg.datalen = sizeof(part);
     arg.data = &part;
     if(ioctl(d->fd, BLKPG, &arg) == 0)
+    {
+      worked++;
       continue;
+    }
     last_errno = errno;
     for(j = 0; j < nfailed; j++)
       seen = seen || failed[j] == steps[i].number;
@@ -497,7 +512,7 @@ static int reread_by_partition(platform_device_t *d, const layout_t *layout, cha
     return 1;
   {
     char numbers[400];
-    number_list(failed, nfailed, numbers, sizeof(numbers));
+    name_list(dir, failed, nfailed, numbers, sizeof(numbers));
     snprintf(error, size, nfailed == 1 ?
         "The system knows the new table except partition %s: something is using it (%s), so the system "
         "keeps its old place until it restarts or the drive is plugged in again." :
@@ -505,7 +520,9 @@ static int reread_by_partition(platform_device_t *d, const layout_t *layout, cha
         "system keeps their old places until it restarts or the drive is plugged in again.",
         numbers, strerror(last_errno));
   }
-  return nfailed < n ? 2 : -1;
+  /* Partly: some step worked. A partition that moves takes two steps (delete, add);
+     when it is in use both fail, so failures are counted by partition, not by step. */
+  return worked > 0 ? 2 : -1;
 }
 
 int platform_device_reread(platform_device_t *d, const layout_t *layout, char *error, size_t size)

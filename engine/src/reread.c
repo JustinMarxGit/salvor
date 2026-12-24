@@ -162,6 +162,12 @@ int layout_from_sysfs(const char *dir, layout_t *out)
   return 0;
 }
 
+void layout_partition_name(const char *disk, const unsigned number, char *out, const size_t size)
+{
+  const size_t n = strlen(disk);
+  snprintf(out, size, "%s%s%u", disk, n > 0 && disk[n - 1] >= '0' && disk[n - 1] <= '9' ? "p" : "", number);
+}
+
 uint64_t layout_system_size(const layout_part_t *part, const unsigned sector_size)
 {
   uint64_t stub;

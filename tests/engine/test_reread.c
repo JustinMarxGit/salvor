@@ -259,11 +259,29 @@ static void json(void)
   }
 }
 
+/* Names as Linux gives them, for the message that says which partitions kept their place. */
+static void names(void)
+{
+  static const struct { const char *disk; unsigned number; const char *name; } cases[] = {
+    { "sdb", 1, "sdb1" }, { "sdb", 5, "sdb5" }, { "vda", 12, "vda12" },
+    { "nvme0n1", 1, "nvme0n1p1" }, { "mmcblk0", 2, "mmcblk0p2" }, { "loop7", 1, "loop7p1" },
+  };
+  size_t i;
+  for(i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+  {
+    char name[64];
+    layout_partition_name(cases[i].disk, cases[i].number, name, sizeof(name));
+    CHECK(strcmp(name, cases[i].name) == 0, "%s %u named %s, expected %s", cases[i].disk, cases[i].number, name,
+          cases[i].name);
+  }
+}
+
 int main(void)
 {
   sysfs_is_read();
   plans();
   json();
+  names();
   if(failures > 0)
   {
     fprintf(stderr, "%d failures\n", failures);
