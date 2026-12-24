@@ -124,8 +124,14 @@ int partitions_search_check(const cJSON *params, const char **error)
 {
   const cJSON *depth = cJSON_GetObjectItemCaseSensitive(params, "depth");
   const cJSON *align = cJSON_GetObjectItemCaseSensitive(params, "align");
+  const cJSON *dump = cJSON_GetObjectItemCaseSensitive(params, "dump");
   if(common_check(params, error) < 0)
     return -1;
+  if(dump != NULL && !cJSON_IsBool(dump))
+  {
+    *error = "dump must be true or false.";
+    return -1;
+  }
   if(depth != NULL && (!cJSON_IsNumber(depth) || depth->valueint < 0 || depth->valueint > 2))
   {
     *error = "depth must be 0 (Quick Search), 1 or 2 (Deeper Search).";
@@ -788,6 +794,9 @@ static void search(const cJSON *params)
 {
   const cJSON *depth_param = cJSON_GetObjectItemCaseSensitive(params, "depth");
   const cJSON *align_param = cJSON_GetObjectItemCaseSensitive(params, "align");
+  /* TestDisk's Dump: each boot sector and superblock the search tests goes to the
+     log in hex, and the log lines are kept (hooks_keep_log). */
+  const int dump = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "dump")) ? 1 : 0;
   char error[600];
   char *cmd = NULL;
   const char *code = NULL;
@@ -819,7 +828,12 @@ static void search(const cJSON *params)
      places Quick Search looks first. */
   current = disk->arch->read_part(disk, 0, 0);
   on_drive = current;
-  list_part = search_part(disk, current, 0, 0, (int)depth, &cmd);
+  hooks_keep_log(dump);
+  if(dump)
+    log_info("Dump: the sectors the search tests follow, in hex.\n");
+  list_part = search_part(disk, current, 0, dump, (int)depth, &cmd);
+  hooks_flush();
+  hooks_keep_log(0);
   hooks_set_progress(NULL);
   hooks_set_stop(NULL);
   hooks_set_messages(NULL);

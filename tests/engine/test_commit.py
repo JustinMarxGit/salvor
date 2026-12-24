@@ -153,6 +153,50 @@ class CommitTests(unittest.TestCase):
         self.assertEqual(reply["result"]["already"], len(changes))
         self.assertUntouched()
 
+    def test_read_only_mode_refuses_every_write(self):
+        changes = self.some_changes(seed=11)
+        try:
+            reply = self.engine.call("set_safety", read_only=True)
+            self.assertEqual(reply.get("result"), {"read_only": True}, reply)
+            reply = self.commit(changes)
+            self.assertEqual(reply.get("error", {}).get("code"), "read_only", reply)
+            self.assertIn("Settings", reply["error"]["message"])
+            self.assertUntouched()
+            self.assertFalse(os.path.exists(self.backup), "a backup was made")
+            reply = self.engine.call("undo", path=self.image, changes=changes)
+            self.assertEqual(reply.get("error", {}).get("code"), "read_only", reply)
+            self.assertUntouched()
+            # Making changes writes nothing, so it still works.
+            self.assertIn("result", self.engine.call("list_formats"))
+        finally:
+            reply = self.engine.call("set_safety", read_only=False)
+        self.assertEqual(reply.get("result"), {"read_only": False}, reply)
+        self.assertIn("result", self.commit(changes))
+        self.assertEqual(self.image_bytes(), self.expected(changes))
+
+    def test_read_only_mode_from_hello(self):
+        e = Engine.__new__(Engine)
+        e.proc = subprocess.Popen([ENGINE, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL)
+        e.next_id = 1
+        try:
+            reply = e.call("hello", protocol=1, read_only=True)
+            self.assertIs(reply.get("result", {}).get("read_only"), True, reply)
+            reply = e.call("commit", path=self.image, changes=self.some_changes(seed=12), backup=self.backup)
+            self.assertEqual(reply.get("error", {}).get("code"), "read_only", reply)
+            self.assertUntouched()
+            self.assertFalse(os.path.exists(self.backup))
+            for bad in ({}, {"read_only": 1}, {"read_only": "yes"}):
+                reply = e.call("set_safety", **bad)
+                self.assertEqual(reply.get("error", {}).get("code"), "bad_params", (bad, reply))
+            # A bad value changes nothing: still read-only.
+            reply = e.call("commit", path=self.image, changes=self.some_changes(seed=12), backup=self.backup)
+            self.assertEqual(reply.get("error", {}).get("code"), "read_only", reply)
+        finally:
+            e.close()
+        # Off unless asked: the hello in setUpClass didn't say.
+        self.assertIs(self.engine.call("set_safety", read_only=False)["result"]["read_only"], False)
+
     def test_a_drive_that_changed_is_refused(self):
         changes = self.some_changes(seed=3)
         with open(self.image, "r+b") as f:

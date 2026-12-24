@@ -52,6 +52,13 @@ static void send_event(const char *event, const char *key, const char *value, co
   proto_send(events_to, msg);
 }
 
+static int keep_log = 0;
+
+void hooks_keep_log(const int keep)
+{
+  keep_log = keep;
+}
+
 void hooks_flush(void)
 {
   if(line_len == 0)
@@ -62,7 +69,17 @@ void hooks_flush(void)
     fputs(line, log_copy);
     fputc('\n', log_copy);
   }
-  send_event("log", "level", level_names[severity(line_level)], line);
+  if(keep_log && events_to != NULL && events_to->greeted)
+  {
+    cJSON *msg = cJSON_CreateObject();
+    cJSON_AddStringToObject(msg, "event", "log");
+    cJSON_AddStringToObject(msg, "level", level_names[severity(line_level)]);
+    cJSON_AddItemToObject(msg, "text", proto_text(line));
+    cJSON_AddBoolToObject(msg, "keep", 1);
+    proto_send(events_to, msg);
+  }
+  else
+    send_event("log", "level", level_names[severity(line_level)], line);
   line_len = 0;
   line_level = 0;
 }

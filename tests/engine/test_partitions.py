@@ -184,6 +184,22 @@ class HandMadeTests(unittest.TestCase):
         self.assertEqual(done["result"], "completed", done)
         return done
 
+    def test_dump_logs_the_sectors_the_search_tests(self):
+        self.wipe_table()
+        self.engine.events.clear()
+        self.search()
+        self.assertFalse([e for e in self.engine.events if e.get("keep")], "kept log lines without Dump")
+        self.engine.events.clear()
+        done = self.search(dump=True)
+        self.assertEqual(len(done["partitions"]), 2, done)
+        kept = [e["text"] for e in self.engine.events if e.get("event") == "log" and e.get("keep")]
+        # A boot sector's first row, as TestDisk dumps it: offset, then the bytes (a FAT
+        # boot sector starts with a jump, eb).
+        self.assertTrue(any(t.startswith("0000 eb") for t in kept), kept[:20])
+        self.assertTrue(any("Dump" in t for t in kept), kept[:5])
+        reply = self.engine.call("search_partitions", path=self.image, table="intel", dump="yes")
+        self.assertEqual(reply.get("error", {}).get("code"), "bad_params", reply)
+
     def test_check_reads_the_table(self):
         reply = self.engine.call("check_partitions", path=self.image, table="intel")
         self.assertIn("result", reply, reply)

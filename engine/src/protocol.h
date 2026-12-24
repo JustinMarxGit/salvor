@@ -22,6 +22,8 @@ struct proto
   const char *token;
   int greeted;
   int quit;
+  /* Read-only mode (Settings → Safety): commit and undo are refused while set. */
+  int read_only;
 };
 
 /* Takes the protocol off stdin/stdout: the TestDisk core prints in places, and

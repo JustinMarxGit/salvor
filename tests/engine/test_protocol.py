@@ -101,6 +101,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertIn("version", result["core"])
         self.assertIn(result["platform"], ("linux", "windows"))
         self.assertIsInstance(result["admin"], bool)
+        self.assertIs(result["read_only"], False)
 
     def test_other_build_is_refused(self):
         reply = self.engine.call("hello", protocol=1, build_id="0.0.0+other")

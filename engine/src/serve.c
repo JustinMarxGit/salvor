@@ -57,10 +57,29 @@ static cJSON *hello_result(void)
   return result;
 }
 
+static cJSON *safety_result(const proto_t *p)
+{
+  cJSON *result = cJSON_CreateObject();
+  cJSON_AddBoolToObject(result, "read_only", p->read_only);
+  return result;
+}
+
 static const char *string_param(const cJSON *params, const char *name)
 {
   const cJSON *item = cJSON_GetObjectItemCaseSensitive(params, name);
   return cJSON_IsString(item) ? item->valuestring : NULL;
+}
+
+/* read_only, when given: 0, or -1 when it isn't a boolean. */
+static int safety_param(proto_t *p, const cJSON *params)
+{
+  const cJSON *read_only = cJSON_GetObjectItemCaseSensitive(params, "read_only");
+  if(read_only == NULL)
+    return 0;
+  if(!cJSON_IsBool(read_only))
+    return -1;
+  p->read_only = cJSON_IsTrue(read_only) ? 1 : 0;
+  return 0;
 }
 
 static void hello(proto_t *p, const cJSON *id, const cJSON *params)
@@ -85,8 +104,25 @@ static void hello(proto_t *p, const cJSON *id, const cJSON *params)
         "Salvor was updated while it was open. Restart Salvor to use the new version.");
     return;
   }
+  if(safety_param(p, params) < 0)
+  {
+    proto_error(p, id, "bad_params", "read_only must be true or false.");
+    return;
+  }
   p->greeted = 1;
-  proto_reply(p, id, hello_result());
+  {
+    cJSON *result = hello_result();
+    cJSON_AddBoolToObject(result, "read_only", p->read_only);
+    proto_reply(p, id, result);
+  }
+}
+
+/* Read-only mode, a broker-wide flag the app sets with hello and set_safety: it holds
+   in the engine, so no request can write while the person has it on. */
+static void read_only_refused(proto_t *p, const cJSON *id)
+{
+  proto_error(p, id, "read_only", "Read-only mode is on, so Salvor writes nothing to drives. "
+      "Turn it off in Settings, under Safety, to write.");
 }
 
 static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON *params)
@@ -253,10 +289,20 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
     else
       jobs_call(p, id, "load-partitions", params, "Salvor stopped while reading the saved partition lists.");
   }
+  else if(strcmp(method, "set_safety") == 0)
+  {
+    if(params == NULL || cJSON_GetObjectItemCaseSensitive(params, "read_only") == NULL
+       || safety_param(p, params) < 0)
+      proto_error(p, id, "bad_params", "set_safety needs read_only, true or false.");
+    else
+      proto_reply(p, id, safety_result(p));
+  }
   else if(strcmp(method, "commit") == 0)
   {
     const char *error = NULL;
-    if(params == NULL || commit_check(params, &error) < 0)
+    if(p->read_only)
+      read_only_refused(p, id);
+    else if(params == NULL || commit_check(params, &error) < 0)
       proto_error(p, id, "bad_params", error != NULL ? error : "commit needs params.");
     else
       jobs_call(p, id, "commit", params, "The process writing to the drive stopped unexpectedly. Some of the "
@@ -265,7 +311,9 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
   else if(strcmp(method, "undo") == 0)
   {
     const char *error = NULL;
-    if(params == NULL || undo_check(params, &error) < 0)
+    if(p->read_only)
+      read_only_refused(p, id);
+    else if(params == NULL || undo_check(params, &error) < 0)
       proto_error(p, id, "bad_params", error != NULL ? error : "undo needs params.");
     else
       jobs_call(p, id, "undo", params, "The process putting the old bytes back stopped unexpectedly. "

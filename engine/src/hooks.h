@@ -38,6 +38,10 @@ struct partition_struct;
 void hooks_set_found(void (*found)(const char *site, const struct param_disk_struct *disk,
     const struct partition_struct *partition));
 
+/* Marks log lines "keep" (non-zero) or not: the app keeps them in its log even
+   without debug detail. A search with Dump asks for it, for the sectors it dumps. */
+void hooks_keep_log(int keep);
+
 /* Also writes every log line to f, until called again (NULL stops). */
 void hooks_copy_log(FILE *f);
 
