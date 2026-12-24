@@ -626,7 +626,7 @@ ColumnLayout {
         if (!visible || marked !== "search" || focusedFor === highlight || !searchButton.visible || !searchButton.enabled)
             return
         focusedFor = highlight
-        Qt.callLater(() => searchButton.forceActiveFocus())
+        Qt.callLater(() => searchButton.forceActiveFocus(Qt.TabFocusReason))
     }
     onMarkedChanged: {
         if (marked.length === 0)

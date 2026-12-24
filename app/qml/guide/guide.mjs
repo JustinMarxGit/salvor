@@ -116,7 +116,9 @@ export function route(situation, source, parts, part, boot) {
         if (fix === "")
             return null
         const target = part || suggestedPart(situation, parts)
-        return { tab: "repair", feature: "repair.boot-sectors", partIndex: target.index, fix: fix }
+        // the fix TestDisk holds back until it's told the filesystem: Repair asks for it first
+        const typeFirst = suggestion(boot) === "" && heldFix(boot) !== "" ? boot.kind : ""
+        return { tab: "repair", feature: "repair.boot-sectors", partIndex: target.index, fix: fix, typeFirst: typeFirst }
     }
     if (situation === "failing" && !source.image)
         return { tab: "create-image", feature: "image.create", partIndex: -1 }

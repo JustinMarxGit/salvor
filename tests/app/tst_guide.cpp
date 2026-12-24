@@ -139,10 +139,13 @@ private slots:
                                          "var held = {kind: 'fat32', boot: 'bad', backup: 'ok', fs_known: false, actions: ['rebuild']};"
                                          "var good = {kind: 'fat32', boot: 'ok', backup: 'ok', identical: true, actions: ['copy_to_backup']};"));
         QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], fromBackup)")),
-                 QStringLiteral("{\"tab\":\"repair\",\"feature\":\"repair.boot-sectors\",\"partIndex\":1,\"fix\":\"copy_from_backup\"}"));
+                 QStringLiteral("{\"tab\":\"repair\",\"feature\":\"repair.boot-sectors\",\"partIndex\":1,\"fix\":\"copy_from_backup\",\"typeFirst\":\"\"}"));
         QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], rebuild).fix")), QStringLiteral("\"rebuild\""));
         // TestDisk offers the backup once it knows the filesystem: still Repair's.
         QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], held).fix")), QStringLiteral("\"copy_from_backup\""));
+        // ...and Repair asks for the filesystem first, so the guide says to press Treat it as.
+        QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], held).typeFirst")), QStringLiteral("\"fat32\""));
+        QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], rebuild).typeFirst")), QStringLiteral("\"\""));
         // A good boot sector, a check not back yet, or one that failed: nothing to send there.
         QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], good)")), QStringLiteral("null"));
         QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], undefined)")), QStringLiteral("null"));

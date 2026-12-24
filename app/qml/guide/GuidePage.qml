@@ -42,9 +42,15 @@ Rectangle {
     function routeButton(tab) {
         return tab === "partitions" ? qsTr("Go to Partitions") : tab === "repair" ? qsTr("Go to Repair") : qsTr("Go to Create image")
     }
-    function routeWhere(tab) {
-        const there = tab === "partitions" ? qsTr("there, press Quick Search")
-            : tab === "repair" ? qsTr("there, the fix is shown first")
+    // What to press on arrival: on Repair, Treat it as… first when TestDisk holds the fix
+    // back until it knows the filesystem (named as the Repair tab names it), else the fix.
+    function routeWhere(route) {
+        if (route === null)
+            return ""
+        const kind = route.typeFirst === "fat32" ? "FAT32" : route.typeFirst === "ntfs" ? "NTFS" : "exFAT"
+        const there = route.tab === "partitions" ? qsTr("there, press Quick Search")
+            : route.tab === "repair" && route.typeFirst ? qsTr("there, press Treat it as %1, then the fix").arg(kind)
+            : route.tab === "repair" ? qsTr("there, press %1").arg(Theme.repairName(route.fix))
             : qsTr("there, press Create the image")
         return qsTr("This leaves the guide: %1. To come back, click Salvor at the top left.").arg(there)
     }
@@ -348,7 +354,7 @@ Rectangle {
                     if (wizard.step === 4)
                         return qsTr("Save as many of the files as you like, as often as you like. For Salvor's other tools, choose Skip the guide at the top.")
                     if (wizard.blocker.length === 0 && wizard.leavesForRoute)
-                        return page.routeWhere(wizard.routeTab)
+                        return page.routeWhere(wizard.route)
                     return wizard.blocker
                 }
                 font.family: Theme.sans
@@ -370,7 +376,7 @@ Rectangle {
                 font.pixelSize: 14
                 font.weight: Font.Medium
                 enabled: wizard.blocker.length === 0
-                Accessible.description: wizard.leavesForRoute ? page.routeWhere(wizard.routeTab) : ""
+                Accessible.description: wizard.leavesForRoute ? page.routeWhere(wizard.route) : ""
                 onClicked: {
                     if (wizard.leavesForRoute)
                         wizard.leaveWanted(wizard.routeTab)

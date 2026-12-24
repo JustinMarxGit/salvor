@@ -396,7 +396,7 @@ ColumnLayout {
         if (target === null)
             return
         focusedFor = highlight
-        Qt.callLater(() => target.forceActiveFocus())
+        Qt.callLater(() => target.forceActiveFocus(Qt.TabFocusReason))
     }
     onMarkedChanged: {
         if (marked.length === 0)

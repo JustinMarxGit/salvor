@@ -275,6 +275,18 @@ ColumnLayout {
             onClicked: page.guide.choosePart(null)
         }
     }
+    // what the boot check found, when it offers no repair (GuideState.bootFinding)
+    Text {
+        Layout.fillWidth: true
+        Layout.maximumWidth: 640
+        Layout.topMargin: 14
+        visible: text.length > 0
+        text: page.guide.bootFinding
+        font.family: Theme.sans
+        font.pixelSize: 14
+        color: Theme.text2
+        wrapMode: Text.Wrap
+    }
     Text {
         Layout.fillWidth: true
         Layout.topMargin: 14
@@ -295,7 +307,7 @@ ColumnLayout {
         Layout.topMargin: -2
         readonly property string fs: page.guide.part !== null ? (page.guide.part.fs_name || page.guide.part.fs || "") : ""
         visible: page.guide.driveResult !== null && !page.guide.asksForPart && page.guide.situation !== "lost-partition"
-            && fs.length > 0
+            && page.guide.route === null && fs.length > 0 && fs.toLowerCase() !== "unknown"
         readonly property var source: page.guide.driveSource
         text: (source && source.image ? qsTr("File system: %1, the way the image keeps track of its files.")
              : source && source.bus === "sd" ? qsTr("File system: %1, the way the card keeps track of its files.")
@@ -350,7 +362,7 @@ ColumnLayout {
                     ? qsTr("The record at the start of %1 that tells the computer how to open it is damaged, and there's no good backup of it. Repair, Salvor's tool for this, can often rebuild it from what the partition still holds. You look over the change first; nothing is written until you press Write.").arg(routeQuestion.partName)
                 : route.tab === "repair"
                     ? qsTr("The record at the start of %1 that tells the computer how to open it is damaged, but its backup copy is good. Repair, Salvor's tool for this, can put the backup back. You look over the change first; nothing is written until you press Write.").arg(routeQuestion.partName)
-                : qsTr("A failing drive can get worse each time it's read. Create image copies all of %1 into one image file on another drive, reading it one time; then you recover from the copy instead. The other drive needs %2 free.").arg(routeQuestion.name).arg(Theme.bytes(page.guide.driveSource ? page.guide.driveSource.size : 0))
+                : qsTr("A failing drive can get worse each time it's read. Create image, Salvor's tool for this, copies all of %1 into one image file on another drive, reading it one time; then you recover from the copy instead. The other drive needs %2 free.").arg(routeQuestion.name).arg(Theme.bytes(page.guide.driveSource ? page.guide.driveSource.size : 0))
             font.family: Theme.sans
             font.pixelSize: 15
             color: Theme.text2

@@ -181,7 +181,7 @@ ColumnLayout {
             formWanted = false
             if (followFocus)
                 Qt.callLater(() => {
-                    stopButton.forceActiveFocus()
+                    stopButton.forceActiveFocus(Qt.TabFocusReason)
                     tab.followFocus = false
                 })
         }
@@ -303,7 +303,7 @@ ColumnLayout {
     function focusEnded() {
         for (const b of [openButton, carryButton, chooseButton, differentButton, startButton]) {
             if (b.visible && b.enabled) {
-                b.forceActiveFocus()
+                b.forceActiveFocus(Qt.TabFocusReason)
                 return
             }
         }
@@ -349,7 +349,7 @@ ColumnLayout {
         Qt.callLater(() => {
             tab.revealWanted(startRow, startRow)
             if (startButton.enabled)
-                startButton.forceActiveFocus()
+                startButton.forceActiveFocus(Qt.TabFocusReason)
         })
     }
 

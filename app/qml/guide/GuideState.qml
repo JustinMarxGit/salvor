@@ -8,6 +8,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Salvor
 import "guide.mjs" as Plan
+import "../pages/repair.mjs" as Repair
 
 Item {
     id: wizard
@@ -43,6 +44,10 @@ Item {
                      : Engine.state === Engine.Starting ? qsTr("Waiting for Salvor's engine…") : qsTr("Reading the drive…")
             if (driveResult === null)
                 return qsTr("Salvor couldn't read this drive.")
+            // the check that decides whether Repair is offered: Next waits for it, so the
+            // offer can't be skipped by pressing on
+            if (bootKey.length > 0 && bootChecks[bootKey] === undefined && Engine.state !== Engine.Failed && !Engine.outdated)
+                return qsTr("Checking the start of %1…").arg(partWords(bootTarget))
             return ""
         case 2:
             if (Engine.state !== Engine.Ready || Engine.formats.length === 0)
@@ -116,8 +121,12 @@ Item {
         readDrive()
     }
     function readDrive() {
-        // A drive read again may have been repaired since.
+        // A drive read again may have been repaired since; another drive starts from the
+        // recommended way.
         bootChecks = ({})
+        lastBoot = undefined
+        choiceFor = ""
+        takeRoute = true
         driveResult = null
         driveError = ""
         driveReading = true
@@ -175,8 +184,14 @@ Item {
     // to go, the tab chosen first; the footer's button follows the choice.
     readonly property var route: driveResult !== null ? Plan.route(situation, driveResult.source, parts, part, boot) : null
     readonly property string routeTab: route !== null ? route.tab : ""
+    // The recommended way is chosen first; the user's choice stays while the same tab is
+    // offered (another part checked, say), and a different tab starts from it again.
     property bool takeRoute: true
-    onRouteTabChanged: takeRoute = true
+    property string choiceFor: ""
+    onRouteTabChanged: if (routeTab.length > 0 && routeTab !== choiceFor) {
+        takeRoute = true
+        choiceFor = routeTab
+    }
     // The footer's button leaves the guide for the tab.
     readonly property bool leavesForRoute: step === 1 && route !== null && takeRoute
 
@@ -188,8 +203,30 @@ Item {
     // check_boot replies by bootKey: the state, null when it couldn't be read; undefined
     // while it's asked.
     property var bootChecks: ({})
-    readonly property var boot: bootKey.length > 0 ? bootChecks[bootKey] : undefined
+    // While another part of the same drive is checked, the last answer stands, so the
+    // question doesn't vanish and come back; Next waits for the new one (blocker).
+    property var lastBoot: undefined
+    readonly property var boot: bootKey.length === 0 ? undefined
+        : bootChecks[bootKey] !== undefined ? bootChecks[bootKey] : lastBoot
     property bool bootAsking: false
+    // What the check found when it offers no repair, said on the drive step so the check
+    // step 1 promised is seen to have run. Empty while it runs or when Repair is offered.
+    readonly property string bootFinding: {
+        if (bootKey.length === 0 || route !== null)
+            return ""
+        const b = bootChecks[bootKey]
+        if (b === undefined)
+            return ""
+        const where = partWords(bootTarget)
+        if (b === null)
+            return qsTr("Salvor couldn't check the start of %1, so the guide's search is the way on.").arg(where)
+        const h = Repair.health(b)
+        if (h === "")
+            return qsTr("Salvor can't check the start of this kind of partition, so the guide's search is the way on.")
+        if (h === "bad")
+            return qsTr("The record at the start of %1 that tells the computer how to open it is damaged, and Repair has no fix it can make for it, so the guide's search is the way on.").arg(where)
+        return qsTr("Salvor checked the record at the start of %1 that tells the computer how to open it, and it looks fine, so the damage is further in. The guide's search is the way on.").arg(where)
+    }
     onBootKeyChanged: checkBoot()
     function checkBoot() {
         if (bootKey.length === 0 || bootChecks[bootKey] !== undefined || bootAsking || Engine.state !== Engine.Ready)
@@ -201,6 +238,8 @@ Item {
             const next = Object.assign({}, wizard.bootChecks)
             next[key] = error && error.code ? null : reply
             wizard.bootChecks = next
+            if (key === wizard.bootKey)
+                wizard.lastBoot = next[key]
             wizard.bootAsking = false
             // the part may have changed meanwhile
             wizard.checkBoot()
