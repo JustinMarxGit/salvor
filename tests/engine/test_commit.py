@@ -325,12 +325,12 @@ class CommitTests(unittest.TestCase):
         self.assertEqual(reply.get("error", {}).get("code"), "in_use", reply)
         self.assertUntouched()
 
-    @unittest.skipUnless(sys.platform == "win32", "Windows: drives aren't written yet")
-    def test_windows_drives_are_refused(self):
+    @unittest.skipUnless(sys.platform == "win32", "Windows: a drive that isn't there")
+    def test_a_missing_drive_is_refused(self):
         reply = self.engine.call("commit", path="\\\\.\\PhysicalDrive99", changes=self.some_changes(),
                                  backup=self.backup)
         self.assertEqual(reply.get("error", {}).get("code"), "open_failed", reply)
-        self.assertIn("only to disk images", reply["error"]["message"])
+        self.assertIn("PhysicalDrive99", reply["error"]["message"])
         self.assertFalse(os.path.exists(self.backup))
 
     @unittest.skipIf(sys.platform == "win32", "Linux: something that is neither a drive nor an image")

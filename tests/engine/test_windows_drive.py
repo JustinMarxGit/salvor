@@ -94,7 +94,8 @@ class WritingToADrive(unittest.TestCase):
     def setUpClass(cls):
         base = os.environ.get("RUNNER_TEMP") or os.environ.get("SALVOR_TEST_DIR") or None
         cls.dir = tempfile.mkdtemp(prefix="salvor-vhd-", dir=base)
-        cls.vhd = os.path.join(cls.dir, "drive.vhd")
+        # diskpart wants a full path with backslashes; MSYS2's Python joins paths with "/".
+        cls.vhd = os.path.abspath(os.path.join(cls.dir, "drive.vhd")).replace("/", "\\")
         cls.letter = next(L for L in "STUVWXYZ"[::-1] if not os.path.exists(f"{L}:\\"))
         diskpart(f'create vdisk file="{cls.vhd}" maximum=100 type=fixed',
                  f'select vdisk file="{cls.vhd}"', "attach vdisk", "convert mbr", "create partition primary",
