@@ -1674,6 +1674,19 @@ features:
     drives only). Next goes on with the guide's own search. The plan's logic is in
     app/qml/guide/guide.mjs (route()).
 
+- id: app.user-guide
+  title: User guide
+  place: Help → User guide (F1)
+  milestone: M6
+  status: in-progress
+  test: tests/app/tst_userguide.cpp
+  terms: [manual, documentation, docs, help, how do I, instructions, F1]
+  note: >-
+    Salvor's own. One plain-English page per tab, plus the guided recovery, Fix a
+    video file and Settings, kept in docs/guide and built into the app, so GitHub and
+    the window show the same words. F1 opens the page for where you are. English only
+    for now.
+
 - id: app.search
   title: Search tools and settings
   place: Title bar (Ctrl K)

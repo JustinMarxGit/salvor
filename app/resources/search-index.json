@@ -2240,6 +2240,28 @@
    ]
   },
   {
+   "id": "app.user-guide",
+   "title": "User guide",
+   "place": "Help → User guide (F1)",
+   "milestone": "M6",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "manual",
+    "documentation",
+    "docs",
+    "help",
+    "how do I",
+    "instructions",
+    "F1"
+   ]
+  },
+  {
    "id": "app.search",
    "title": "Search tools and settings",
    "place": "Title bar (Ctrl K)",

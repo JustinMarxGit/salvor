@@ -5,6 +5,10 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **A user guide.** Help → User guide, or F1, opens a plain-English page for the tab
+  you're on, the guided recovery, Fix a video file or Settings. Each page says what the
+  tab is for, what every button does and what is safe to try, with TestDisk's and
+  PhotoRec's names for people who know them. The same pages are in `docs/guide` on GitHub.
 - **Ready for translations.** Settings → General → Language picks the language Salvor's
   window speaks: the system's, or one there's a translation for, and the change shows at
   once. There are no translations yet; how to add one is in `docs/translating.md`. Every
