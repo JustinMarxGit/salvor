@@ -28,7 +28,8 @@ ColumnLayout {
         leftInset: -2
         rightInset: -2
         Accessible.role: Accessible.Button
-        Accessible.name: disclosure.title
+        // The note (what it's for, or what's chosen) is read out with the title.
+        Accessible.name: disclosure.note.length > 0 ? disclosure.title + ", " + disclosure.note : disclosure.title
         Accessible.description: disclosure.open ? qsTr("Open. Activate to close it.") : qsTr("Closed. Activate to open it.")
         onClicked: disclosure.open = !disclosure.open
         contentItem: RowLayout {

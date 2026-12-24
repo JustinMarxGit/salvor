@@ -417,7 +417,7 @@ ColumnLayout {
         title: qsTr("Fix a video file")
         name: "fix-video"
         Note {
-            text: qsTr("For an MKV or WebM video that won't play, doesn't show how long it is, or can't be skipped through. Salvor saves a fixed copy. It works on any video on this computer, not just this drive.")
+            text: qsTr("For an MKV, WebM, MP4 or MOV video that won't play, doesn't show how long it is, or can't be skipped through. Salvor saves a fixed copy. It works on any video on this computer, not just this drive.")
         }
         SButton {
             text: qsTr("Fix a video file…")

@@ -79,7 +79,8 @@ Rectangle {
             }
             Row {
                 id: actionRow
-                Layout.topMargin: children.length > 0 ? 8 : 0
+                // Room above only for buttons that show (a Row counts only those).
+                Layout.topMargin: implicitHeight > 0 ? 8 : 0
                 spacing: 8
             }
         }

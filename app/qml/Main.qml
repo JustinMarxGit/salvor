@@ -93,14 +93,16 @@ ApplicationWindow {
             commandLineDialog.show()
         } else if (panel.startsWith("fixvideo")) {
             // fixvideo[:<video>[|<working video>]]: Fix a video file, on that video, run
-            // at once; fixvideo alone opens it empty.
-            const given = panel.slice("fixvideo:".length).split("|")
+            // at once; fixvideo alone opens it empty; fixvideo-chosen:<video> chooses it
+            // and waits.
+            const wait = panel.startsWith("fixvideo-chosen:")
+            const given = panel.slice(wait ? "fixvideo-chosen:".length : "fixvideo:".length).split("|")
             fixVideoDialog.show(given[0] || "")
             if (given.length > 1 && given[1].length > 0) {
                 fixVideoDialog.reference = given[1]
                 fixVideoDialog.referenceOpen = true
             }
-            if ((given[0] || "").length > 0)
+            if ((given[0] || "").length > 0 && !wait)
                 fixVideoDialog.runSoon()
         } else if (panel.startsWith("identify:")) {
             // identify:<folder>: Identify files on that folder, run at once.

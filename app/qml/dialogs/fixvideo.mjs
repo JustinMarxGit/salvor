@@ -11,14 +11,21 @@ export function playTime(seconds) {
     return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + rest : m + ":" + rest
 }
 
-// Whether a file's name says it's an MP4 or MOV video, which fix_video can't fix yet.
+// Whether a file's name says it's an MP4 or MOV video (or M4A sound): one cut short needs a
+// working video.
 export function looksLikeMp4(path) {
-    return /\.(mp4|m4v|mov|3gp|3g2)$/i.test(path || "")
+    return /\.(mp4|m4v|m4a|mov|3gp|3g2)$/i.test(path || "")
+}
+
+// Whether fix_video's answer is about an MP4 or MOV video (by the format it found).
+export function isMp4(f) {
+    return ["mp4", "mov", "m4v", "m4a", "3gp", "3g2"].indexOf((f && f.format) || "") >= 0
 }
 
 // What came of it, f being fix_video's job_finished: "fixed", "fine" (nothing needed
-// fixing), "stopped", "needs_reference" (its start is gone: a working video can lend
-// one), "failed", or "" before it has run.
+// fixing), "stopped", "needs_reference" (an MKV's start or an MP4's index is gone: a
+// working video can lend it), "other_reference" (the working video was recorded another
+// way: another is needed), "failed", or "" before it has run.
 export function outcome(f) {
     if (!f || !f.result)
         return ""
@@ -26,18 +33,19 @@ export function outcome(f) {
         return f.fine ? "fine" : "fixed"
     if (f.result === "stopped")
         return "stopped"
-    return f.needs === "reference" ? "needs_reference" : "failed"
+    return f.needs === "reference" ? "needs_reference" : f.needs === "other_reference" ? "other_reference" : "failed"
 }
 
-// "ok" when the copy plays as the video should; "warn" when parts are lost or damaged,
-// or it didn't work; "info" when it was stopped.
+// "ok" when the copy plays as the video should; "warn" when parts, its picture or its
+// sound are lost or damaged, or it didn't work; "info" when it was stopped.
 export function tone(f) {
     const o = outcome(f)
     if (o === "fine")
         return "ok"
     if (o === "fixed") {
         const changes = f.changes || []
-        return changes.indexOf("skipped") >= 0 || changes.indexOf("damaged") >= 0 ? "warn" : "ok"
+        return changes.indexOf("skipped") >= 0 || changes.indexOf("damaged") >= 0
+               || losses(f).without.length > 0 ? "warn" : "ok"
     }
     return o === "stopped" ? "info" : "warn"
 }
@@ -52,6 +60,10 @@ export function tone(f) {
 //   {what: "more", count}                and this many more
 //   {what: "damaged", times, more}       frames kept that don't match their checksum
 //   {what: "cut", at}                    it ends part-way: the copy ends at
+//   {what: "left_out", video, audio,     tracks it couldn't read, by kind, each a list of
+//    subtitles, other, aac, lost}        codecs (an MP4's timecode is other); aac: AAC
+//                                        sound, as the build can't read it; lost: video
+//                                        or sound among them
 export function changes(f) {
     if (outcome(f) !== "fixed")
         return []
@@ -79,15 +91,30 @@ export function changes(f) {
         out.push({ what: "damaged", times: damaged.slice(0, 6), more: damaged.length > 6 })
     if (said.indexOf("cut") >= 0)
         out.push({ what: "cut", at: f.cut ? f.cut.after : f.duration })
+    const left = f.left_out || []
+    if (left.length > 0) {
+        const codecs = kind => left.filter(t => t.type === kind).map(t => t.codec)
+        out.push({ what: "left_out", video: codecs("video"), audio: codecs("audio"), subtitles: codecs("subtitles"),
+                   other: left.filter(t => ["video", "audio", "subtitles"].indexOf(t.type) < 0).map(t => t.codec),
+                   aac: left.some(t => t.why === "aac"),
+                   lost: left.some(t => t.type === "video" || t.type === "audio") })
+    }
     return out
 }
 
 // What the copy lacks or may show: parts left out (gaps jumped over, a missing start
-// counted as one), the seconds they came to, and Clusters kept with damage.
+// counted as one), the seconds they came to, Clusters kept with damage, and what it's
+// without: "video" or "audio" when no track of that kind is left in it (an MP4's sound
+// it can't read, say).
 export function losses(f) {
-    const out = { parts: 0, seconds: 0, damaged: 0 }
+    const out = { parts: 0, seconds: 0, damaged: 0, without: [] }
     if (outcome(f) !== "fixed")
         return out
+    const kept = f.tracks || []
+    for (const kind of ["video", "audio"]) {
+        if ((f.left_out || []).some(t => t.type === kind) && !kept.some(t => t.type === kind))
+            out.without.push(kind)
+    }
     for (const s of f.skipped || []) {
         out.parts++
         out.seconds += Math.max(0, s.to - (s.from === null || s.from === undefined ? 0 : s.from))

@@ -1022,7 +1022,7 @@ ColumnLayout {
                 Layout.topMargin: 4
                 spacing: 10
                 Note {
-                    text: qsTr("Already have a video that won't play, or can't be skipped through? Salvor can fix MKV and WebM videos without a scan.")
+                    text: qsTr("Already have a video that won't play, or can't be skipped through? Salvor can fix MKV, WebM, MP4 and MOV videos without a scan.")
                     font.pixelSize: 12
                 }
                 SButton {
