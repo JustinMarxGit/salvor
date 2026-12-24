@@ -111,6 +111,13 @@ Popup {
     focus: true
     margins: 16
     onOpened: cancelButton.forceActiveFocus()
+    Connections {
+        target: Engine
+        function onReadOnlyChanged() {
+            if (dialog.opened)
+                Qt.callLater(() => (writeButton.visible && writeButton.enabled ? writeButton : cancelButton).forceActiveFocus())
+        }
+    }
     // Sized and placed in the window, not the tab that opens it.
     parent: Overlay.overlay
     anchors.centerIn: Overlay.overlay
@@ -141,16 +148,18 @@ Popup {
         wrapMode: Text.Wrap
     }
 
+    // Read-only mode: the dialog shows what writing would do, and can't write.
+    readonly property bool reviewOnly: Engine.readOnly
     contentItem: ColumnLayout {
         Accessible.role: Accessible.Dialog
-        Accessible.name: qsTr("Write this partition table?")
+        Accessible.name: dialog.reviewOnly ? qsTr("What writing this table would change") : qsTr("Write this partition table?")
         spacing: 14
 
         RowLayout {
             Layout.fillWidth: true
             spacing: 10
             Text {
-                text: qsTr("Write this partition table?")
+                text: dialog.reviewOnly ? qsTr("What writing this table would change") : qsTr("Write this partition table?")
                 font.family: Theme.sans
                 font.pixelSize: 18
                 font.weight: Font.DemiBold
@@ -158,6 +167,20 @@ Popup {
                 Accessible.role: Accessible.Heading
             }
             Tag { text: "TestDisk · Write" }
+        }
+
+        Callout {
+            Layout.fillWidth: true
+            visible: dialog.reviewOnly
+            announced: true
+            tone: "info"
+            title: qsTr("Read-only mode is on")
+            text: qsTr("Salvor writes nothing to drives while it's on. What's below is exactly what would be written.")
+            SButton {
+                text: qsTr("Safety settings…")
+                Accessible.description: qsTr("Read-only mode is turned on and off there")
+                onClicked: dialog.settingsWanted("safety")
+            }
         }
 
         ScrollView {
@@ -364,8 +387,15 @@ Popup {
                     visible: dialog.staged !== null && !dialog.nothing
                     spacing: 10
                     Body {
+                        Layout.fillWidth: false
+                        text: qsTr("Backup before writing:")
+                        wrapMode: Text.NoWrap
+                    }
+                    Body {
                         id: backupLine
-                        text: qsTr("Backup before writing: %1").arg(Engine.backupFolder())
+                        text: Engine.backupFolder()
+                        font.family: Theme.mono
+                        font.pixelSize: 12
                         elide: Text.ElideMiddle
                         wrapMode: Text.NoWrap
                         HoverHandler { id: backupHover }
@@ -375,22 +405,9 @@ Popup {
                     }
                 }
 
-                // Read-only mode: everything above is as it would be written; Write is off.
                 Callout {
                     Layout.fillWidth: true
-                    visible: Engine.readOnly && dialog.staged !== null && !dialog.nothing
-                    tone: "info"
-                    title: qsTr("Read-only mode is on")
-                    text: qsTr("Salvor writes nothing to drives while it's on, so Write is off. What's above is exactly what would be written.")
-                    SButton {
-                        text: qsTr("Safety settings…")
-                        onClicked: dialog.settingsWanted("safety")
-                    }
-                }
-
-                Callout {
-                    Layout.fillWidth: true
-                    visible: dialog.needsAdmin && dialog.staged !== null && !dialog.nothing
+                    visible: dialog.needsAdmin && !dialog.reviewOnly && dialog.staged !== null && !dialog.nothing
                     tone: "warn"
                     title: qsTr("Writing to a drive needs admin access")
                     text: qsTr("Salvor is running without it, so it can only read disk images. Allow it, then write: nothing reaches the drive until you press Write.")
@@ -408,19 +425,20 @@ Popup {
                     tone: "warn"
                     title: dialog.problem === null ? ""
                         : dialog.problem.code === "in_use" ? qsTr("Something is using this drive")
+                        : dialog.problem.code === "system_disk" ? qsTr("Windows is running from this drive")
                         : dialog.problem.code === "drive_changed" ? qsTr("The drive changed since the search")
                         : dialog.problem.code === "write_failed" || dialog.problem.code === "verify_failed" || dialog.problem.code === "worker_failed"
                         ? qsTr("The write didn't finish") : qsTr("Nothing was written")
                     text: dialog.problem === null ? ""
                         : dialog.problem.code === "in_use"
-                        ? qsTr("A partition on it is open in another program, or mounted. Close what uses it (on Linux, unmount its partitions in your file manager), then press Write again. Nothing was written. (%1)").arg(dialog.problem.message)
+                        ? qsTr("A partition on it is open in another program, or mounted. Close what uses it (on Linux, unmount its partitions in your file manager; on Windows, close the files and windows open on its drive letters), then press Write again. Nothing was written. (%1)").arg(dialog.problem.message)
                         : dialog.problem.code === "drive_changed"
                         ? qsTr("The sectors no longer hold what TestDisk read, so nothing was written. Read the drive again, then search again. (%1)").arg(dialog.problem.message)
                         : dialog.problem.code === "write_failed" || dialog.problem.code === "verify_failed"
                         ? qsTr("Part of the table may have reached the drive, so Salvor is reading it again. The backup was saved first: Undo in Activity puts back what the drive held. (%1)").arg(dialog.problem.message)
                         : dialog.problem.message
                     SButton {
-                        visible: dialog.problem !== null && dialog.problem.code !== "drive_changed" && !dialog.partway
+                        visible: dialog.problem !== null && dialog.problem.code !== "drive_changed" && dialog.problem.code !== "system_disk" && !dialog.partway
                         text: qsTr("Try again")
                         enabled: !dialog.staging && !dialog.writing
                         onClicked: dialog.stage()
@@ -443,11 +461,13 @@ Popup {
             Item { Layout.fillWidth: true }
             SButton {
                 id: cancelButton
-                text: qsTr("Cancel")
+                text: dialog.reviewOnly ? qsTr("Close") : qsTr("Cancel")
                 enabled: !dialog.writing
                 onClicked: dialog.close()
             }
             SButton {
+                id: writeButton
+                visible: !dialog.reviewOnly
                 kind: "danger"
                 text: qsTr("Write partition table")
                 busy: dialog.writing

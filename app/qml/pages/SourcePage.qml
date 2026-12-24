@@ -97,6 +97,34 @@ Rectangle {
         }
     }
 
+    // Scrolls so top to bottom shows (top first, if they don't fit), as focus moves there:
+    // focus alone doesn't scroll the page. A moment later, once the layout has placed
+    // what just appeared.
+    function reveal(top, bottom) {
+        revealTimer.top = top
+        revealTimer.bottom = bottom
+        revealTimer.restart()
+    }
+    Timer {
+        id: revealTimer
+        property Item top: null
+        property Item bottom: null
+        interval: 80
+        onTriggered: {
+            const flick = scroll.contentItem as Flickable
+            if (flick === null || top === null || bottom === null || !top.visible)
+                return
+            const y0 = top.mapToItem(flick.contentItem, 0, 0).y - 16
+            const y1 = bottom.mapToItem(flick.contentItem, 0, bottom.height).y + 16
+            let y = flick.contentY
+            if (y1 > y + flick.height)
+                y = y1 - flick.height
+            if (y0 < y)
+                y = y0
+            flick.contentY = Math.max(0, Math.min(y, flick.contentHeight - flick.height))
+        }
+    }
+
     ScrollView {
         id: scroll
         anchors.fill: parent
@@ -280,6 +308,7 @@ Rectangle {
                 onNoted: (text, toast) => page.noted(text, toast)
                 onReopen: page.retry()
                 onSettingsWanted: section => page.settingsWanted(section)
+                onRevealWanted: (top, bottom) => page.reveal(top, bottom)
             }
 
             DeepScanTab {

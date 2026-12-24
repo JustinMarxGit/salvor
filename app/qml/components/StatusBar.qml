@@ -11,6 +11,8 @@ Rectangle {
     // A running job was clicked: show its drive's tab (a scan, a partition search, or the
     // Files tab's jobs) or its folder (saving). Pending changes go to the Partitions tab.
     signal showJob(string path, string tab)
+    // Settings at a section: read-only mode's line opens Safety.
+    signal settingsWanted(string section)
     // In the guide: only what a beginner needs (a search running, read-only, the
     // permission); pending changes, the log, Expert and versions wait for the tools.
     property bool simple: false
@@ -116,6 +118,7 @@ Rectangle {
             }
         }
         Row {
+            visible: status.simple || !Engine.readOnly
             spacing: 6
             Led {
                 anchors.verticalCenter: parent.verticalCenter
@@ -127,8 +130,34 @@ Rectangle {
             // The guide has no Write button to wait for.
             StatusText {
                 text: status.simple ? qsTr("Read-only: Salvor never changes the drive it reads")
-                    : Engine.readOnly ? (status.cramped ? qsTr("Read-only mode") : qsTr("Read-only mode: nothing is written"))
-                    : status.cramped ? qsTr("Read-only") : qsTr("Read-only until you press Write")
+                    : status.cramped ? qsTr("Nothing written yet") : qsTr("Read-only until you press Write")
+            }
+        }
+        // Read-only mode (Settings → Safety): a lock, not the everyday green light, and a
+        // way to where it's turned off.
+        AbstractButton {
+            id: readOnlyLine
+            HandCursor {}
+            visible: !status.simple && Engine.readOnly
+            hoverEnabled: true
+            Accessible.role: Accessible.Button
+            Accessible.name: readOnlyText.text
+            Accessible.description: qsTr("Opens Settings, Safety, where read-only mode is turned off")
+            onClicked: status.settingsWanted("safety")
+            contentItem: Row {
+                spacing: 6
+                Glyph {
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "lock"
+                    size: 12
+                    color: Theme.text
+                }
+                StatusText {
+                    id: readOnlyText
+                    text: status.cramped ? qsTr("Read-only mode") : qsTr("Read-only mode on")
+                    color: Theme.text
+                    font.underline: readOnlyLine.hovered || readOnlyLine.visualFocus
+                }
             }
         }
         StatusText {

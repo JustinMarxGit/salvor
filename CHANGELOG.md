@@ -173,8 +173,10 @@ tags ending in `-test.N` are test builds.
 - **Read-only mode** (Settings → Safety): while it's on, Salvor writes nothing to any
   drive, Undo included. Salvor's engine refuses the write itself, so no button can get
   past it. Searching, making changes and reviewing exactly what would be written still
-  work, and the status bar says the mode is on. The same page shows where backups of
-  replaced sectors are kept, with a button to open the folder.
+  work: the red Write button becomes Review the changes…, which shows every byte that
+  would change and writes nothing. The status bar says the mode is on, and clicking it
+  opens Settings → Safety. That page also shows where backups of replaced sectors are
+  kept, with a button to open the folder.
 - **Partition search options are remembered** (Settings → Partition search): TestDisk's
   Align and Dump. Every drive starts from them, and Partitions → Search options changes
   them for one drive. Dump (Expert) writes each boot sector and superblock a search
@@ -185,8 +187,14 @@ tags ending in `-test.N` are test builds.
   again for a second if the drive is busy. If something still has one of its partitions
   open, Salvor tells the system about the others one at a time, as `partx` does, so
   only the partition in use keeps its old place until the drive is plugged in again.
-  The Partitions tab and Activity name it. Undo does the same for the table it puts
-  back.
+  The Partitions tab and Activity name it, as the system does (sdb1). Undo does the
+  same for the table it puts back.
+- **Writing a partition table on Windows** first locks every volume Windows has open
+  on that drive and takes it offline, so nothing else can write to it meanwhile, then
+  tells Windows to read the new table. If a program has a file open on one of them, the
+  write stops before anything changes and names the drive letter to close. Salvor
+  won't write to the drive Windows itself runs from: image it, or start the computer
+  from a USB stick.
 - **Narrow windows:** the Partitions and Files tabs fit a 960-pixel-wide window. Rows
   of buttons wrap, and the partition list scrolls sideways only when it must. The status
   bar shortens its longer lines instead of cutting them off.

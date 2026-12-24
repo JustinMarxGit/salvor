@@ -7,6 +7,8 @@ CheckBox {
     id: box
     HandCursor {}
     property string description: ""
+    // A tag right after the label ("Expert"), read out with the description.
+    property string tag: ""
     property color ink: Theme.text
     // Where the label and explanation wrap.
     property real textWidth: 520
@@ -15,7 +17,7 @@ CheckBox {
     font.family: Theme.sans
     font.pixelSize: 14
     Accessible.name: text
-    Accessible.description: description
+    Accessible.description: tag.length > 0 ? tag + ". " + description : description
 
     indicator: Rectangle {
         x: box.leftPadding
@@ -38,12 +40,21 @@ CheckBox {
     contentItem: Column {
         leftPadding: box.indicator.width + box.spacing
         spacing: 2
-        Text {
-            width: Math.min(implicitWidth, box.textWidth)
-            text: box.text
-            font: box.font
-            color: box.ink
-            wrapMode: Text.Wrap
+        Row {
+            spacing: 8
+            Text {
+                width: Math.min(implicitWidth, box.textWidth - (tagMark.visible ? tagMark.width + 8 : 0))
+                text: box.text
+                font: box.font
+                color: box.ink
+                wrapMode: Text.Wrap
+            }
+            Tag {
+                id: tagMark
+                y: 2
+                visible: box.tag.length > 0
+                text: box.tag
+            }
         }
         Text {
             width: Math.min(implicitWidth, box.textWidth)

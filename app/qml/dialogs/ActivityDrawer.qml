@@ -12,6 +12,7 @@ Drawer {
     signal showJob(string path, string tab)
     // A write was put back from its backup (or not): a line for the window to show.
     signal undone(string path, string text, bool ok)
+    signal settingsWanted(string section)
     readonly property var running: Engine.jobs.filter(job => job.state !== "finished" && job.kind !== "preview")
     function note(text) {
         const now = new Date()
@@ -403,5 +404,7 @@ Drawer {
     UndoWriteDialog {
         id: undoConfirm
         onDone: (path, text, ok) => drawer.undone(path, text, ok)
+        // Settings opens over it, as over Review, so Undo is there once read-only mode is off.
+        onSettingsWanted: section => drawer.settingsWanted(section)
     }
 }

@@ -152,7 +152,7 @@ ColumnLayout {
                 problem: null,
                 search: { depth: depth, elapsed: f.elapsed || 0, result: f.result, beyond_end: f.beyond_end || [],
                           geometry: f.geometry || null, found: P.differences(found, s.table).added.length,
-                          lines: f.found || [], dump: job.params.dump === true }
+                          lines: f.found || [], dump: job.params.dump === true, align: job.params.align !== false }
             })
             if (kept.changed > 0 || found.length !== (f.partitions || []).length)
                 tab.edit(job.path, found)
@@ -165,6 +165,9 @@ ColumnLayout {
         // A write undone just now: the drive holds the old table again, so the list is
         // read anew. (Writes undone in an earlier session say nothing about this one's lists.)
         function onWriteUndone(id, path) {
+            const undone = Object.assign({}, tab.undoneNow)
+            undone[path] = id
+            tab.undoneNow = undone
             if (tab.sessions[path] !== undefined)
                 tab.forget(path)
             Qt.callLater(tab.ensure)
@@ -231,6 +234,11 @@ ColumnLayout {
             const next = Object.assign({}, afterWrites)
             delete next[path]
             afterWrites = next
+        }
+        if (undoneNow[path] !== undefined) {
+            const undone = Object.assign({}, undoneNow)
+            delete undone[path]
+            undoneNow = undone
         }
         Engine.searchPartitions({ path: path, table: tableType, depth: depth, align: align, dump: dump })
     }
@@ -543,7 +551,35 @@ ColumnLayout {
             return
         withTypes(() => reviewDialog.show(path, source, tableType, P.sendable(list), tab.summary()))
     }
-    // After a write, by drive: { id (the write), names (put back), keys, reread, reread_message, rebuild }.
+    // Writes undone in this session, by drive: the write's id.
+    property var undoneNow: ({})
+    readonly property var afterUndo: {
+        const id = undoneNow[path]
+        const w = lastWrite
+        return id !== undefined && w !== null && w.id === id && w.undone
+               && (w.undo_reread === "failed" || w.undo_reread === "partly") ? w : null
+    }
+    // How the system took the table on the drive after a write or an undo, when it didn't
+    // fully: { reread, message, kept: [names] }, or null.
+    readonly property var systemView: {
+        if (afterWrite !== null && changes === 0 && (afterWrite.reread === "failed" || afterWrite.reread === "partly"))
+            return { reread: afterWrite.reread, message: afterWrite.reread_message, kept: keptNames(afterWrite.reread_kept), undo: false }
+        if (afterUndo !== null)
+            return { reread: afterUndo.undo_reread, message: afterUndo.undo_reread_message || "",
+                     kept: keptNames(afterUndo.undo_reread_kept || []), undo: true }
+        return null
+    }
+    // "#1 exFAT (sdb1)": as this list names the partition, with the system's name.
+    function keptNames(kept) {
+        const sector = source ? source.sector_size : 512
+        return (kept || []).map(k => {
+            const row = k.start === undefined ? undefined : rows.find(r => r.status !== "deleted" && r.start * sector === k.start)
+            return row !== undefined ? qsTr("%1 (%2)").arg(partName(row)).arg(k.name) : k.name
+        })
+    }
+    signal revealWanted(Item top, Item bottom)
+
+    // After a write, by drive: { id (the write), names (put back), keys, reread, reread_message, reread_kept, rebuild }.
     property var afterWrites: ({})
     readonly property var afterWrite: {
         const a = afterWrites[path]
@@ -559,6 +595,7 @@ ColumnLayout {
             keys: d.added.map(p => P.placeKey(p)),
             reread: r.reread || "",
             reread_message: r.reread_message || "",
+            reread_kept: r.reread_kept || [],
             rebuild: (staged.table || []).filter(p => p.backup_boot_sector === true).map(p => partName(rowOf(p)))
         }
         const next = Object.assign({}, afterWrites)
@@ -572,7 +609,7 @@ ColumnLayout {
             noted(qsTr("The system still shows the old partitions of %1 until it's unplugged or the computer restarts: %2")
                       .arg(name).arg(r.reread_message || ""), false)
         else if (r.reread === "partly")
-            noted(qsTr("After the write to %1: %2").arg(name).arg(r.reread_message || ""), false)
+            noted(qsTr("After the write to %1, the system kept some partitions where they were: %2").arg(name).arg(r.reread_message || ""), false)
         reopen()
     }
 
@@ -646,7 +683,8 @@ ColumnLayout {
                     const how = l.result === "stopped" ? qsTr("%1 was stopped after %2").arg(tab.depthName(l.depth)).arg(tab.spanText(l.elapsed))
                                                        : qsTr("%1 finished in %2").arg(tab.depthName(l.depth)).arg(tab.spanText(l.elapsed))
                     // Dump: where the sectors went (Log, in the status bar).
-                    const dumped = l.dump ? " " + qsTr("The sectors it checked are in Salvor's log.") : ""
+                    const dumped = (l.dump ? " " + qsTr("The sectors it checked are in Salvor's log.") : "")
+                        + (l.align !== tab.align ? " " + qsTr("Search again to use the new Align setting.") : "")
                     if (l.found === 0)
                         return qsTr("%1 and found nothing the table doesn't list.").arg(how)
                             + (l.depth < 2 ? " " + qsTr("Deeper Search looks in more places, and inside the partitions it finds.") : "") + dumped
@@ -696,32 +734,32 @@ ColumnLayout {
                     }
                     contentItem: ColumnLayout {
                         spacing: 10
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr("For this drive, from its next search. Every drive starts with Settings → Partition search.")
+                            font.family: Theme.sans
+                            font.pixelSize: 12
+                            color: Theme.text2
+                            wrapMode: Text.Wrap
+                        }
                         SCheck {
                             id: alignBox
                             Layout.fillWidth: true
                             textWidth: options.availableWidth - 26
                             text: qsTr("Align partitions")
-                            description: qsTr("Lines partitions up the way partitioning tools make them, so their ends match what's on the drive. Turn it off for partitions made by old or unusual tools. (TestDisk's Align: to a cylinder, or to 1 MiB for a partition that starts on a MiB.) Every drive starts as Settings → Partition search says.")
+                            description: qsTr("Lines partitions up the way partitioning tools make them, so their ends match what's on the drive. Turn it off for partitions made by old or unusual tools. (TestDisk's Align: to a cylinder, or to 1 MiB for a partition that starts on a MiB.)")
                             checked: tab.align
                             onToggled: tab.setOption("align", checked)
                         }
-                        RowLayout {
+                        SCheck {
                             Layout.fillWidth: true
                             visible: AppSettings.expertMode || tab.dump
-                            spacing: 8
-                            SCheck {
-                                Layout.fillWidth: true
-                                textWidth: options.availableWidth - 26 - dumpTag.width - 8
-                                text: qsTr("Dump the sectors it checks to the log")
-                                description: qsTr("Writes each boot sector and superblock the search checks to Salvor's log, in hex, for someone helping you to read. It changes nothing the search finds. (TestDisk's Dump.)")
-                                checked: tab.dump
-                                onToggled: tab.setOption("dump", checked)
-                            }
-                            Tag {
-                                id: dumpTag
-                                Layout.alignment: Qt.AlignTop
-                                text: qsTr("Expert")
-                            }
+                            textWidth: options.availableWidth - 26
+                            text: qsTr("Copy the sectors it checks into the log")
+                            tag: qsTr("Expert")
+                            description: qsTr("Copies each boot sector and superblock the search checks into Salvor's log on this computer, in hex, for someone helping you to read. It changes nothing the search finds. (TestDisk's Dump.)")
+                            checked: tab.dump
+                            onToggled: tab.setOption("dump", checked)
                         }
                         SButton {
                             visible: tab.last !== null && tab.last.depth > 0
@@ -1489,7 +1527,7 @@ ColumnLayout {
             : !tab.check.valid ? qsTr("These partitions can't all be in one table")
             : tab.untyped ? qsTr("Some partitions have no type")
             : same ? qsTr("Nothing to write")
-            : qsTr("Ready to write the table")
+            : Engine.readOnly ? qsTr("Ready to review the table") : qsTr("Ready to write the table")
         text: {
             if (tab.check === null)
                 return ""
@@ -1509,7 +1547,8 @@ ColumnLayout {
                     .arg(tab.partName(tab.rowOf(tab.list[P.overlaps(tab.list, tab.list.indexOf(p))[0]])))
             if (browseFirst !== null)
                 text += " " + qsTr("Safest first: browse %1 and copy what matters to another drive, which writes nothing to this one.").arg(tab.partName(browseFirst))
-            text += " " + qsTr("The red Write button shows exactly what changes before anything is written.")
+            text += " " + (Engine.readOnly ? qsTr("Read-only mode is on, so Review shows exactly what would change and writes nothing.")
+                                           : qsTr("The red Write button shows exactly what changes before anything is written."))
             return text
         }
         SButton {
@@ -1529,7 +1568,10 @@ ColumnLayout {
         // Just written: the Write button has gone, so focus goes to what comes next.
         onVisibleChanged: if (visible && tab.focusWritten) {
             tab.focusWritten = false
-            Qt.callLater(() => (writtenBrowse.visible ? writtenBrowse : writtenUndo).forceActiveFocus(Qt.TabFocusReason))
+            Qt.callLater(() => {
+                tab.revealWanted(written, systemCallout.visible ? systemCallout : written)
+                ;(writtenBrowse.visible ? writtenBrowse : writtenUndo).forceActiveFocus(Qt.TabFocusReason)
+            })
         }
         readonly property var firstRow: tab.afterWrite === null ? null
             : tab.rows.find(r => tab.afterWrite.keys.indexOf(P.placeKey(r)) >= 0 && tab.browsable.indexOf(r.fs) >= 0) || null
@@ -1553,23 +1595,33 @@ ColumnLayout {
             onClicked: undoDialog.ask(tab.lastWrite)
         }
     }
+    // The system didn't take the whole table (Linux, a partition in use; or it couldn't
+    // re-read at all): what that means and what to do, in the list's own names.
     Callout {
+        id: systemCallout
         Layout.fillWidth: true
-        visible: written.visible && tab.afterWrite.reread === "failed"
+        readonly property var v: tab.systemView
+        visible: tab.ready && !tab.searching && v !== null
         announced: true
         tone: "warn"
-        title: qsTr("The system still shows the old partitions")
-        text: qsTr("Unplug the drive and plug it in again, or restart the computer, before you open its partitions in other programs. Salvor already reads the new table.")
-              + (written.visible && tab.afterWrite.reread_message.length > 0 ? " (" + tab.afterWrite.reread_message + ")" : "")
-    }
-    // Something had a partition open: the system took the new table except that one.
-    Callout {
-        Layout.fillWidth: true
-        visible: written.visible && tab.afterWrite.reread === "partly"
-        announced: true
-        tone: "warn"
-        title: qsTr("The system still shows some partitions as they were")
-        text: written.visible ? tab.afterWrite.reread_message + " " + qsTr("Salvor already reads the new table.") : ""
+        title: v === null ? ""
+            : v.reread === "failed" ? (v.undo ? qsTr("The system still shows the partitions as they were before the undo")
+                                              : qsTr("The system still shows the old partitions"))
+            : v.kept.length === 1 ? qsTr("The system still sees %1 where it was").arg(v.kept[0])
+            : qsTr("The system still sees some partitions where they were")
+        text: {
+            if (v === null)
+                return ""
+            const after = qsTr("Salvor already reads the table on the drive.")
+            if (v.reread === "failed")
+                return qsTr("Unplug the drive and plug it in again, or restart the computer, before you open its partitions in other programs.")
+                    + " " + after + (v.message.length > 0 ? " (" + v.message + ")" : "")
+            if (v.kept.length <= 1)
+                return qsTr("Something on this computer is using %1, so the system left it where it was and took the rest of the table. Before you open this drive's partitions in other programs, close what's using it, then unplug the drive and plug it in again, or restart.")
+                    .arg(v.kept.length === 1 ? v.kept[0] : qsTr("a partition")) + " " + after
+            return qsTr("Something on this computer is using %1, so the system left them where they were and took the rest of the table. Before you open this drive's partitions in other programs, close what's using them, then unplug the drive and plug it in again, or restart.")
+                .arg(tab.listText(v.kept)) + " " + after
+        }
     }
     Callout {
         Layout.fillWidth: true
@@ -1660,10 +1712,11 @@ ColumnLayout {
         }
         SButton {
             visible: tab.changes > 0
-            kind: "danger"
-            text: qsTr("Write partition table…")
+            kind: Engine.readOnly ? "default" : "danger"
+            text: Engine.readOnly ? qsTr("Review the changes…") : qsTr("Write partition table…")
             enabled: tab.canWrite
-            Accessible.description: qsTr("Shows what changes before anything is written")
+            Accessible.description: Engine.readOnly ? qsTr("Shows what would be written. Read-only mode is on, so nothing is.")
+                                                    : qsTr("Shows what changes before anything is written")
             onClicked: tab.review()
         }
     }
@@ -1674,7 +1727,8 @@ ColumnLayout {
     // write (its red Write, once staged), browse:<row> (the Files tab on that partition),
     // load:<file> (a backup file's saves), options (Search options), focus (the list),
     // reread:<partly|failed> (after write: shows how a real drive's system could have taken
-    // it, which an image never does; nothing is written).
+    // it, which an image never does; nothing is written), reveal (scrolls to the result of
+    // the write, as focusing it after a real write does).
     property bool devDone: false
     onReadyChanged: {
         const spec = Desktop.devOption("partitions")
@@ -1724,11 +1778,15 @@ ColumnLayout {
             options.open()
         else if (parts[0] === "focus")
             rowList.forceActiveFocus(Qt.TabFocusReason)
+        else if (parts[0] === "reveal" && written.visible)
+            revealWanted(written, systemCallout.visible ? systemCallout : written)
         else if (parts[0] === "reread") {
             devTimer.until(() => tab.afterWrite !== null, () => {
                 const shown = Object.assign({}, tab.afterWrites)
+                const first = tab.rows.find(r => r.status !== "deleted")
                 shown[tab.path] = Object.assign({}, tab.afterWrites[tab.path], {
                     reread: parts[1],
+                    reread_kept: parts[1] === "partly" && first ? [{ number: 1, name: "sdb1", start: first.start * tab.source.sector_size }] : [],
                     reread_message: parts[1] === "partly"
                         ? "The system knows the new table except partition sdb1: something is using it (Device or resource busy), so the system keeps its old place until it restarts or the drive is plugged in again."
                         : "The system is still using a partition on this drive, so it keeps the old partition list until it restarts or the drive is plugged in again."
@@ -1793,6 +1851,7 @@ ColumnLayout {
     }
     UndoWriteDialog {
         id: undoDialog
+        onSettingsWanted: section => tab.settingsWanted(section)
         onDone: (path, text, ok) => {
             tab.noted(text, true)
             if (ok)

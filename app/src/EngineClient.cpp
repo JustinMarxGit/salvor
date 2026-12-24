@@ -151,14 +151,15 @@ void EngineClient::hello(EngineConnection *connection, bool elevated)
         }
         m_info = info;
         m_admin = info.value(QStringLiteral("admin")).toBool();
-        // Changed while this engine was starting: the engine has to hold it too.
-        if (info.value(QStringLiteral("read_only")).toBool() != m_readOnly)
-            sendSafety();
         AppLog::write(QStringLiteral("engine ready: TestDisk %1, %2, admin %3")
                           .arg(info.value(QStringLiteral("core")).toMap().value(QStringLiteral("version")).toString(),
                                info.value(QStringLiteral("os")).toString(),
                                m_admin ? QStringLiteral("yes") : QStringLiteral("no")));
         setState(Ready);
+        // Changed while this engine was starting: the engine has to hold it too (sent
+        // once it is Ready, which sendSafety waits for).
+        if (info.value(QStringLiteral("read_only")).toBool() != m_readOnly)
+            sendSafety();
         refreshSources();
         loadFormats();
     });
@@ -420,6 +421,23 @@ void EngineClient::saveWrites() const
         AppLog::write(QStringLiteral("couldn't save the list of writes in %1").arg(file.fileName()));
 }
 
+// The partitions the system kept in their old place after a write or undo, each with
+// its start in bytes from the layout that was sent, so the app can name it as its list does.
+static QVariantList keptWithStarts(const QVariant &kept, const QVariantList &layout)
+{
+    QVariantList out;
+    for (const QVariant &item : kept.toList()) {
+        QVariantMap one = item.toMap();
+        for (const QVariant &part : layout) {
+            const QVariantMap p = part.toMap();
+            if (p.value(QStringLiteral("number")).toInt() == one.value(QStringLiteral("number")).toInt())
+                one.insert(QStringLiteral("start"), p.value(QStringLiteral("start")));
+        }
+        out << one;
+    }
+    return out;
+}
+
 void EngineClient::addWrite(const QString &path, const QString &what, const QString &backup, const QVariantMap &result,
                             const QString &failed)
 {
@@ -482,9 +500,12 @@ void EngineClient::writeChanges(const QVariantMap &params, const QString &what, 
     }
     AppLog::write(QStringLiteral("writing %1 to %2 (%3 changes), backup %4")
                       .arg(what, path).arg(params.value(QStringLiteral("changes")).toList().size()).arg(backup));
+    const QVariantList layout = params.value(QStringLiteral("layout")).toList();
     m_engine->request(QStringLiteral("commit"), QJsonObject::fromVariantMap(sent),
-                      [this, callback, path, what, backup](const QJsonObject &reply) {
-        const QVariantMap result = reply.value(QStringLiteral("result")).toObject().toVariantMap();
+                      [this, callback, path, what, backup, layout](const QJsonObject &reply) {
+        QVariantMap result = reply.value(QStringLiteral("result")).toObject().toVariantMap();
+        if (result.contains(QStringLiteral("reread_kept")))
+            result.insert(QStringLiteral("reread_kept"), keptWithStarts(result.value(QStringLiteral("reread_kept")), layout));
         const QVariantMap error = reply.value(QStringLiteral("error")).toObject().toVariantMap();
         if (error.isEmpty()) {
             AppLog::write(QStringLiteral("wrote %1 to %2: %3 bytes, re-read %4")
@@ -554,15 +575,24 @@ void EngineClient::undoWrite(int id, const QJSValue &callback)
     // what the system is told after undo when a partition on the drive is in use.
     if (saved.value(QStringLiteral("layout_before")).isArray())
         params.insert(QStringLiteral("layout"), saved.value(QStringLiteral("layout_before")));
+    const QVariantList layout = saved.value(QStringLiteral("layout_before")).toArray().toVariantList();
     AppLog::write(QStringLiteral("undoing %1 on %2 from %3").arg(write.value(QStringLiteral("what")).toString(), path, backup));
-    m_engine->request(QStringLiteral("undo"), params, [this, callback, id, path](const QJsonObject &reply) {
-        const QVariantMap result = reply.value(QStringLiteral("result")).toObject().toVariantMap();
+    m_engine->request(QStringLiteral("undo"), params, [this, callback, id, path, layout](const QJsonObject &reply) {
+        QVariantMap result = reply.value(QStringLiteral("result")).toObject().toVariantMap();
         const QVariantMap error = reply.value(QStringLiteral("error")).toObject().toVariantMap();
+        if (result.contains(QStringLiteral("reread_kept")))
+            result.insert(QStringLiteral("reread_kept"), keptWithStarts(result.value(QStringLiteral("reread_kept")), layout));
         if (error.isEmpty()) {
             for (QVariant &item : m_writes) {
                 QVariantMap w = item.toMap();
                 if (w.value(QStringLiteral("id")).toInt() == id) {
                     w.insert(QStringLiteral("undone"), true);
+                    // How the system took the table put back, for the Partitions tab.
+                    for (const char *key : {"reread", "reread_message", "reread_kept"}) {
+                        const QString k = QString::fromLatin1(key);
+                        if (result.contains(k))
+                            w.insert(QStringLiteral("undo_") + k, result.value(k));
+                    }
                     item = w;
                 }
             }

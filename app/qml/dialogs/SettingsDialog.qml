@@ -22,6 +22,8 @@ Popup {
 
     modal: true
     focus: true
+    // Opened for Safety (from Review or Undo, in read-only mode): straight to the switch.
+    onOpened: if (category === "safety") readOnlyBox.forceActiveFocus(Qt.TabFocusReason)
     anchors.centerIn: Overlay.overlay
     width: Math.min(860, (parent ? parent.width : 900) - 80)
     height: Math.min(600, (parent ? parent.height : 640) - 60)
@@ -294,7 +296,7 @@ Popup {
                     ColumnLayout {
                         spacing: 8
                         Body {
-                            text: qsTr("Salvor opens every drive read-only. Nothing is written to a drive until you review the change and press a red Write button, and the sectors it replaces are saved first so the write can be undone.")
+                            text: qsTr("Salvor only reads a drive until you review a change and press a red Write button, and the sectors it replaces are saved first, so the write can be undone.")
                         }
                         Body {
                             text: qsTr("Recovered files can't be saved to the drive they come from, and Salvor keeps its own log and settings off the drives you're recovering.")
@@ -304,10 +306,11 @@ Popup {
                             text: qsTr("Read-only mode")
                         }
                         SCheck {
+                            id: readOnlyBox
                             checked: AppSettings.readOnly
                             onToggled: AppSettings.readOnly = checked
                             text: qsTr("Write nothing to any drive")
-                            description: qsTr("While this is on, Salvor's engine refuses every write, Undo included, whatever is pressed. You can still search, make changes and review exactly what would be written.")
+                            description: qsTr("Normally the red Write and Undo buttons change a drive. With this on, Salvor refuses every write, so neither can. You can still search, choose changes and see exactly what would be written.")
                         }
                         Heading {
                             Layout.topMargin: 18
@@ -323,13 +326,21 @@ Popup {
                                 text: Engine.backupFolder()
                             }
                             SButton {
-                                text: qsTr("Open")
+                                text: qsTr("Open folder")
+                                Accessible.description: qsTr("Opens the backups folder in your file manager")
                                 // Made here if no write has made it yet.
                                 onClicked: {
-                                    Desktop.makeFolder(Engine.backupFolder())
-                                    Desktop.openFolder(Engine.backupFolder())
+                                    backupProblem.visible = !Desktop.makeFolder(Engine.backupFolder())
+                                    if (!backupProblem.visible)
+                                        Desktop.openFolder(Engine.backupFolder())
                                 }
                             }
+                        }
+                        Body {
+                            id: backupProblem
+                            visible: false
+                            text: qsTr("Salvor couldn't make this folder. Check that this computer's drive has room and that you can write to your home folder.")
+                            color: Theme.text
                         }
                         Item { implicitHeight: 24 }
                     }
@@ -337,7 +348,12 @@ Popup {
                     // Partition search
                     ColumnLayout {
                         spacing: 8
-                        Body { text: qsTr("What each drive's partition search starts with. TestDisk sets these afresh for every drive; Salvor starts every drive from these, and a drive's own choice is in Partitions → Search options. TestDisk's Expert mode is the one switch in General.") }
+                        Body { text: qsTr("Every drive's partition search starts with these. To change them for one drive, use Search options on its Partitions tab.") }
+                        Body {
+                            text: qsTr("TestDisk asks for these each time. Its Expert mode is in General.")
+                            font.pixelSize: 12
+                            color: Theme.text3
+                        }
                         SCheck {
                             Layout.topMargin: 10
                             checked: AppSettings.partitionAlign
@@ -345,20 +361,13 @@ Popup {
                             text: qsTr("Align partitions")
                             description: qsTr("Lines partitions up the way partitioning tools make them, so their ends match what's on the drive. Turn it off for partitions made by old or unusual tools. (TestDisk's Align: to a cylinder, or to 1 MiB for a partition that starts on a MiB.)")
                         }
-                        RowLayout {
+                        SCheck {
                             visible: AppSettings.expertMode || AppSettings.partitionDump
-                            spacing: 10
-                            SCheck {
-                                Layout.fillWidth: true
-                                checked: AppSettings.partitionDump
-                                onToggled: AppSettings.partitionDump = checked
-                                text: qsTr("Dump the sectors searched to the log")
-                                description: qsTr("Writes each boot sector and superblock a search checks to Salvor's log, in hex, for someone helping you to read. It changes nothing a search finds. (TestDisk's Dump.)")
-                            }
-                            Tag {
-                                Layout.alignment: Qt.AlignTop
-                                text: qsTr("Expert")
-                            }
+                            checked: AppSettings.partitionDump
+                            onToggled: AppSettings.partitionDump = checked
+                            text: qsTr("Copy the sectors it checks into the log")
+                            tag: qsTr("Expert")
+                            description: qsTr("Copies each boot sector and superblock a search checks into Salvor's log on this computer, in hex, for someone helping you to read. It changes nothing a search finds. (TestDisk's Dump.)")
                         }
                         Item { implicitHeight: 24 }
                     }

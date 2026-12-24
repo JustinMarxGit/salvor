@@ -414,6 +414,7 @@ ApplicationWindow {
         simple: window.view === "guide"
         onGrantAdmin: window.grantAdmin()
         onShowJob: (path, tab) => window.showJob(path, tab)
+        onSettingsWanted: section => settingsDialog.show(section)
     }
 
     // Closing while a scan runs: the engine stops it (PhotoRec notes where), so ask.
@@ -586,6 +587,7 @@ ApplicationWindow {
     ActivityDrawer {
         id: activityDrawer
         onShowJob: (path, tab) => window.showJob(path, tab)
+        onSettingsWanted: section => settingsDialog.show(section)
         // Put back: the drive is read again if it's the one on show.
         onUndone: (path, text, ok) => {
             activityDrawer.note(text)

@@ -13,6 +13,8 @@ Popup {
     property string problem: ""
     // Put back or not: a line for Activity and the window.
     signal done(string path, string text, bool ok)
+    // Settings, at a section ("safety"): read-only mode is turned off there.
+    signal settingsWanted(string section)
 
     function ask(w) {
         write = w
@@ -67,9 +69,15 @@ Popup {
         Callout {
             Layout.fillWidth: true
             visible: Engine.readOnly
+            announced: true
             tone: "info"
             title: qsTr("Read-only mode is on")
-            text: qsTr("Undo writes to the drive too, so it's off while read-only mode is on. Turn it off in Settings, under Safety.")
+            text: qsTr("Undo writes to the drive too, so it's off while read-only mode is on.")
+            SButton {
+                text: qsTr("Safety settings…")
+                Accessible.description: qsTr("Read-only mode is turned on and off there")
+                onClicked: undoConfirm.settingsWanted("safety")
+            }
         }
         Callout {
             Layout.fillWidth: true
@@ -95,7 +103,7 @@ Popup {
                 text: qsTr("Undo the write")
                 busy: undoConfirm.working
                 enabled: !undoConfirm.working && !Engine.readOnly
-                Accessible.description: qsTr("Writes to the drive")
+                Accessible.description: Engine.readOnly ? qsTr("Off while read-only mode is on") : qsTr("Writes to the drive")
                 onClicked: {
                     undoConfirm.working = true
                     const w = undoConfirm.write
@@ -109,10 +117,9 @@ Popup {
                             return
                         }
                         undoConfirm.close()
-                        let note = qsTr("Undid the write to %1: %2 put back as it was.").arg(w.name).arg(w.what)
-                        if ((result.reread === "failed" || result.reread === "partly") && result.reread_message)
-                            note += " " + result.reread_message
-                        undoConfirm.done(w.path, note, true)
+                        // Short, for the toast: if the system didn't take the table put back,
+                        // the Partitions tab says so and what to do.
+                        undoConfirm.done(w.path, qsTr("Undid the write to %1: %2 put back as it was").arg(w.name).arg(w.what), true)
                     })
                 }
             }
