@@ -157,7 +157,7 @@ Drawer {
                                 : job.modelData.kind === "fix-video" ? Theme.fixJobTitle(job.modelData)
                                 : job.modelData.kind === "deep-scan"
                                 ? qsTr("Deep scan · %1").arg(Desktop.fileName(job.modelData.path) || job.modelData.path)
-                                : qsTr("Saving %1 files · %2").arg((job.modelData.params.files || []).length)
+                                : qsTr("Saving %1 files · %2", "", (job.modelData.params.files || []).length).arg((job.modelData.params.files || []).length)
                                       .arg(Desktop.fileName(job.modelData.params.destination) || job.modelData.params.destination)
                             font.family: Theme.sans
                             font.pixelSize: 14
@@ -185,7 +185,7 @@ Drawer {
                                 return qsTr("Starting…")
                             const bits = [Math.floor(p.done / p.total * 100) + "%"]
                             if (job.modelData.kind !== "deep-scan") {
-                                bits.push(qsTr("%1 of %2 files").arg(p.files || 0).arg(p.count || 0))
+                                bits.push(qsTr("%1 of %2 files", "", p.count || 0).arg(p.files || 0).arg(p.count || 0))
                                 if (p.eta !== undefined)
                                     bits.push(p.eta < 60 ? qsTr("under a minute left") : qsTr("about %1 min left").arg(Math.ceil(p.eta / 60)))
                                 return bits.join(" · ")
@@ -218,7 +218,7 @@ Drawer {
                                 return bits.concat([qsTr("following 7z archives")]).join(" · ")
                             if (p.phase === "joining")
                                 return bits.concat([qsTr("joining pieces")]).join(" · ")
-                            bits.push(p.files === 1 ? qsTr("1 file") : qsTr("%1 files").arg(Theme.grouped(p.files || 0)))
+                            bits.push(qsTr("%1 files", "", p.files || 0).arg(Theme.grouped(p.files || 0)))
                             if (p.eta !== undefined && p.phase !== "bruteforce")
                                 bits.push(p.eta < 60 ? qsTr("under a minute left") : qsTr("about %1 min left").arg(Math.ceil(p.eta / 60)))
                             return bits.join(" · ")

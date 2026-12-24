@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 
 namespace {
@@ -16,6 +17,8 @@ QString portableIni()
 }
 
 const QStringList kThemes{QStringLiteral("system"), QStringLiteral("light"), QStringLiteral("dark")};
+// A language code as translation files name them: "de", "pt_BR".
+const QRegularExpression kLanguage(QStringLiteral("^[a-z]{2,3}(_[A-Z]{2})?$"));
 const QStringList kStartScreens{QStringLiteral("guided"), QStringLiteral("drives")};
 constexpr int kRecentImages = 8;
 
@@ -94,6 +97,12 @@ QString AppSettings::theme() const
 {
     const QString value = m_settings->value(QStringLiteral("General/theme")).toString();
     return kThemes.contains(value) ? value : QStringLiteral("system");
+}
+
+QString AppSettings::language() const
+{
+    const QString value = m_settings->value(QStringLiteral("General/language")).toString();
+    return kLanguage.match(value).hasMatch() ? value : QString();
 }
 
 QString AppSettings::recoveryFolder() const
@@ -238,6 +247,12 @@ void AppSettings::setTheme(const QString &theme)
 {
     if (kThemes.contains(theme))
         set(QStringLiteral("General/theme"), theme);
+}
+
+void AppSettings::setLanguage(const QString &code)
+{
+    if (code.isEmpty() || kLanguage.match(code).hasMatch())
+        set(QStringLiteral("General/language"), code);
 }
 
 QString AppSettings::startScreen() const

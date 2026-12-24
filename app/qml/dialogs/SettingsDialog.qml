@@ -268,6 +268,34 @@ Popup {
                         }
                         Heading {
                             Layout.topMargin: 18
+                            text: qsTr("Language")
+                        }
+                        SSelect {
+                            Layout.preferredWidth: 240
+                            label: qsTr("Language")
+                            options: Languages.options
+                            value: AppSettings.language
+                            onPicked: value => {
+                                AppSettings.language = value
+                                Languages.use(value)
+                            }
+                        }
+                        Body {
+                            visible: AppSettings.language === "" && !Languages.systemCovered
+                            text: qsTr("This computer is set to %1, which Salvor isn't translated into yet, so it's in English.").arg(Languages.systemName)
+                        }
+                        Body {
+                            visible: Languages.current !== "en"
+                            text: qsTr("What TestDisk and PhotoRec say themselves, such as the questions they ask during a repair, stays in English.")
+                        }
+                        SButton {
+                            kind: "link"
+                            text: qsTr("Help translate Salvor")
+                            Accessible.description: qsTr("Opens the guide to translating Salvor on GitHub, in your browser")
+                            onClicked: Qt.openUrlExternally("https://github.com/JustinMarxGit/salvor/blob/main/docs/translating.md")
+                        }
+                        Heading {
+                            Layout.topMargin: 18
                             text: qsTr("When Salvor opens")
                         }
                         SChoice {

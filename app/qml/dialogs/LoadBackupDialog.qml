@@ -134,8 +134,7 @@ Popup {
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    text: save.modelData.partitions.length === 1 ? qsTr("1 partition")
-                                        : qsTr("%1 partitions").arg(save.modelData.partitions.length)
+                                    text: qsTr("%n partitions", "", save.modelData.partitions.length)
                                     font.family: Theme.sans
                                     font.pixelSize: 13
                                     color: Theme.text2

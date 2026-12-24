@@ -184,8 +184,7 @@ ColumnLayout {
         visible: coming.hiddenExpert > 0
         spacing: 10
         Text {
-            text: coming.hiddenExpert === 1 ? qsTr("1 more item is for Expert mode.")
-                                            : qsTr("%1 more items are for Expert mode.").arg(coming.hiddenExpert)
+            text: qsTr("%n more items are for Expert mode.", "", coming.hiddenExpert)
             font.family: Theme.sans
             font.pixelSize: 13
             color: Theme.text2

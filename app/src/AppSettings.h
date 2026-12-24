@@ -16,6 +16,9 @@ class AppSettings : public QObject
     QML_SINGLETON
     // "system", "light" or "dark"
     Q_PROPERTY(QString theme READ theme WRITE setTheme NOTIFY changed)
+    // The window's language as a code ("de", "pt_BR"), or "" for the system's
+    // (Languages, which puts it into use).
+    Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY changed)
     // "guided" (What happened?) or "drives"
     Q_PROPERTY(QString startScreen READ startScreen WRITE setStartScreen NOTIFY changed)
     Q_PROPERTY(bool expertMode READ expertMode WRITE setExpertMode NOTIFY changed)
@@ -73,6 +76,9 @@ public:
 
     QString theme() const;
     void setTheme(const QString &theme);
+    QString language() const;
+    // "" or a code as translation files name them; anything else is refused.
+    void setLanguage(const QString &code);
     QString startScreen() const;
     void setStartScreen(const QString &screen);
     bool expertMode() const;

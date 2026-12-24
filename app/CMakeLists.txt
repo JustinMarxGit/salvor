@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # salvor: the window. Qt 6 + QML; talks to salvor-engine over JSON Lines.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Test)
-qt_standard_project_setup(REQUIRES 6.8)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Test LinguistTools)
+# The languages Salvor is translated into, besides English (docs/translating.md): each
+# has its file, i18n/salvor_<code>.ts. English has i18n/salvor_en.ts, which holds only
+# the English forms of the words that change with a number ("1 file", "2 files").
+set(SALVOR_LANGUAGES "")
+qt_standard_project_setup(REQUIRES 6.8 I18N_SOURCE_LANGUAGE en I18N_TRANSLATED_LANGUAGES ${SALVOR_LANGUAGES})
 
 # libsodium checks the signatures on update feeds (src/updater/Minisign.cpp).
 find_path(SODIUM_INCLUDE_DIR sodium.h)
@@ -60,6 +64,7 @@ qt_add_executable(salvor WIN32
   src/FoundFilesModel.cpp src/FoundFilesModel.h
   src/Identifier.cpp src/Identifier.h
   src/SearchFolders.cpp src/SearchFolders.h
+  src/Languages.cpp src/Languages.h
   src/SearchIndex.cpp src/SearchIndex.h
   src/updater/SameDrive.cpp src/updater/SameDrive.h
   src/updater/UpdateHealth.cpp src/updater/UpdateHealth.h
@@ -171,6 +176,15 @@ qt_add_qml_module(salvor
     resources/search-index.json
 )
 
+# Translations, built into the program under :/i18n (src/Languages.cpp). lupdate
+# (cmake --build <dir> --target update_translations) brings the .ts files up to date
+# with the words in the code; tools/check_i18n.py, run by ctest, says when it's needed.
+qt_add_translations(salvor
+  SOURCE_TARGETS salvor
+  TS_FILE_DIR i18n
+  TS_FILE_BASE salvor
+  LUPDATE_OPTIONS -locations none)
+
 # The generated QML type registrations include the headers by name.
 target_include_directories(salvor PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(salvor PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2
@@ -232,6 +246,27 @@ target_link_libraries(tst_settings PRIVATE Qt6::Qml Qt6::Test)
 add_test(NAME app-settings COMMAND tst_settings)
 
 # Enter presses the focused button, as Space does.
+# Translations: which one is used, and English's plural file under a translation that
+# hasn't caught up (tests/app/i18n/salvor_de.ts, only for this test).
+qt_add_executable(tst_languages "${PROJECT_SOURCE_DIR}/tests/app/tst_languages.cpp" src/Languages.cpp src/Languages.h)
+target_include_directories(tst_languages PRIVATE src)
+target_link_libraries(tst_languages PRIVATE Qt6::Qml Qt6::Test)
+qt_add_lrelease(LRELEASE_TARGET tst_languages_lrelease NO_GLOBAL_TARGET
+  TS_FILES i18n/salvor_en.ts "${PROJECT_SOURCE_DIR}/tests/app/i18n/salvor_de.ts"
+  QM_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-i18n")
+add_dependencies(tst_languages tst_languages_lrelease)
+target_compile_definitions(tst_languages PRIVATE "SALVOR_TEST_QM_DIR=\"${CMAKE_CURRENT_BINARY_DIR}/test-i18n\"")
+add_test(NAME app-languages COMMAND tst_languages)
+set_tests_properties(app-languages PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# Translations: no plural made by hand, and English's plural file matches the code
+# (tools/check_i18n.py).
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME i18n COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tools/check_i18n.py"
+    --lupdate "$<TARGET_FILE:Qt6::lupdate>")
+endif()
+
 qt_add_executable(tst_buttonkeys "${PROJECT_SOURCE_DIR}/tests/app/tst_buttonkeys.cpp" src/ButtonKeys.cpp src/ButtonKeys.h)
 target_include_directories(tst_buttonkeys PRIVATE src)
 target_link_libraries(tst_buttonkeys PRIVATE Qt6::Quick Qt6::Qml Qt6::Test)

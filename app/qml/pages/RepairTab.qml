@@ -400,7 +400,7 @@ ColumnLayout {
         const label = kind === "hfs" ? qsTr("volume header") : qsTr("boot sector")
         const boot = after && after.boot ? (after.boot === "ok" ? qsTr("good") : qsTr("damaged")) : ""
         const n = preview && preview.entries ? preview.entries.length : 0
-        const items = n === 1 ? qsTr("1 item") : qsTr("%1 items").arg(n)
+        const items = qsTr("%n items", "", n)
         if (boot.length > 0 && n > 0)
             return " " + qsTr("Once written, TestDisk reads the %1 as %2, and Salvor reads %3 in the partition's root folder.").arg(label).arg(boot).arg(items)
         if (boot.length > 0)
@@ -650,7 +650,7 @@ ColumnLayout {
                     readonly property bool differs: dumpRow.modelData.zeros === undefined && dump.marks.indexOf(dumpRow.modelData.offset - dump.sector.offset) >= 0
                     textFormat: Text.PlainText
                     text: dumpRow.modelData.zeros !== undefined
-                        ? Theme.grouped(dumpRow.modelData.offset).padStart(11, " ") + "  " + (dumpRow.modelData.zeros === 1 ? qsTr("16 bytes of zeros") : qsTr("%1 bytes of zeros").arg(dumpRow.modelData.zeros * 16))
+                        ? Theme.grouped(dumpRow.modelData.offset).padStart(11, " ") + "  " + qsTr("%n bytes of zeros", "", dumpRow.modelData.zeros * 16)
                         : Theme.grouped(dumpRow.modelData.offset).padStart(11, " ") + "  " + dumpRow.modelData.hex + "  " + dumpRow.modelData.text
                     font.family: Theme.mono
                     font.pixelSize: 12
@@ -1446,8 +1446,7 @@ ColumnLayout {
                         : tab.preview.reading ? qsTr("Reading the partition's files with the repair…")
                         : tab.preview.problem ? qsTr("Salvor still can't read the partition's files with this repair.")
                         : tab.preview.entries.length === 0 ? qsTr("With the repair, the partition opens, and its root folder is empty.")
-                        : tab.preview.entries.length === 1 ? qsTr("With the repair, Salvor reads the partition's files: 1 item in its root folder.")
-                        : qsTr("With the repair, Salvor reads the partition's files: %1 items in its root folder.").arg(tab.preview.entries.length)
+                        : qsTr("With the repair, Salvor reads the partition's files: %n items in its root folder.", "", tab.preview.entries.length)
                     font.family: Theme.sans
                     font.pixelSize: 13
                     font.weight: Font.Medium
@@ -1527,9 +1526,8 @@ ColumnLayout {
                 title: qsTr("What TestDisk asked")
                 note: askedShown.no > 0
                     ? (askedShown.asked.length === 1 ? qsTr("1 question, answered no")
-                       : qsTr("%1 questions, %2 answered no").arg(askedShown.asked.length).arg(askedShown.no))
-                    : askedShown.asked.length === 1 ? qsTr("1 question, answered yes so you can see the result")
-                    : qsTr("%1 questions, answered yes so you can see the result").arg(askedShown.asked.length)
+                       : qsTr("%n questions, %1 answered no", "", askedShown.asked.length).arg(askedShown.no))
+                    : qsTr("%n questions, answered yes so you can see the result", "", askedShown.asked.length)
                 Repeater {
                     model: preparedBox.r ? preparedBox.r.finished.asked : []
                     delegate: Text {

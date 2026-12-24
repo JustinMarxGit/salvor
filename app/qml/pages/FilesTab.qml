@@ -227,8 +227,8 @@ ColumnLayout {
             return
         const n = files.chooseMatching(text, chosen)
         tickNote = n === 0 ? qsTr("No names here match.")
-            : chosen ? (n === 1 ? qsTr("Ticked 1.") : qsTr("Ticked %1.").arg(Theme.grouped(n)))
-                     : (n === 1 ? qsTr("Unticked 1.") : qsTr("Unticked %1.").arg(Theme.grouped(n)))
+            : chosen ? qsTr("Ticked %1.", "", n).arg(Theme.grouped(n))
+                     : qsTr("Unticked %1.", "", n).arg(Theme.grouped(n))
     }
 
     // ---- deleted NTFS files -------------------------------------------------------------------
@@ -284,12 +284,13 @@ ColumnLayout {
     function itemsText(items) {
         const folders = items.filter(i => i.kind === "folder").length
         const plain = items.length - folders
+        const filesText = qsTr("%1 files", "", plain).arg(Theme.grouped(plain))
+        const foldersText = qsTr("%1 folders", "", folders).arg(Theme.grouped(folders))
         if (folders === 0)
-            return plain === 1 ? qsTr("1 file") : qsTr("%1 files").arg(Theme.grouped(plain))
+            return filesText
         if (plain === 0)
-            return folders === 1 ? qsTr("1 folder") : qsTr("%1 folders").arg(Theme.grouped(folders))
-        return qsTr("%1 and %2").arg(plain === 1 ? qsTr("1 file") : qsTr("%1 files").arg(Theme.grouped(plain)))
-                                .arg(folders === 1 ? qsTr("1 folder") : qsTr("%1 folders").arg(Theme.grouped(folders)))
+            return foldersText
+        return qsTr("%1 and %2").arg(filesText).arg(foldersText)
     }
     function itemsBytes(items) {
         let bytes = 0
@@ -957,8 +958,7 @@ ColumnLayout {
                 height: 32
                 spacing: 10
                 Text {
-                    text: filesTab.deletedFound.length === 1 ? qsTr("1 deleted file found")
-                        : qsTr("%1 deleted files found").arg(Theme.grouped(filesTab.deletedFound.length))
+                    text: qsTr("%1 deleted files found", "", filesTab.deletedFound.length).arg(Theme.grouped(filesTab.deletedFound.length))
                     font.family: Theme.sans
                     font.pixelSize: 13
                     font.weight: Font.Medium
@@ -982,7 +982,7 @@ ColumnLayout {
                 }
                 Text {
                     visible: filesTab.deletedShown.length !== filesTab.deletedFound.length
-                    text: qsTr("%1 shown").arg(Theme.grouped(filesTab.deletedShown.length))
+                    text: qsTr("%1 shown", "", filesTab.deletedShown.length).arg(Theme.grouped(filesTab.deletedShown.length))
                     font.family: Theme.sans
                     font.pixelSize: 12
                     color: Theme.text2
@@ -1151,7 +1151,7 @@ ColumnLayout {
                 SButton {
                     visible: filesTab.deletedJob === null && filesTab.deletedFor === (filesTab.part ? filesTab.part.start : -2)
                     kind: "quiet"
-                    text: filesTab.deletedFound.length === 1 ? qsTr("Show the 1 found") : qsTr("Show the %1 found").arg(Theme.grouped(filesTab.deletedFound.length))
+                    text: qsTr("Show the %1 found", "", filesTab.deletedFound.length).arg(Theme.grouped(filesTab.deletedFound.length))
                     onClicked: filesTab.showFound()
                 }
                 Text {
@@ -1206,7 +1206,7 @@ ColumnLayout {
                     if (bytes > 0)
                         bits.push(files.chosenFolders > 0 ? qsTr("%1 plus the folders").arg(Theme.bytes(bytes)) : Theme.bytes(bytes))
                     if (files.chosenElsewhere > 0)
-                        bits.push(qsTr("%1 in other folders").arg(Theme.grouped(files.chosenElsewhere)))
+                        bits.push(qsTr("%1 in other folders", "", files.chosenElsewhere).arg(Theme.grouped(files.chosenElsewhere)))
                     return bits.join(" · ")
                 }
                 font.family: Theme.sans
@@ -1279,7 +1279,7 @@ ColumnLayout {
                         if (filesTab.copyJob && filesTab.copyJob.state === "stopping")
                             return qsTr("Stopping…")
                         if (p.phase !== "copying")
-                            return p.files > 0 ? qsTr("Counting what to copy: %1 files so far").arg(Theme.grouped(p.files))
+                            return p.files > 0 ? qsTr("Counting what to copy: %1 files so far", "", p.files).arg(Theme.grouped(p.files))
                                                : qsTr("Counting what to copy…")
                         const bits = [qsTr("Copying %1 of %2").arg(Theme.grouped(Math.min(p.files_done + 1, p.files))).arg(Theme.grouped(p.files))]
                         if (p.bytes > 0)
@@ -1338,13 +1338,13 @@ ColumnLayout {
             title: {
                 switch (f.result) {
                 case "completed":
-                    return count === 1 ? qsTr("Copied 1 file") : qsTr("Copied %1 files").arg(Theme.grouped(count))
+                    return qsTr("Copied %1 files", "", count).arg(Theme.grouped(count))
                 case "stopped":
-                    return qsTr("Copying stopped: %1 of %2 files copied").arg(Theme.grouped(count)).arg(Theme.grouped(total))
+                    return qsTr("Copying stopped: %1 of %2 files copied", "", total).arg(Theme.grouped(count)).arg(Theme.grouped(total))
                 case "no_space":
-                    return qsTr("The folder's drive is full: %1 of %2 files copied").arg(Theme.grouped(count)).arg(Theme.grouped(total))
+                    return qsTr("The folder's drive is full: %1 of %2 files copied", "", total).arg(Theme.grouped(count)).arg(Theme.grouped(total))
                 default:
-                    return count > 0 ? qsTr("%1 of %2 files copied").arg(Theme.grouped(count)).arg(Theme.grouped(total))
+                    return count > 0 ? qsTr("%1 of %2 files copied", "", total).arg(Theme.grouped(count)).arg(Theme.grouped(total))
                                      : qsTr("The files weren't copied")
                 }
             }
@@ -1366,8 +1366,7 @@ ColumnLayout {
                 if (count > 0)
                     bits.push(qsTr("They're in %1.").arg(destination))
                 if (failed.length > 0)
-                    bits.push(failed.length === 1 ? qsTr("%1: %2.").arg(failed[0].path).arg(reason(failed[0].reason))
-                        : qsTr("%1 had problems; the first, %2: %3.").arg(failed.length).arg(failed[0].path).arg(reason(failed[0].reason)))
+                    bits.push(qsTr("%n had problems; the first, %1: %2.", "", failed.length).arg(failed[0].path).arg(reason(failed[0].reason)))
                 return bits.join(" ")
             }
             SButton {
@@ -1397,7 +1396,8 @@ ColumnLayout {
                     const p = j && j.progress ? j.progress : {}
                     if (j && j.state === "stopping")
                         return qsTr("Stopping…")
-                    return qsTr("Listing every file: %1 files in %2 folders so far").arg(Theme.grouped(p.files || 0)).arg(Theme.grouped(p.folders || 0))
+                    return qsTr("Listing every file: %1 in %2 so far").arg(qsTr("%1 files", "", p.files || 0).arg(Theme.grouped(p.files || 0)))
+                                                                    .arg(qsTr("%1 folders", "", p.folders || 0).arg(Theme.grouped(p.folders || 0)))
                 }
                 font.family: Theme.mono
                 font.pixelSize: 13
@@ -1431,10 +1431,10 @@ ColumnLayout {
                 if (f.message)
                     bits.push(f.message)
                 if (f.result === "completed" || f.result === "stopped")
-                    bits.push(qsTr("%1 files and %2 folders, in %3.").arg(Theme.grouped(f.files || 0)).arg(Theme.grouped(f.folders || 0)).arg(f.file || ""))
+                    bits.push(qsTr("%1 and %2, in %3.").arg(qsTr("%1 files", "", f.files || 0).arg(Theme.grouped(f.files || 0)))
+                                                       .arg(qsTr("%1 folders", "", f.folders || 0).arg(Theme.grouped(f.folders || 0))).arg(f.file || ""))
                 if (f.unreadable > 0)
-                    bits.push(f.unreadable === 1 ? qsTr("1 folder couldn't be read, so what's in it isn't listed.")
-                                                 : qsTr("%1 folders couldn't be read, so what's in them isn't listed.").arg(f.unreadable))
+                    bits.push(qsTr("%n folders couldn't be read, so what's in them isn't listed.", "", f.unreadable))
                 return bits.join(" ")
             }
             SButton {

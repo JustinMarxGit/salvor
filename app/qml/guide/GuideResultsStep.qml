@@ -24,9 +24,9 @@ ColumnLayout {
             switch (page.outcome) {
             case "completed":
                 return page.files === 0 ? qsTr("Salvor didn't find any %1").arg(page.guide.kindsText(page.guide.kinds))
-                    : page.files === 1 ? qsTr("Salvor found 1 file") : qsTr("Salvor found %1 files").arg(Theme.grouped(page.files))
+                    : qsTr("Salvor found %1 files", "", page.files).arg(Theme.grouped(page.files))
             case "stopped":
-                return page.files === 1 ? qsTr("Search stopped: 1 file found") : qsTr("Search stopped: %1 files found").arg(Theme.grouped(page.files))
+                return qsTr("Search stopped: %1 files found", "", page.files).arg(Theme.grouped(page.files))
             case "no_space":
                 return qsTr("Salvor ran out of room while searching")
             default:

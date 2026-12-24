@@ -225,8 +225,8 @@ QtObject {
             // 7z archives: every file in one checked against its checksum, or only some
             // (parts that couldn't be found are left blank)
             const some = how.to_end ? qsTr("every file in it checked against its checksum")
-                : how.blank > 0 ? qsTr("%1 of %2 files in it check out, the parts not found left blank").arg(how.entries).arg(how.entries_total)
-                : qsTr("%1 of %2 files in it check out").arg(how.entries).arg(how.entries_total)
+                : how.blank > 0 ? qsTr("%1 of %2 files in it check out, the parts not found left blank", "", how.entries_total).arg(how.entries).arg(how.entries_total)
+                : qsTr("%1 of %2 files in it check out", "", how.entries_total).arg(how.entries).arg(how.entries_total)
             if (how.pieces <= 1)
                 return how.to_end ? qsTr("Whole, missing from PhotoRec's list, %1").arg(some) : qsTr("Its first piece only, %1").arg(some)
             return qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some)
@@ -242,8 +242,7 @@ QtObject {
         if (how.to_end !== undefined) {
             // Ogg, FLAC and MP3: past a piece that couldn't be found, Ogg and FLAC play on
             // after a gap; an MP3 stops there, and so does a recording (TS, M2TS)
-            const some = how.gaps === 1 ? qsTr("plays to the end with a gap")
-                : how.gaps > 1 ? qsTr("plays to the end with %1 gaps").arg(how.gaps)
+            const some = how.gaps > 0 ? qsTr("plays to the end with %n gaps", "", how.gaps)
                 : how.to_end ? ""
                 : how.duration > 0 ? qsTr("plays to %1 of %2").arg(playTime(how.end)).arg(playTime(how.duration))
                 : qsTr("plays to %1").arg(playTime(how.end))
@@ -255,7 +254,7 @@ QtObject {
             // SQLite databases: pages that couldn't be found are left blank; one whose
             // pages don't all agree may have some from another copy of itself
             const some = how.pages < how.pages_total
-                ? qsTr("%1 of %2 pages, the rest left blank").arg(how.pages).arg(how.pages_total)
+                ? qsTr("%1 of %2 pages, the rest left blank", "", how.pages_total).arg(how.pages).arg(how.pages_total)
                 : !how.consistent ? qsTr("some pages may be from another copy") : ""
             if (how.pieces <= 1)
                 return some ? qsTr("Its first piece, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
@@ -264,7 +263,7 @@ QtObject {
         if (how.frames !== undefined) {
             // MP4, MOV and AVI: frames that couldn't be found are left blank
             const some = how.frames < how.frames_total
-                ? qsTr("%1 of %2 frames, the rest left blank").arg(how.frames).arg(how.frames_total) : ""
+                ? qsTr("%1 of %2 frames, the rest left blank", "", how.frames_total).arg(how.frames).arg(how.frames_total) : ""
             if (how.pieces <= 1)
                 return some ? qsTr("Its first piece, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
             return some ? qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some) : qsTr("Rebuilt from %n pieces", "", how.pieces)
@@ -272,7 +271,7 @@ QtObject {
         if (how.objects !== undefined) {
             // PDFs: parts that couldn't be found are left blank
             const some = how.objects < how.objects_total
-                ? qsTr("%1 of %2 parts, the rest left blank").arg(how.objects).arg(how.objects_total) : ""
+                ? qsTr("%1 of %2 parts, the rest left blank", "", how.objects_total).arg(how.objects).arg(how.objects_total) : ""
             if (how.pieces <= 1)
                 return some ? qsTr("Its first piece, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
             return some ? qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some) : qsTr("Rebuilt from %n pieces", "", how.pieces)
@@ -280,7 +279,7 @@ QtObject {
         if (how.entries !== undefined) {
             const some = how.entries_total === undefined
                 ? qsTr("its first %n parts", "", how.entries)
-                : how.entries < how.entries_total ? qsTr("%1 of %2 parts").arg(how.entries).arg(how.entries_total) : ""
+                : how.entries < how.entries_total ? qsTr("%1 of %2 parts", "", how.entries_total).arg(how.entries).arg(how.entries_total) : ""
             if (how.pieces <= 1)
                 return some ? qsTr("Its first piece only, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
             return some ? qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some) : qsTr("Rebuilt from %n pieces", "", how.pieces)
@@ -431,11 +430,12 @@ QtObject {
             if (p.phase !== "copying")
                 return qsTr("Counting what to copy…")
             return (p.bytes > 0 ? Math.floor(p.bytes_done / p.bytes * 100) + "%" : "…") + " · "
-                + qsTr("%1 of %2 files").arg(grouped(p.files_done || 0)).arg(grouped(p.files || 0))
+                + qsTr("%1 of %2 files", "", p.files || 0).arg(grouped(p.files_done || 0)).arg(grouped(p.files || 0))
         case "ntfs-deleted":
             return p.total > 0 ? qsTr("%1% of the file records").arg(Math.floor(p.done / p.total * 100)) : qsTr("Starting…")
         default:
-            return qsTr("%1 files in %2 folders").arg(grouped(p.files || 0)).arg(grouped(p.folders || 0))
+            return qsTr("%1 in %2").arg(qsTr("%1 files", "", p.files || 0).arg(grouped(p.files || 0)))
+                                   .arg(qsTr("%1 folders", "", p.folders || 0).arg(grouped(p.folders || 0)))
         }
     }
     // What happened, for Activity and the note at the bottom of the window.
@@ -446,20 +446,19 @@ QtObject {
         switch (job.kind) {
         case "copy":
             if (f.result === "completed")
-                return f.copied === 1 ? qsTr("Copied 1 file from %1 to %2").arg(name).arg(f.destination)
-                                      : qsTr("Copied %1 files from %2 to %3").arg(grouped(f.copied || 0)).arg(name).arg(f.destination)
+                return qsTr("Copied %1 files from %2 to %3", "", f.copied || 0).arg(grouped(f.copied || 0)).arg(name).arg(f.destination)
             if (f.result === "stopped")
-                return qsTr("Copying from %1 stopped: %2 of %3 files copied").arg(name).arg(grouped(f.copied || 0)).arg(grouped(f.files || 0))
-            return qsTr("Copying from %1 ended: %2 of %3 files copied, %4").arg(name).arg(grouped(f.copied || 0)).arg(grouped(f.files || 0)).arg(why)
+                return qsTr("Copying from %1 stopped: %2 of %3 files copied", "", f.files || 0).arg(name).arg(grouped(f.copied || 0)).arg(grouped(f.files || 0))
+            return qsTr("Copying from %1 ended: %2 of %3 files copied, %4", "", f.files || 0).arg(name).arg(grouped(f.copied || 0)).arg(grouped(f.files || 0)).arg(why)
         case "ntfs-deleted":
             if (f.result === "completed")
-                return f.count === 1 ? qsTr("Found 1 deleted file on %1").arg(name) : qsTr("Found %1 deleted files on %2").arg(grouped(f.count || 0)).arg(name)
+                return qsTr("Found %1 deleted files on %2", "", f.count || 0).arg(grouped(f.count || 0)).arg(name)
             if (f.result === "stopped")
-                return qsTr("Finding deleted files on %1 stopped: %2 found").arg(name).arg(grouped(f.count || 0))
+                return qsTr("Finding deleted files on %1 stopped: %2 found", "", f.count || 0).arg(name).arg(grouped(f.count || 0))
             return qsTr("Couldn't look for deleted files on %1: %2").arg(name).arg(why)
         default:
             if (f.result === "completed" || f.result === "stopped")
-                return qsTr("Listed %1 files from %2 in %3").arg(grouped(f.files || 0)).arg(name).arg(f.file)
+                return qsTr("Listed %1 files from %2 in %3", "", f.files || 0).arg(grouped(f.files || 0)).arg(name).arg(f.file)
             return qsTr("The list of files on %1 wasn't saved: %2").arg(name).arg(why)
         }
     }
@@ -478,7 +477,7 @@ QtObject {
         // Partitions the table doesn't list, each once however often it was found.
         const found = (job.places || []).filter(place => !place.in_table).length
         return Math.floor(p.done / p.total * 100) + "% · "
-            + (found === 0 ? qsTr("nothing new found yet") : found === 1 ? qsTr("1 new partition found") : qsTr("%1 new partitions found").arg(found))
+            + (found === 0 ? qsTr("nothing new found yet") : qsTr("%n new partitions found", "", found))
     }
     function searchJobEnded(job) {
         const f = job.finished || {}
@@ -488,8 +487,8 @@ QtObject {
         const places = job.places || []
         const fresh = places.filter(place => !place.in_table).length
         const listed = places.length - fresh
-        const found = (fresh === 0 ? qsTr("nothing new") : fresh === 1 ? qsTr("1 new partition") : qsTr("%1 new partitions").arg(fresh))
-            + (listed > 0 ? ", " + qsTr("%1 already in the table").arg(listed) : "")
+        const found = (fresh === 0 ? qsTr("nothing new") : qsTr("%n new partitions", "", fresh))
+            + (listed > 0 ? ", " + qsTr("%n already in the table", "", listed) : "")
         if (f.result === "completed")
             return qsTr("%1 of %2 finished: %3").arg(what).arg(name).arg(found)
         if (f.result === "stopped")
@@ -577,7 +576,7 @@ QtObject {
             return qsTr("Starting…")
         const bits = [Math.floor(p.done / p.total * 100) + "%", qsTr("%1 of %2").arg(bytes(p.done)).arg(bytes(p.total))]
         if (p.read_errors > 0)
-            bits.push(p.read_errors === 1 ? qsTr("1 read error") : qsTr("%1 read errors").arg(grouped(p.read_errors)))
+            bits.push(qsTr("%1 read errors", "", p.read_errors).arg(grouped(p.read_errors)))
         return bits.join(" · ")
     }
     function imageJobEnded(job) {
@@ -586,7 +585,7 @@ QtObject {
         const name = Desktop.fileName(job.path) || job.path
         if (f.result === "completed")
             return f.read_errors > 0
-                ? (f.read_errors === 1 ? qsTr("Image of %1 saved as %2, with 1 read that failed").arg(name).arg(file) : qsTr("Image of %1 saved as %2, with %3 reads that failed").arg(name).arg(file).arg(grouped(f.read_errors)))
+                ? qsTr("Image of %1 saved as %2, with %3 reads that failed", "", f.read_errors).arg(name).arg(file).arg(grouped(f.read_errors))
                 : qsTr("Image of %1 saved as %2").arg(name).arg(file)
         if (f.result === "stopped")
             return qsTr("Image of %1 stopped at %2 of %3; Carry on in Create image to finish it").arg(name).arg(bytes(f.bytes || 0)).arg(bytes(f.total || 0))

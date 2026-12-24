@@ -171,7 +171,7 @@ Updater::Updater(const UpdaterSetup &setup, QObject *parent)
 {
     m_handOverTimer->setSingleShot(true);
     connect(m_handOverTimer, &QTimer::timeout, this, [this] {
-        handOverFailed(tr("its window didn't open within %1 seconds").arg(m_setup.handOverSeconds));
+        handOverFailed(tr("its window didn't open within %n seconds", nullptr, m_setup.handOverSeconds));
     });
     connect(m_watchTimer, &QTimer::timeout, this, [this] {
         if (m_newPid > 0 && processGone(m_newPid))

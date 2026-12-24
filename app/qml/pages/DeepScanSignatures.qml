@@ -40,8 +40,8 @@ ColumnLayout {
         case "odd-hex": return qsTr("hex needs two digits for each byte")
         case "bad-token": return qsTr("“%1” isn't text in quotes or hex (0x…)").arg(p.arg)
         case "empty": return qsTr("has no signature bytes after the offset")
-        case "too-long": return qsTr("the signature can be at most %1 bytes").arg(Sig.maxSize)
-        case "too-far": return qsTr("offset and signature together must end within the first %1 bytes").arg(Sig.maxOffset)
+        case "too-long": return qsTr("the signature can be at most %1 bytes", "", Sig.maxSize).arg(Sig.maxSize)
+        case "too-far": return qsTr("offset and signature together must end within the first %1 bytes", "", Sig.maxOffset).arg(Sig.maxOffset)
         case "too-much": return qsTr("That's more than Salvor can give PhotoRec (64 KiB); keep fewer signatures.")
         default: return p.code
         }
@@ -87,7 +87,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: sigs.hasProblems ? qsTr("Some lines need fixing before a search can use them.")
                     : sigs.count === 0 ? qsTr("For a file type PhotoRec doesn't know: give the bytes it starts with.")
-                    : qsTr("%n signature(s), looked for in every deep scan as well as the types above.", "", sigs.count)
+                    : qsTr("%n signatures, looked for in every deep scan as well as the types above.", "", sigs.count)
                 font.family: Theme.sans
                 font.pixelSize: 12
                 color: sigs.hasProblems ? Theme.danger : Theme.text2

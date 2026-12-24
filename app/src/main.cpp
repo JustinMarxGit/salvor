@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Salvor: data recovery built on TestDisk and PhotoRec.
 #include "AppLog.h"
+#include "AppSettings.h"
 #include "ButtonKeys.h"
 #include "Desktop.h"
 #include "EngineClient.h"
+#include "Languages.h"
 #include "UpdateHealth.h"
 #include "Updater.h"
 #if defined(Q_OS_WIN)
@@ -80,6 +82,9 @@ int main(int argc, char *argv[])
     for (const char *face : {"IBMPlexSans-Regular", "IBMPlexSans-Medium", "IBMPlexSans-SemiBold",
                              "IBMPlexMono-Regular", "IBMPlexMono-Medium", "IBMPlexMono-SemiBold"})
         QFontDatabase::addApplicationFont(fonts + QLatin1String(face) + QStringLiteral(".ttf"));
+
+    // Before the window loads, so it's in the chosen language from the start.
+    AppLog::write(QStringLiteral("language: %1").arg(Languages::install(AppSettings().language())));
 
     // Salvor draws its own controls; Basic is the style that leaves them alone.
     QQuickStyle::setStyle(QStringLiteral("Basic"));

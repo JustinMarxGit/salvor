@@ -44,7 +44,7 @@ ColumnLayout {
             return qsTr("Less than a minute left")
         const m = Math.ceil(seconds / 60)
         if (m < 90)
-            return m === 1 ? qsTr("About a minute left") : qsTr("About %1 minutes left").arg(m)
+            return qsTr("About %n minutes left", "", m)
         return qsTr("About %1 h %2 min left").arg(Math.floor(m / 60)).arg(String(m % 60).padStart(2, "0"))
     }
     function elapsed(seconds) {

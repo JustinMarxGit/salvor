@@ -24,7 +24,7 @@ Rectangle {
         const parts = segments.filter(s => s.kind === "part")
         if (parts.length === 0)
             return qsTr("No parts found on it")
-        return qsTr("%n part(s)", "", parts.length) + ": " + parts.map(s => {
+        return qsTr("%n parts", "", parts.length) + ": " + parts.map(s => {
             const name = s.part.label || s.part.fs_name || s.part.fs
             return name + " " + Theme.bytes(s.size)
         }).join(", ")

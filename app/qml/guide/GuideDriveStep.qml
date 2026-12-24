@@ -250,7 +250,7 @@ ColumnLayout {
         Text {
             Layout.fillWidth: true
             Layout.bottomMargin: 6
-            text: qsTr("This drive is divided into %1 parts. Files are usually on the biggest one; if you're not sure, search the whole drive.").arg(page.guide.parts.length)
+            text: qsTr("This drive is divided into %1 parts. Files are usually on the biggest one; if you're not sure, search the whole drive.", "", page.guide.parts.length).arg(page.guide.parts.length)
             font.family: Theme.sans
             font.pixelSize: 15
             color: Theme.text2

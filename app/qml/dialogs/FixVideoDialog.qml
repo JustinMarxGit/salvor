@@ -236,13 +236,10 @@ Popup {
         case "start": return qsTr("Its opening seconds were missing or damaged: the copy begins at %1.").arg(F.playTime(c.at))
         case "skip": return c.moment ? qsTr("Damaged at %1: the copy jumps over a moment there.").arg(F.playTime(c.from))
                                      : qsTr("Damaged between %1 and %2: the copy jumps over that part.").arg(F.playTime(c.from)).arg(F.playTime(c.to))
-        case "more": return c.count === 1 ? qsTr("One more damaged part was passed over in the same way.")
-                                          : qsTr("%1 more damaged parts were passed over in the same way.").arg(c.count)
+        case "more": return qsTr("%n more damaged parts were passed over in the same way.", "", c.count)
         case "damaged": {
             const times = c.times.map(F.playTime).join(", ") + (c.more ? "…" : "")
-            return c.times.length === 1
-                ? qsTr("A few frames at %1 are damaged and may show as a glitch. They're kept, as most of that part plays.").arg(times)
-                : qsTr("A few frames at %1 are damaged and may show as glitches. They're kept, as most of those parts play.").arg(times)
+            return qsTr("A few frames at %1 are damaged and may show as glitches. They're kept, as most of those parts play.", "", c.times.length).arg(times)
         }
         case "cut": return qsTr("The recording stops part-way through: the copy ends at %1, with the last whole frames.").arg(F.playTime(c.at))
         case "left_out": {
@@ -255,8 +252,7 @@ Popup {
             if (c.subtitles.length > 0)
                 said.push(qsTr("Left out the subtitles (%1): Salvor can't read that kind.").arg(c.subtitles.join(", ")))
             if (c.other.length > 0)
-                said.push(c.other.length === 1 ? qsTr("Left out a track of extra data that players don't show (%1).").arg(c.other[0])
-                                               : qsTr("Left out %1 tracks of extra data that players don't show (%2).").arg(c.other.length).arg(c.other.join(", ")))
+                said.push(qsTr("Left out %n tracks of extra data that players don't show (%1).", "", c.other.length).arg(c.other.join(", ")))
             // What is still all there.
             const kinds = F.trackKinds(done)
             const v = kinds.indexOf("video") >= 0, a = kinds.indexOf("audio") >= 0
@@ -342,8 +338,8 @@ Popup {
         if (s === 1)
             return qsTr("about a second")
         if (s < 90)
-            return qsTr("about %1 seconds").arg(s)
-        return qsTr("about %1 minutes").arg(Math.round(s / 60))
+            return qsTr("about %1 seconds", "", s).arg(s)
+        return qsTr("about %1 minutes", "", Math.round(s / 60)).arg(Math.round(s / 60))
     }
     function kindWord(kind) {
         return kind === "video" ? qsTr("video") : kind === "audio" ? qsTr("sound") : kind === "subtitles" ? qsTr("subtitles") : qsTr("other")
@@ -353,10 +349,10 @@ Popup {
     function expertText() {
         const d = done || {}
         const bits = (d.tracks || []).map(t => kindWord(t.type) + " " + t.codec
-                                         + (mp4 && t.blocks !== undefined ? " " + qsTr("(%1 frames)").arg(Number(t.blocks).toLocaleString(Qt.locale(), "f", 0)) : ""))
+                                         + (mp4 && t.blocks !== undefined ? " " + qsTr("(%1 frames)", "", t.blocks).arg(Number(t.blocks).toLocaleString(Qt.locale(), "f", 0)) : ""))
         const count = n => Number(n || 0).toLocaleString(Qt.locale(), "f", 0)
         if (d.clusters !== undefined)
-            bits.push(qsTr("%1 clusters").arg(count(d.clusters)))
+            bits.push(qsTr("%1 clusters", "", d.clusters || 0).arg(count(d.clusters)))
         if (mp4) {
             if (d.index > 0)
                 bits.push(qsTr("%1 key frames").arg(count(d.index)))

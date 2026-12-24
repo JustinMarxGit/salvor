@@ -37,7 +37,7 @@ Popup {
             return qsTr("Nothing chosen yet")
         if (paths.length === 1)
             return paths[0]
-        return qsTr("%1 files in %2").arg(paths.length).arg(Desktop.parentFolder(paths[0]))
+        return qsTr("%1 files in %2", "", paths.length).arg(paths.length).arg(Desktop.parentFolder(paths[0]))
     }
     function stateText(state, size, fileSize) {
         switch (state) {
@@ -187,13 +187,13 @@ Popup {
                         return qsTr("It didn't finish: %1").arg(ident.error)
                     if (!ident.running && ident.outcome === "")
                         return dialog.paths.length > 0 ? "" : qsTr("Choose files or a folder first.")
-                    const bits = [ident.total === 1 ? qsTr("1 file") : qsTr("%1 files").arg(Theme.grouped(ident.total))]
+                    const bits = [qsTr("%1 files", "", ident.total).arg(Theme.grouped(ident.total))]
                     if (ident.unknown > 0)
-                        bits.push(qsTr("%1 not recognised").arg(Theme.grouped(ident.unknown)))
+                        bits.push(qsTr("%1 not recognised", "", ident.unknown).arg(Theme.grouped(ident.unknown)))
                     if (ident.broken > 0)
-                        bits.push(qsTr("%1 broken").arg(Theme.grouped(ident.broken)))
+                        bits.push(qsTr("%1 broken", "", ident.broken).arg(Theme.grouped(ident.broken)))
                     if (ident.unreadable > 0)
-                        bits.push(qsTr("%1 couldn't be read").arg(Theme.grouped(ident.unreadable)))
+                        bits.push(qsTr("%1 couldn't be read", "", ident.unreadable).arg(Theme.grouped(ident.unreadable)))
                     const tail = ident.running ? qsTr("so far…") : ident.outcome === "stopped" ? qsTr("(stopped)") : ""
                     return bits.join(" · ") + (tail.length > 0 ? " " + tail : "")
                 }

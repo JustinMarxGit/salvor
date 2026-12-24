@@ -747,9 +747,9 @@ ColumnLayout {
                     Layout.preferredHeight: cylinders.implicitHeight
                     label: qsTr("Sector size")
                     value: tools.form.sectorSize
-                    options: [{ value: 0, label: qsTr("As found (%1 bytes)").arg(tools.source && !tools.chosen.sector_size ? tools.source.sector_size : 512),
+                    options: [{ value: 0, label: qsTr("As found (%1 bytes)", "", tools.source && !tools.chosen.sector_size ? tools.source.sector_size : 512).arg(tools.source && !tools.chosen.sector_size ? tools.source.sector_size : 512),
                                 short: qsTr("As found") }]
-                        .concat(D.sectorSizes.map(n => ({ value: n, label: qsTr("%1 bytes").arg(n) })))
+                        .concat(D.sectorSizes.map(n => ({ value: n, label: qsTr("%1 bytes", "", n).arg(n) })))
                     onPicked: value => tools.setForm("sectorSize", value)
                 }
             }

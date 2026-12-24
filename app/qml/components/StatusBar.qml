@@ -110,7 +110,7 @@ Rectangle {
                             return Theme.fixJobTitle(job) + " · " + Theme.fixJobProgress(job)
                         if (job.kind !== "deep-scan")
                             return job.state === "stopping" ? qsTr("Stopping saving")
-                                : qsTr("Saving %1 files · %2").arg((job.params.files || []).length).arg(percent)
+                                : qsTr("Saving %1 files · %2", "", (job.params.files || []).length).arg((job.params.files || []).length).arg(percent)
                         return job.state === "stopping" ? qsTr("Stopping deep scan · %1").arg(name)
                                                         : qsTr("Deep scan · %1 · %2").arg(name).arg(percent)
                     }
@@ -208,15 +208,13 @@ Rectangle {
                         if (e.length === 0)
                             return ""
                         if (e.length > 1 && pendingLine.drives > 1)
-                            return qsTr("Not written: changes to %1 drives").arg(pendingLine.drives)
-                        if (e.length > 1)
-                            return status.tight ? qsTr("%1 changes not written").arg(e.reduce((n, x) => n + x.changes, 0))
-                                                : qsTr("Not written: %1 changes to %2").arg(e.reduce((n, x) => n + x.changes, 0)).arg(e[0].name)
+                            return qsTr("Not written: changes to %n drives", "", pendingLine.drives)
+                        // One drive: its table and a repair can both be waiting.
+                        const changes = e.reduce((n, x) => n + x.changes, 0)
                         // Narrow: the drive is in the tooltip.
                         if (status.tight)
-                            return e[0].changes === 1 ? qsTr("1 change not written") : qsTr("%1 changes not written").arg(e[0].changes)
-                        return e[0].changes === 1 ? qsTr("Not written: 1 change to %1").arg(e[0].name)
-                                                  : qsTr("Not written: %1 changes to %2").arg(e[0].changes).arg(e[0].name)
+                            return qsTr("%n changes not written", "", changes)
+                        return qsTr("Not written: %n changes to %1", "", changes).arg(e[0].name)
                     }
                 }
             }

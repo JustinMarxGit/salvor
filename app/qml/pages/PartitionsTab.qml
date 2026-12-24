@@ -475,8 +475,7 @@ ColumnLayout {
     function saveBackup(file) {
         Engine.call("save_partitions", { path: path, table: tableType, file: file, partitions: P.sendable(list) }, (r, e) => {
             const text = e.code ? qsTr("The partition list wasn't saved: %1").arg(e.message)
-                                : r.partitions === 1 ? qsTr("Saved 1 partition to %1").arg(r.file)
-                                : qsTr("Saved %1 partitions to %2").arg(r.partitions).arg(r.file)
+                                : qsTr("Saved %n partitions to %1", "", r.partitions).arg(r.file)
             tab.noted(text, true)
         })
     }
@@ -695,8 +694,7 @@ ColumnLayout {
                     if (l === null) {
                         const n = tab.table.length
                         return (n === 0 ? qsTr("The table on this drive lists no partitions.")
-                                : n === 1 ? qsTr("The table on this drive lists 1 partition.")
-                                : qsTr("The table on this drive lists %1 partitions.").arg(n))
+                                : qsTr("The table on this drive lists %n partitions.", "", n))
                             + " " + qsTr("Quick Search looks across the drive for partitions it has lost. Nothing is written until you say so.")
                     }
                     const how = l.result === "stopped" ? qsTr("%1 was stopped after %2").arg(tab.depthName(l.depth)).arg(tab.spanText(l.elapsed))
@@ -707,8 +705,7 @@ ColumnLayout {
                     if (l.found === 0)
                         return qsTr("%1 and found nothing the table doesn't list.").arg(how)
                             + (l.depth < 2 ? " " + qsTr("Deeper Search looks in more places, and inside the partitions it finds.") : "") + dumped
-                    return (l.found === 1 ? qsTr("%1 and found 1 partition the table doesn't list.").arg(how)
-                                          : qsTr("%1 and found %2 partitions the table doesn't list.").arg(how).arg(l.found))
+                    return qsTr("%1 and found %n partitions the table doesn't list.", "", l.found).arg(how)
                         + " " + qsTr("Each is set to Keep or Leave out as TestDisk suggests. To check one, Browse it: if your files are there, keep it; if it's empty or the names are garbled, choose Leave out.") + dumped
                 }
             }
@@ -961,7 +958,7 @@ ColumnLayout {
                     }
                     Text {
                         text: place.modelData.in_table ? qsTr("in the table already")
-                            : tab.expert && place.modelData.hits > 1 ? qsTr("found %1 times").arg(place.modelData.hits) : ""
+                            : tab.expert && place.modelData.hits > 1 ? qsTr("found %n times", "", place.modelData.hits) : ""
                         font.family: Theme.sans
                         font.pixelSize: 12
                         color: Theme.text2
@@ -1562,8 +1559,7 @@ ColumnLayout {
             const names = d.added.map(p => tab.partName(tab.rowOf(p)))
             const kept = tab.list.filter((p, i) => p.status === "deleted" && P.overlaps(tab.list, i).length > 0)
             let text = names.length === 0 ? qsTr("Writing this list changes the table on the drive.")
-                : names.length === 1 ? qsTr("Writing this table brings %1 back as a partition you can open.").arg(names[0])
-                : qsTr("Writing this table brings %1 back as partitions you can open.").arg(tab.listText(names))
+                : qsTr("Writing this table brings %1 back as partitions you can open.", "", names.length).arg(tab.listText(names))
             for (const p of kept)
                 text += " " + qsTr("%1 stays out because it overlaps %2.").arg(tab.partName(tab.rowOf(p)))
                     .arg(tab.partName(tab.rowOf(tab.list[P.overlaps(tab.list, tab.list.indexOf(p))[0]])))
@@ -1600,8 +1596,7 @@ ColumnLayout {
         title: qsTr("The partition table is written")
         text: tab.afterWrite === null ? ""
             : (tab.afterWrite.names.length === 0 ? qsTr("The drive holds the table shown here.")
-               : tab.afterWrite.names.length === 1 ? qsTr("%1 is back in the table.").arg(tab.afterWrite.names[0])
-               : qsTr("%1 are back in the table.").arg(tab.listText(tab.afterWrite.names)))
+               : qsTr("%1 are back in the table.", "", tab.afterWrite.names.length).arg(tab.listText(tab.afterWrite.names)))
               + " " + qsTr("Salvor kept the sectors it replaced, so the write can be undone, even after Salvor restarts.")
         SButton {
             id: writtenBrowse
@@ -1638,11 +1633,8 @@ ColumnLayout {
             if (v.reread === "failed")
                 return qsTr("Unplug the drive and plug it in again, or restart the computer, before you open its partitions in other programs.")
                     + " " + after + (v.message.length > 0 ? " (" + v.message + ")" : "")
-            if (v.kept.length <= 1)
-                return qsTr("Something on this computer is using %1, so the system left it where it was and took the rest of the table. Before you open this drive's partitions in other programs, close what's using it, then unplug the drive and plug it in again, or restart.")
-                    .arg(v.kept.length === 1 ? v.kept[0] : qsTr("a partition")) + " " + after
-            return qsTr("Something on this computer is using %1, so the system left them where they were and took the rest of the table. Before you open this drive's partitions in other programs, close what's using them, then unplug the drive and plug it in again, or restart.")
-                .arg(tab.listText(v.kept)) + " " + after
+            return qsTr("Something on this computer is using %1, so the system left them where they were and took the rest of the table. Before you open this drive's partitions in other programs, close what's using them, then unplug the drive and plug it in again, or restart.", "", Math.max(1, v.kept.length))
+                .arg(v.kept.length === 0 ? qsTr("a partition") : tab.listText(v.kept)) + " " + after
         }
     }
     Callout {
@@ -1728,9 +1720,8 @@ ColumnLayout {
             text: tab.changes === 0 ? qsTr("Nothing to write.")
                 : Engine.readOnly ? (tab.width < 820 ? qsTr("Read-only mode is on")
                                     : qsTr("Read-only mode is on, so nothing can be written. Review shows what would be."))
-                : tab.width < 820 ? (tab.changes === 1 ? qsTr("1 change, not written") : qsTr("%1 changes, not written").arg(tab.changes))
-                : tab.changes === 1 ? qsTr("1 change waiting. Nothing has been written yet.")
-                : qsTr("%1 changes waiting. Nothing has been written yet.").arg(tab.changes)
+                : tab.width < 820 ? qsTr("%n changes, not written", "", tab.changes)
+                : qsTr("%n changes waiting. Nothing has been written yet.", "", tab.changes)
             font.family: Theme.sans
             font.pixelSize: 13
             color: Theme.text2

@@ -693,7 +693,7 @@ ColumnLayout {
                     anchors.rightMargin: 12
                     Text {
                         Layout.fillWidth: true
-                        text: table.rows.length > 40 ? qsTr("Total (%1 types)").arg(table.rows.length) : qsTr("Total")
+                        text: table.rows.length > 40 ? qsTr("Total (%1 types)", "", table.rows.length).arg(table.rows.length) : qsTr("Total")
                         font.family: Theme.sans
                         font.pixelSize: 13
                         font.weight: Font.DemiBold
@@ -787,7 +787,7 @@ ColumnLayout {
                 SButton {
                     kind: "quiet"
                     text: qsTr("Show the files")
-                    visible: stoppedCallout.scan.listed && deepScan.lastSearch.folder === stoppedCallout.scan.folder
+                    visible: !!(stoppedCallout.scan.listed && deepScan.lastSearch && deepScan.lastSearch.folder === stoppedCallout.scan.folder)
                     onClicked: deepScan.pastSearch = deepScan.lastSearch
                 }
                 SButton {
@@ -807,8 +807,7 @@ ColumnLayout {
             title: qsTr("This drive was searched on %1").arg(deepScan.lastSearch.started
                 ? deepScan.lastSearch.started.toLocaleString(Qt.locale(), "d MMM yyyy, HH:mm") : "")
             text: deepScan.lastSearch.result === "completed" || deepScan.lastSearch.result === "stopped"
-                ? (deepScan.lastSearch.files === 1 ? qsTr("It found 1 file. You can still choose files from it and save them.")
-                   : qsTr("It found %1 files. You can still choose files from it and save them.").arg(Theme.grouped(deepScan.lastSearch.files)))
+                ? (qsTr("It found %1 files. You can still choose files from it and save them.", "", deepScan.lastSearch.files).arg(Theme.grouped(deepScan.lastSearch.files)))
                 : qsTr("Its list of files is still there. You can choose files from it and save them.")
             SButton {
                 text: qsTr("Show the files")
@@ -877,8 +876,8 @@ ColumnLayout {
                 tone: "warn"
                 title: qsTr("The free space here is blank")
                 text: deepScan.source && deepScan.source.trim === true
-                    ? qsTr("Salvor read %1 places in the free space, where deleted files would be, and every one was empty. This drive erases deleted files (TRIM), so they're most likely gone for good: look for other copies first, in backups, cloud storage, phones or email. A scan can still find files that weren't deleted.").arg(deepScan.trim ? deepScan.trim.samples : 0)
-                    : qsTr("Salvor read %1 places in the free space, where deleted files would be, and every one was empty. The drive may have erased deleted files (SSDs and memory cards often do), or that space was never used. A free-space scan will most likely find nothing; the whole partition can still have files that weren't deleted.").arg(deepScan.trim ? deepScan.trim.samples : 0)
+                    ? qsTr("Salvor read %1 places in the free space, where deleted files would be, and every one was empty. This drive erases deleted files (TRIM), so they're most likely gone for good: look for other copies first, in backups, cloud storage, phones or email. A scan can still find files that weren't deleted.", "", deepScan.trim ? deepScan.trim.samples : 0).arg(deepScan.trim ? deepScan.trim.samples : 0)
+                    : qsTr("Salvor read %1 places in the free space, where deleted files would be, and every one was empty. The drive may have erased deleted files (SSDs and memory cards often do), or that space was never used. A free-space scan will most likely find nothing; the whole partition can still have files that weren't deleted.", "", deepScan.trim ? deepScan.trim.samples : 0).arg(deepScan.trim ? deepScan.trim.samples : 0)
             }
         }
 
@@ -1815,10 +1814,8 @@ ColumnLayout {
                     switch (finishedView.outcome) {
                     case "completed":
                         return finishedView.files === 0 ? qsTr("Scan finished: no files found")
-                            : finishedView.listed ? (finishedView.files === 1 ? qsTr("Scan finished: 1 file found")
-                                                     : qsTr("Scan finished: %1 files found").arg(Theme.grouped(finishedView.files)))
-                            : finishedView.files === 1 ? qsTr("Scan finished: 1 file recovered")
-                            : qsTr("Scan finished: %1 files recovered").arg(Theme.grouped(finishedView.files))
+                            : finishedView.listed ? (qsTr("Scan finished: %1 files found", "", finishedView.files).arg(Theme.grouped(finishedView.files)))
+                            : qsTr("Scan finished: %1 files recovered", "", finishedView.files).arg(Theme.grouped(finishedView.files))
                     case "stopped": return qsTr("Scan stopped")
                     case "no_space": return finishedView.listed ? qsTr("Salvor ran out of room for its list") : qsTr("The folder filled up")
                     case "cannot_write": return qsTr("Salvor couldn't save files there")
@@ -1835,7 +1832,7 @@ ColumnLayout {
                             : qsTr("Tick the files you want below, then save them. Double-click a name to change it.")
                     if (finishedView.outcome === "stopped")
                         return finishedView.files === 1 ? qsTr("The file it found is in the folder.")
-                            : qsTr("The %1 files it found are in the folder.").arg(Theme.grouped(finishedView.files))
+                            : qsTr("The %1 files it found are in the folder.", "", finishedView.files).arg(Theme.grouped(finishedView.files))
                     if (finishedView.files === 0)
                         return qsTr("PhotoRec read everything it was asked to and found no files of the chosen types. Try the whole partition or the whole drive, or more file types.")
                     return qsTr("Open the folder to see them. Photos and documents are easiest to sort by type or date.")
@@ -1851,25 +1848,21 @@ ColumnLayout {
                 tone: how && how.files + how.pieces > 0 ? "ok" : "info"
                 title: !how ? ""
                     : how.files + how.pieces === 0 ? qsTr("No videos in pieces could be rebuilt")
-                    : how.files === 1 ? qsTr("1 video rebuilt from pieces")
-                    : how.files > 0 ? qsTr("%1 videos rebuilt from pieces").arg(how.files)
-                    : how.pieces === 1 ? qsTr("1 piece of video found on its own")
-                    : qsTr("%1 pieces of video found on their own").arg(how.pieces)
+                    : how.files > 0 ? qsTr("%n videos rebuilt from pieces", "", how.files)
+                    : qsTr("%n pieces of video found on their own", "", how.pieces)
                 text: {
                     if (!how)
                         return ""
                     const bits = []
                     if (how.proven + how.likely > 0)
                         bits.push(how.likely === 0 ? qsTr("Every join is proven by the videos' own checksums.")
-                                  : qsTr("%1 joins proven by the videos' checksums, %2 resting on their structure and timing.").arg(how.proven).arg(how.likely))
+                                  : qsTr("%1 joins proven by the videos' checksums, %2 resting on their structure and timing.", "", how.proven).arg(how.proven).arg(how.likely))
                     if (how.files > 0 && how.pieces > 0)
-                        bits.push(how.pieces === 1 ? qsTr("1 more piece couldn't be joined to anything, and is listed on its own.")
-                                  : qsTr("%1 more pieces couldn't be joined to anything, and are listed on their own.").arg(how.pieces))
+                        bits.push(qsTr("%n more pieces couldn't be joined to anything, and are listed on their own.", "", how.pieces))
                     if (how.headerless > 0)
                         bits.push(qsTr("%n more had no header left to play with: add a working video from the same app and search again.", "", how.headerless))
                     if (how.copies > 0)
-                        bits.push(how.copies === 1 ? qsTr("1 was a copy of a working video you gave, and is left out.")
-                                  : qsTr("%1 were copies of the working videos you gave, and are left out.").arg(how.copies))
+                        bits.push(qsTr("%n were copies of the working videos you gave, and are left out.", "", how.copies))
                     if (how.files + how.pieces === 0 && how.headerless === 0 && how.copies === 0)
                         bits.push(how.clusters > 0 ? qsTr("Pieces of video were found, but none could be proven to belong together.")
                                                   : qsTr("No pieces of MKV or WebM video were found in the space searched."))
@@ -1886,8 +1879,7 @@ ColumnLayout {
                 visible: how !== null && (finishedView.photosInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt === 1 ? qsTr("1 photo rebuilt from pieces")
-                    : rebuilt > 0 ? qsTr("%1 photos rebuilt from pieces").arg(rebuilt)
+                    : rebuilt > 0 ? qsTr("%n photos rebuilt from pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No photos in pieces could be rebuilt")
                     : qsTr("No photos in pieces")
                 text: {
@@ -1896,22 +1888,19 @@ ColumnLayout {
                     const bits = []
                     if (rebuilt > 0) {
                         if (how.partial === 0)
-                            bits.push(rebuilt === 1 ? qsTr("The whole picture is there.") : qsTr("Every one is the whole picture."))
+                            bits.push(qsTr("Every one is the whole picture.", "", rebuilt))
                         else if (how.files === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Only part of the picture could be found: the rest was overwritten, or is in pieces that couldn't be placed.")
-                                      : qsTr("Only part of each picture could be found: the rest was overwritten, or is in pieces that couldn't be placed."))
+                            bits.push(qsTr("Only part of each picture could be found: the rest was overwritten, or is in pieces that couldn't be placed.", "", rebuilt))
                         else
                             bits.push(qsTr("%1 whole, %2 only in part: the rest was overwritten, or is in pieces that couldn't be placed.").arg(how.files).arg(how.partial))
                         bits.push(qsTr("Photos have no checksums, so each join rests on how the rows of the picture meet. Look at them before relying on them."))
                     } else if (how.broken > 0) {
-                        bits.push(how.broken === 1 ? qsTr("A photo broke off, but no piece on the drive could be found to follow it. PhotoRec's own list has what it could recover of it.")
-                                  : qsTr("%1 photos broke off, but no piece on the drive could be found to follow them. PhotoRec's own list has what it could recover of them.").arg(how.broken))
+                        bits.push(qsTr("%n photos broke off, but no piece on the drive could be found to follow them. PhotoRec's own list has what it could recover of them.", "", how.broken))
                     } else {
                         bits.push(qsTr("Every JPEG photo found was in one piece, so PhotoRec's own list has them whole."))
                     }
                     if (how.unsupported > 0)
-                        bits.push(how.unsupported === 1 ? qsTr("1 more uses a kind of JPEG coding Salvor can't follow yet (progressive, or 12-bit), and is as PhotoRec found it.")
-                                  : qsTr("%1 more use a kind of JPEG coding Salvor can't follow yet (progressive, or 12-bit), and are as PhotoRec found them.").arg(how.unsupported))
+                        bits.push(qsTr("%n more use a kind of JPEG coding Salvor can't follow yet (progressive, or 12-bit), and are as PhotoRec found them.", "", how.unsupported))
                     if (rebuilt > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")
@@ -1925,8 +1914,7 @@ ColumnLayout {
                 visible: how !== null && (finishedView.documentsInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt === 1 ? qsTr("1 document rebuilt from pieces")
-                    : rebuilt > 0 ? qsTr("%1 documents rebuilt from pieces").arg(rebuilt)
+                    : rebuilt > 0 ? qsTr("%n documents rebuilt from pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No documents in pieces could be rebuilt")
                     : qsTr("No documents in pieces")
                 text: {
@@ -1935,25 +1923,21 @@ ColumnLayout {
                     const bits = []
                     if (rebuilt > 0) {
                         if (how.partial === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Every part of it is there.") : qsTr("Every part of each one is there."))
+                            bits.push(qsTr("Every part of each one is there.", "", rebuilt))
                         else if (how.files === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Only some of its parts could be found: the rest were overwritten, or are in pieces that couldn't be placed. It opens with what's there.")
-                                      : qsTr("Only some of their parts could be found: the rest were overwritten, or are in pieces that couldn't be placed. Each opens with what's there."))
+                            bits.push(qsTr("Only some of their parts could be found: the rest were overwritten, or are in pieces that couldn't be placed. Each opens with what's there.", "", rebuilt))
                         else
                             bits.push(qsTr("%1 whole, %2 with only some of their parts: those open with what's there.").arg(how.files).arg(how.partial))
                         bits.push(qsTr("Every part was checked against the checksum the document keeps for it."))
                     } else if (how.broken > 0) {
-                        bits.push(how.broken === 1 ? qsTr("A document broke off, but the rest of it couldn't be found on the drive. PhotoRec's own list has what it could recover of it.")
-                                  : qsTr("%1 documents broke off, but the rest of them couldn't be found on the drive. PhotoRec's own list has what it could recover of them.").arg(how.broken))
+                        bits.push(qsTr("%n documents broke off, but the rest of them couldn't be found on the drive. PhotoRec's own list has what it could recover of them.", "", how.broken))
                     } else if (!(how.missed > 0)) {
                         bits.push(qsTr("Every Word, Excel, PowerPoint, OpenDocument or other ZIP-based file found was in one piece, so PhotoRec's own list has them whole."))
                     }
                     if (how.missed > 0)
-                        bits.push(how.missed === 1 ? qsTr("1 whole document was missing from PhotoRec's own list, and is listed too, every part checked.")
-                                  : qsTr("%1 whole documents were missing from PhotoRec's own list, and are listed too, every part checked.").arg(how.missed))
+                        bits.push(qsTr("%n whole documents were missing from PhotoRec's own list, and are listed too, every part checked.", "", how.missed))
                     if (how.unsupported > 0)
-                        bits.push(how.unsupported === 1 ? qsTr("1 more is encrypted, or packed in a way Salvor can't check yet, and is as PhotoRec found it.")
-                                  : qsTr("%1 more are encrypted, or packed in a way Salvor can't check yet, and are as PhotoRec found them.").arg(how.unsupported))
+                        bits.push(qsTr("%n more are encrypted, or packed in a way Salvor can't check yet, and are as PhotoRec found them.", "", how.unsupported))
                     if (rebuilt > 0 || how.missed > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")
@@ -1967,8 +1951,7 @@ ColumnLayout {
                 visible: how !== null && (finishedView.pdfsInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt === 1 ? qsTr("1 PDF rebuilt from pieces")
-                    : rebuilt > 0 ? qsTr("%1 PDFs rebuilt from pieces").arg(rebuilt)
+                    : rebuilt > 0 ? qsTr("%n PDFs rebuilt from pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No PDFs in pieces could be rebuilt")
                     : qsTr("No PDFs in pieces")
                 text: {
@@ -1977,23 +1960,20 @@ ColumnLayout {
                     const bits = []
                     if (rebuilt > 0) {
                         if (how.partial === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Every part of it is there.") : qsTr("Every part of each one is there."))
+                            bits.push(qsTr("Every part of each one is there.", "", rebuilt))
                         else if (how.files === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Some of its parts couldn't be found, and are left blank so the rest still opens: a picture, a font or a page may be missing.")
-                                      : qsTr("Some of their parts couldn't be found, and are left blank so the rest still opens: a picture, a font or a page may be missing."))
+                            bits.push(qsTr("Some of their parts couldn't be found, and are left blank so the rest still opens: a picture, a font or a page may be missing.", "", rebuilt))
                         else
                             bits.push(qsTr("%1 whole, %2 with parts that couldn't be found left blank: those open with what's there.").arg(how.files).arg(how.partial))
                         if (how.joins > 0)
                             bits.push(qsTr("Each join is where the part that crosses it reads as a PDF should; where that part is packed, it unpacks right through to its checksum."))
                     } else if (how.broken > 0) {
-                        bits.push(how.broken === 1 ? qsTr("A PDF broke off, but the rest of it, or the table at its end that says where each part starts, couldn't be found on the drive. PhotoRec's own list has what it could recover of it.")
-                                  : qsTr("%1 PDFs broke off, but the rest of them, or the tables at their ends that say where each part starts, couldn't be found on the drive. PhotoRec's own list has what it could recover of them.").arg(how.broken))
+                        bits.push(qsTr("%n PDFs broke off, but the rest of them, or the tables at their ends that say where each part starts, couldn't be found on the drive. PhotoRec's own list has what it could recover of them.", "", how.broken))
                     } else if (!(how.missed > 0)) {
                         bits.push(qsTr("Every PDF found was in one piece, so PhotoRec's own list has them whole."))
                     }
                     if (how.missed > 0)
-                        bits.push(how.missed === 1 ? qsTr("1 whole PDF was missing from PhotoRec's own list, and is listed too.")
-                                  : qsTr("%1 whole PDFs were missing from PhotoRec's own list, and are listed too.").arg(how.missed))
+                        bits.push(qsTr("%n whole PDFs were missing from PhotoRec's own list, and are listed too.", "", how.missed))
                     if (rebuilt > 0 || how.missed > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")
@@ -2007,8 +1987,7 @@ ColumnLayout {
                 visible: how !== null && (finishedView.moviesInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt === 1 ? qsTr("1 MP4, MOV or AVI video rebuilt from pieces")
-                    : rebuilt > 0 ? qsTr("%1 MP4, MOV and AVI videos rebuilt from pieces").arg(rebuilt)
+                    : rebuilt > 0 ? qsTr("%n MP4, MOV and AVI videos rebuilt from pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No MP4, MOV or AVI videos in pieces could be rebuilt")
                     : qsTr("No MP4, MOV or AVI videos in pieces")
                 text: {
@@ -2017,23 +1996,20 @@ ColumnLayout {
                     const bits = []
                     if (rebuilt > 0) {
                         if (how.partial === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Every frame of it is there.") : qsTr("Every frame of each one is there."))
+                            bits.push(qsTr("Every frame of each one is there.", "", rebuilt))
                         else if (how.files === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Some of its frames couldn't be found, and are left blank so the rest still plays: the picture may freeze or break up there.")
-                                      : qsTr("Some of their frames couldn't be found, and are left blank so the rest still plays: the picture may freeze or break up there."))
+                            bits.push(qsTr("Some of their frames couldn't be found, and are left blank so the rest still plays: the picture may freeze or break up there.", "", rebuilt))
                         else
                             bits.push(qsTr("%1 with every frame, %2 with frames that couldn't be found left blank: those play with what's there.").arg(how.files).arg(how.partial))
                         if (how.joins > 0)
                             bits.push(qsTr("Each piece was placed where the video's own index says its frames are, and checked frame by frame. These videos keep no checksums, so the frame that crosses a join may glitch for a moment."))
                     } else if (how.broken > 0) {
-                        bits.push(how.broken === 1 ? qsTr("A video broke off, but the rest of it, or the index that says where each frame is, couldn't be found on the drive. PhotoRec's own list has what it could recover of it.")
-                                  : qsTr("%1 videos broke off, but the rest of them, or the indexes that say where each frame is, couldn't be found on the drive. PhotoRec's own list has what it could recover of them.").arg(how.broken))
+                        bits.push(qsTr("%n videos broke off, but the rest of them, or the indexes that say where each frame is, couldn't be found on the drive. PhotoRec's own list has what it could recover of them.", "", how.broken))
                     } else if (!(how.missed > 0)) {
                         bits.push(qsTr("Every MP4, MOV and AVI video found was in one piece, so PhotoRec's own list has them whole."))
                     }
                     if (how.missed > 0)
-                        bits.push(how.missed === 1 ? qsTr("1 whole video was missing from PhotoRec's own list, and is listed too.")
-                                  : qsTr("%1 whole videos were missing from PhotoRec's own list, and are listed too.").arg(how.missed))
+                        bits.push(qsTr("%n whole videos were missing from PhotoRec's own list, and are listed too.", "", how.missed))
                     if (rebuilt > 0 || how.missed > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")
@@ -2047,8 +2023,7 @@ ColumnLayout {
                 visible: how !== null && (finishedView.pngsInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt === 1 ? qsTr("1 PNG picture rebuilt from pieces")
-                    : rebuilt > 0 ? qsTr("%1 PNG pictures rebuilt from pieces").arg(rebuilt)
+                    : rebuilt > 0 ? qsTr("%n PNG pictures rebuilt from pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No PNG pictures in pieces could be rebuilt")
                     : qsTr("No PNG pictures in pieces")
                 text: {
@@ -2057,24 +2032,21 @@ ColumnLayout {
                     const bits = []
                     if (rebuilt > 0) {
                         if (how.partial === 0)
-                            bits.push(rebuilt === 1 ? qsTr("The whole picture is there.") : qsTr("Every one is the whole picture."))
+                            bits.push(qsTr("Every one is the whole picture.", "", rebuilt))
                         else if (how.files === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Only the top of the picture could be found: it ends where a piece couldn't be found, and opens with the rows it has.")
-                                      : qsTr("Only the top of each picture could be found: each ends where a piece couldn't be found, and opens with the rows it has."))
+                            bits.push(qsTr("Only the top of each picture could be found: each ends where a piece couldn't be found, and opens with the rows it has.", "", rebuilt))
                         else
                             bits.push(qsTr("%1 whole, %2 only down to where a piece couldn't be found: those open with the rows they have.").arg(how.files).arg(how.partial))
                         if (how.joins > 0)
                             bits.push(how.proven === how.joins ? qsTr("Every join was checked against the picture's own checksums.")
-                                      : qsTr("%1 of %2 joins were checked against the picture's own checksums.").arg(how.proven).arg(how.joins))
+                                      : qsTr("%1 of %2 joins were checked against the picture's own checksums.", "", how.joins).arg(how.proven).arg(how.joins))
                     } else if (how.broken > 0) {
-                        bits.push(how.broken === 1 ? qsTr("A PNG picture broke off, but no piece on the drive could be found to carry it on. PhotoRec's own list has what it could recover of it.")
-                                  : qsTr("%1 PNG pictures broke off, but no piece on the drive could be found to carry them on. PhotoRec's own list has what it could recover of them.").arg(how.broken))
+                        bits.push(qsTr("%n PNG pictures broke off, but no piece on the drive could be found to carry them on. PhotoRec's own list has what it could recover of them.", "", how.broken))
                     } else if (!(how.missed > 0)) {
                         bits.push(qsTr("Every PNG picture found was in one piece, so PhotoRec's own list has them whole."))
                     }
                     if (how.missed > 0)
-                        bits.push(how.missed === 1 ? qsTr("1 whole picture was missing from PhotoRec's own list, and is listed too.")
-                                  : qsTr("%1 whole pictures were missing from PhotoRec's own list, and are listed too.").arg(how.missed))
+                        bits.push(qsTr("%n whole pictures were missing from PhotoRec's own list, and are listed too.", "", how.missed))
                     if (rebuilt > 0 || how.missed > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")
@@ -2088,8 +2060,7 @@ ColumnLayout {
                 visible: how !== null && (finishedView.soundsInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt === 1 ? qsTr("1 sound file rebuilt from pieces")
-                    : rebuilt > 0 ? qsTr("%1 sound files rebuilt from pieces").arg(rebuilt)
+                    : rebuilt > 0 ? qsTr("%n sound files rebuilt from pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No sound files in pieces could be rebuilt")
                     : qsTr("No sound files in pieces")
                 text: {
@@ -2098,24 +2069,21 @@ ColumnLayout {
                     const bits = []
                     if (rebuilt > 0) {
                         if (how.partial === 0)
-                            bits.push(rebuilt === 1 ? qsTr("It plays to the end.") : qsTr("Every one plays to the end."))
+                            bits.push(qsTr("Every one plays to the end.", "", rebuilt))
                         else if (how.files === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Part of it couldn't be found: an Ogg or FLAC file plays on after a short gap, an MP3 stops there.")
-                                      : qsTr("Parts of them couldn't be found: Ogg and FLAC files play on after a short gap, MP3s stop there."))
+                            bits.push(qsTr("Parts of them couldn't be found: Ogg and FLAC files play on after a short gap, MP3s stop there.", "", rebuilt))
                         else
                             bits.push(qsTr("%1 play to the end, %2 have a gap or stop early where a piece couldn't be found.").arg(how.files).arg(how.partial))
                         if (how.joins > 0)
                             bits.push(how.proven === how.joins ? qsTr("Every join was checked against the file's own checksums.")
-                                      : qsTr("%1 of %2 joins were checked against the file's own checksums; the rest rest on how the frames follow each other, so listen to those files before relying on them.").arg(how.proven).arg(how.joins))
+                                      : qsTr("%1 of %2 joins were checked against the file's own checksums; the rest rest on how the frames follow each other, so listen to those files before relying on them.", "", how.joins).arg(how.proven).arg(how.joins))
                     } else if (how.broken > 0) {
-                        bits.push(how.broken === 1 ? qsTr("A sound file broke off, but no piece on the drive could be found to carry it on. PhotoRec's own list has what it could recover of it.")
-                                  : qsTr("%1 sound files broke off, but no piece on the drive could be found to carry them on. PhotoRec's own list has what it could recover of them.").arg(how.broken))
+                        bits.push(qsTr("%n sound files broke off, but no piece on the drive could be found to carry them on. PhotoRec's own list has what it could recover of them.", "", how.broken))
                     } else if (!(how.missed > 0)) {
                         bits.push(qsTr("Every Ogg, FLAC and MP3 file found was in one piece, so PhotoRec's own list has them whole."))
                     }
                     if (how.missed > 0)
-                        bits.push(how.missed === 1 ? qsTr("1 whole sound file was missing from PhotoRec's own list, and is listed too.")
-                                  : qsTr("%1 whole sound files were missing from PhotoRec's own list, and are listed too.").arg(how.missed))
+                        bits.push(qsTr("%n whole sound files were missing from PhotoRec's own list, and are listed too.", "", how.missed))
                     if (rebuilt > 0 || how.missed > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")
@@ -2129,8 +2097,7 @@ ColumnLayout {
                 visible: how !== null && (finishedView.recordingsInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt === 1 ? qsTr("1 recording rebuilt from pieces")
-                    : rebuilt > 0 ? qsTr("%1 recordings rebuilt from pieces").arg(rebuilt)
+                    : rebuilt > 0 ? qsTr("%n recordings rebuilt from pieces", "", rebuilt)
                     : qsTr("No recordings in pieces")
                 text: {
                     if (!how)
@@ -2138,10 +2105,9 @@ ColumnLayout {
                     const bits = []
                     if (rebuilt > 0) {
                         if (how.partial === 0)
-                            bits.push(rebuilt === 1 ? qsTr("It runs to its end.") : qsTr("Every one runs to its end."))
+                            bits.push(qsTr("Every one runs to its end.", "", rebuilt))
                         else if (how.files === 0)
-                            bits.push(rebuilt === 1 ? qsTr("It stops where the next piece couldn't be found.")
-                                      : qsTr("Each stops where its next piece couldn't be found."))
+                            bits.push(qsTr("Each stops where its next piece couldn't be found.", "", rebuilt))
                         else
                             bits.push(qsTr("%1 run to their end, %2 stop where the next piece couldn't be found.").arg(how.files).arg(how.partial))
                         if (how.joins > 0)
@@ -2150,8 +2116,7 @@ ColumnLayout {
                         bits.push(qsTr("No piece on the drive was found to carry on any TS or M2TS recording, so PhotoRec's own list has them as it found them."))
                     }
                     if (how.missed > 0)
-                        bits.push(how.missed === 1 ? qsTr("1 recording was missing from PhotoRec's own list, and is listed too.")
-                                  : qsTr("%1 recordings were missing from PhotoRec's own list, and are listed too.").arg(how.missed))
+                        bits.push(qsTr("%n recordings were missing from PhotoRec's own list, and are listed too.", "", how.missed))
                     if (rebuilt > 0 || how.missed > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")
@@ -2165,8 +2130,7 @@ ColumnLayout {
                 visible: how !== null && (finishedView.archivesInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt === 1 ? qsTr("1 gzip file rebuilt from pieces")
-                    : rebuilt > 0 ? qsTr("%1 gzip files rebuilt from pieces").arg(rebuilt)
+                    : rebuilt > 0 ? qsTr("%n gzip files rebuilt from pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No gzip files in pieces could be rebuilt")
                     : qsTr("No gzip files in pieces")
                 text: {
@@ -2175,24 +2139,20 @@ ColumnLayout {
                     const bits = []
                     if (rebuilt > 0) {
                         if (how.partial === 0)
-                            bits.push(rebuilt === 1 ? qsTr("It unpacks to its end, and the checksum there proves every join.")
-                                      : qsTr("Every one unpacks to its end, and the checksum there proves every join."))
+                            bits.push(qsTr("Every one unpacks to its end, and the checksum there proves every join.", "", rebuilt))
                         else if (how.files === 0)
-                            bits.push(rebuilt === 1 ? qsTr("It stops where the next piece couldn't be found. What's there unpacks, but without its end its joins can't be proven, so check it before relying on it.")
-                                      : qsTr("Each stops where its next piece couldn't be found. What's there unpacks, but without their ends their joins can't be proven, so check them before relying on them."))
+                            bits.push(qsTr("Each stops where its next piece couldn't be found. What's there unpacks, but without their ends their joins can't be proven, so check them before relying on them.", "", rebuilt))
                         else
                             bits.push(qsTr("%1 unpack to their end, with every join proven by their checksum; %2 stop where the next piece couldn't be found, so their joins can't be proven.").arg(how.files).arg(how.partial))
                     } else if (how.broken > 0) {
-                        bits.push(how.broken === 1 ? qsTr("A gzip file broke off, but no piece on the drive could be checked to carry it on. PhotoRec's own list has what it could recover of it.")
-                                  : qsTr("%1 gzip files broke off, but no piece on the drive could be checked to carry them on. PhotoRec's own list has what it could recover of them.").arg(how.broken))
+                        bits.push(qsTr("%n gzip files broke off, but no piece on the drive could be checked to carry them on. PhotoRec's own list has what it could recover of them.", "", how.broken))
                     } else if (!(how.missed > 0)) {
                         bits.push(qsTr("Every gzip file found was in one piece, so PhotoRec's own list has them whole."))
                     }
                     if (rebuilt === 0 && how.broken > 0)
                         bits.push(qsTr("Only gzip files with XML inside (GnuCash books, compressed SVG pictures, .xml.gz files) can be checked piece by piece."))
                     if (how.missed > 0)
-                        bits.push(how.missed === 1 ? qsTr("1 whole gzip file that PhotoRec missed or listed at the wrong size is listed too.")
-                                  : qsTr("%1 whole gzip files that PhotoRec missed or listed at the wrong size are listed too.").arg(how.missed))
+                        bits.push(qsTr("%n whole gzip files that PhotoRec missed or listed at the wrong size are listed too.", "", how.missed))
                     if (rebuilt > 0 || how.missed > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")
@@ -2206,8 +2166,7 @@ ColumnLayout {
                 visible: how !== null && (finishedView.databasesInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt === 1 ? qsTr("1 database rebuilt from pieces")
-                    : rebuilt > 0 ? qsTr("%1 databases rebuilt from pieces").arg(rebuilt)
+                    : rebuilt > 0 ? qsTr("%n databases rebuilt from pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No databases in pieces could be rebuilt")
                     : qsTr("No databases in pieces")
                 text: {
@@ -2217,28 +2176,21 @@ ColumnLayout {
                     if (rebuilt > 0) {
                         // a database carries no checksum: its pages agreeing is the best sign
                         if (how.partial === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Every page it uses is back, and each fits where the database says it goes.")
-                                      : qsTr("Every page they use is back, and each fits where its database says it goes."))
+                            bits.push(qsTr("Every page they use is back, and each fits where its database says it goes.", "", rebuilt))
                         else if (how.files === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Pages that couldn't be found are left blank, and pages that don't fit together may come from another copy of the same database.")
-                                      : qsTr("In each, pages that couldn't be found are left blank, and pages that don't fit together may come from another copy of the same database."))
+                            bits.push(qsTr("In each, pages that couldn't be found are left blank, and pages that don't fit together may come from another copy of the same database.", "", rebuilt))
                         else
                             bits.push(qsTr("%1; %2.")
-                                      .arg(how.files === 1 ? qsTr("1 has every page back, each where it fits")
-                                           : qsTr("%1 have every page back, each where it fits").arg(how.files))
-                                      .arg(how.partial === 1 ? qsTr("1 has pages left blank, or pages that may come from another copy")
-                                           : qsTr("%1 have pages left blank, or pages that may come from another copy").arg(how.partial)))
-                        bits.push(rebuilt === 1 ? qsTr("Nothing in a database proves its pieces were joined right, so check it in the app that uses it before relying on it.")
-                                  : qsTr("Nothing in a database proves its pieces were joined right, so check each in the app that uses it before relying on it."))
+                                      .arg(qsTr("%n have every page back, each where it fits", "", how.files))
+                                      .arg(qsTr("%n have pages left blank, or pages that may come from another copy", "", how.partial)))
+                        bits.push(qsTr("Nothing in a database proves its pieces were joined right, so check each in the app that uses it before relying on it.", "", rebuilt))
                     } else if (how.broken > 0) {
-                        bits.push(how.broken === 1 ? qsTr("A database broke off, but no piece on the drive could be checked to carry it on. PhotoRec's own list has what it could recover of it.")
-                                  : qsTr("%1 databases broke off, but no piece on the drive could be checked to carry them on. PhotoRec's own list has what it could recover of them.").arg(how.broken))
+                        bits.push(qsTr("%n databases broke off, but no piece on the drive could be checked to carry them on. PhotoRec's own list has what it could recover of them.", "", how.broken))
                     } else if (!(how.missed > 0)) {
                         bits.push(qsTr("Every database found was in one piece, so PhotoRec's own list has them whole."))
                     }
                     if (how.missed > 0)
-                        bits.push(how.missed === 1 ? qsTr("1 whole database that PhotoRec missed is listed too.")
-                                  : qsTr("%1 whole databases that PhotoRec missed are listed too.").arg(how.missed))
+                        bits.push(qsTr("%n whole databases that PhotoRec missed are listed too.", "", how.missed))
                     if (rebuilt > 0 || how.missed > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")
@@ -2252,8 +2204,7 @@ ColumnLayout {
                 visible: how !== null && (finishedView.sevenZipInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt === 1 ? qsTr("1 7z archive rebuilt from pieces")
-                    : rebuilt > 0 ? qsTr("%1 7z archives rebuilt from pieces").arg(rebuilt)
+                    : rebuilt > 0 ? qsTr("%n 7z archives rebuilt from pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No 7z archives in pieces could be rebuilt")
                     : qsTr("No 7z archives in pieces")
                 text: {
@@ -2263,29 +2214,23 @@ ColumnLayout {
                     if (rebuilt > 0) {
                         // every file in a 7z archive has its own checksum
                         if (how.partial === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Every file in it unpacks and matches its checksum, which proves every join.")
-                                      : qsTr("Every file in them unpacks and matches its checksum, which proves every join."))
+                            bits.push(qsTr("Every file in them unpacks and matches its checksum, which proves every join.", "", rebuilt))
                         else if (how.files === 0)
-                            bits.push(rebuilt === 1 ? qsTr("Some of the files in it match their checksums; parts that couldn't be found are left blank, so the files there won't open.")
-                                      : qsTr("Some of the files in each match their checksums; parts that couldn't be found are left blank, so the files there won't open."))
+                            bits.push(qsTr("Some of the files in each match their checksums; parts that couldn't be found are left blank, so the files there won't open.", "", rebuilt))
                         else
                             bits.push(qsTr("%1; %2.")
-                                      .arg(how.files === 1 ? qsTr("1 has every file matching its checksum")
-                                           : qsTr("%1 have every file matching its checksum").arg(how.files))
-                                      .arg(how.partial === 1 ? qsTr("1 has only some, with the parts not found left blank")
-                                           : qsTr("%1 have only some, with the parts not found left blank").arg(how.partial)))
+                                      .arg(qsTr("%n have every file matching its checksum", "", how.files))
+                                      .arg(qsTr("%n have only some, with the parts not found left blank", "", how.partial)))
                         if (how.partial > 0)
                             bits.push(qsTr("7-Zip can still take out the files that check out."))
                     } else if (how.broken > 0) {
-                        bits.push(how.broken === 1 ? qsTr("A 7z archive broke off, but no piece on the drive could be checked to carry it on. PhotoRec's own list has what it could recover of it.")
-                                  : qsTr("%1 7z archives broke off, but no piece on the drive could be checked to carry them on. PhotoRec's own list has what it could recover of them.").arg(how.broken))
+                        bits.push(qsTr("%n 7z archives broke off, but no piece on the drive could be checked to carry them on. PhotoRec's own list has what it could recover of them.", "", how.broken))
                         bits.push(qsTr("Only archives packed the usual way (LZMA or LZMA2, not encrypted) can be followed piece by piece."))
                     } else if (!(how.missed > 0)) {
                         bits.push(qsTr("Every 7z archive found was in one piece, so PhotoRec's own list has them whole."))
                     }
                     if (how.missed > 0)
-                        bits.push(how.missed === 1 ? qsTr("1 whole 7z archive that PhotoRec missed is listed too.")
-                                  : qsTr("%1 whole 7z archives that PhotoRec missed are listed too.").arg(how.missed))
+                        bits.push(qsTr("%n whole 7z archives that PhotoRec missed are listed too.", "", how.missed))
                     if (rebuilt > 0 || how.missed > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")

@@ -542,8 +542,8 @@ ColumnLayout {
                                 ? qsTr("The start of a video, as far as it runs on unbroken; the pieces after it couldn't be found on the drive.")
                                 : qsTr("From %n pieces scattered over the drive. Each piece was placed where the video's own index says its frames are, and checked frame by frame. These videos keep no checksums, so the frame that crosses a join may glitch for a moment.", "", how.pieces)])
                             rows.push([qsTr("Covers"), how.frames < how.frames_total
-                                ? qsTr("%1 of its %2 frames. The rest were overwritten, or are in pieces that couldn't be placed, and are left blank: the picture may freeze or break up there, and the sound may drop out.").arg(how.frames).arg(how.frames_total)
-                                : qsTr("All %1 frames").arg(how.frames)])
+                                ? qsTr("%1 of its %2 frames. The rest were overwritten, or are in pieces that couldn't be placed, and are left blank: the picture may freeze or break up there, and the sound may drop out.", "", how.frames_total).arg(how.frames).arg(how.frames_total)
+                                : qsTr("All %1 frames", "", how.frames).arg(how.frames)])
                         } else if (how && how.pieces !== undefined && how.objects !== undefined) {
                             // a PDF, followed with its own table of where each part starts
                             const whole = how.pieces <= 1 && how.objects >= how.objects_total
@@ -559,24 +559,24 @@ ColumnLayout {
                                 : qsTr("From %1 pieces scattered over the drive: %2 joins inside packed parts that unpacked to their checksum, %3 where the part that crosses the join reads as a PDF should.")
                                     .arg(how.pieces).arg(how.proven).arg(how.likely)])
                             rows.push([qsTr("Covers"), how.objects < how.objects_total
-                                ? qsTr("%1 of its %2 parts. The rest were overwritten, or broke more than once, and are left blank so everything else still opens: a picture, a font or a page may be missing.").arg(how.objects).arg(how.objects_total)
-                                : qsTr("All %1 parts").arg(how.objects)])
+                                ? qsTr("%1 of its %2 parts. The rest were overwritten, or broke more than once, and are left blank so everything else still opens: a picture, a font or a page may be missing.", "", how.objects_total).arg(how.objects).arg(how.objects_total)
+                                : qsTr("All %1 parts", "", how.objects).arg(how.objects)])
                         } else if (how && how.pieces !== undefined && how.entries !== undefined) {
                             const whole = how.pieces <= 1 && how.entries >= how.entries_total
                             rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
                                 ? qsTr("In one piece, but missing from PhotoRec's own list: its check turns down a document that follows a broken one. Salvor checked every part against the checksum the document keeps for it.")
                                 : how.pieces <= 1
                                 ? qsTr("The start of a document on its own: the rest of it couldn't be found on the drive.")
-                                : qsTr("From %1 pieces scattered over the drive. Every part was checked against the checksum the document keeps for it.").arg(how.pieces)])
+                                : qsTr("From %1 pieces scattered over the drive. Every part was checked against the checksum the document keeps for it.", "", how.pieces).arg(how.pieces)])
                             rows.push([qsTr("Covers"), how.entries_total === undefined
-                                ? qsTr("Its first %1 parts. The rest, and the document's own list of its parts, were overwritten or are in pieces that couldn't be placed. It opens with what's there.").arg(how.entries)
+                                ? qsTr("Its first %1 parts. The rest, and the document's own list of its parts, were overwritten or are in pieces that couldn't be placed. It opens with what's there.", "", how.entries).arg(how.entries)
                                 : how.entries < how.entries_total
-                                ? qsTr("%1 of its %2 parts. The rest were overwritten, or are in pieces that couldn't be placed. It opens without them: a picture or a page may be missing.").arg(how.entries).arg(how.entries_total)
-                                : qsTr("All %1 parts").arg(how.entries)])
+                                ? qsTr("%1 of its %2 parts. The rest were overwritten, or are in pieces that couldn't be placed. It opens without them: a picture or a page may be missing.", "", how.entries_total).arg(how.entries).arg(how.entries_total)
+                                : qsTr("All %1 parts", "", how.entries).arg(how.entries)])
                         } else if (how && how.pieces !== undefined && how.picture !== undefined) {
                             rows.push([qsTr("Rebuilt"), how.pieces <= 1
                                 ? qsTr("The start of a photo on its own: no piece on the drive could be found to follow it.")
-                                : qsTr("From %1 pieces scattered over the drive. Photos have no checksums: each piece is the one whose first rows meet the picture above most smoothly. Look at it before relying on it.").arg(how.pieces)])
+                                : qsTr("From %1 pieces scattered over the drive. Photos have no checksums: each piece is the one whose first rows meet the picture above most smoothly. Look at it before relying on it.", "", how.pieces).arg(how.pieces)])
                             rows.push([qsTr("Covers"), how.picture >= 1 ? qsTr("The whole picture")
                                 : qsTr("%1% of the picture, from the top. The rest was overwritten, or is in pieces that couldn't be placed.")
                                     .arg(Math.max(1, Math.floor(how.picture * 100)))])
@@ -679,7 +679,7 @@ ColumnLayout {
             Layout.fillWidth: true
             text: found.chosenCount === 0
                 ? qsTr("Tick the files you want, then save them. Double-click a name to change it.")
-                : (found.chosenCount === 1 ? qsTr("1 file chosen") : qsTr("%1 files chosen").arg(Theme.grouped(found.chosenCount)))
+                : qsTr("%1 files chosen", "", found.chosenCount).arg(Theme.grouped(found.chosenCount))
                   + " · " + Theme.bytes(found.chosenBytes)
             font.family: Theme.sans
             font.pixelSize: 13
@@ -695,7 +695,7 @@ ColumnLayout {
         SButton {
             kind: "primary"
             text: found.chosenCount === 0 ? qsTr("Save files…")
-                : found.chosenCount === 1 ? qsTr("Save 1 file…") : qsTr("Save %1 files…").arg(Theme.grouped(found.chosenCount))
+                : qsTr("Save %1 files…", "", found.chosenCount).arg(Theme.grouped(found.chosenCount))
             font.pixelSize: 14
             font.weight: Font.Medium
             enabled: found.chosenCount > 0 && !view.saving && Engine.state === Engine.Ready
@@ -797,13 +797,13 @@ ColumnLayout {
         title: {
             switch (f.result) {
             case "completed":
-                return count === 1 ? qsTr("Saved 1 file") : qsTr("Saved %1 files").arg(Theme.grouped(count))
+                return qsTr("Saved %1 files", "", count).arg(Theme.grouped(count))
             case "stopped":
                 return qsTr("Saving stopped: %1 of %2 saved").arg(count).arg(asked)
             case "no_space":
                 return qsTr("The folder's drive is full: %1 of %2 saved").arg(count).arg(asked)
             default:
-                return count > 0 ? qsTr("%1 of %2 files saved").arg(count).arg(asked) : qsTr("The files weren't saved")
+                return count > 0 ? qsTr("%1 of %n files saved", "", asked).arg(count) : qsTr("The files weren't saved")
             }
         }
         text: {
@@ -813,11 +813,9 @@ ColumnLayout {
             if (count > 0)
                 bits.push(qsTr("They're in %1.").arg(f.destination || ""))
             if (damaged > 0)
-                bits.push(damaged === 1 ? qsTr("The drive couldn't read all of one of them: the parts it couldn't read are blank.")
-                                        : qsTr("The drive couldn't read all of %1 of them: the parts it couldn't read are blank.").arg(damaged))
+                bits.push(qsTr("The drive couldn't read all of %n of them: the parts it couldn't read are blank.", "", damaged))
             if (failed.length > 0)
-                bits.push(failed.length === 1 ? qsTr("One wasn't saved: %1").arg(failed[0].message)
-                                              : qsTr("%1 weren't saved, the first because: %2").arg(failed.length).arg(failed[0].message))
+                bits.push(qsTr("%n weren't saved, the first because: %1", "", failed.length).arg(failed[0].message))
             if (f.result !== "completed" && found.chosenCount > 0)
                 bits.push(qsTr("The rest are still ticked."))
             return bits.join(" ")

@@ -276,7 +276,7 @@ ApplicationWindow {
             activityDrawer.note(qsTr("Read %1: %2, %3, %4")
                 .arg(Theme.sourceName(result.source)).arg(Theme.bytes(result.source.size))
                 .arg(Theme.tableText(result.table))
-                .arg(count === 1 ? qsTr("1 partition in the table") : qsTr("%1 partitions in the table").arg(count)))
+                .arg(qsTr("%n partitions in the table", "", count)))
         }
         function onSourceFailed(path, message) {
             if (path !== window.currentPath)
@@ -333,9 +333,8 @@ ApplicationWindow {
             }
             if (job.kind === "save") {
                 const asked = (job.params.files || []).length
-                text = f.result === "completed" ? (f.files === 1 ? qsTr("Saved 1 file in %1").arg(f.destination)
-                                                                 : qsTr("Saved %1 files in %2").arg(f.files).arg(f.destination))
-                    : qsTr("Saved %1 of %2 files in %3: %4").arg(f.files || 0).arg(asked).arg(job.params.destination)
+                text = f.result === "completed" ? qsTr("Saved %n files in %1", "", f.files || 0).arg(f.destination)
+                    : qsTr("Saved %1 of %n files in %2: %3", "", asked).arg(f.files || 0).arg(job.params.destination)
                           .arg(f.message || (f.result === "stopped" ? qsTr("stopped") : f.result || ""))
                 activityDrawer.note(text)
                 toast.show(text)
@@ -348,14 +347,12 @@ ApplicationWindow {
                                 Engine.jobs.filter(j => j.kind === "deep-scan" && j.state !== "finished").map(j => j.params.destination))
             switch (f.result) {
             case "completed":
-                text = listed ? (f.files === 1 ? qsTr("Deep scan of %1 finished: 1 file found").arg(name)
-                                               : qsTr("Deep scan of %1 finished: %2 files found").arg(name).arg(f.files || 0))
-                    : f.files === 1 ? qsTr("Deep scan of %1 finished: 1 file recovered").arg(name)
-                    : qsTr("Deep scan of %1 finished: %2 files recovered").arg(name).arg(f.files || 0)
+                text = listed ? qsTr("Deep scan of %1 finished: %n files found", "", f.files || 0).arg(name)
+                              : qsTr("Deep scan of %1 finished: %n files recovered", "", f.files || 0).arg(name)
                 break
             case "stopped":
-                text = listed ? qsTr("Deep scan of %1 stopped: %2 files found").arg(name).arg(f.files || 0)
-                              : qsTr("Deep scan of %1 stopped: %2 files recovered").arg(name).arg(f.files || 0)
+                text = listed ? qsTr("Deep scan of %1 stopped: %n files found", "", f.files || 0).arg(name)
+                              : qsTr("Deep scan of %1 stopped: %n files recovered", "", f.files || 0).arg(name)
                 break
             default:
                 text = qsTr("Deep scan of %1 ended: %2").arg(name).arg(f.message || f.result || "")
@@ -392,8 +389,7 @@ ApplicationWindow {
             else if (count === 0)
                 toast.show(qsTr("Drive list refreshed: no drives found"))
             else
-                toast.show(count === 1 ? qsTr("Drive list refreshed: 1 drive")
-                                       : qsTr("Drive list refreshed: %1 drives").arg(count))
+                toast.show(qsTr("Drive list refreshed: %n drives", "", count))
         }
         function onStateChanged() {
             // A refresh that was running ended with the engine it ran on.

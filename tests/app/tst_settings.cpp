@@ -22,6 +22,7 @@ private slots:
         {
             AppSettings settings(std::make_unique<QSettings>(written, QSettings::IniFormat));
             settings.setTheme(QStringLiteral("dark"));
+            settings.setLanguage(QStringLiteral("pt_BR"));
             settings.setStartScreen(QStringLiteral("drives"));
             settings.setExpertMode(true);
             settings.setDebugLog(true);
@@ -42,6 +43,7 @@ private slots:
         QVERIFY(QFile::copy(written, restarted));
         AppSettings settings(std::make_unique<QSettings>(restarted, QSettings::IniFormat));
         QCOMPARE(settings.theme(), QStringLiteral("dark"));
+        QCOMPARE(settings.language(), QStringLiteral("pt_BR"));
         QCOMPARE(settings.startScreen(), QStringLiteral("drives"));
         QVERIFY(settings.expertMode());
         QVERIFY(settings.debugLog());
@@ -56,6 +58,24 @@ private slots:
         QCOMPARE(settings.toolLogName(), QStringLiteral("card.log"));
         QCOMPARE(settings.diskTables(), QStringLiteral("{\"image\\t/tmp/card.img\":\"none\"}"));
         settings.setDebugLog(false);
+    }
+
+    // Settings → General → Language: a code as translation files name them, or "" for
+    // the system's language; nothing else is kept.
+    void language()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        AppSettings settings(std::make_unique<QSettings>(dir.filePath(QStringLiteral("s.ini")), QSettings::IniFormat));
+        QCOMPARE(settings.language(), QString());
+        settings.setLanguage(QStringLiteral("de"));
+        QCOMPARE(settings.language(), QStringLiteral("de"));
+        for (const char *bad : {"../de", "de-DE", "DE", "german", "de_de", "d"}) {
+            settings.setLanguage(QString::fromLatin1(bad));
+            QCOMPARE(settings.language(), QStringLiteral("de"));
+        }
+        settings.setLanguage(QString());
+        QCOMPARE(settings.language(), QString());
     }
 
     // Settings → Logging: PhotoRec's log is added to unless chosen otherwise, under a

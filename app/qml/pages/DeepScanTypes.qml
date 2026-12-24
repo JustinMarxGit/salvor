@@ -128,7 +128,7 @@ ColumnLayout {
             return
         }
         noteBad = false
-        note = qsTr("Read %1: %2 of %3 types chosen.").arg(Desktop.fileName(path)).arg(count).arg(formats.length)
+        note = qsTr("Read %1: %2 of %3 types chosen.", "", formats.length).arg(Desktop.fileName(path)).arg(count).arg(formats.length)
     }
     function exportCfg(path) {
         if (Desktop.writeText(path, cfgText())) {
@@ -210,9 +210,9 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         text: picker.formats.length === 0 ? qsTr("Asking PhotoRec for its file types…")
-            : picker.mine ? qsTr("Your usual choice: %1 of %2 types").arg(picker.count).arg(picker.formats.length)
-            : picker.defaults ? qsTr("PhotoRec's usual choice: %1 of %2 types").arg(picker.count).arg(picker.formats.length)
-            : qsTr("%1 of %2 types chosen").arg(picker.count).arg(picker.formats.length)
+            : picker.mine ? qsTr("Your usual choice: %1 of %2 types", "", picker.formats.length).arg(picker.count).arg(picker.formats.length)
+            : picker.defaults ? qsTr("PhotoRec's usual choice: %1 of %2 types", "", picker.formats.length).arg(picker.count).arg(picker.formats.length)
+            : qsTr("%1 of %2 types chosen", "", picker.formats.length).arg(picker.count).arg(picker.formats.length)
         font.family: Theme.sans
         font.pixelSize: 13
         color: picker.count === 0 && picker.formats.length > 0 ? Theme.danger : Theme.text2

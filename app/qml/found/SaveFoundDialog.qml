@@ -32,7 +32,7 @@ Dialog {
     modal: true
     padding: 22
     width: Math.min(560, (parent ? parent.width : 600) - 40)
-    title: heading.length > 0 ? heading : count === 1 ? qsTr("Save 1 file") : qsTr("Save %1 files").arg(Theme.grouped(count))
+    title: heading.length > 0 ? heading : qsTr("Save %1 files", "", count).arg(Theme.grouped(count))
 
     readonly property var info: look >= 0 && folder.length > 0 ? Desktop.folderInfo(folder, sourcePath) : null
     readonly property string problem: {

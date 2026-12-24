@@ -361,7 +361,7 @@ Popup {
                     Layout.fillWidth: true
                     visible: dialog.staged !== null && !dialog.nothing
                     title: qsTr("The bytes that change")
-                    note: dialog.sectors === 1 ? qsTr("in 1 sector of the drive") : qsTr("in %1 sectors of the drive").arg(dialog.sectors)
+                    note: qsTr("in %n sectors of the drive", "", dialog.sectors)
                     open: AppSettings.expertMode
                     Rectangle {
                         Layout.fillWidth: true

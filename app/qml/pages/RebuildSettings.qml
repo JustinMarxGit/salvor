@@ -66,7 +66,7 @@ ColumnLayout {
         case "fat.fat1": case "fat.fat2":
             return qsTr("sector number, counted from the partition's start")
         case "fat.cluster_size": case "ntfs_adv.sectors_per_cluster":
-            return v !== undefined ? qsTr("sectors (%1 bytes)").arg(Theme.grouped(v * settings.sectorSize)) : qsTr("sectors")
+            return v !== undefined ? qsTr("sectors (%1 bytes)", "", v).arg(Theme.grouped(v * settings.sectorSize)) : qsTr("sectors")
         case "fat.root_cluster": case "ntfs_adv.mft_lcn": case "ntfs_adv.mftmirr_lcn":
             return qsTr("cluster number")
         case "ntfs_adv.mft_record_size":
@@ -79,7 +79,7 @@ ColumnLayout {
         if (n.found === 0)
             return qsTr("TestDisk couldn't work this out")
         if (n.used !== n.found)
-            return clusterSize(n.site) ? qsTr("TestDisk found %1 (%2 bytes)").arg(n.found).arg(Theme.grouped(n.found * settings.sectorSize))
+            return clusterSize(n.site) ? qsTr("TestDisk found %1 (%2 bytes)", "", n.found * settings.sectorSize).arg(n.found).arg(Theme.grouped(n.found * settings.sectorSize))
                 : qsTr("TestDisk found %1").arg(Theme.grouped(n.found))
         return ""
     }
@@ -181,8 +181,7 @@ ColumnLayout {
     SCheck {
         Layout.fillWidth: true
         visible: settings.offer !== null
-        text: settings.offer && settings.offer.folders === 1 ? qsTr("Make a new root folder from the folder TestDisk found")
-            : qsTr("Make a new root folder from the %1 folders TestDisk found").arg(settings.offer ? settings.offer.folders : 0)
+        text: qsTr("Make a new root folder from the %n folders TestDisk found", "", settings.offer ? settings.offer.folders : 0)
         description: settings.offer && settings.offer.answer
             ? qsTr("TestDisk couldn't find the root folder, so it made a new one in free space, holding the folders it found. Their names were in the old root folder, so they show as DIR00001, DIR00002 and so on. Untick it and rebuild to do without.")
             : qsTr("TestDisk couldn't find the root folder. It can make a new one holding the folders it found; their names were in the old root folder, so they come back as DIR00001, DIR00002 and so on. The new folder goes into free space, where it can overwrite deleted files: recover those first.")
@@ -198,7 +197,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: settings.locations.length > 0
         title: qsTr("Where TestDisk saw a FAT start")
-        note: settings.locations.length === 1 ? qsTr("1 place") : qsTr("%1 places").arg(settings.locations.length)
+        note: qsTr("%n places", "", settings.locations.length)
         Text {
             Layout.fillWidth: true
             text: qsTr("In sectors from the partition's start, with how many of TestDisk's checks pointed there. The first FAT usually comes first and the second right after it.")
@@ -213,8 +212,8 @@ ColumnLayout {
                 id: place
                 required property var modelData
                 Layout.fillWidth: true
-                text: (place.modelData.score === 1 ? qsTr("FAT%1 at sector %2 · 1 check") : qsTr("FAT%1 at sector %2 · %3 checks"))
-                    .arg(place.modelData.fat).arg(Theme.grouped(place.modelData.sector)).arg(place.modelData.score)
+                text: qsTr("FAT%1 at sector %2 · %n checks", "", place.modelData.score)
+                    .arg(place.modelData.fat).arg(Theme.grouped(place.modelData.sector))
                 font.family: Theme.mono
                 font.pixelSize: 12
                 color: Theme.text

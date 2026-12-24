@@ -502,7 +502,7 @@ ColumnLayout {
                 if (!tab.endedThere)
                     return made + " " + gone
                 if (f.read_errors > 0)
-                    return made + " " + (f.read_errors === 1 ? qsTr("1 read failed: that part is blank in the image.") : qsTr("%1 reads failed: those parts are blank in the image.").arg(Theme.grouped(f.read_errors)))
+                    return made + " " + qsTr("%1 reads failed: those parts are blank in the image.", "", f.read_errors).arg(Theme.grouped(f.read_errors))
                         + " " + qsTr("Recover from the image; files that were over those parts may be damaged.")
                 return made + " " + (whole ? qsTr("Open it to recover from the copy; the drive can be put away.") : qsTr("Open it to recover from the copy."))
             }
