@@ -168,7 +168,8 @@ tags ending in `-test.N` are test builds.
   first. After a write the tab says which partitions are back and offers Browse and
   Undo; Undo, there or in Activity, puts the old sectors back after checking the drive
   still holds what was written, and still works after Salvor restarts. MBR and GPT
-  tables can be written.
+  tables can be written. Screen readers hear a search's result, a problem and the
+  outcome of a write as they appear.
 - **Narrow windows:** the Partitions and Files tabs fit a 960-pixel-wide window. Rows
   of buttons wrap, and the partition list scrolls sideways only when it must. The status
   bar shortens its longer lines instead of cutting them off.

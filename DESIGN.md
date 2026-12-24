@@ -10,9 +10,9 @@ colors:
   selected: "#DDD9CF"
   ink: "#1F1E1B"
   ink-secondary: "#57534B"
-  ink-tertiary: "#645F56"
+  ink-tertiary: "#625D54"
   line: "#D8D4CA"
-  line-control: "#86827A"
+  line-control: "#7C7870"
   line-box: "#CFCAC0"
   line-frame: "#BDB8AD"
   map-line: "#2A2925"
@@ -31,7 +31,7 @@ colors:
   dark-ink-secondary: "#B8B3A8"
   dark-ink-tertiary: "#9C978C"
   dark-line: "#37352F"
-  dark-line-control: "#79766E"
+  dark-line-control: "#7C7971"
   dark-buoy-orange: "#E2702A"
   dark-focus-ring: "#F0874A"
   dark-write-red: "#D2453B"
@@ -171,13 +171,13 @@ darker, rather than inverting to cold greys.
   sources panel beside them.
 - **Field** (#FFFFFF / #2A2926): inputs, default buttons, the partition map's track.
 - **Ink** (#1F1E1B / #ECE9E2), **Secondary ink** (#57534B / #B8B3A8), **Tertiary ink**
-  (#645F56 / #9C978C): text in three steps, from headings to labels and hints. Even
-  tertiary ink is at least 4.5:1 on the canvas, surfaces, panel and fields, so hints and
-  column heads stay readable.
+  (#625D54 / #9C978C): text in three steps, from headings to labels and hints. Even
+  tertiary ink is at least 4.5:1 on the canvas, surfaces, panel, fields and the selected
+  fill, so hints and column heads stay readable.
 - **Hairline** (#D8D4CA / #37352F): every divider, and in two softer-than-ink variants the
   edges of boxes that are only drawn, not used: tags and key caps (#CFCAC0 / #45423B),
   popup and dialog frames and the map's legend (#BDB8AD / #57534B).
-- **Control edge** (#86827A / #79766E): the edge of everything you click or type into
+- **Control edge** (#7C7870 / #7C7971): the edge of everything you click or type into
   (fields, buttons, tick boxes, radio marks). At least 3:1 against every background it
   sits on (WCAG 2.2, 1.4.11), so a control can be found by its outline alone.
 - **Map line** (#2A2925 / #0E0D0C): the dark outline of the partition map, like a printed

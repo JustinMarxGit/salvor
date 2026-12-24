@@ -248,6 +248,7 @@ Popup {
                 Callout {
                     Layout.fillWidth: true
                     visible: dialog.problem.length > 0
+                    announced: true
                     tone: "warn"
                     title: qsTr("TestDisk didn't add it")
                     text: dialog.problem

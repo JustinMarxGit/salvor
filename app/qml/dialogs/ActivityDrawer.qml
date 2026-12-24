@@ -26,6 +26,9 @@ Drawer {
     modal: false
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
     padding: 0
+    // Keyboard users start inside it, where Escape closes it and Tab reaches Undo.
+    focus: true
+    onOpened: closeButton.forceActiveFocus(Qt.TabFocusReason)
     background: Rectangle {
         color: Theme.surface
         Rectangle {
@@ -39,6 +42,8 @@ Drawer {
 
     contentItem: ColumnLayout {
         spacing: 0
+        Accessible.role: Accessible.Pane
+        Accessible.name: qsTr("Activity")
 
         RowLayout {
             Layout.fillWidth: true
@@ -126,7 +131,7 @@ Drawer {
                 radius: 4
                 color: "transparent"
                 border.width: 1
-                border.color: Theme.warn
+                border.color: Theme.line
                 ColumnLayout {
                     id: jobBody
                     anchors.left: parent.left
@@ -137,9 +142,10 @@ Drawer {
                     spacing: 4
                     Row {
                         spacing: 8
+                        // Running is the accent, as in the status bar; amber is for warnings.
                         Led {
                             anchors.verticalCenter: parent.verticalCenter
-                            color: Theme.warn
+                            color: Theme.accent
                             glow: false
                         }
                         Text {

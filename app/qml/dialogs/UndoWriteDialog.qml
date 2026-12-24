@@ -57,6 +57,8 @@ Popup {
             text: undoConfirm.write === null ? ""
                 : qsTr("Salvor puts back what %1 held before %2 was written at %3, from the backup. It checks first that nothing else has written there since.")
                       .arg(undoConfirm.write.name).arg(undoConfirm.write.what).arg(undoConfirm.when(undoConfirm.write))
+                  + (undoConfirm.write.what === qsTr("the partition table")
+                     ? " " + qsTr("Partitions that write brought back leave the table again; nothing inside them is touched, so their files stay where they are.") : "")
             font.family: Theme.sans
             font.pixelSize: 13
             color: Theme.text2
@@ -65,6 +67,7 @@ Popup {
         Callout {
             Layout.fillWidth: true
             visible: undoConfirm.problem.length > 0
+            announced: true
             tone: "warn"
             title: qsTr("Nothing was put back")
             text: undoConfirm.problem

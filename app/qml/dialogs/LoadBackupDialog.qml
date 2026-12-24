@@ -172,6 +172,7 @@ Popup {
         Callout {
             Layout.fillWidth: true
             visible: dialog.problem.length > 0
+            announced: true
             tone: "warn"
             title: qsTr("That list wasn't added")
             text: dialog.problem

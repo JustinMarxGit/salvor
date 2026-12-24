@@ -522,7 +522,7 @@ void EngineClient::undoWrite(int id, const QJSValue &callback)
     if (saved.contains(QStringLiteral("size")))
         params.insert(QStringLiteral("size"), saved.value(QStringLiteral("size")));
     AppLog::write(QStringLiteral("undoing %1 on %2 from %3").arg(write.value(QStringLiteral("what")).toString(), path, backup));
-    m_engine->request(QStringLiteral("undo"), params, [this, callback, id](const QJsonObject &reply) {
+    m_engine->request(QStringLiteral("undo"), params, [this, callback, id, path](const QJsonObject &reply) {
         const QVariantMap result = reply.value(QStringLiteral("result")).toObject().toVariantMap();
         const QVariantMap error = reply.value(QStringLiteral("error")).toObject().toVariantMap();
         if (error.isEmpty()) {
@@ -535,6 +535,7 @@ void EngineClient::undoWrite(int id, const QJSValue &callback)
             }
             saveWrites();
             emit writesChanged();
+            emit writeUndone(id, path);
         }
         AppLog::write(error.isEmpty() ? QStringLiteral("undone")
                                       : QStringLiteral("undo failed: %1 %2").arg(error.value(QStringLiteral("code")).toString(),

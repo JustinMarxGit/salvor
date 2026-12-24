@@ -33,6 +33,7 @@ ColumnLayout {
     readonly property bool gpt: tableType === "gpt"
     readonly property string driveName: source ? Theme.sourceName(source) : ""
     readonly property bool expert: AppSettings.expertMode
+    readonly property string keyHelp: qsTr("TestDisk's keys on the list: ← → or Space keep or leave out · Alt+↓ every choice · T type · P browse files · A add · B save the list · L load one · Enter review the write")
 
     // ---- each drive's list ------------------------------------------------------------
     // By path, kept while you look at other drives: name; tableType; table (the partitions
@@ -43,7 +44,8 @@ ColumnLayout {
     // ({code, message, retry}); seq.
     property var sessions: ({})
     property int seq: 0
-    property var undoneSeen: []
+    // A write just finished: its note takes the focus when it shows.
+    property bool focusWritten: false
     readonly property var session: sessions[path] !== undefined ? sessions[path] : null
     readonly property var table: session !== null && session.table ? session.table : []
     readonly property var list: session !== null && session.list ? session.list : []
@@ -154,16 +156,15 @@ ColumnLayout {
                 tab.edit(job.path, found)
             else
                 tab.update(job.path, { list: found })
+            // The result, read out where it's shown (it replaces the running panel in place).
+            if (job.path === tab.path && tab.visible)
+                Qt.callLater(() => introNote.Accessible.announce(introNote.text))
         }
-        // A write undone: the drive holds the old table again, so the list is read anew.
-        function onWritesChanged() {
-            for (const w of Engine.writes) {
-                if (w.undone && tab.undoneSeen.indexOf(w.id) < 0) {
-                    tab.undoneSeen = tab.undoneSeen.concat([w.id])
-                    if (tab.sessions[w.path] !== undefined)
-                        tab.forget(w.path)
-                }
-            }
+        // A write undone just now: the drive holds the old table again, so the list is
+        // read anew. (Writes undone in an earlier session say nothing about this one's lists.)
+        function onWriteUndone(id, path) {
+            if (tab.sessions[path] !== undefined)
+                tab.forget(path)
             Qt.callLater(tab.ensure)
         }
         function onJobRefused(path, message, kind) {
@@ -209,6 +210,12 @@ ColumnLayout {
     readonly property int nextDepth: last === null ? 0 : Math.min(2, last.depth + 1)
     function search(depth) {
         update(path, { problem: null })
+        // A new search moves on from the last write: its note gives way to the results.
+        if (afterWrites[path] !== undefined) {
+            const next = Object.assign({}, afterWrites)
+            delete next[path]
+            afterWrites = next
+        }
         Engine.searchPartitions({ path: path, table: tableType, depth: depth, align: align })
     }
     function spanText(seconds) {
@@ -238,14 +245,25 @@ ColumnLayout {
     function depthName(depth) {
         return depth === 0 ? qsTr("Quick Search") : qsTr("Deeper Search")
     }
+    // TestDisk's F and + while searching, only with the focus in the search's panel (single
+    // keys mustn't act from anywhere in the window: WCAG 2.1.4). The panel takes the focus
+    // when a search starts.
+    function within(item, root) {
+        for (let i = item; i; i = i.parent) {
+            if (i === root)
+                return true
+        }
+        return false
+    }
+    readonly property bool searchKeys: tab.visible && tab.searching && within(Window.activeFocusItem, runningPanel)
     Shortcut {
         sequence: "F"
-        enabled: tab.visible && tab.searching
+        enabled: tab.searchKeys
         onActivated: Engine.controlJob(tab.searchJob.id, "skip")
     }
     Shortcut {
         sequences: ["+", "Shift++"]
-        enabled: tab.visible && tab.searching
+        enabled: tab.searchKeys
         onActivated: Engine.controlJob(tab.searchJob.id, "jump")
     }
 
@@ -358,8 +376,12 @@ ColumnLayout {
             return
         }
         Engine.call("partition_types", { table: type }, (r, e) => {
-            if (e.code)
+            // Without TestDisk's list (the engine restarting, say) the rest still works:
+            // names fall back to codes, and the type dialogs say why the list is empty.
+            if (e.code) {
+                f({ codes: [], filesystems: [], any_code: true, failed: e.message || qsTr("TestDisk's list of types couldn't be read.") })
                 return
+            }
             const next = Object.assign({}, tab.typesCache)
             next[type] = r
             tab.typesCache = next
@@ -491,6 +513,13 @@ ColumnLayout {
         }
         for (const t of d.removed)
             out.push({ tone: "warn", text: qsTr("%1 leaves the table. Its files stay where they are, but the system can't open it until it's back in a table.").arg(partName(rowOf(t))) })
+        // And what stays, so nobody wonders about the partitions they use now.
+        const changedKeys = d.changed.concat(d.removed).map(p => P.placeKey(p))
+        const same = table.filter(t => changedKeys.indexOf(P.placeKey(t)) < 0).map(t => partName(rowOf(t)))
+        if (same.length === 1)
+            out.push({ tone: "", text: qsTr("%1 stays as it is").arg(same[0]) })
+        else if (same.length > 1)
+            out.push({ tone: "", text: qsTr("%1 stay as they are").arg(listText(same)) })
         return out
     }
     function review() {
@@ -519,6 +548,7 @@ ColumnLayout {
         const next = Object.assign({}, afterWrites)
         next[at] = after
         afterWrites = next
+        focusWritten = true
         forget(at)
         noted(qsTr("Wrote the partition table to %1 (%2). The sectors it replaced are in %3")
                   .arg(name).arg(Theme.bytes(r.written)).arg(r.backup), false)
@@ -581,6 +611,7 @@ ColumnLayout {
                 Tag { text: "TestDisk · Analyse" }
             }
             Note {
+                id: introNote
                 text: {
                     if (!tab.ready)
                         return tab.busy ? qsTr("TestDisk is reading the partition table…") : ""
@@ -601,7 +632,7 @@ ColumnLayout {
                             + (l.depth < 2 ? " " + qsTr("Deeper Search looks in more places, and inside the partitions it finds.") : "")
                     return (l.found === 1 ? qsTr("%1 and found 1 partition the table doesn't list.").arg(how)
                                           : qsTr("%1 and found %2 partitions the table doesn't list.").arg(how).arg(l.found))
-                        + " " + qsTr("TestDisk has chosen whether to keep each one; check them before you write the table.")
+                        + " " + qsTr("Each is set to Keep or Leave out as TestDisk suggests. To check one, Browse it: if your files are there, keep it; if it's empty or the names are garbled, choose Leave out.")
                 }
             }
         }
@@ -650,7 +681,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             textWidth: options.availableWidth - 26
                             text: qsTr("Align partitions")
-                            description: qsTr("Round each partition's end up to a cylinder, or to 1 MiB for one that starts on a MiB, as TestDisk's Align does. Turn it off for partitions made by tools that don't align.")
+                            description: qsTr("Lines partitions up the way partitioning tools make them, so their ends match what's on the drive. On unless you turn it off; turn it off for partitions made by old or unusual tools. (TestDisk's Align: to a cylinder, or to 1 MiB for a partition that starts on a MiB.)")
                             checked: tab.align
                             onToggled: tab.align = checked
                         }
@@ -694,6 +725,7 @@ ColumnLayout {
     Callout {
         id: problemCallout
         Layout.fillWidth: true
+        announced: true
         readonly property var problem: tab.session !== null && tab.session.problem ? tab.session.problem : null
         visible: problem !== null
         tone: "warn"
@@ -726,8 +758,10 @@ ColumnLayout {
 
     // ---- a search running ------------------------------------------------------------------------
     Rectangle {
+        id: runningPanel
         Layout.fillWidth: true
         visible: tab.searching
+        onVisibleChanged: if (visible) Qt.callLater(() => stopButton.forceActiveFocus(Qt.TabFocusReason))
         implicitHeight: running.implicitHeight + 28
         radius: 4
         color: Theme.field
@@ -769,18 +803,23 @@ ColumnLayout {
                     color: Theme.text2
                 }
             }
+            // The track's outline shows how far there is to go; the fill is the deeper
+            // orange, 3:1 or more against the track in both themes.
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 6
                 radius: 3
                 color: Theme.line
+                border.width: 1
+                border.color: Theme.inputLine
                 Accessible.role: Accessible.ProgressBar
-                Accessible.name: qsTr("Search progress")
+                Accessible.name: running.p.total > 0 ? qsTr("Search progress: %1%").arg(Math.floor(running.p.done / running.p.total * 100))
+                                                     : qsTr("Search progress")
                 Rectangle {
                     width: running.p.total > 0 ? parent.width * Math.min(1, running.p.done / running.p.total) : 0
                     height: parent.height
                     radius: 3
-                    color: Theme.accent
+                    color: Theme.accentText
                 }
             }
             Text {
@@ -824,7 +863,7 @@ ColumnLayout {
                     }
                     Text {
                         text: place.modelData.in_table ? qsTr("in the table already")
-                            : place.modelData.hits > 1 ? qsTr("found %1 times").arg(place.modelData.hits) : ""
+                            : tab.expert && place.modelData.hits > 1 ? qsTr("found %1 times").arg(place.modelData.hits) : ""
                         font.family: Theme.sans
                         font.pixelSize: 12
                         color: Theme.text2
@@ -853,6 +892,7 @@ ColumnLayout {
                 Layout.topMargin: 4
                 spacing: 8
                 SButton {
+                    id: stopButton
                     text: qsTr("Stop")
                     enabled: tab.searchJob !== null && tab.searchJob.state !== "stopping"
                     Accessible.description: qsTr("TestDisk still looks where the table points, then shows what it found")
@@ -875,7 +915,7 @@ ColumnLayout {
             }
             Note {
                 font.pixelSize: 12
-                text: qsTr("Skip ahead moves on to the next place a partition is likely to start; Jump passes over 5% of the drive. Both leave the places between unsearched. TestDisk's keys: F and +.")
+                text: qsTr("Stop keeps what's been found so far. Skip ahead moves on to the next place a partition is likely to start; Jump passes over 5% of the drive. Both leave the places between unsearched. TestDisk's keys here: F and +.")
             }
         }
     }
@@ -964,20 +1004,40 @@ ColumnLayout {
                 chars = Math.max(chars, v.length)
             return Math.ceil(Math.max(chars * digits.averageCharacterWidth, header.length * (heads.averageCharacterWidth + 0.6))) + 14
         }
-        readonly property real statusW: 116
-        readonly property real numberW: 26
+        FontMetrics {
+            id: statusFont
+            font.family: Theme.sans
+            font.pixelSize: 13
+        }
+        // The status box fits the longest label its rows can show ("Keep, extended" on an
+        // MBR drive with logical partitions; GPT has just Keep and Leave out): the label
+        // plus the box's padding and arrow (32) and the cell's gap (10).
+        readonly property real statusW: {
+            const seen = {}
+            let widest = statusFont.advanceWidth(tab.statusShort("deleted"))
+            for (const r of tab.rows) {
+                for (const st of P.menuStatuses(r)) {
+                    if (seen[st] === true)
+                        continue
+                    seen[st] = true
+                    widest = Math.max(widest, statusFont.advanceWidth(tab.statusShort(st)))
+                }
+            }
+            return Math.ceil(widest) + 42
+        }
+        readonly property real numberW: 28
         readonly property real startW: numberWidth(tab.rows.map(r => Theme.grouped(r.start)), qsTr("Start sector"))
         readonly property real endW: numberWidth(tab.rows.map(r => Theme.grouped(r.end)), qsTr("End sector"))
         readonly property real sizeW: numberWidth(tab.rows.map(r => Theme.bytes(r.size)), qsTr("Size"))
         readonly property real filesW: 56
-        readonly property real flexMin: 80 + 56 + 100
+        readonly property real flexMin: 78 + 56 + 100
         readonly property real inner: width - 2 - 28
         readonly property real fixedWithEnd: statusW + numberW + startW + endW + sizeW + filesW
         readonly property bool showEnd: inner >= fixedWithEnd + flexMin
         readonly property real fixed: fixedWithEnd - (showEnd ? 0 : endW)
         readonly property real contentInner: Math.max(inner, fixed + flexMin)
         readonly property real spare: contentInner - fixed - flexMin
-        readonly property real fsW: 80 + spare * 0.36
+        readonly property real fsW: 78 + spare * 0.36
         readonly property real labelW: 56 + spare * 0.36
         readonly property real byW: 100 + spare * 0.28
         readonly property real tableWidth: contentInner + 28
@@ -1061,6 +1121,7 @@ ColumnLayout {
                     highlightMoveDuration: 0
                     Accessible.role: Accessible.List
                     Accessible.name: qsTr("Partitions")
+                    Accessible.description: tab.keyHelp
                     ScrollBar.vertical: ScrollBar {}
                     onCurrentIndexChanged: {
                         if (!tab.syncing && currentIndex >= 0 && currentIndex < rowKeys.count)
@@ -1125,6 +1186,7 @@ ColumnLayout {
                         Accessible.name: p === null ? "" : [tab.statusText(p.status), p.fs_name || qsTr("Unknown"), p.label || "",
                                           Theme.bytes(p.size), qsTr("sectors %1 to %2").arg(Theme.grouped(p.start)).arg(Theme.grouped(p.end)),
                                           by.text].filter(s => s.length > 0).join(", ")
+                        Accessible.description: p !== null ? p.info || "" : ""
                         function openStatus() {
                             statusSelect.openMenu()
                         }
@@ -1171,7 +1233,6 @@ ColumnLayout {
                                     options: row.p === null ? [] : P.menuStatuses(row.p).map(s => ({ value: s, label: tab.statusText(s),
                                                                                                     short: tab.statusShort(s), hint: tab.statusHint(s) }))
                                     value: row.p !== null ? row.p.status : ""
-                                    dim: row.dim
                                     label: row.p !== null ? qsTr("Keep or leave out %1").arg(tab.partName(row.p)) : ""
                                     enabled: !tab.busy
                                     onPicked: v => tab.setStatus(row.at, v)
@@ -1179,7 +1240,8 @@ ColumnLayout {
                             }
                             Cell {
                                 cellWidth: grid.numberW
-                                text: row.p !== null && row.p.index > 0 ? row.p.index : "–"
+                                // Not in the drive's table yet: found, added or loaded.
+                                text: row.p !== null && row.p.index > 0 ? row.p.index : qsTr("new")
                                 color: Theme.text2
                             }
                             Item {
@@ -1214,6 +1276,7 @@ ColumnLayout {
                                 font.family: Theme.sans
                                 font.pixelSize: 13
                                 font.weight: Font.Medium
+                                font.strikeout: row.dim
                                 color: row.dim ? Theme.text2 : Theme.text
                                 // Cut short in a narrow window: the whole name on hover.
                                 HoverHandler { id: labelHover; enabled: labelCell.truncated }
@@ -1238,6 +1301,7 @@ ColumnLayout {
                                 cellWidth: grid.sizeW
                                 alignEnd: true
                                 text: row.p !== null ? Theme.bytes(row.p.size) : ""
+                                font.strikeout: row.dim
                                 color: row.dim ? Theme.text2 : Theme.text
                             }
                             Item {
@@ -1255,12 +1319,18 @@ ColumnLayout {
                                         color: row.by.tone === "warn" ? Theme.warn : row.by.tone === "idle" ? Theme.idle : Theme.accent
                                     }
                                     Text {
+                                        id: byText
                                         width: parent.width - 14
                                         text: row.by.text
                                         font.family: Theme.sans
                                         font.pixelSize: 13
                                         color: Theme.text2
                                         elide: Text.ElideRight
+                                        // "Overlaps …" cut short in a narrow window: whole on hover.
+                                        HoverHandler { id: byHover; enabled: byText.truncated }
+                                        ToolTip.visible: byText.truncated && byHover.hovered
+                                        ToolTip.delay: 600
+                                        ToolTip.text: byText.text
                                     }
                                 }
                             }
@@ -1314,21 +1384,15 @@ ColumnLayout {
                     width: hscroll.width
                     visible: tab.rows.length === 0
                     spacing: 10
+                    // The search button is the one above the list.
                     Note {
                         Layout.leftMargin: 14
                         Layout.rightMargin: 14
                         Layout.topMargin: 14
-                        text: tab.last === null ? qsTr("No partitions yet. Quick Search looks across the drive for them.")
-                            : tab.last.depth < 2 ? qsTr("No partitions found. Deeper Search looks harder; Deep scan finds files without them.")
-                            : qsTr("No partitions found. Deep scan finds files by their contents, without them.")
-                    }
-                    SButton {
-                        Layout.leftMargin: 14
                         Layout.bottomMargin: 14
-                        visible: tab.last === null || tab.last.depth < 2
-                        text: tab.last === null ? qsTr("Quick Search") : qsTr("Deeper Search")
-                        enabled: Engine.state === Engine.Ready && !tab.busy
-                        onClicked: tab.search(tab.nextDepth)
+                        text: tab.last === null ? qsTr("No partitions yet. Quick Search, above, looks across the drive for them.")
+                            : tab.last.depth < 2 ? qsTr("No partitions found. Deeper Search, above, looks harder; Deep scan finds files without them.")
+                            : qsTr("No partitions found. Deep scan finds files by their contents, without them.")
                     }
                 }
             }
@@ -1361,7 +1425,7 @@ ColumnLayout {
             font.pixelSize: 12
             color: Theme.text3
             text: (tab.typeRow < 0 && tab.list.length > 1 ? qsTr("Choose a partition in the list to change its type.") + " " : "")
-                + qsTr("TestDisk's keys on the list: ← → or Space keep or leave out · T type · P browse files · A add · B save the list · L load one")
+                + tab.keyHelp
         }
     }
 
@@ -1381,13 +1445,13 @@ ColumnLayout {
         // The first partition it brings back that can be browsed, for the way that writes nothing.
         readonly property var browseFirst: tab.rows.find(r => r.found && r.status !== "deleted" && tab.browsable.indexOf(r.fs) >= 0) || null
         visible: tab.ready && !tab.searching && tab.check !== null && tab.check.can_write && P.written(tab.list).length > 0
-                 && tab.afterWrite === null && !(same && tab.last === null && tab.check.valid && !tab.untyped)
+                 && !written.visible && !(same && tab.last === null && tab.check.valid && !tab.untyped)
         tone: tab.check === null ? "info" : !tab.check.valid || tab.untyped ? "warn" : same ? "info" : "ok"
         title: tab.check === null ? ""
             : !tab.check.valid ? qsTr("These partitions can't all be in one table")
             : tab.untyped ? qsTr("Some partitions have no type")
             : same ? qsTr("Nothing to write")
-            : qsTr("TestDisk can write this table")
+            : qsTr("Ready to write the table")
         text: {
             if (tab.check === null)
                 return ""
@@ -1405,9 +1469,9 @@ ColumnLayout {
             for (const p of kept)
                 text += " " + qsTr("%1 stays out because it overlaps %2.").arg(tab.partName(tab.rowOf(p)))
                     .arg(tab.partName(tab.rowOf(tab.list[P.overlaps(tab.list, tab.list.indexOf(p))[0]])))
-            text += " " + qsTr("Write partition table… shows exactly what changes first.")
             if (browseFirst !== null)
-                text += " " + qsTr("Or write nothing: browse %1 and copy its files to another drive.").arg(tab.partName(browseFirst))
+                text += " " + qsTr("Safest first: browse %1 and copy what matters to another drive, which writes nothing to this one.").arg(tab.partName(browseFirst))
+            text += " " + qsTr("The red Write button shows exactly what changes before anything is written.")
             return text
         }
         SButton {
@@ -1422,7 +1486,13 @@ ColumnLayout {
         id: written
         Layout.fillWidth: true
         visible: tab.ready && !tab.searching && tab.afterWrite !== null && tab.changes === 0
+        announced: true
         tone: "ok"
+        // Just written: the Write button has gone, so focus goes to what comes next.
+        onVisibleChanged: if (visible && tab.focusWritten) {
+            tab.focusWritten = false
+            Qt.callLater(() => (writtenBrowse.visible ? writtenBrowse : writtenUndo).forceActiveFocus(Qt.TabFocusReason))
+        }
         readonly property var firstRow: tab.afterWrite === null ? null
             : tab.rows.find(r => tab.afterWrite.keys.indexOf(P.placeKey(r)) >= 0 && tab.browsable.indexOf(r.fs) >= 0) || null
         title: qsTr("The partition table is written")
@@ -1432,11 +1502,13 @@ ColumnLayout {
                : qsTr("%1 are back in the table.").arg(tab.listText(tab.afterWrite.names)))
               + " " + qsTr("Salvor kept the sectors it replaced, so the write can be undone, even after Salvor restarts.")
         SButton {
+            id: writtenBrowse
             visible: written.firstRow !== null
             text: written.firstRow !== null ? qsTr("Browse %1").arg(tab.partName(written.firstRow)) : ""
             onClicked: tab.browse(written.firstRow)
         }
         SButton {
+            id: writtenUndo
             kind: "quiet"
             text: qsTr("Undo this write…")
             Accessible.description: qsTr("Puts back the sectors this write replaced. Writes to the drive.")
@@ -1446,6 +1518,7 @@ ColumnLayout {
     Callout {
         Layout.fillWidth: true
         visible: written.visible && tab.afterWrite.reread === "failed"
+        announced: true
         tone: "warn"
         title: qsTr("The system still shows the old partitions")
         text: qsTr("Unplug the drive and plug it in again, or restart the computer, before you open its partitions in other programs. Salvor already reads the new table.")
@@ -1526,7 +1599,9 @@ ColumnLayout {
         Text {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignRight
+            // Narrow: one short line between the buttons.
             text: tab.changes === 0 ? qsTr("Nothing to write.")
+                : tab.width < 820 ? (tab.changes === 1 ? qsTr("1 change, not written") : qsTr("%1 changes, not written").arg(tab.changes))
                 : tab.changes === 1 ? qsTr("1 change waiting. Nothing has been written yet.")
                 : qsTr("%1 changes waiting. Nothing has been written yet.").arg(tab.changes)
             font.family: Theme.sans
@@ -1579,8 +1654,14 @@ ColumnLayout {
         else if (parts[0] === "review")
             review()
         else if (parts[0] === "write") {
+            // Screenshots write to image files only, and only as the button could.
+            if (!(result && result.source && result.source.image)) {
+                console.warn("SALVOR_DEV_PARTITIONS: write refused, the source isn't an image file")
+                return
+            }
             devTimer.until(() => reviewDialog.staged !== null, () => {
-                reviewDialog.write()
+                if (reviewDialog.canWrite)
+                    reviewDialog.write()
                 tab.devSteps(rest)
             })
             return
@@ -1639,6 +1720,10 @@ ColumnLayout {
     ReviewChangesDialog {
         id: reviewDialog
         onWritten: (r, staged) => tab.wrote(r, staged)
+        onReadAgain: at => {
+            tab.forget(at)
+            tab.reopen()
+        }
     }
     UndoWriteDialog {
         id: undoDialog

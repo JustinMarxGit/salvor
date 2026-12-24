@@ -1168,7 +1168,7 @@ ColumnLayout {
                 text: filesTab.deletedProblem
                 font.family: Theme.sans
                 font.pixelSize: 13
-                color: Theme.danger
+                color: Theme.dangerText
                 wrapMode: Text.Wrap
             }
         }

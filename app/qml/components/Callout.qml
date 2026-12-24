@@ -9,6 +9,16 @@ Rectangle {
     property string title: ""
     property string text: ""
     default property alias actions: actionRow.data
+    // Read out by screen readers when it appears or its words change: for results and
+    // problems that show up in place after an action (WCAG 4.1.3), not standing notes.
+    property bool announced: false
+    function say() {
+        if (announced && visible && (title.length > 0 || text.length > 0))
+            Accessible.announce(title.length > 0 ? title + ". " + text : text)
+    }
+    onVisibleChanged: Qt.callLater(say)
+    onTitleChanged: Qt.callLater(say)
+    onTextChanged: Qt.callLater(say)
     implicitHeight: body.implicitHeight + 22
     radius: 4
     color: tone === "ok" ? Theme.okWash : (tone === "warn" ? Theme.warnWash : Theme.infoWash)

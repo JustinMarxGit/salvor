@@ -26,8 +26,16 @@ Popup {
     property bool staging: false
     property bool writing: false
     property var problem: null
+    // Each staging request is numbered: only the latest one's reply counts (Cancel, an edit
+    // and Review again must never arm Write with the earlier table).
+    property int stageSeq: 0
+    // The last write stopped partway: no Try again, the drive is read anew.
+    readonly property bool partway: problem !== null && (problem.code === "write_failed" || problem.code === "verify_failed")
     // Written: commit's reply, and what was staged.
     signal written(var result, var staged)
+    // The drive must be read again: it changed since the search, or a write stopped partway
+    // and the drive may hold part of the new table.
+    signal readAgain(string path)
 
     function show(drivePath, driveSource, tableType, list, words) {
         path = drivePath
@@ -46,9 +54,9 @@ Popup {
         staging = true
         staged = null
         problem = null
-        const at = path
-        Engine.call("stage_partitions", { path: at, table: table, partitions: partitions, max_extended: maxExtended }, (result, error) => {
-            if (at !== dialog.path)
+        const n = ++stageSeq
+        Engine.call("stage_partitions", { path: path, table: table, partitions: partitions, max_extended: maxExtended }, (result, error) => {
+            if (n !== dialog.stageSeq)
                 return
             dialog.staging = false
             if (error.code)
@@ -65,6 +73,8 @@ Popup {
             dialog.writing = false
             if (error.code) {
                 dialog.problem = error
+                if (error.code === "write_failed" || error.code === "verify_failed")
+                    dialog.readAgain(dialog.path)
                 return
             }
             dialog.close()
@@ -73,6 +83,7 @@ Popup {
     }
 
     readonly property bool needsAdmin: source !== null && !source.image && !Engine.admin
+    readonly property bool canWrite: staged !== null && !nothing && !staging && !writing && !needsAdmin
     readonly property var rows: staged ? P.changedRows(staged.changes, 12) : ({ rows: [], more: false })
     // The offset column's width in characters, the same on both lines of each row.
     readonly property int offsetChars: rows.rows.reduce((n, r) => Math.max(n, Theme.grouped(r.offset).length), 0)
@@ -373,6 +384,7 @@ Popup {
                 Callout {
                     Layout.fillWidth: true
                     visible: dialog.problem !== null
+                    announced: true
                     tone: "warn"
                     title: dialog.problem === null ? ""
                         : dialog.problem.code === "in_use" ? qsTr("Something is using this drive")
@@ -383,15 +395,23 @@ Popup {
                         : dialog.problem.code === "in_use"
                         ? qsTr("A partition on it is open in another program, or mounted. Close what uses it (on Linux, unmount its partitions in your file manager), then press Write again. Nothing was written. (%1)").arg(dialog.problem.message)
                         : dialog.problem.code === "drive_changed"
-                        ? qsTr("The sectors no longer hold what TestDisk read, so nothing was written. Start again from the table on the drive, and search again. (%1)").arg(dialog.problem.message)
+                        ? qsTr("The sectors no longer hold what TestDisk read, so nothing was written. Read the drive again, then search again. (%1)").arg(dialog.problem.message)
                         : dialog.problem.code === "write_failed" || dialog.problem.code === "verify_failed"
-                        ? qsTr("Part of the table may have reached the drive. Salvor saved the backup first: Undo in Activity puts back what the drive held. (%1)").arg(dialog.problem.message)
+                        ? qsTr("Part of the table may have reached the drive, so Salvor is reading it again. The backup was saved first: Undo in Activity puts back what the drive held. (%1)").arg(dialog.problem.message)
                         : dialog.problem.message
                     SButton {
-                        visible: dialog.problem !== null && dialog.problem.code !== "drive_changed"
+                        visible: dialog.problem !== null && dialog.problem.code !== "drive_changed" && !dialog.partway
                         text: qsTr("Try again")
                         enabled: !dialog.staging && !dialog.writing
                         onClicked: dialog.stage()
+                    }
+                    SButton {
+                        visible: dialog.problem !== null && dialog.problem.code === "drive_changed"
+                        text: qsTr("Read the drive again")
+                        onClicked: {
+                            dialog.readAgain(dialog.path)
+                            dialog.close()
+                        }
                     }
                 }
             }
@@ -411,7 +431,7 @@ Popup {
                 kind: "danger"
                 text: qsTr("Write partition table")
                 busy: dialog.writing
-                enabled: dialog.staged !== null && !dialog.nothing && !dialog.staging && !dialog.writing && !dialog.needsAdmin
+                enabled: dialog.canWrite
                 Accessible.description: qsTr("Writes to the drive")
                 onClicked: dialog.write()
             }

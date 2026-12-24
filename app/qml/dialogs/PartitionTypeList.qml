@@ -75,8 +75,13 @@ ColumnLayout {
 
         Text {
             anchors.centerIn: parent
+            width: parent.width - 24
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
             visible: types.reply === null || types.shown.length === 0
-            text: types.reply === null ? qsTr("Reading TestDisk's list of types…") : qsTr("No type matches that.")
+            text: types.reply === null ? qsTr("Reading TestDisk's list of types…")
+                : types.reply.failed ? qsTr("TestDisk's list of types couldn't be read (%1). Type a code below instead.").arg(types.reply.failed)
+                : qsTr("No type matches that.")
             font.family: Theme.sans
             font.pixelSize: 13
             color: Theme.text2
@@ -140,6 +145,13 @@ ColumnLayout {
                     color: row.isPicked ? Theme.selected : (row.hovered ? Theme.hover : "transparent")
                     border.width: row.visualFocus ? 2 : 0
                     border.color: Theme.focus
+                    // The fill alone barely shows in dark: a bar marks the pick too.
+                    Rectangle {
+                        width: 3
+                        height: parent.height
+                        color: Theme.focus
+                        visible: row.isPicked
+                    }
                 }
             }
         }

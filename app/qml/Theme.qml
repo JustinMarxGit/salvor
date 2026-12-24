@@ -26,14 +26,14 @@ QtObject {
     readonly property color text: dark ? "#ECE9E2" : "#1F1E1B"
     readonly property color text2: dark ? "#B8B3A8" : "#57534B"
     // The faintest ink: at least 4.5:1 on field, hover and selected too (WCAG 1.4.3).
-    readonly property color text3: dark ? "#9C978C" : "#645F56"
+    readonly property color text3: dark ? "#9C978C" : "#625D54"
 
     // Lines
     readonly property color line: dark ? "#37352F" : "#D8D4CA"
     readonly property color lineSoft: dark ? "#2C2A26" : "#ECE9E1"
     // Edges of what you click or type into (fields, buttons, tick boxes, radio circles):
     // at least 3:1 against every background they sit on (WCAG 1.4.11).
-    readonly property color inputLine: dark ? "#79766E" : "#86827A"
+    readonly property color inputLine: dark ? "#7C7971" : "#7C7870"
     readonly property color buttonLine: inputLine
     // Edges of boxes that are only drawn, not used: tags, key caps, popup and dialog
     // frames, the map's legend. Hairlines, softer.
@@ -483,13 +483,16 @@ QtObject {
         const f = job.finished || {}
         const name = Desktop.fileName(job.path) || job.path
         const what = job.params.depth > 0 ? qsTr("Deeper Search") : qsTr("Quick Search")
-        const count = (f.partitions || []).length
+        // As the tab counts them: new ones, and ones the table lists already.
+        const places = job.places || []
+        const fresh = places.filter(place => !place.in_table).length
+        const listed = places.length - fresh
+        const found = (fresh === 0 ? qsTr("nothing new") : fresh === 1 ? qsTr("1 new partition") : qsTr("%1 new partitions").arg(fresh))
+            + (listed > 0 ? ", " + qsTr("%1 already in the table").arg(listed) : "")
         if (f.result === "completed")
-            return count === 1 ? qsTr("%1 of %2 finished: 1 partition").arg(what).arg(name)
-                               : qsTr("%1 of %2 finished: %3 partitions").arg(what).arg(name).arg(count)
+            return qsTr("%1 of %2 finished: %3").arg(what).arg(name).arg(found)
         if (f.result === "stopped")
-            return count === 1 ? qsTr("%1 of %2 stopped: 1 partition").arg(what).arg(name)
-                               : qsTr("%1 of %2 stopped: %3 partitions").arg(what).arg(name).arg(count)
+            return qsTr("%1 of %2 stopped: %3").arg(what).arg(name).arg(found)
         return qsTr("%1 of %2 ended: %3").arg(what).arg(name).arg(f.message || f.result || "")
     }
     // The tab a running job belongs on ("" for saving found files, which has a folder).

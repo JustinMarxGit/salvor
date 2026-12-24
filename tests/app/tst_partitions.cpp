@@ -316,6 +316,7 @@ private slots:
         QVERIFY(client.pending().isEmpty());
 
         // Undo: the sector as it was, and the write marked undone.
+        QSignalSpy undoneNow(&client, &EngineClient::writeUndone);
         const QVariantMap undone = answered([&](const QJSValue &callback) {
             client.undoWrite(write.value(QStringLiteral("id")).toInt(), callback);
         });
@@ -323,12 +324,16 @@ private slots:
         QCOMPARE(firstSector(m_image), QByteArray(Sector, '\0'));
         QCOMPARE(writes.size(), 2);
         QCOMPARE(client.writes().first().toMap().value(QStringLiteral("undone")).toBool(), true);
+        QCOMPARE(undoneNow.size(), 1);
+        QCOMPARE(undoneNow.first().at(0).toInt(), write.value(QStringLiteral("id")).toInt());
+        QCOMPARE(undoneNow.first().at(1).toString(), m_image);
 
         // Once only.
         const QVariantMap again = answered([&](const QJSValue &callback) {
             client.undoWrite(write.value(QStringLiteral("id")).toInt(), callback);
         });
         QCOMPARE(again.value(QStringLiteral("error")).toMap().value(QStringLiteral("code")).toString(), QStringLiteral("bad_params"));
+        QCOMPARE(undoneNow.size(), 1);
 
         // A second write of the same changes gets a backup of its own.
         const QVariantMap second = answered([&](const QJSValue &callback) {
@@ -385,11 +390,28 @@ private slots:
             QVERIFY(undone.value(QStringLiteral("error")).toMap().isEmpty());
             QCOMPARE(firstSector(m_image), before);
         }
-        // And again: it stays undone. A write whose backup is gone isn't listed.
+        // And again: it stays undone, and a new write and its undo say nothing of the old
+        // one (the tab reads a drive again only for an undo just made).
         {
             EngineClient client;
+            expose(client);
             QCOMPARE(client.writes().size(), 1);
             QCOMPARE(client.writes().first().toMap().value(QStringLiteral("undone")).toBool(), true);
+            QTRY_COMPARE_WITH_TIMEOUT(client.state(), EngineClient::Ready, 20000);
+            QSignalSpy undoneNow(&client, &EngineClient::writeUndone);
+            const QVariantMap written = answered([&](const QJSValue &callback) {
+                client.writeChanges({{QStringLiteral("path"), m_image}, {QStringLiteral("changes"), changes}},
+                                    QStringLiteral("the partition table"), callback);
+            });
+            QVERIFY(written.value(QStringLiteral("error")).toMap().isEmpty());
+            QCOMPARE(undoneNow.size(), 0);
+            const int id = client.writes().last().toMap().value(QStringLiteral("id")).toInt();
+            const QString newer = client.writes().last().toMap().value(QStringLiteral("backup")).toString();
+            answered([&](const QJSValue &callback) { client.undoWrite(id, callback); });
+            QCOMPARE(undoneNow.size(), 1);
+            QCOMPARE(undoneNow.first().at(0).toInt(), id);
+            QCOMPARE(firstSector(m_image), before);
+            QVERIFY(QFile::remove(newer));
         }
         QVERIFY(QFile::remove(backup));
         {

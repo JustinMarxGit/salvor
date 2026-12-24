@@ -127,7 +127,7 @@
       "ink-tertiary": {
         "role": "neutral",
         "displayName": "Ink tertiary",
-        "canonical": "#645F56",
+        "canonical": "#625D54",
         "tonalRamp": [
           "oklch(15% 0.012 85)",
           "oklch(26% 0.014 85)",
@@ -157,7 +157,7 @@
       "line-control": {
         "role": "neutral",
         "displayName": "Line control",
-        "canonical": "#86827A",
+        "canonical": "#7C7870",
         "tonalRamp": [
           "oklch(15% 0.005 85)",
           "oklch(26% 0.007 85)",
@@ -545,7 +545,7 @@
       "refersTo": "button-default",
       "description": "Most actions.",
       "html": "<button class=\"ds-btn\">Choose a folder…</button>",
-      "css": ".ds-btn { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #86827A; border-radius: 4px; padding: 8px 14px; cursor: pointer; } .ds-btn:hover, .ds-btn:active { background: #ECE9E1; } .ds-btn:focus-visible { outline: 2px solid #A9430B; outline-offset: 3px; }"
+      "css": ".ds-btn { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #7C7870; border-radius: 4px; padding: 8px 14px; cursor: pointer; } .ds-btn:hover, .ds-btn:active { background: #ECE9E1; } .ds-btn:focus-visible { outline: 2px solid #A9430B; outline-offset: 3px; }"
     },
     {
       "name": "Primary Button",
@@ -569,7 +569,7 @@
       "refersTo": "field",
       "description": "Text input; mono for paths and numbers.",
       "html": "<input class=\"ds-field\" placeholder=\"Search tools and settings\">",
-      "css": ".ds-field { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #86827A; border-radius: 4px; padding: 7px 10px; } .ds-field::placeholder { color: #645F56; } .ds-field:focus-visible { outline: none; border: 2px solid #A9430B; padding: 6px 9px; }"
+      "css": ".ds-field { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #7C7870; border-radius: 4px; padding: 7px 10px; } .ds-field::placeholder { color: #625D54; } .ds-field:focus-visible { outline: none; border: 2px solid #A9430B; padding: 6px 9px; }"
     },
     {
       "name": "Tag",
@@ -584,7 +584,7 @@
       "kind": "custom",
       "description": "Caddy-label heading above a group of controls.",
       "html": "<h3 class=\"ds-label\">Destination</h3>",
-      "css": ".ds-label { font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 400; letter-spacing: 1.3px; text-transform: uppercase; color: #645F56; margin: 0; }"
+      "css": ".ds-label { font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 400; letter-spacing: 1.3px; text-transform: uppercase; color: #625D54; margin: 0; }"
     },
     {
       "name": "Callout",

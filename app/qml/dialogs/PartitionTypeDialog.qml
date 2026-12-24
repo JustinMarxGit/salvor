@@ -117,7 +117,8 @@ Popup {
             SButton {
                 kind: "primary"
                 text: qsTr("Use this type")
-                enabled: dialog.picked !== null && dialog.picked !== undefined
+                // The type it has already changes nothing.
+                enabled: dialog.picked !== null && dialog.picked !== undefined && !typeList.same(dialog.picked, typeList.current)
                 onClicked: dialog.done()
             }
         }

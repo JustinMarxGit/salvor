@@ -19,7 +19,7 @@ Rectangle {
     // Too little room for every line in full (a running job's line needs some too): the
     // admin link, the pending line and the versions shorten first, then the read-only line.
     readonly property bool tight: width < (runningJob !== null ? 1500 : 1200)
-    readonly property bool cramped: width < 1000
+    readonly property bool cramped: width < (runningJob !== null ? 1100 : 1000)
 
     // The first scan still going, else files being saved, for the line at the left.
     readonly property var runningJob: {
@@ -66,6 +66,9 @@ Rectangle {
             Layout.maximumWidth: Math.ceil(implicitWidth)
             Accessible.role: Accessible.Button
             Accessible.name: scanText.text
+            ToolTip.visible: hovered && scanText.truncated
+            ToolTip.delay: 600
+            ToolTip.text: scanText.text
             onClicked: {
                 const tab = Theme.jobTab(status.runningJob)
                 if (tab.length > 0)
@@ -239,13 +242,13 @@ Rectangle {
                 radius: 3
             }
         }
-        // Shortened, not cut off at the window's edge, when a running scan leaves too
-        // little room. Rounded up: the layout rounds widths down, and a fraction of a
-        // pixel short is enough for the text to be shortened.
+        // Shortened, not cut off at the window's edge, only when the bar is cramped: until
+        // then the scan line gives way first. Rounded up: the layout rounds widths down,
+        // and a fraction of a pixel short is enough for the text to be shortened.
         StatusText {
             visible: !status.simple
             Layout.fillWidth: true
-            Layout.minimumWidth: 80
+            Layout.minimumWidth: status.cramped ? 80 : Math.ceil(implicitWidth)
             Layout.preferredWidth: Math.ceil(implicitWidth)
             Layout.maximumWidth: Math.ceil(implicitWidth)
             elide: Text.ElideRight
