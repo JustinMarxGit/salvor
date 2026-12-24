@@ -2102,11 +2102,15 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
       if(parsed == -2)
       {
         char kinds[128];
+        cJSON *d = cJSON_CreateObject();
         kinds_text(&m, kinds, sizeof(kinds));
         snprintf(error, sizeof(error), "This video's frames are of a kind Salvor can't find yet (%s). It finds "
             "H.264 and HEVC video, and AAC and PCM sound.", kinds);
+        cJSON_AddStringToObject(d, "why", "kind");
+        cJSON_AddStringToObject(d, "of", "video");
+        cJSON_AddStringToObject(d, "kinds", kinds);
         model_free(&m);
-        fv_finished("failed", error, NULL);
+        fv_finished("failed", error, d);
         return;
       }
     }
@@ -2132,7 +2136,8 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
     }
     if(fv_src_open(&ref, reference) < 0)
     {
-      fv_finished("failed", "Salvor couldn't open the working video to borrow from.", NULL);
+      fv_finished("failed", "Salvor couldn't open the working video. The drive it's on may have been unplugged.",
+          fv_other_reference("unreadable", mp4_ext(file, own.brand)));
       return;
     }
     layout(&ref, &lent_layout);
@@ -2141,22 +2146,33 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
     if(lent_parsed == -2)
     {
       char kinds[128];
+      cJSON *d = cJSON_CreateObject();
       kinds_text(&m, kinds, sizeof(kinds));
       snprintf(error, sizeof(error), "The working video's frames are of a kind Salvor can't find yet (%s). It finds "
           "H.264 and HEVC video, and AAC and PCM sound.", kinds);
+      /* another from the same camera would be of the same kind: no other working video is asked for */
+      cJSON_AddStringToObject(d, "why", "kind");
+      cJSON_AddStringToObject(d, "of", "reference");
+      cJSON_AddStringToObject(d, "kinds", kinds);
       model_free(&m);
       fv_src_close(&ref);
-      fv_finished("failed", error, NULL);
+      fv_finished("failed", error, d);
       return;
     }
     if(lent_parsed < 0)
     {
+      const int mp4 = fv_looks_like_mp4(&ref);
       if(p != NULL && m.moov != p)
         free(p);
       model_free(&m);
       fv_src_close(&ref);
-      fv_finished("failed", "The working video to borrow from isn't an MP4 or MOV video with a whole index of "
-          "video or sound Salvor can read.", NULL);
+      if(!mp4)
+        fv_finished("failed", "The working video isn't an MP4 or MOV video. Choose one made by the same phone, "
+            "camera or app.", fv_other_reference("other_format", mp4_ext(file, own.brand)));
+      else
+        fv_finished("failed", "The working video is damaged or cut short too, so it has no index to lend. Choose "
+            "one made by the same phone, camera or app that plays all the way through.",
+            fv_other_reference("not_whole", mp4_ext(file, own.brand)));
       return;
     }
     if(own.ftyp_len == 0 && lent_layout.ftyp_len > 0)
@@ -2354,13 +2370,7 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
     if(!any || (w.video >= 0 && m.t[w.video].n == 0))
     {
       /* A working video recorded another way: the app offers to choose another. */
-      cJSON *d = NULL;
-      if(borrowed)
-      {
-        d = cJSON_CreateObject();
-        cJSON_AddStringToObject(d, "needs", "other_reference");
-        cJSON_AddStringToObject(d, "format", mp4_ext(file, own.brand));
-      }
+      cJSON *d = borrowed ? fv_other_reference(NULL, mp4_ext(file, own.brand)) : NULL;
       fv_finished("failed", borrowed ? "None of this video matches the working video. Choose another made by the "
           "same phone, camera or app, with the same settings." : "Salvor found no frames in this video that can be "
           "played.", d);
@@ -2389,9 +2399,7 @@ void fix_mp4(src_t *in, const char *file, const char *destination, const char *r
       if(t->readable && (t->kind == K_AAC || t->kind == K_PCM) && t->timescale > 0 && picture >= 2 &&
           (double)frames * t->delta / t->timescale < picture / 2)
       {
-        cJSON *d = cJSON_CreateObject();
-        cJSON_AddStringToObject(d, "needs", "other_reference");
-        cJSON_AddStringToObject(d, "format", mp4_ext(file, own.brand));
+        cJSON *d = fv_other_reference(NULL, mp4_ext(file, own.brand));
         fv_finished("failed", "This video's sound doesn't match the working video's. Choose another made by the "
             "same phone, camera or app, with the same settings.", d);
         goto done;

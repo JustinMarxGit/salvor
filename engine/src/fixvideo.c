@@ -568,7 +568,7 @@ static int parse_head(src_t *s, head_t *h, const int borrowed)
 }
 
 /* An MP4 or MOV file starts with a box: its size, then its type. */
-static int looks_like_mp4(src_t *s)
+int fv_looks_like_mp4(src_t *s)
 {
   static const char *const types[] = { "ftyp", "moov", "mdat", "free", "wide", "skip", "pnot", NULL };
   size_t got;
@@ -1039,6 +1039,17 @@ static int commit(scan_t *sc, const cluster_t *c)
 }
 
 /* ---- the worker ------------------------------------------------------------------------ */
+
+cJSON *fv_other_reference(const char *why, const char *format)
+{
+  cJSON *d = cJSON_CreateObject();
+  cJSON_AddStringToObject(d, "needs", "other_reference");
+  if(why != NULL)
+    cJSON_AddStringToObject(d, "why", why);
+  if(format != NULL)
+    cJSON_AddStringToObject(d, "format", format);
+  return d;
+}
 
 void fv_finished(const char *result, const char *message, cJSON *details)
 {
@@ -1566,7 +1577,7 @@ static void run(const cJSON *request)
     fv_finished("failed", "This file is empty: there's nothing in it to fix.", NULL);
     goto done;
   }
-  if(looks_like_mp4(&in))
+  if(fv_looks_like_mp4(&in))
   {
     fix_mp4(&in, file, destination, reference, name);
     goto done;
@@ -1583,12 +1594,19 @@ static void run(const cJSON *request)
   {
     if(fv_src_open(&ref, reference) < 0)
     {
-      fv_finished("failed", "Salvor couldn't open the working video to borrow from.", NULL);
+      fv_finished("failed", "Salvor couldn't open the working video. The drive it's on may have been unplugged.",
+          fv_other_reference("unreadable", NULL));
       goto done;
     }
     if(parse_head(&ref, &lent, 1) != HEAD_WHOLE)
     {
-      fv_finished("failed", "The working video to borrow from isn't an MKV or WebM video with a whole header.", NULL);
+      if(fv_looks_like_mp4(&ref))
+        fv_finished("failed", "The working video is an MP4 or MOV video, not an MKV or WebM one like this video. "
+            "Choose one made by the same camera or app.", fv_other_reference("other_format", NULL));
+      else
+        fv_finished("failed", "The working video's start is missing or damaged too, so it has none to lend. "
+            "Choose one made by the same camera or app that plays from the beginning.",
+            fv_other_reference("not_whole", NULL));
       goto done;
     }
     use = &lent;
@@ -1651,13 +1669,7 @@ static void run(const cJSON *request)
   if(sc.keep_count == 0)
   {
     /* A working video recorded another way: the app offers to choose another. */
-    details = NULL;
-    if(use == &lent)
-    {
-      details = cJSON_CreateObject();
-      cJSON_AddStringToObject(details, "needs", "other_reference");
-      cJSON_AddStringToObject(details, "format", pick_ext(file, use));
-    }
+    details = use == &lent ? fv_other_reference(NULL, pick_ext(file, use)) : NULL;
     fv_finished("failed", use == &lent ?
         "None of this video matches the working video. Choose another made by the same camera or app, "
         "with the same settings." :

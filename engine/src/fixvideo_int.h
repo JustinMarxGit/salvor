@@ -68,6 +68,12 @@ const unsigned char *fv_peek(src_t *s, uint64_t offset, size_t *got);
 unsigned char *fv_read_range(src_t *s, uint64_t from, uint64_t len);
 
 void fv_finished(const char *result, const char *message, cJSON *details);
+/* The details of a working video that can't be used: needs "other_reference", why
+   ("unreadable", "not_whole", "other_format", or NULL when it was recorded another way),
+   and the video's format when it's known. */
+cJSON *fv_other_reference(const char *why, const char *format);
+/* Whether a file starts the way an MP4 or MOV does: with a box. */
+int fv_looks_like_mp4(src_t *s);
 int fv_stopping(void);
 void fv_send_progress(progress_t *pr, int always);
 

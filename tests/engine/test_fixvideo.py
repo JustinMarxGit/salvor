@@ -680,7 +680,15 @@ class FixVideoTests(unittest.TestCase):
         reference = self.write("other.mkv", bytes(mkv_other.data))
         done = self.fix(piece, reference=reference)
         self.assertEqual((done["result"], done["needs"], done["format"]), ("failed", "other_reference", "mkv"), done)
+        self.assertNotIn("why", done)
         self.assertIn("same camera or app", done["message"])
+        self.assertEqual(os.listdir(self.out), [])
+        # A working video that is itself missing its start, or is an MP4: another is asked for.
+        cut = self.write("cut.mkv", bytes(mkv_other.data[mkv_other.clusters[0]["start"]:]))
+        done = self.fix(piece, reference=cut)
+        self.assertEqual((done["result"], done["needs"], done["why"]), ("failed", "other_reference", "not_whole"), done)
+        done = self.fix(piece, reference=os.path.join(VIDEOS, "h264-aac-working.mp4"))
+        self.assertEqual((done["result"], done["needs"], done["why"]), ("failed", "other_reference", "other_format"), done)
         self.assertEqual(os.listdir(self.out), [])
 
     def test_names_and_refusals(self):
@@ -971,12 +979,16 @@ class Mp4Tests(unittest.TestCase):
         path = self.write("old.mp4", self.cut_short("mpeg4.mp4", 0.5))
         done = self.fix(path, reference=os.path.join(VIDEOS, "mpeg4.mp4"))
         self.assertEqual(done["result"], "failed", done)
+        # another working video from that camera would be of the same kind: none is asked for
+        self.assertNotIn("needs", done)
+        self.assertEqual((done["why"], done["of"], done["kinds"]), ("kind", "reference", "mp4v"), done)
         self.assertIn("can't find yet (mp4v)", done["message"])
         # its own index, first in the file and cut, says the same
         data = moov_first(self.video("mpeg4.mp4"))
         path = self.write("upload.mp4", data[:len(data) // 2])
         done = self.fix(path)
         self.assertEqual(done["result"], "failed", done)
+        self.assertEqual((done["why"], done["of"], done["kinds"]), ("kind", "video", "mp4v"), done)
         self.assertIn("can't find yet (mp4v)", done["message"])
 
     def test_a_whole_video_needs_nothing(self):
@@ -1037,7 +1049,13 @@ class Mp4Tests(unittest.TestCase):
         path = self.write("recording.mp4", self.cut_short("h264-aac.mp4", 0.6))
         done = self.fix(path, reference=os.path.join(VIDEOS, "hevc-aac-working.mp4"))
         self.assertEqual((done["result"], done["needs"], done["format"]), ("failed", "other_reference", "mp4"), done)
+        self.assertNotIn("why", done)
         self.assertIn("same phone, camera or app", done["message"])
+        # One cut short itself has no index to lend.
+        cut = self.write("cut.mp4", self.cut_short("h264-aac-working.mp4", 0.8))
+        done = self.fix(path, reference=cut)
+        self.assertEqual((done["result"], done["needs"], done["why"], done["format"]),
+                         ("failed", "other_reference", "not_whole", "mp4"), done)
         # The same picture settings, but PCM sound where this video has AAC: the sound is
         # never taken from what isn't sound.
         done = self.fix(path, reference=os.path.join(VIDEOS, "h264-pcm-working.mov"))
@@ -1045,7 +1063,7 @@ class Mp4Tests(unittest.TestCase):
         self.assertIn("sound", done["message"])
         mkv = self.write("other.mkv", bytes(Mkv(seed=20, seconds=2, finished=True).data))
         done = self.fix(path, reference=mkv)
-        self.assertEqual(done["result"], "failed", done)
+        self.assertEqual((done["result"], done["needs"], done["why"]), ("failed", "other_reference", "other_format"), done)
         self.assertIn("isn't an MP4 or MOV video", done["message"])
         self.assertEqual(os.listdir(self.out), [])
 
