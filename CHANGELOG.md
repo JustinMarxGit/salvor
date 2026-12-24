@@ -5,6 +5,21 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Repair tab** (TestDisk's Advanced). Choose a partition and Salvor shows whether its
+  boot sector and the backup the filesystem keeps of it are good, damaged or the same,
+  in plain words, with the repairs TestDisk offers for it: restore the boot sector from
+  its backup, copy it over the backup, rebuild it, repair the FAT, clear a FAT12/16 root
+  folder (Expert) and repair the NTFS MFT from its mirror. The usual fix leads; on a
+  healthy partition the repairs stay closed. Each repair is prepared on a copy of the
+  sectors first, with how the boot sector reads afterwards, the partition's files read
+  through it, and the questions TestDisk asked on the way; nothing reaches the drive
+  until Review changes and Write, and Undo puts the old sectors back. When the damaged
+  boot sector hides which filesystem it is, "Treat it as FAT32" (TestDisk's Type) tells
+  TestDisk, which then offers the backup. Also: both copies byte by byte with the
+  differing rows marked, TestDisk's own screen, ext2/3/4 backup superblocks with the
+  main one's state and the exact `fsck` commands (a read-only check first), and the
+  drive's start-up code (MBR Code). After a partition table is written, a partition
+  found through its backup boot sector links straight to the Repair tab.
 - **Videos in pieces are put back together** (Deep scan → Videos in pieces). A large
   MKV or WebM recording (OBS, ffmpeg, most screen recorders) deleted from a busy drive
   is usually scattered in many pieces, and PhotoRec and undelete tools recover only the

@@ -1271,11 +1271,12 @@ Runs in a worker process, like `list_dir`.
 | Param | |
 |---|---|
 | `path`, `table`, `changes` | As for `check_partitions`. The pending changes are seen, so a partition can be checked again after a staged repair. |
-| `partition` | The partition, as `check_partitions` or a search gave it (with `td`). |
+| `partition` | `{"start": sector, "size": bytes}` for a partition in the drive's table (from `open_source`), or a partition as `check_partitions` or a search gave it, with its `td`. |
+| `treat_as` | Optional: TestDisk's Type, as for `list_dir`. The filesystem the partition holds, for when TestDisk can't tell because the boot sector that says is the damaged one (`fs_known` is false): it then offers less, e.g. no Backup BS on FAT32. Nothing is written. |
 | `expert` | Optional, default `false`: TestDisk's Expert mode, which adds Init Root to FAT12/16. |
 
 ```json
-{"kind": "fat32", "boot": "bad", "backup": "ok", "identical": false,
+{"kind": "fat32", "boot": "bad", "backup": "ok", "identical": false, "fs_known": true,
  "actions": ["dump", "copy_from_backup", "rebuild", "list"], "options": "DBRL",
  "lines": ["Boot sector", "Bad", "", "Backup boot sector", "OK", "",
            "First sectors (boot code and partition information) are not identical.", "…"],
@@ -1291,6 +1292,9 @@ Runs in a worker process, like `list_dir`.
   where the filesystem keeps no backup (FAT12/16).
 - `identical` is true when TestDisk says the two copies are identical, false when it says
   they aren't, `null` when it says neither.
+- `fs_known` is false when TestDisk doesn't know which filesystem the partition holds:
+  `kind` then comes from the partition's type in the table, and TestDisk offers less until
+  `treat_as` says (its screen warns "valid FAT backup bootsector but not a FAT32 one").
 - `actions` are what TestDisk offers for the partition now, by Salvor's names: `dump`,
   `copy_to_backup` (TestDisk's Org. BS: the boot sector over its backup),
   `copy_from_backup` (Backup BS), `rebuild` (Rebuild BS), `repair_fat`, `init_root`,
@@ -1302,8 +1306,9 @@ Runs in a worker process, like `list_dir`.
   after it), and the 512-byte volume header for HFS (1 KiB in; the backup 1 KiB from the
   end). `bytes` is `null` for a copy that couldn't be read.
 
-Errors: `bad_params`; `open_failed`, `drive_changed`, `read_failed` and `worker_failed` as
-for `check_partitions`.
+Errors: `bad_params`; `no_partition` (no partition in the table starts there with that
+size: open the drive again); `open_failed`, `drive_changed`, `read_failed` and
+`worker_failed` as for `check_partitions`.
 
 ### stage_repair
 
@@ -1313,7 +1318,7 @@ changes and `commit`, like `stage_partitions`.
 
 | Param | |
 |---|---|
-| `path`, `table`, `changes`, `partition`, `expert` | As for `check_boot`. `partition` isn't needed for `mbr_code` and `delete_table`. Rebuild is always run without Expert mode (its expert fields come later). |
+| `path`, `table`, `changes`, `partition`, `treat_as`, `expert` | As for `check_boot`. `partition` isn't needed for `mbr_code` and `delete_table`. Rebuild is always run without Expert mode (its expert fields come later). |
 | `action` | `copy_to_backup`, `copy_from_backup`, `rebuild`, `repair_fat`, `init_root`, `repair_mft`: as in `check_boot`'s `actions`, and only when it offers them. `mbr_code`: TestDisk's MBR Code, standard boot code written around an MBR (Intel) table. `delete_table`: TestDisk's Delete, the partition table cleared. |
 | `answers` | Optional: TestDisk's questions answered by their site, e.g. `{"fat_repair.remove_invalid": false}`. Questions not named are answered yes: nothing is written before Review changes. The sites are in [testdisk-fork.md](testdisk-fork.md#repair). |
 
@@ -1343,8 +1348,8 @@ partition, and its size), `elapsed` (seconds).
 With `stopped`, `message`: nothing was staged. With `failed`, `code` and `message`:
 `not_offered` (TestDisk doesn't offer the action for this partition now, or the table
 type has no such write), `write_failed` (TestDisk couldn't make the new boot code or
-clear the table), `too_large` (the changes are over 5 MiB), `bad_params`, and the open
-errors of `check_partitions`. Stop it with `job_stop`.
+clear the table), `too_large` (the changes are over 5 MiB), `bad_params`, `no_partition`,
+and the open errors of `check_partitions`. Stop it with `job_stop`.
 
 ### ext_superblocks
 
@@ -1354,7 +1359,7 @@ Only reads. Runs in a worker process, like `list_dir`.
 
 | Param | |
 |---|---|
-| `path`, `table`, `changes`, `partition` | As for `check_boot`. |
+| `path`, `table`, `changes`, `partition`, `treat_as` | As for `check_boot`. |
 
 ```json
 {"superblocks": [{"superblock": 0, "blocksize": 1024, "offset": 0, "label": "home"},
@@ -1367,11 +1372,12 @@ Only reads. Runs in a worker process, like `list_dir`.
 ```
 
 `superblock` is in blocks, as `fsck -b` takes it; `offset` is `superblock` × `blocksize`,
-in bytes from the start of the partition. `fsck` is `null` and the lists empty when none was found. `lines` is
+in bytes from the start of the partition. The main superblock is listed, as `superblock` 0, only
+while it reads as ext2/3/4: when it's damaged, only the backups are. `fsck` is `null` and the lists empty when none was found. `lines` is
 TestDisk's screen, with its advice.
 
-Errors: `not_offered` (not a Linux partition), `bad_params`, and the open errors of
-`check_partitions`.
+Errors: `not_offered` (not a Linux partition), `bad_params`, `no_partition`, and the open
+errors of `check_partitions`.
 
 ### job_stop
 

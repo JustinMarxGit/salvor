@@ -1167,9 +1167,9 @@ features:
 # ---- Repair tab ---------------------------------------------------------------------
 - id: repair.boot-sectors
   title: Boot sector check
-  place: Repair → boot sector card per partition
+  place: Repair → Boot sector
   milestone: M5
-  status: planned
+  status: in-progress
   engine: check_boot
   test: tests/engine/test_repair.py
   terms: [Boot, boot sector, backup boot sector, superblock, volume header]
@@ -1180,9 +1180,9 @@ features:
 
 - id: repair.boot-to-backup
   title: Copy the boot sector over its backup
-  place: Repair → boot sector card
+  place: Repair → Repairs TestDisk offers
   milestone: M5
-  status: planned
+  status: in-progress
   writes: true
   engine: stage_repair (copy_to_backup), commit
   test: tests/engine/test_repair.py
@@ -1193,9 +1193,9 @@ features:
 
 - id: repair.backup-to-boot
   title: Restore the boot sector from its backup
-  place: Repair → boot sector card
+  place: Repair → Repairs TestDisk offers
   milestone: M5
-  status: planned
+  status: in-progress
   writes: true
   engine: stage_repair (copy_from_backup), commit
   test: tests/engine/test_repair.py
@@ -1206,9 +1206,9 @@ features:
 
 - id: repair.rebuild-boot
   title: Rebuild the boot sector
-  place: Repair → boot sector card → Rebuild…
+  place: Repair → Repairs TestDisk offers
   milestone: M5
-  status: planned
+  status: in-progress
   writes: true
   engine: stage_repair (rebuild), commit
   test: tests/engine/test_repair.py
@@ -1216,19 +1216,23 @@ features:
   up: [menu:fat1x.c:menu_fat1x:R, menu:fat32.c:menu_fat32:R, menu:tntfs.c:menu_ntfs:R,
        cmd:rebuildbs, menu:fat_adv.c:menuSaveBoot:W, menu:ntfs_adv.c:menuSaveBoot:W,
        cmd:write]
-  note: FAT12/16/32 and NTFS. Preview first (repair.rebuild-preview), then Write.
+  note: FAT12/16/32 and NTFS. Prepared first (repair.rebuild-preview), then Review and write.
 
 - id: repair.rebuild-preview
   title: Preview a rebuilt boot sector
-  place: Repair → Rebuild… → Preview
+  place: Repair → Prepared repair
   milestone: M5
-  status: planned
+  status: in-progress
+  engine: stage_repair (after), list_dir (changes)
+  test: tests/engine/test_repair.py
   terms: [Dump, List]
   up: [menu:fat_adv.c:menuSaveBoot:D, menu:fat_adv.c:menuSaveBoot:L,
        menu:ntfs_adv.c:menuSaveBoot:D, menu:ntfs_adv.c:menuSaveBoot:L, cmd:dump, cmd:list]
   note: >-
-    Side-by-side sectors, plus the file list read through the rebuilt sector on the
-    staging disk, before anything is written.
+    Before anything is written: how the boot sector and its backup read once written,
+    the partition's root folder read through the repair on the staging disk, what
+    TestDisk asked, and in Review changes the bytes that change. Every repair gets it,
+    not only Rebuild.
 
 - id: repair.rebuild-expert
   title: Rebuild settings (FAT and NTFS)
@@ -1245,9 +1249,9 @@ features:
 
 - id: repair.dump
   title: Show the boot sector and its backup
-  place: Repair → boot sector card → Show sectors
+  place: Repair → The sectors, byte by byte
   milestone: M5
-  status: planned
+  status: in-progress
   engine: check_boot (sectors)
   test: tests/engine/test_repair.py
   terms: [Dump, hex]
@@ -1257,9 +1261,9 @@ features:
 
 - id: repair.fat-tables
   title: Repair the FAT
-  place: Repair → boot sector card (FAT)
+  place: Repair → Repairs TestDisk offers (FAT)
   milestone: M5
-  status: planned
+  status: in-progress
   writes: true
   engine: stage_repair (repair_fat), commit
   test: tests/engine/test_repair.py
@@ -1268,10 +1272,10 @@ features:
   note: Upstream labels it "Very Dangerous! Expert only" but offers it in every mode.
 
 - id: repair.init-root
-  title: Reset the FAT root folder
-  place: Repair → boot sector card (FAT12/16)
+  title: Clear the FAT root folder
+  place: Repair → Repairs TestDisk offers (FAT12/16)
   milestone: M5
-  status: planned
+  status: in-progress
   writes: true
   expert: true
   engine: stage_repair (init_root), commit
@@ -1282,9 +1286,9 @@ features:
 
 - id: repair.mft
   title: Repair the MFT from its mirror
-  place: Repair → boot sector card (NTFS)
+  place: Repair → Repairs TestDisk offers (NTFS)
   milestone: M5
-  status: planned
+  status: in-progress
   writes: true
   engine: stage_repair (repair_mft), commit
   test: tests/engine/test_repair.py
@@ -1298,9 +1302,9 @@ features:
 
 - id: repair.ext-superblocks
   title: ext backup superblocks
-  place: Repair → superblock card (ext2/3/4)
+  place: Repair → Backup superblocks (ext2/3/4)
   milestone: M5
-  status: planned
+  status: in-progress
   engine: ext_superblocks
   test: tests/engine/test_repair.py
   terms: [Superblock, fsck, backup superblock, e2fsck -b]
@@ -1309,9 +1313,9 @@ features:
 
 - id: repair.mbr-code
   title: Write standard MBR boot code
-  place: Repair → Disk level
+  place: Repair → The whole drive
   milestone: M5
-  status: planned
+  status: in-progress
   writes: true
   engine: stage_repair (mbr_code), commit
   test: tests/engine/test_repair.py

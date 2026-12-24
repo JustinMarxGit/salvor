@@ -1561,9 +1561,9 @@
   {
    "id": "repair.boot-sectors",
    "title": "Boot sector check",
-   "place": "Repair → boot sector card per partition",
+   "place": "Repair → Boot sector",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1581,9 +1581,9 @@
   {
    "id": "repair.boot-to-backup",
    "title": "Copy the boot sector over its backup",
-   "place": "Repair → boot sector card",
+   "place": "Repair → Repairs TestDisk offers",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": true,
    "expert": false,
    "platforms": [
@@ -1598,9 +1598,9 @@
   {
    "id": "repair.backup-to-boot",
    "title": "Restore the boot sector from its backup",
-   "place": "Repair → boot sector card",
+   "place": "Repair → Repairs TestDisk offers",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": true,
    "expert": false,
    "platforms": [
@@ -1615,9 +1615,9 @@
   {
    "id": "repair.rebuild-boot",
    "title": "Rebuild the boot sector",
-   "place": "Repair → boot sector card → Rebuild…",
+   "place": "Repair → Repairs TestDisk offers",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": true,
    "expert": false,
    "platforms": [
@@ -1632,9 +1632,9 @@
   {
    "id": "repair.rebuild-preview",
    "title": "Preview a rebuilt boot sector",
-   "place": "Repair → Rebuild… → Preview",
+   "place": "Repair → Prepared repair",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1670,9 +1670,9 @@
   {
    "id": "repair.dump",
    "title": "Show the boot sector and its backup",
-   "place": "Repair → boot sector card → Show sectors",
+   "place": "Repair → The sectors, byte by byte",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1687,9 +1687,9 @@
   {
    "id": "repair.fat-tables",
    "title": "Repair the FAT",
-   "place": "Repair → boot sector card (FAT)",
+   "place": "Repair → Repairs TestDisk offers (FAT)",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": true,
    "expert": false,
    "platforms": [
@@ -1704,10 +1704,10 @@
   },
   {
    "id": "repair.init-root",
-   "title": "Reset the FAT root folder",
-   "place": "Repair → boot sector card (FAT12/16)",
+   "title": "Clear the FAT root folder",
+   "place": "Repair → Repairs TestDisk offers (FAT12/16)",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": true,
    "expert": true,
    "platforms": [
@@ -1723,9 +1723,9 @@
   {
    "id": "repair.mft",
    "title": "Repair the MFT from its mirror",
-   "place": "Repair → boot sector card (NTFS)",
+   "place": "Repair → Repairs TestDisk offers (NTFS)",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": true,
    "expert": false,
    "platforms": [
@@ -1742,9 +1742,9 @@
   {
    "id": "repair.ext-superblocks",
    "title": "ext backup superblocks",
-   "place": "Repair → superblock card (ext2/3/4)",
+   "place": "Repair → Backup superblocks (ext2/3/4)",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1761,9 +1761,9 @@
   {
    "id": "repair.mbr-code",
    "title": "Write standard MBR boot code",
-   "place": "Repair → Disk level",
+   "place": "Repair → The whole drive",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": true,
    "expert": false,
    "platforms": [
