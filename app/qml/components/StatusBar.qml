@@ -102,6 +102,8 @@ Rectangle {
                             return Theme.filesJobTitle(job) + " · " + Theme.filesJobProgress(job)
                         if (job.kind === "partition-search")
                             return Theme.searchJobTitle(job) + " · " + Theme.searchJobProgress(job)
+                        if (job.kind === "repair")
+                            return Theme.repairJobTitle(job) + " · " + Theme.repairJobProgress(job)
                         if (job.kind !== "deep-scan")
                             return job.state === "stopping" ? qsTr("Stopping saving")
                                 : qsTr("Saving %1 files · %2").arg((job.params.files || []).length).arg(percent)
@@ -164,7 +166,7 @@ Rectangle {
             visible: !status.simple && Object.keys(Engine.pending).length === 0
             text: qsTr("No changes waiting")
         }
-        // What would be written, in one line however many drives: its Partitions tab.
+        // What would be written, in one line however many drives: the tab it's reviewed on.
         AbstractButton {
             id: pendingLine
             HandCursor {}
@@ -176,11 +178,14 @@ Rectangle {
             Layout.maximumWidth: Math.ceil(implicitWidth)
             Accessible.role: Accessible.Button
             Accessible.name: pendingText.text
-            onClicked: if (entries.length > 0) status.showJob(entries[0].path, "partitions")
+            // Drives with something waiting: a drive can have a table and a repair.
+            readonly property int drives: entries.map(e => e.path).filter((p, i, all) => all.indexOf(p) === i).length
+            onClicked: if (entries.length > 0) status.showJob(entries[0].path, entries[0].tab || "partitions")
             ToolTip.visible: hovered
             ToolTip.delay: 600
-            ToolTip.text: entries.length > 1 ? entries.map(e => e.name).join(", ")
-                : entries.length === 1 ? qsTr("%1: review and write it on the Partitions tab").arg(entries[0].name) : ""
+            ToolTip.text: entries.length > 1 ? entries.map(e => e.name).filter((n, i, all) => all.indexOf(n) === i).join(", ")
+                : entries.length === 1 ? (entries[0].tab === "repair" ? qsTr("%1: review and write it on the Repair tab").arg(entries[0].name)
+                                                                     : qsTr("%1: review and write it on the Partitions tab").arg(entries[0].name)) : ""
             contentItem: RowLayout {
                 spacing: 6
                 Led {
@@ -198,8 +203,11 @@ Rectangle {
                         const e = pendingLine.entries
                         if (e.length === 0)
                             return ""
+                        if (e.length > 1 && pendingLine.drives > 1)
+                            return qsTr("Not written: changes to %1 drives").arg(pendingLine.drives)
                         if (e.length > 1)
-                            return qsTr("Not written: changes to %1 drives").arg(e.length)
+                            return status.tight ? qsTr("%1 changes not written").arg(e.reduce((n, x) => n + x.changes, 0))
+                                                : qsTr("Not written: %1 changes to %2").arg(e.reduce((n, x) => n + x.changes, 0)).arg(e[0].name)
                         // Narrow: the drive is in the tooltip.
                         if (status.tight)
                             return e[0].changes === 1 ? qsTr("1 change not written") : qsTr("%1 changes not written").arg(e[0].changes)

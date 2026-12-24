@@ -41,6 +41,11 @@ ColumnLayout {
                 font.weight: Font.Medium
                 color: toggle.hovered ? Theme.text : Theme.text2
             }
+            // Without a note, this keeps the title beside the chevron.
+            Item {
+                Layout.fillWidth: true
+                visible: disclosure.note.length === 0
+            }
             Text {
                 Layout.fillWidth: true
                 visible: disclosure.note.length > 0

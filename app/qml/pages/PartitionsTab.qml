@@ -22,6 +22,8 @@ ColumnLayout {
     signal select(int index)
     // Browse: a partition from the list (found ones carry td), for the Files tab.
     signal browse(var partition)
+    // Another tab of this drive, by its key.
+    signal openTab(string tab)
     // A line for Activity, and whether it's worth a toast too.
     signal noted(string text, bool toast)
     // The drive was written, or a write undone: read it again.
@@ -1629,8 +1631,12 @@ ColumnLayout {
         tone: "warn"
         title: written.visible && tab.afterWrite.rebuild.length === 1 ? qsTr("%1 needs its boot sector rebuilt").arg(tab.afterWrite.rebuild[0])
                                                                       : qsTr("Some partitions need their boot sector rebuilt")
-        text: written.visible ? qsTr("%1 was found through a backup boot sector, so the boot sector at its start is damaged and the system can't open it yet. Rebuilding it comes with the Repair tab; until then, Browse here copies its files off.")
+        text: written.visible ? qsTr("%1 was found through a backup boot sector, so the boot sector at its start is damaged and the system can't open it yet. The Repair tab puts it back from its backup or rebuilds it; Browse here copies its files off meanwhile.")
                                     .arg(tab.listText(tab.afterWrite.rebuild)) : ""
+        SButton {
+            text: qsTr("Open Repair")
+            onClicked: tab.openTab("repair")
+        }
     }
 
     Callout {

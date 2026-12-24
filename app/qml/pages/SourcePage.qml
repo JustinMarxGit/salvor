@@ -299,6 +299,7 @@ Rectangle {
                 selectedIndex: page.selectedIndex
                 highlight: page.highlight
                 onSelect: index => page.selectedIndex = page.selectedIndex === index ? -1 : index
+                onOpenTab: tab => page.tabChosen(tab)
                 onBrowse: part => {
                     // One the table has is browsed as it is; a found one as the search gave it.
                     filesTab.found = part.found ? part : null
@@ -336,6 +337,21 @@ Rectangle {
                 onReopen: page.retry()
             }
 
+            RepairTab {
+                Layout.fillWidth: true
+                visible: page.tab === "repair" && page.result !== null
+                path: page.path
+                result: page.result
+                selectedIndex: page.selectedIndex
+                highlight: page.highlight
+                onSelect: index => page.selectedIndex = index
+                onOpenTab: tab => page.tabChosen(tab)
+                onReopen: page.retry()
+                onNoted: (text, toast) => page.noted(text, toast)
+                onSettingsWanted: section => page.settingsWanted(section)
+                onRevealWanted: (top, bottom) => page.reveal(top, bottom)
+            }
+
             DiskToolsTab {
                 Layout.fillWidth: true
                 visible: page.tab === "disk-tools"
@@ -345,7 +361,7 @@ Rectangle {
 
             ComingTab {
                 Layout.fillWidth: true
-                visible: ["overview", "partitions", "files", "deep-scan", "disk-tools"].indexOf(page.tab) < 0
+                visible: ["overview", "partitions", "files", "deep-scan", "repair", "disk-tools"].indexOf(page.tab) < 0
                 tab: Theme.tab(page.tab)
                 highlight: page.highlight
             }

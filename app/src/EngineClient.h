@@ -48,10 +48,12 @@ class EngineClient : public QObject
     // loadFormats() has an answer.
     Q_PROPERTY(QVariantList formats READ formats NOTIFY formatsChanged)
     Q_PROPERTY(QVariantList formatCategories READ formatCategories CONSTANT)
-    // What would be written to each drive, by path, while the person looks elsewhere:
-    // the Partitions tab's list once it differs from the table on the drive. Each entry
-    // is the tab's own map ({path, what, partitions, table, ...}); the status bar lists
-    // them. Kept for this session only.
+    // What would be written to each drive while the person looks elsewhere: the
+    // Partitions tab's list once it differs from the table on the drive (by the drive's
+    // path), and a repair staged on the Repair tab (by "<path>#repair"). Each entry is
+    // the tab's own map ({path, name, what, changes, tab}: tab is where it's reviewed,
+    // partitions when it doesn't say); the status bar lists them. Kept for this session
+    // only.
     Q_PROPERTY(QVariantMap pending READ pending NOTIFY pendingChanged)
     // Writes this session, oldest first: {id, path, name, what, backup, made (ms since the
     // epoch), result (commit's reply), undone}. Each has its Undo in Activity.
@@ -120,6 +122,9 @@ public:
     // Partitions tab: search_partitions as a job of kind partition-search. Its found
     // lines collect in the job's found.
     Q_INVOKABLE int searchPartitions(const QVariantMap &params);
+    // Repair tab: stage_repair as a job of kind repair. Its job_finished holds the
+    // changes to review; nothing is written.
+    Q_INVOKABLE int stageRepair(const QVariantMap &params);
     // TestDisk's keys while a partition search runs: "skip" (F) or "jump" (+).
     Q_INVOKABLE void controlJob(int id, const QString &action);
     // Keeps what would be written to a drive (pending), or forgets it.
@@ -128,7 +133,8 @@ public:
     // Writes reviewed changes: commit with {path, changes, size}, the backup made in
     // backupFolder() and named after the drive and the time. what says what was written,
     // for Activity ("the partition table"). callback(result, error) as for call(). Once
-    // written, it's added to writes and the drive's pending entry goes.
+    // written, it's added to writes and its pending entry goes: params' pending names it
+    // (a key of pending; the drive's path when it doesn't say).
     Q_INVOKABLE void writeChanges(const QVariantMap &params, const QString &what, const QJSValue &callback);
     // Puts a write back from its backup file (undo). callback(result, error). A write
     // that failed part way is listed too ("failed": its error code), so its backup can

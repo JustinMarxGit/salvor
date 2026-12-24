@@ -486,6 +486,8 @@ void EngineClient::writeChanges(const QVariantMap &params, const QString &what, 
         backup = stem + QStringLiteral(" (%1).json").arg(n);
 
     QVariantMap sent = params;
+    // Which pending entry the write is: the app's, not the engine's.
+    const QString pendingKey = sent.take(QStringLiteral("pending")).toString();
     sent.insert(QStringLiteral("backup"), QDir::toNativeSeparators(backup));
     if (!sent.contains(QStringLiteral("drive"))) {
         // What finds the drive again for Undo, when its path has changed.
@@ -502,7 +504,7 @@ void EngineClient::writeChanges(const QVariantMap &params, const QString &what, 
                       .arg(what, path).arg(params.value(QStringLiteral("changes")).toList().size()).arg(backup));
     const QVariantList layout = params.value(QStringLiteral("layout")).toList();
     m_engine->request(QStringLiteral("commit"), QJsonObject::fromVariantMap(sent),
-                      [this, callback, path, what, backup, layout](const QJsonObject &reply) {
+                      [this, callback, path, what, backup, layout, pendingKey](const QJsonObject &reply) {
         QVariantMap result = reply.value(QStringLiteral("result")).toObject().toVariantMap();
         if (result.contains(QStringLiteral("reread_kept")))
             result.insert(QStringLiteral("reread_kept"), keptWithStarts(result.value(QStringLiteral("reread_kept")), layout));
@@ -512,7 +514,7 @@ void EngineClient::writeChanges(const QVariantMap &params, const QString &what, 
                               .arg(what, path).arg(result.value(QStringLiteral("written")).toLongLong())
                               .arg(result.value(QStringLiteral("reread")).toString()));
             addWrite(path, what, backup, result, {});
-            discardPending(path);
+            discardPending(pendingKey.isEmpty() ? path : pendingKey);
         } else {
             const QString code = error.value(QStringLiteral("code")).toString();
             AppLog::write(QStringLiteral("writing %1 to %2 failed: %3 %4")
@@ -717,6 +719,11 @@ int EngineClient::searchPartitions(const QVariantMap &params)
     return startJob(QStringLiteral("search_partitions"), QStringLiteral("partition-search"), withTable(params));
 }
 
+int EngineClient::stageRepair(const QVariantMap &params)
+{
+    return startJob(QStringLiteral("stage_repair"), QStringLiteral("repair"), withTable(params));
+}
+
 void EngineClient::controlJob(int id, const QString &action)
 {
     Job *job = this->job(id);
@@ -759,6 +766,8 @@ int EngineClient::startJob(const QString &method, const QString &kind, const QVa
         AppLog::write(QStringLiteral("listing every file on %1 into %2").arg(path, params.value(QStringLiteral("file")).toString()));
     else if (kind == QStringLiteral("partition-search"))
         AppLog::write(QStringLiteral("partition search of %1, depth %2").arg(path).arg(params.value(QStringLiteral("depth")).toInt()));
+    else if (kind == QStringLiteral("repair"))
+        AppLog::write(QStringLiteral("staging %1 on %2").arg(params.value(QStringLiteral("action")).toString(), path));
     else
         AppLog::write(QStringLiteral("%1 of %2 found files from %3 into %4")
                           .arg(kind).arg(params.value(QStringLiteral("files")).toList().size()).arg(path, destination));

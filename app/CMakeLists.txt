@@ -149,6 +149,8 @@ qt_add_qml_module(salvor
     qml/pages/partitions.mjs
     qml/pages/PartitionsTab.qml
     qml/pages/PickSourcePage.qml
+    qml/pages/repair.mjs
+    qml/pages/RepairTab.qml
     qml/pages/SourcePage.qml
   RESOURCES
     resources/fonts/IBMPlexSans-Regular.ttf
@@ -275,6 +277,13 @@ target_compile_definitions(tst_partitionlist PRIVATE
   "SALVOR_PARTITIONS_MODULE=\"${CMAKE_CURRENT_SOURCE_DIR}/qml/pages/partitions.mjs\"")
 target_link_libraries(tst_partitionlist PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
 add_test(NAME app-partitionlist COMMAND tst_partitionlist)
+
+# The Repair tab's rules (qml/pages/repair.mjs, which uses partitions.mjs).
+qt_add_executable(tst_repairrules "${PROJECT_SOURCE_DIR}/tests/app/tst_repairrules.cpp")
+target_compile_definitions(tst_repairrules PRIVATE
+  "SALVOR_REPAIR_MODULE=\"${CMAKE_CURRENT_SOURCE_DIR}/qml/pages/repair.mjs\"")
+target_link_libraries(tst_repairrules PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
+add_test(NAME app-repairrules COMMAND tst_repairrules)
 
 # Where recovered files may go, and the folders the guide makes.
 qt_add_executable(tst_desktop "${PROJECT_SOURCE_DIR}/tests/app/tst_desktop.cpp"

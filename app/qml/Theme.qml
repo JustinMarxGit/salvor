@@ -495,6 +495,71 @@ QtObject {
             return qsTr("%1 of %2 stopped: %3").arg(what).arg(name).arg(found)
         return qsTr("%1 of %2 ended: %3").arg(what).arg(name).arg(f.message || f.result || "")
     }
+    // ---- the Repair tab's repairs (stage_repair) ------------------------------------------------
+    // A repair by its engine name, in plain words, and TestDisk's own name for it.
+    function repairName(action) {
+        switch (action) {
+        case "copy_from_backup": return qsTr("Restore the boot sector from its backup")
+        case "copy_to_backup": return qsTr("Copy the boot sector over its backup")
+        case "rebuild": return qsTr("Rebuild the boot sector")
+        case "repair_fat": return qsTr("Repair the FAT")
+        case "repair_mft": return qsTr("Repair the MFT")
+        case "init_root": return qsTr("Clear the root folder")
+        case "mbr_code": return qsTr("Replace the start-up code")
+        case "delete_table": return qsTr("Delete the partition table")
+        default: return action
+        }
+    }
+    function repairTool(action) {
+        switch (action) {
+        case "copy_from_backup": return "Backup BS"
+        case "copy_to_backup": return "Org. BS"
+        case "rebuild": return "Rebuild BS"
+        case "repair_fat": return "Repair FAT"
+        case "repair_mft": return "Repair MFT"
+        case "init_root": return "Init Root"
+        case "mbr_code": return "MBR Code"
+        case "delete_table": return "Delete"
+        default: return ""
+        }
+    }
+    // What a repair is busy doing, for Activity and the status bar.
+    function repairDoing(action) {
+        switch (action) {
+        case "copy_from_backup": return qsTr("Restoring the boot sector")
+        case "copy_to_backup": return qsTr("Copying the boot sector to its backup")
+        case "rebuild": return qsTr("Rebuilding the boot sector")
+        case "repair_fat": return qsTr("Repairing the FAT")
+        case "repair_mft": return qsTr("Repairing the MFT")
+        case "init_root": return qsTr("Clearing the root folder")
+        case "mbr_code": return qsTr("Making standard start-up code")
+        default: return qsTr("Preparing a repair")
+        }
+    }
+    function repairJobTitle(job) {
+        const part = job.params.partition ? partitionName(job.path, job.params.partition.index) : ""
+        return repairDoing(job.params.action) + " · " + (part.length > 0 ? part : (Desktop.fileName(job.path) || job.path))
+    }
+    function repairJobProgress(job) {
+        const p = job.progress || {}
+        if (job.state === "stopping")
+            return qsTr("Stopping…")
+        if (!(p.total > 0))
+            return qsTr("TestDisk is working on it…")
+        return qsTr("%1% through the partition").arg(Math.floor(p.done / p.total * 100))
+    }
+    function repairJobEnded(job) {
+        const f = job.finished || {}
+        const part = job.params.partition ? partitionName(job.path, job.params.partition.index) : ""
+        const name = part.length > 0 ? part : (Desktop.fileName(job.path) || job.path)
+        if (f.result === "completed")
+            return f.changed ? qsTr("%1 of %2 is ready to review. Nothing is written until you press Write.").arg(repairName(job.params.action)).arg(name)
+                             : qsTr("%1 of %2: nothing needed changing.").arg(repairName(job.params.action)).arg(name)
+        if (f.result === "stopped")
+            return qsTr("%1 of %2 stopped. Nothing was changed.").arg(repairName(job.params.action)).arg(name)
+        return qsTr("%1 of %2 didn't work: %3").arg(repairName(job.params.action)).arg(name).arg(f.message || f.result || "")
+    }
+
     // The tab a running job belongs on ("" for saving found files, which has a folder).
     function jobTab(job) {
         if (job.kind === "deep-scan")
@@ -503,6 +568,8 @@ QtObject {
             return "files"
         if (job.kind === "partition-search")
             return "partitions"
+        if (job.kind === "repair")
+            return "repair"
         return ""
     }
 
@@ -517,7 +584,7 @@ QtObject {
         { id: "deep-scan", title: qsTr("Deep scan"), place: "Deep scan", tool: "PhotoRec",
           text: qsTr("Read every sector and recover files by their contents, even after a format. Fragmented videos, photos and documents are rebuilt wherever their contents prove which pieces belong together.") },
         { id: "repair", title: qsTr("Repair"), place: "Repair", tool: "TestDisk · Advanced",
-          text: qsTr("Compare and rebuild boot sectors, repair the FAT or the MFT, find ext backup superblocks and write standard MBR boot code.") },
+          text: qsTr("Compare and rebuild boot sectors, repair the FAT or the MFT, find ext backup superblocks and replace a drive's start-up code.") },
         { id: "create-image", title: qsTr("Create image"), place: "Create image", tool: "TestDisk · Image Creation",
           text: qsTr("Copy a failing drive or one partition to an image file while it still reads, then recover from the copy.") },
         { id: "disk-tools", title: qsTr("Disk tools"), place: "Disk tools", tool: "TestDisk · Geometry · Editor",

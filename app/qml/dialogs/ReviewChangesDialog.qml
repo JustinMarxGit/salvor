@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
-// Review changes: what writing the partition table does, before anything reaches the
-// drive. TestDisk makes the table on a staging disk (stage_partitions); this says what
+// Review changes: what writing the partition table, or a repair, does before anything
+// reaches the drive. TestDisk makes the table on a staging disk (stage_partitions), or
+// the Repair tab has made the repair there already (stage_repair); this says what
 // changes in words, with TestDisk's lines and the bytes before and after one click away,
 // and where the backup goes. Only the red Write here writes (commit), and only after the
 // backup is saved.
@@ -22,6 +23,17 @@ Popup {
     // tone "add", "warn" or "".
     property var summary: []
     property bool maxExtended: false
+    // "table" (show: the partition table, staged here) or "repair" (showStaged: changes
+    // the Repair tab staged, with its words).
+    property string kind: "table"
+    readonly property bool repair: kind === "repair"
+    // A repair's words: what changes, the Write button, what Activity calls the write,
+    // the pending entry it clears, and TestDisk's name for it.
+    property string lead: ""
+    property string writeText: ""
+    property string what: ""
+    property string pendingKey: ""
+    property string tool: ""
     property var staged: null
     property bool staging: false
     property bool writing: false
@@ -40,6 +52,12 @@ Popup {
     signal settingsWanted(string section)
 
     function show(drivePath, driveSource, tableType, list, words) {
+        kind = "table"
+        lead = ""
+        writeText = ""
+        what = ""
+        pendingKey = ""
+        tool = ""
         path = drivePath
         source = driveSource
         table = tableType
@@ -52,7 +70,32 @@ Popup {
         open()
         stage()
     }
+    // A repair the Repair tab staged: staged is {changes, lines}; texts {lead, writeText,
+    // what, pending, tool}.
+    function showStaged(drivePath, driveSource, stagedRepair, texts) {
+        kind = "repair"
+        path = drivePath
+        source = driveSource
+        table = ""
+        partitions = []
+        summary = []
+        lead = texts.lead || ""
+        writeText = texts.writeText || ""
+        what = texts.what || ""
+        pendingKey = texts.pending || ""
+        tool = texts.tool || ""
+        maxExtended = false
+        staged = stagedRepair
+        problem = null
+        writing = false
+        open()
+    }
     function stage() {
+        if (repair) {
+            // Made already: Try again only clears what went wrong, for Write.
+            problem = null
+            return
+        }
         staging = true
         staged = null
         problem = null
@@ -74,9 +117,11 @@ Popup {
         // The table as the system numbers its partitions, after the write and before it:
         // the engine tells the system one partition at a time when one is in use, and the
         // backup keeps the one before for Undo.
-        Engine.writeChanges({ path: path, changes: staged.changes, size: source.size,
-                              layout: staged.layout || [], layout_before: staged.layout_before || [] },
-                            qsTr("the partition table"), (result, error) => {
+        const params = { path: path, changes: staged.changes, size: source.size,
+                         layout: staged.layout || [], layout_before: staged.layout_before || [] }
+        if (pendingKey.length > 0)
+            params.pending = pendingKey
+        Engine.writeChanges(params, what.length > 0 ? what : qsTr("the partition table"), (result, error) => {
             dialog.writing = false
             if (error.code) {
                 dialog.problem = error
@@ -150,23 +195,25 @@ Popup {
 
     // Read-only mode: the dialog shows what writing would do, and can't write.
     readonly property bool reviewOnly: Engine.readOnly
+    readonly property string heading: repair ? (reviewOnly ? qsTr("What this repair would change") : qsTr("Write this repair?"))
+        : (reviewOnly ? qsTr("What writing this table would change") : qsTr("Write this partition table?"))
     contentItem: ColumnLayout {
         Accessible.role: Accessible.Dialog
-        Accessible.name: dialog.reviewOnly ? qsTr("What writing this table would change") : qsTr("Write this partition table?")
+        Accessible.name: dialog.heading
         spacing: 14
 
         RowLayout {
             Layout.fillWidth: true
             spacing: 10
             Text {
-                text: dialog.reviewOnly ? qsTr("What writing this table would change") : qsTr("Write this partition table?")
+                text: dialog.heading
                 font.family: Theme.sans
                 font.pixelSize: 18
                 font.weight: Font.DemiBold
                 color: Theme.text
                 Accessible.role: Accessible.Heading
             }
-            Tag { text: "TestDisk · Write" }
+            Tag { text: dialog.repair ? "TestDisk · " + dialog.tool : "TestDisk · Write" }
         }
 
         Callout {
@@ -198,7 +245,8 @@ Popup {
 
                 Text {
                     Layout.fillWidth: true
-                    text: qsTr("Only the partition table changes. Nothing inside your partitions is touched, so the files on them stay as they are.")
+                    text: dialog.lead.length > 0 ? dialog.lead
+                        : qsTr("Only the partition table changes. Nothing inside your partitions is touched, so the files on them stay as they are.")
                     font.family: Theme.sans
                     font.pixelSize: 14
                     color: Theme.text
@@ -262,9 +310,9 @@ Popup {
                 // TestDisk's own lines for the table it made.
                 Disclosure {
                     Layout.fillWidth: true
-                    visible: dialog.staged !== null && dialog.staged.lines.length > 0
+                    visible: dialog.staged !== null && dialog.staged.lines !== undefined && dialog.staged.lines.length > 0
                     title: qsTr("TestDisk's own view")
-                    note: qsTr("the new table, as TestDisk shows it")
+                    note: dialog.repair ? qsTr("the boot sector screen with the repair, as TestDisk shows it") : qsTr("the new table, as TestDisk shows it")
                     open: AppSettings.expertMode
                     Rectangle {
                         Layout.fillWidth: true
@@ -291,7 +339,7 @@ Popup {
                 // Intel: the extended partition as small or as large as it can be.
                 ColumnLayout {
                     Layout.fillWidth: true
-                    visible: dialog.staged !== null && dialog.staged.extended.can_choose
+                    visible: dialog.staged !== null && dialog.staged.extended !== undefined && dialog.staged.extended.can_choose
                     spacing: 6
                     Heading { text: qsTr("Extended partition") }
                     Body {
@@ -377,7 +425,7 @@ Popup {
                     Layout.fillWidth: true
                     visible: dialog.nothing
                     tone: "info"
-                    title: qsTr("The drive already holds this table")
+                    title: dialog.repair ? qsTr("The drive already holds this") : qsTr("The drive already holds this table")
                     text: qsTr("Writing it would change nothing, so there's nothing to write.")
                 }
 
@@ -426,14 +474,18 @@ Popup {
                     title: dialog.problem === null ? ""
                         : dialog.problem.code === "in_use" ? qsTr("Something is using this drive")
                         : dialog.problem.code === "system_disk" ? qsTr("Windows is running from this drive")
-                        : dialog.problem.code === "drive_changed" ? qsTr("The drive changed since the search")
+                        : dialog.problem.code === "drive_changed" ? (dialog.repair ? qsTr("The drive changed since the repair was prepared") : qsTr("The drive changed since the search"))
                         : dialog.problem.code === "write_failed" || dialog.problem.code === "verify_failed" || dialog.problem.code === "worker_failed"
                         ? qsTr("The write didn't finish") : qsTr("Nothing was written")
                     text: dialog.problem === null ? ""
                         : dialog.problem.code === "in_use"
                         ? qsTr("A partition on it is open in another program, or mounted. Close what uses it (on Linux, unmount its partitions in your file manager; on Windows, close the files and windows open on its drive letters), then press Write again. Nothing was written. (%1)").arg(dialog.problem.message)
+                        : dialog.problem.code === "drive_changed" && dialog.repair
+                        ? qsTr("The sectors no longer hold what TestDisk read, so nothing was written. Read the drive again, then prepare the repair again. (%1)").arg(dialog.problem.message)
                         : dialog.problem.code === "drive_changed"
                         ? qsTr("The sectors no longer hold what TestDisk read, so nothing was written. Read the drive again, then search again. (%1)").arg(dialog.problem.message)
+                        : (dialog.problem.code === "write_failed" || dialog.problem.code === "verify_failed") && dialog.repair
+                        ? qsTr("Part of the repair may have reached the drive, so Salvor is reading it again. The backup was saved first: Undo in Activity puts back what the drive held. (%1)").arg(dialog.problem.message)
                         : dialog.problem.code === "write_failed" || dialog.problem.code === "verify_failed"
                         ? qsTr("Part of the table may have reached the drive, so Salvor is reading it again. The backup was saved first: Undo in Activity puts back what the drive held. (%1)").arg(dialog.problem.message)
                         : dialog.problem.message
@@ -469,7 +521,7 @@ Popup {
                 id: writeButton
                 visible: !dialog.reviewOnly
                 kind: "danger"
-                text: qsTr("Write partition table")
+                text: dialog.writeText.length > 0 ? dialog.writeText : qsTr("Write partition table")
                 busy: dialog.writing
                 enabled: dialog.canWrite
                 Accessible.description: qsTr("Writes to the drive")

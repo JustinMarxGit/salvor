@@ -275,6 +275,11 @@ ApplicationWindow {
                 toast.show(text)
                 return
             }
+            if (job.kind === "repair") {
+                // The Repair tab shows what it staged; Activity keeps the line.
+                activityDrawer.note(Theme.repairJobEnded(job))
+                return
+            }
             if (Theme.isFilesJob(job)) {
                 text = Theme.filesJobEnded(job)
                 activityDrawer.note(text)
@@ -323,6 +328,7 @@ ApplicationWindow {
                                 : kind === "ntfs-deleted" ? qsTr("Finding deleted files on %1 didn't start: %2").arg(name).arg(message)
                                 : kind === "file-list" ? qsTr("The list of files on %1 wasn't saved: %2").arg(name).arg(message)
                                 : kind === "partition-search" ? qsTr("The partition search of %1 didn't start: %2").arg(name).arg(message)
+                                : kind === "repair" ? qsTr("The repair on %1 didn't start: %2").arg(name).arg(message)
                                 : qsTr("Files from %1 weren't saved: %2").arg(name).arg(message))
         }
         function onAdminFailed(message) {
@@ -436,9 +442,11 @@ ApplicationWindow {
         readonly property bool scanning: kinds.indexOf("deep-scan") >= 0
         readonly property string doing: scanning ? "scan" : kinds.indexOf("save") >= 0 ? "save"
                                       : kinds.indexOf("copy") >= 0 ? "copy"
-                                      : kinds.indexOf("partition-search") >= 0 ? "search" : "read"
+                                      : kinds.indexOf("partition-search") >= 0 ? "search"
+                                      : kinds.indexOf("repair") >= 0 ? "repair" : "read"
         title: doing === "scan" ? qsTr("A deep scan is running") : doing === "save" ? qsTr("Salvor is saving files")
              : doing === "copy" ? qsTr("Salvor is copying files") : doing === "search" ? qsTr("A partition search is running")
+             : doing === "repair" ? qsTr("TestDisk is preparing a repair")
              : qsTr("Salvor is reading a partition")
         padding: 20
         width: Math.min(460, window.width - 40)
@@ -467,6 +475,7 @@ ApplicationWindow {
                 : quitDialog.doing === "save" ? qsTr("Closing Salvor stops it. The files saved so far are kept.")
                 : quitDialog.doing === "copy" ? qsTr("Closing Salvor stops it. The files copied so far are kept.")
                 : quitDialog.doing === "search" ? qsTr("Closing Salvor stops it, and what it found so far is lost. Nothing has been written.")
+                : quitDialog.doing === "repair" ? qsTr("Closing Salvor stops it. Nothing has been written to the drive.")
                 : qsTr("Closing Salvor stops it.")
             font.family: Theme.sans
             font.pixelSize: 14
