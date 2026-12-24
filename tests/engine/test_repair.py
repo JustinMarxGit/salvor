@@ -400,6 +400,40 @@ class RepairTests(unittest.TestCase):
         size = next(n for n in done["numbers"] if n["site"] == "fat.cluster_size")
         self.assertEqual(size["used"], good["sectors_per_cluster"])
 
+    @needs("sfdisk", "mkfs.vfat", "mmd", "mcopy", "mdir")
+    def test_fat32_rebuilt_with_a_new_root_folder(self):
+        # With the root folder gone too, TestDisk offers (in Expert mode) a new one made
+        # from the first-level folders it finds. It's a choice, so it's answered no
+        # unless the request says yes.
+        image = self.image("c", "mkfs.vfat", "-F", "32", "-n", "SALVOR", files=True)
+        part = self.partition(image)
+        good = fat32_fields(read(image, self.part_offset, SECTOR))
+        data = self.part_offset + (good["reserved"] + good["fats"] * good["fat_length"]) * SECTOR
+        root = data + (good["root_cluster"] - 2) * good["sectors_per_cluster"] * SECTOR
+        write(image, root, bytes(good["sectors_per_cluster"] * SECTOR))
+        write(image, self.part_offset, bytes(SECTOR))
+        write(image, self.part_offset + 6 * SECTOR, bytes(SECTOR))
+        done = self.stage(image, part, "rebuild", numbers={})
+        asked = {a["site"]: a["answer"] for a in done.get("asked", [])}
+        self.assertIs(asked.get("fat.new_root_cluster"), False, done)
+        self.assertNotIn("fat.new_root_cluster.write", asked)
+        done = self.stage(image, part, "rebuild", numbers={},
+                          answers={"fat.new_root_cluster": True, "fat.new_root_cluster.write": True})
+        self.assertEqual(done["result"], "completed", done)
+        asked = {a["site"]: a["answer"] for a in done["asked"]}
+        self.assertEqual((asked["fat.new_root_cluster"], asked["fat.new_root_cluster.write"]), (True, True), done)
+        apply(image, done["changes"])
+        rebuilt = fat32_fields(read(image, self.part_offset, SECTOR))
+        self.assertNotEqual(rebuilt["root_cluster"], good["root_cluster"])
+        env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
+        listing = subprocess.run(["mdir", "-/", "-b", "-i", f"{image}@@{self.part_offset}", "::/"],
+                                 check=True, capture_output=True, text=True, env=env).stdout.split()
+        # The folders' names were in the old root: TestDisk names them DIR00001… The files
+        # in them are reachable again (an empty folder has nothing to be found by).
+        self.assertIn("::/DIR00001/", listing)
+        files = sorted(name.split("/")[-1] for name in listing if name.endswith(".txt"))
+        self.assertEqual(files, ["letter.txt", "list.txt"], listing)
+
     def test_numbers_are_for_rebuild_only(self):
         image = os.path.join(self.dir, "plain.img")
         with open(image, "wb") as f:
