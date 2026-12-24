@@ -201,9 +201,17 @@ jobs:
       - name: Configure
         run: cmake --preset ci
       - name: Build
+        id: build
         run: cmake --build --preset ci
       - name: Test
         run: ctest --preset ci
+      # A virtual disk (a VHD: an image file Windows attaches as a drive), written while its
+      # volume is locked; the runner has admin rights. Runs even if a test above failed.
+      - name: Write to a virtual disk
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          SALVOR_VHD_TESTS: "1"
+        run: python -I tests/engine/test_windows_drive.py out/build/ci/engine/salvor-engine.exe
       # ctest shows nothing from the app's tests on Windows, even when they fail; their own
       # reports, written to files, say what failed.
       - name: The app tests' own reports

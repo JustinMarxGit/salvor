@@ -1599,8 +1599,11 @@ features:
     Write button. Engine done: TestDisk's writes go to a staging disk and come back as
     changes (tests/engine/test_staging.c); commit opens the drive exclusively, checks
     nothing has changed, saves the backup as the user, writes, reads back and re-reads
-    the table. Windows writes only to images until the lock and dismount (M4 part 4).
-    The dialog comes with the Partitions tab.
+    the table. On Windows a drive's volumes are locked and dismounted for the write, a
+    file open on one refuses it (in_use, naming the letter), the drive Windows runs from
+    is refused (system_disk), and the table is re-read with IOCTL_DISK_UPDATE_PROPERTIES
+    (tests/engine/test_windows_drive.py on a VHD, an image file attached as a drive, in
+    CI). The dialog comes with the Partitions tab.
 
 - id: app.undo-last-write
   title: Undo last write

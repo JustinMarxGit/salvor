@@ -160,6 +160,7 @@ class RereadOnALoopDevice(unittest.TestCase):
         result = self.write(FIRST, SECOND)
         self.assertEqual(result["reread"], "done", result)
         self.assertNotIn("reread_message", result)
+        self.assertNotIn("reread_kept", result)
         self.assertEqual(self.system_layout(), layout(FIRST, SECOND))
 
     def test_a_partition_that_is_open_keeps_its_old_place(self):
@@ -169,6 +170,7 @@ class RereadOnALoopDevice(unittest.TestCase):
         result = self.write(FIRST_MOVED)
         self.assertEqual(result["reread"], "partly", result)
         self.assertIn(f"except partition {self.name(1)}:", result["reread_message"])
+        self.assertEqual(result["reread_kept"], [{"number": 1, "name": self.name(1)}])
         self.assertEqual(self.system_layout(), layout(FIRST))
         # Undo, with the layout from before: partition 2 comes back the same way.
         with open(self.backup, encoding="utf-8") as f:
@@ -185,6 +187,7 @@ class RereadOnALoopDevice(unittest.TestCase):
         result = self.write(FIRST_MOVED)
         self.assertEqual(result["reread"], "failed", result)
         self.assertIn(f"except partition {self.name(1)}:", result["reread_message"])
+        self.assertEqual(result["reread_kept"], [{"number": 1, "name": self.name(1)}])
         self.assertEqual(self.system_layout(), layout(FIRST))
 
     def test_without_a_layout_the_old_answer_stands(self):

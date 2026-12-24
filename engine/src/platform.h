@@ -58,8 +58,10 @@ typedef struct platform_device platform_device_t;
 /* Opens path to read and write, and only if nothing else is using it. A drive is
    opened exclusively (Linux O_EXCL), which fails while any of its partitions is
    mounted or held by swap, RAID, LVM or an encrypted volume; an image file is locked.
-   Windows writes only to images for now (drives need a lock and a dismount first).
-   NULL with a message; *busy is set when the reason is that something is using it. */
+   On Windows a drive's volumes (or the volume, for \\.\X:) are locked and dismounted
+   until it is closed, and the drive Windows runs from is refused.
+   NULL with a message; *busy is 1 when something is using it, 2 when Windows runs
+   from it. */
 platform_device_t *platform_device_open(const char *path, int *busy, char *error, size_t size);
 uint64_t platform_device_size(const platform_device_t *d);
 /* All of size bytes at offset. 0, or -1 with errno. */
@@ -73,9 +75,17 @@ int platform_device_sync(platform_device_t *d);
    whole drive), -1 with a message when it couldn't. When something holds a partition
    open, Linux can't read the whole table: with the new table's layout (NULL: none
    sent), the system's partitions are then brought into line one at a time, and 2
-   with a message says some couldn't be, being in use. */
+   with a message says some couldn't be, being in use. Those that keep their old
+   place are listed in kept (at most max, *nkept of them): their number and their name
+   as the system gives it (sdb1). */
 struct layout_s;
-int platform_device_reread(platform_device_t *d, const struct layout_s *layout, char *error, size_t size);
+typedef struct
+{
+  unsigned number;
+  char name[64];
+} platform_kept_t;
+int platform_device_reread(platform_device_t *d, const struct layout_s *layout, platform_kept_t *kept,
+    size_t max, size_t *nkept, char *error, size_t size);
 void platform_device_close(platform_device_t *d);
 
 #endif

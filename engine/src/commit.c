@@ -219,9 +219,12 @@ static cJSON *finish(platform_device_t *d, const uint64_t written, const size_t 
 {
   cJSON *result = cJSON_CreateObject();
   char message[1000];
+  platform_kept_t kept[64];
+  size_t nkept = 0;
+  size_t i;
   int reread;
   message[0] = '\0';
-  reread = platform_device_reread(d, layout, message, sizeof(message));
+  reread = platform_device_reread(d, layout, kept, sizeof(kept) / sizeof(kept[0]), &nkept, message, sizeof(message));
   cJSON_AddNumberToObject(result, "written", (double)written);
   cJSON_AddNumberToObject(result, "changes", (double)n);
   cJSON_AddNumberToObject(result, "already", (double)already);
@@ -231,6 +234,18 @@ static cJSON *finish(platform_device_t *d, const uint64_t written, const size_t 
       : reread == 0 ? "not_needed" : "failed");
   if(reread < 0 || reread == 2)
     cJSON_AddItemToObject(result, "reread_message", proto_text(message));
+  /* Partitions that keep their old place in the system, for the app to name. */
+  if(nkept > 0)
+  {
+    cJSON *list = cJSON_AddArrayToObject(result, "reread_kept");
+    for(i = 0; i < nkept; i++)
+    {
+      cJSON *one = cJSON_CreateObject();
+      cJSON_AddNumberToObject(one, "number", kept[i].number);
+      cJSON_AddItemToObject(one, "name", proto_text(kept[i].name));
+      cJSON_AddItemToArray(list, one);
+    }
+  }
   return result;
 }
 
@@ -278,7 +293,7 @@ static void apply(const cJSON *params, const int undo)
   d = platform_device_open(path, &busy, error, sizeof(error));
   if(d == NULL)
   {
-    reply(NULL, busy ? "in_use" : "open_failed", error);
+    reply(NULL, busy == 2 ? "system_disk" : busy ? "in_use" : "open_failed", error);
     goto done;
   }
   size = platform_device_size(d);

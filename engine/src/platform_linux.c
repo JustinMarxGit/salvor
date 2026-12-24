@@ -423,9 +423,11 @@ int platform_device_sync(platform_device_t *d)
 }
 
 /* "1", "1 and 3", "1, 3 and 5" into out. */
-/* "sdb1, sdb2 and sdb5", named as the system names them (the drive's name from sysfs),
-   or by number if that can't be read. */
-static void name_list(const char *dir, const unsigned *numbers, const size_t n, char *out, const size_t size)
+/* The partitions kept in their old place, named as the system names them (the drive's
+   name from sysfs: sdb1), or by number if that can't be read; and "sdb1, sdb2 and sdb5"
+   for the message. */
+static void name_kept(const char *dir, const unsigned *numbers, const size_t n, platform_kept_t *kept,
+    const size_t max, size_t *nkept, char *out, const size_t size)
 {
   char real[PATH_MAX];
   const char *disk = NULL;
@@ -435,12 +437,18 @@ static void name_list(const char *dir, const unsigned *numbers, const size_t n, 
   out[0] = '\0';
   for(i = 0; i < n; i++)
   {
-    char name[NAME_MAX + 16];
-    char one[NAME_MAX + 32];
+    char name[sizeof(kept[0].name)];
+    char one[sizeof(name) + 8];
     if(disk != NULL && disk[0] != '\0')
       layout_partition_name(disk, numbers[i], name, sizeof(name));
     else
       snprintf(name, sizeof(name), "%u", numbers[i]);
+    if(kept != NULL && *nkept < max)
+    {
+      kept[*nkept].number = numbers[i];
+      snprintf(kept[*nkept].name, sizeof(kept[*nkept].name), "%s", name);
+      (*nkept)++;
+    }
     snprintf(one, sizeof(one), "%s%s", i == 0 ? "" : i + 1 == n ? " and " : ", ", name);
     strncat(out, one, size - strlen(out) - 1);
   }
@@ -449,7 +457,8 @@ static void name_list(const char *dir, const unsigned *numbers, const size_t n, 
 /* What BLKRRPART does in one go, a partition at a time (as `partx -u`): the steps
    from what sysfs says the system has to the new layout. Steps on a partition that is
    in use fail; the others still happen. */
-static int reread_by_partition(platform_device_t *d, const layout_t *layout, char *error, size_t size)
+static int reread_by_partition(platform_device_t *d, const layout_t *layout, platform_kept_t *kept,
+    const size_t max, size_t *nkept, char *error, size_t size)
 {
   struct stat st;
   char dir[64];
@@ -512,7 +521,7 @@ static int reread_by_partition(platform_device_t *d, const layout_t *layout, cha
     return 1;
   {
     char numbers[400];
-    name_list(dir, failed, nfailed, numbers, sizeof(numbers));
+    name_kept(dir, failed, nfailed, kept, max, nkept, numbers, sizeof(numbers));
     snprintf(error, size, nfailed == 1 ?
         "The system knows the new table except partition %s: something is using it (%s), so the system "
         "keeps its old place until it restarts or the drive is plugged in again." :
@@ -525,7 +534,8 @@ static int reread_by_partition(platform_device_t *d, const layout_t *layout, cha
   return worked > 0 ? 2 : -1;
 }
 
-int platform_device_reread(platform_device_t *d, const layout_t *layout, char *error, size_t size)
+int platform_device_reread(platform_device_t *d, const layout_t *layout, platform_kept_t *kept,
+    const size_t max, size_t *nkept, char *error, size_t size)
 {
   int tries;
   if(!d->block)
@@ -545,7 +555,7 @@ int platform_device_reread(platform_device_t *d, const layout_t *layout, char *e
   if(errno == EINVAL)
     return 0;
   if(errno == EBUSY && layout != NULL)
-    return reread_by_partition(d, layout, error, size);
+    return reread_by_partition(d, layout, kept, max, nkept, error, size);
   snprintf(error, size, errno == EBUSY ?
       "The system is still using a partition on this drive, so it keeps the old partition list "
       "until it restarts or the drive is plugged in again." :

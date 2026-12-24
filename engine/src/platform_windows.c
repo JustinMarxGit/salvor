@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <io.h>
+#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -301,12 +302,19 @@ FILE *platform_open_to_append(const char *path)
   return open_wide(path, L"ab");
 }
 
-/* ---- Writing to an image (commit and undo) -------------------------------------------- */
+/* ---- Writing to a drive or an image (commit and undo) --------------------------------- */
+
+#define LOCKED_MAX 32
 
 struct platform_device
 {
   HANDLE h;
   uint64_t size;
+  int block;        /* a drive or a volume: whole sectors only, through an aligned buffer */
+  int volume;       /* \\.\X: rather than \\.\PhysicalDriveN */
+  DWORD sector;
+  HANDLE locked[LOCKED_MAX];  /* the drive's volumes, locked and dismounted while it is written */
+  int nlocked;
 };
 
 /* Windows' own words for an error, in UTF-8. */
@@ -328,6 +336,284 @@ static void windows_error(const DWORD code, char *text, const size_t size)
     text[--end] = '\0';
 }
 
+/* 1 if any part of the volume open as h is on physical drive disk, 0 if none is, -1 if
+   Windows can't say (a CD drive, say). */
+static int volume_on_disk(HANDLE h, const DWORD disk)
+{
+  BYTE buffer[sizeof(VOLUME_DISK_EXTENTS) + 16 * sizeof(DISK_EXTENT)];
+  VOLUME_DISK_EXTENTS *extents = (VOLUME_DISK_EXTENTS *)buffer;
+  DWORD returned = 0;
+  DWORD i;
+  if(!DeviceIoControl(h, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, NULL, 0, buffer, sizeof(buffer), &returned, NULL))
+    return -1;
+  for(i = 0; i < extents->NumberOfDiskExtents && i < 17; i++)
+  {
+    if(extents->Extents[i].DiskNumber == disk)
+      return 1;
+  }
+  return 0;
+}
+
+/* Whether the running Windows is on physical drive disk (any part of its volume). */
+static int windows_is_on(const DWORD disk)
+{
+  char windir[MAX_PATH];
+  char volume[8];
+  HANDLE h;
+  int on;
+  if(GetSystemWindowsDirectoryA(windir, sizeof(windir)) < 2 || windir[1] != ':')
+    return 0;
+  snprintf(volume, sizeof(volume), "\\\\.\\%c:", windir[0]);
+  h = CreateFileA(volume, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+  if(h == INVALID_HANDLE_VALUE)
+    return 0;
+  on = volume_on_disk(h, disk);
+  CloseHandle(h);
+  return on == 1;
+}
+
+/* Where a volume (\\?\Volume{...}\) is mounted, for messages: "E:", or "E: and F:\Data". */
+static void volume_places(const wchar_t *name, char *out, const size_t size)
+{
+  wchar_t paths[1024];
+  DWORD length = 0;
+  const wchar_t *p;
+  size_t count = 0;
+  out[0] = '\0';
+  if(!GetVolumePathNamesForVolumeNameW(name, paths, (DWORD)(sizeof(paths) / sizeof(paths[0])), &length))
+    return;
+  for(p = paths; *p != L'\0'; p += wcslen(p) + 1)
+    count++;
+  for(p = paths; *p != L'\0' && count > 0; p += wcslen(p) + 1, count--)
+  {
+    char one[MAX_PATH * 3];
+    const size_t n = wcslen(p);
+    const int len = WideCharToMultiByte(CP_UTF8, 0, p, (int)n, one, (int)sizeof(one) - 1, NULL, NULL);
+    size_t used = strlen(out);
+    if(len <= 0)
+      continue;
+    one[len] = '\0';
+    /* "E:\" reads as E: */
+    if(len == 3 && one[1] == ':' && one[2] == '\\')
+      one[2] = '\0';
+    snprintf(out + used, size - used, "%s%s", used == 0 ? "" : count == 1 ? " and " : ", ", one);
+  }
+}
+
+/* FSCTL_LOCK_VOLUME fails while anything has a file open on the volume; something that
+   only looked (the indexer, an antivirus scan) lets go soon, so it is tried for a second. */
+static int lock_volume(HANDLE h)
+{
+  int tries;
+  for(tries = 0; tries < 5; tries++)
+  {
+    DWORD returned = 0;
+    if(DeviceIoControl(h, FSCTL_LOCK_VOLUME, NULL, 0, NULL, 0, &returned, NULL))
+      return 1;
+    Sleep(200);
+  }
+  return 0;
+}
+
+static void unlock_volumes(platform_device_t *d)
+{
+  while(d->nlocked > 0)
+  {
+    DWORD returned = 0;
+    HANDLE h = d->locked[--d->nlocked];
+    DeviceIoControl(h, FSCTL_UNLOCK_VOLUME, NULL, 0, NULL, 0, &returned, NULL);
+    CloseHandle(h);
+  }
+}
+
+/* Locks and dismounts one volume (wide: its name, no trailing backslash) and returns the
+   handle that holds the lock; the volume mounts again once it is let go. On failure
+   INVALID_HANDLE_VALUE with a message, and *busy when something is using the volume. */
+static HANDLE lock_and_dismount(const wchar_t *wide, const char *places, int *busy, char *error, size_t size)
+{
+  DWORD returned = 0;
+  HANDLE h = CreateFileW(wide, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+      OPEN_EXISTING, 0, NULL);
+  if(h == INVALID_HANDLE_VALUE)
+  {
+    char text[300];
+    windows_error(GetLastError(), text, sizeof(text));
+    snprintf(error, size, "Salvor couldn't open %s to lock it: %s. Nothing was written.",
+        places[0] != '\0' ? places : "a volume on this drive", text);
+    return INVALID_HANDLE_VALUE;
+  }
+  if(!lock_volume(h))
+  {
+    *busy = 1;
+    if(places[0] != '\0')
+      snprintf(error, size, "Something is using %s: a file or folder there is open, or a program is reading "
+          "it. Close it and try again. Nothing was written.", places);
+    else
+      snprintf(error, size, "Something is using a volume on this drive: a program has it open. Close it and "
+          "try again. Nothing was written.");
+    CloseHandle(h);
+    return INVALID_HANDLE_VALUE;
+  }
+  if(!DeviceIoControl(h, FSCTL_DISMOUNT_VOLUME, NULL, 0, NULL, 0, &returned, NULL))
+  {
+    char text[300];
+    windows_error(GetLastError(), text, sizeof(text));
+    snprintf(error, size, "Windows couldn't take %s offline for the write: %s. Nothing was written.",
+        places[0] != '\0' ? places : "a volume on this drive", text);
+    DeviceIoControl(h, FSCTL_UNLOCK_VOLUME, NULL, 0, NULL, 0, &returned, NULL);
+    CloseHandle(h);
+    return INVALID_HANDLE_VALUE;
+  }
+  return h;
+}
+
+/* Every volume on physical drive disk, locked and dismounted, so Windows lets the drive
+   be written and no filesystem writes over what Salvor writes. 0, or -1 with a message
+   (nothing is left locked). */
+static int lock_drive_volumes(platform_device_t *d, const DWORD disk, int *busy, char *error, size_t size)
+{
+  wchar_t name[MAX_PATH];
+  HANDLE find = FindFirstVolumeW(name, MAX_PATH);
+  if(find == INVALID_HANDLE_VALUE)
+    return 0;
+  do
+  {
+    const size_t n = wcslen(name);
+    char places[300];
+    HANDLE probe;
+    HANDLE h;
+    int on;
+    if(n < 2 || name[n - 1] != L'\\')
+      continue;
+    /* The volume opens without its trailing backslash. */
+    name[n - 1] = L'\0';
+    probe = CreateFileW(name, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    on = probe == INVALID_HANDLE_VALUE ? -1 : volume_on_disk(probe, disk);
+    if(probe != INVALID_HANDLE_VALUE)
+      CloseHandle(probe);
+    if(on != 1)
+      continue;
+    name[n - 1] = L'\\';
+    volume_places(name, places, sizeof(places));
+    name[n - 1] = L'\0';
+    if(d->nlocked >= LOCKED_MAX)
+    {
+      snprintf(error, size, "This drive has more volumes than Salvor can lock at once (%d). Nothing was written.",
+          LOCKED_MAX);
+      break;
+    }
+    h = lock_and_dismount(name, places, busy, error, size);
+    if(h == INVALID_HANDLE_VALUE)
+      break;
+    d->locked[d->nlocked++] = h;
+  } while(FindNextVolumeW(find, name, MAX_PATH));
+  FindVolumeClose(find);
+  if(error[0] != '\0')
+  {
+    unlock_volumes(d);
+    return -1;
+  }
+  return 0;
+}
+
+static int open_drive(platform_device_t *d, const char *path, int *busy, char *error, size_t size)
+{
+  static const char system_message[] =
+      "Windows is running from this drive, so it can't be written while Windows uses it. Make an image of "
+      "it (Create image) and work on that, or start the computer from a USB stick and run Salvor there. "
+      "Nothing was written.";
+  wchar_t *wide = wide_path(path);
+  const char *rest = path + 4;
+  const int volume = rest[0] != '\0' && rest[1] == ':' && rest[2] == '\0';
+  GET_LENGTH_INFORMATION length;
+  DISK_GEOMETRY geometry;
+  DWORD returned = 0;
+  if(wide == NULL)
+  {
+    snprintf(error, size, "Salvor couldn't open %s to write: the name isn't valid.", path);
+    return -1;
+  }
+  d->block = 1;
+  d->volume = volume;
+  if(volume)
+  {
+    char places[8];
+    const char letter = system_drive_letter();
+    if(letter != 0 && (rest[0] == letter || rest[0] == letter + 32 || rest[0] + 32 == letter))
+    {
+      *busy = 2;
+      snprintf(error, size, "%s", system_message);
+      free(wide);
+      return -1;
+    }
+    snprintf(places, sizeof(places), "%c:", rest[0]);
+    error[0] = '\0';
+    d->h = lock_and_dismount(wide, places, busy, error, size);
+    free(wide);
+    if(d->h == INVALID_HANDLE_VALUE)
+      return -1;
+  }
+  else
+  {
+    STORAGE_DEVICE_NUMBER number;
+    HANDLE probe = CreateFileW(wide, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    if(probe == INVALID_HANDLE_VALUE
+       || !DeviceIoControl(probe, IOCTL_STORAGE_GET_DEVICE_NUMBER, NULL, 0, &number, sizeof(number), &returned, NULL)
+       || number.DeviceType != FILE_DEVICE_DISK)
+    {
+      char text[300];
+      windows_error(probe == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_NOT_SUPPORTED, text, sizeof(text));
+      snprintf(error, size, "Salvor couldn't open %s to write: %s", path, text);
+      if(probe != INVALID_HANDLE_VALUE)
+        CloseHandle(probe);
+      free(wide);
+      return -1;
+    }
+    CloseHandle(probe);
+    if(windows_is_on(number.DeviceNumber))
+    {
+      *busy = 2;
+      snprintf(error, size, "%s", system_message);
+      free(wide);
+      return -1;
+    }
+    error[0] = '\0';
+    if(lock_drive_volumes(d, number.DeviceNumber, busy, error, size) < 0)
+    {
+      free(wide);
+      return -1;
+    }
+    /* Shared: Windows itself keeps the drive open. Its volumes are locked, so nothing
+       else writes to them. */
+    d->h = CreateFileW(wide, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+        OPEN_EXISTING, 0, NULL);
+    free(wide);
+    if(d->h == INVALID_HANDLE_VALUE)
+    {
+      char text[300];
+      const DWORD code = GetLastError();
+      windows_error(code, text, sizeof(text));
+      snprintf(error, size, code == ERROR_ACCESS_DENIED ?
+          "Salvor needs admin rights to write to %s (%s)." : "Salvor couldn't open %s to write: %s", path, text);
+      unlock_volumes(d);
+      return -1;
+    }
+  }
+  if(!DeviceIoControl(d->h, IOCTL_DISK_GET_LENGTH_INFO, NULL, 0, &length, sizeof(length), &returned, NULL))
+  {
+    char text[300];
+    windows_error(GetLastError(), text, sizeof(text));
+    snprintf(error, size, "Salvor couldn't find the size of %s: %s", path, text);
+    return -1;
+  }
+  d->size = (uint64_t)length.Length.QuadPart;
+  d->sector = 512;
+  if(DeviceIoControl(d->h, IOCTL_DISK_GET_DRIVE_GEOMETRY, NULL, 0, &geometry, sizeof(geometry), &returned, NULL)
+     && geometry.BytesPerSector >= 512 && (geometry.BytesPerSector & (geometry.BytesPerSector - 1)) == 0)
+    d->sector = geometry.BytesPerSector;
+  return 0;
+}
+
 platform_device_t *platform_device_open(const char *path, int *busy, char *error, size_t size)
 {
   platform_device_t *d;
@@ -335,18 +621,28 @@ platform_device_t *platform_device_open(const char *path, int *busy, char *error
   HANDLE h;
   LARGE_INTEGER length;
   *busy = 0;
-  /* \\.\PhysicalDriveN and \\.\C: need their volumes locked and dismounted before a
-     write; until that is built, only images. */
+  d = calloc(1, sizeof(*d));
+  if(d == NULL)
+  {
+    snprintf(error, size, "Out of memory.");
+    return NULL;
+  }
+  d->h = INVALID_HANDLE_VALUE;
+  /* \\.\PhysicalDriveN and \\.\C: : their volumes locked and dismounted first. */
   if(strncmp(path, "\\\\.\\", 4) == 0 || strncmp(path, "\\\\?\\", 4) == 0)
   {
-    snprintf(error, size, "On Windows, Salvor can't write to drives yet, only to disk images. "
-        "Make an image of the drive (Create image) and work on that, or use Salvor on Linux.");
-    return NULL;
+    if(open_drive(d, path, busy, error, size) < 0)
+    {
+      platform_device_close(d);
+      return NULL;
+    }
+    return d;
   }
   wide = wide_path(path);
   if(wide == NULL)
   {
     snprintf(error, size, "Salvor couldn't open %s to write: the name isn't valid.", path);
+    free(d);
     return NULL;
   }
   /* No sharing: nothing else may read or write the image while this writes. */
@@ -368,6 +664,7 @@ platform_device_t *platform_device_open(const char *path, int *busy, char *error
       windows_error(code, text, sizeof(text));
       snprintf(error, size, "Salvor couldn't open %s to write: %s", path, text);
     }
+    free(d);
     return NULL;
   }
   if(!GetFileSizeEx(h, &length))
@@ -376,13 +673,7 @@ platform_device_t *platform_device_open(const char *path, int *busy, char *error
     windows_error(GetLastError(), text, sizeof(text));
     snprintf(error, size, "Salvor couldn't find the size of %s: %s", path, text);
     CloseHandle(h);
-    return NULL;
-  }
-  d = calloc(1, sizeof(*d));
-  if(d == NULL)
-  {
-    snprintf(error, size, "Out of memory.");
-    CloseHandle(h);
+    free(d);
     return NULL;
   }
   d->h = h;
@@ -410,9 +701,8 @@ static int windows_errno(const DWORD code)
   }
 }
 
-int platform_device_read(platform_device_t *d, void *buf, size_t size, uint64_t offset)
+static int raw_read(HANDLE h, unsigned char *p, size_t size, uint64_t offset)
 {
-  unsigned char *p = buf;
   while(size > 0)
   {
     OVERLAPPED at;
@@ -421,7 +711,7 @@ int platform_device_read(platform_device_t *d, void *buf, size_t size, uint64_t 
     memset(&at, 0, sizeof(at));
     at.Offset = (DWORD)offset;
     at.OffsetHigh = (DWORD)(offset >> 32);
-    if(!ReadFile(d->h, p, want, &n, &at) || n == 0)
+    if(!ReadFile(h, p, want, &n, &at) || n == 0)
     {
       errno = n == 0 && GetLastError() == ERROR_SUCCESS ? EIO : windows_errno(GetLastError());
       return -1;
@@ -433,9 +723,8 @@ int platform_device_read(platform_device_t *d, void *buf, size_t size, uint64_t 
   return 0;
 }
 
-int platform_device_write(platform_device_t *d, const void *buf, size_t size, uint64_t offset)
+static int raw_write(HANDLE h, const unsigned char *p, size_t size, uint64_t offset)
 {
-  const unsigned char *p = buf;
   while(size > 0)
   {
     OVERLAPPED at;
@@ -444,7 +733,7 @@ int platform_device_write(platform_device_t *d, const void *buf, size_t size, ui
     memset(&at, 0, sizeof(at));
     at.Offset = (DWORD)offset;
     at.OffsetHigh = (DWORD)(offset >> 32);
-    if(!WriteFile(d->h, p, want, &n, &at) || n == 0)
+    if(!WriteFile(h, p, want, &n, &at) || n == 0)
     {
       errno = n == 0 && GetLastError() == ERROR_SUCCESS ? ENOSPC : windows_errno(GetLastError());
       return -1;
@@ -454,6 +743,54 @@ int platform_device_write(platform_device_t *d, const void *buf, size_t size, ui
     offset += n;
   }
   return 0;
+}
+
+/* A drive reads and writes whole sectors only, from a buffer aligned to them: the
+   sectors around [offset, offset+size) go through one, and a write puts back the bytes
+   around the change as they were. */
+static int drive_io(platform_device_t *d, unsigned char *buf, const size_t size, const uint64_t offset, const int write)
+{
+  const uint64_t first = offset - offset % d->sector;
+  const uint64_t last = (offset + size + d->sector - 1) / d->sector * d->sector;
+  const size_t span = (size_t)(last - first);
+  unsigned char *bounce = _aligned_malloc(span, d->sector > 4096 ? d->sector : 4096);
+  int result;
+  if(bounce == NULL)
+  {
+    errno = ENOMEM;
+    return -1;
+  }
+  if(write && (first != offset || span != size))
+    result = raw_read(d->h, bounce, span, first);
+  else
+    result = 0;
+  if(result == 0 && write)
+  {
+    memcpy(bounce + (offset - first), buf, size);
+    result = raw_write(d->h, bounce, span, first);
+  }
+  else if(result == 0)
+  {
+    result = raw_read(d->h, bounce, span, first);
+    if(result == 0)
+      memcpy(buf, bounce + (offset - first), size);
+  }
+  _aligned_free(bounce);
+  return result;
+}
+
+int platform_device_read(platform_device_t *d, void *buf, size_t size, uint64_t offset)
+{
+  if(d->block)
+    return drive_io(d, buf, size, offset, 0);
+  return raw_read(d->h, buf, size, offset);
+}
+
+int platform_device_write(platform_device_t *d, const void *buf, size_t size, uint64_t offset)
+{
+  if(d->block)
+    return drive_io(d, (unsigned char *)buf, size, offset, 1);
+  return raw_write(d->h, buf, size, offset);
 }
 
 int platform_device_sync(platform_device_t *d)
@@ -466,19 +803,42 @@ int platform_device_sync(platform_device_t *d)
   return 0;
 }
 
-int platform_device_reread(platform_device_t *d, const struct layout_s *layout, char *error, size_t size)
+/* Windows reads a whole drive's partition table again while its volumes are still
+   locked; they mount again, from the new table, once they are let go (close). */
+int platform_device_reread(platform_device_t *d, const struct layout_s *layout, platform_kept_t *kept,
+    size_t max, size_t *nkept, char *error, size_t size)
 {
+  DWORD returned = 0;
   (void)layout;
-  (void)d;
-  (void)error;
-  (void)size;
-  return 0;
+  (void)kept;
+  (void)max;
+  (void)nkept;
+  if(!d->block || d->volume)
+    return 0;
+  if(DeviceIoControl(d->h, IOCTL_DISK_UPDATE_PROPERTIES, NULL, 0, NULL, 0, &returned, NULL))
+    return 1;
+  {
+    char text[300];
+    windows_error(GetLastError(), text, sizeof(text));
+    snprintf(error, size, "Windows couldn't read the new partition table (%s), so it keeps the old partition "
+        "list until the drive is plugged in again or the computer restarts.", text);
+  }
+  return -1;
 }
 
 void platform_device_close(platform_device_t *d)
 {
   if(d == NULL)
     return;
-  CloseHandle(d->h);
+  if(d->h != INVALID_HANDLE_VALUE)
+  {
+    if(d->volume)
+    {
+      DWORD returned = 0;
+      DeviceIoControl(d->h, FSCTL_UNLOCK_VOLUME, NULL, 0, NULL, 0, &returned, NULL);
+    }
+    CloseHandle(d->h);
+  }
+  unlock_volumes(d);
   free(d);
 }

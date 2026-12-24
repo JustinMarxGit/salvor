@@ -946,9 +946,11 @@ before it worked:
 1. The drive is opened to write, and only if nothing else is using it. Linux opens a
    drive exclusively (`O_EXCL`, with no second try without it), which fails while any
    of its partitions is mounted or held by swap, RAID, LVM or an encrypted volume, and
-   locks an image file (`flock`). Windows writes only to images for now, opened with no
-   sharing; a drive (`\\.\PhysicalDriveN`, `\\.\C:`) is refused until the lock and
-   dismount it needs are built.
+   locks an image file (`flock`). Windows opens an image with no sharing. For a drive
+   (`\\.\PhysicalDriveN`) it first locks and dismounts every volume on it
+   (`FSCTL_LOCK_VOLUME`, `FSCTL_DISMOUNT_VOLUME`), which fails while a file on one is
+   open; for a volume (`\\.\E:`), that volume. They stay locked until the commit ends,
+   then mount again. The drive Windows runs from is refused: it can't be locked.
 2. Each change's place is read: it must hold the change's `old` bytes, or already its
    `new` ones (a write that stopped part-way, sent again: those are skipped). Anything
    else and nothing is written.
@@ -958,7 +960,9 @@ before it worked:
    can reach works, while the rest of the commit keeps admin rights for step 5.
 4. The new bytes are written and synced, the system's copy of those blocks is dropped,
    and each change is read back from the drive and compared.
-5. Linux asks the kernel to read the partition table again (`BLKRRPART`), and asks
+5. Windows reads the drive's partition table again (`IOCTL_DISK_UPDATE_PROPERTIES`)
+   while its volumes are still locked. Linux asks the kernel to read the partition
+   table again (`BLKRRPART`), and asks
    again for a second while it answers that the drive is busy (udev often still has a
    partition open just then). If it stays busy and `layout` was sent, the engine
    compares the partitions the kernel knows (`/sys/dev/block/MAJ:MIN`) with `layout`
@@ -991,7 +995,9 @@ the drive held already. `reread` is `done`, `not_needed` (an image, or a partiti
 than a whole drive), `partly` or `failed`. With `partly` and `failed` comes
 `reread_message`: the write is complete, but the system keeps the old place of some
 partitions (`partly`, the message names them) or all of them (`failed`) until it
-restarts or the drive is plugged in again.
+restarts or the drive is plugged in again. When the engine knows which partitions kept
+their old place, `reread_kept` lists them: `[{"number": 1, "name": "sdb1"}]`, the number
+as in `layout` and the name the system gives the partition.
 
 **The backup file** is one line of JSON:
 
@@ -1007,8 +1013,9 @@ restarts or the drive is plugged in again.
 Errors, and nothing is written for any but the last three: `read_only` (read-only mode
 is on, **set_safety**); `bad_params` (changes that
 aren't valid, overlap, lie past the end of the drive, or are more than 5 MiB);
-`in_use`; `open_failed` (can't be opened to write: not found, read-only, no admin
-access, not a drive or image, or a drive on Windows); `drive_changed` (a place holds
+`in_use` (the message names what, on Windows the drive letter); `system_disk` (Windows
+runs from that drive); `open_failed` (can't be opened to write: not found, read-only,
+no admin access, or not a drive or image); `drive_changed` (a place holds
 neither the old nor the new bytes, or the size differs: make the changes again);
 `read_failed`; `backup_failed`. Then `write_failed` (stopped part-way, or the drive
 didn't confirm it), `verify_failed` (it doesn't read back as written) and
