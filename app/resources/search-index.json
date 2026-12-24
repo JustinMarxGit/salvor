@@ -1206,9 +1206,9 @@
   {
    "id": "rebuild.fix-video",
    "title": "Fix a video file that won't play",
-   "place": "Deep scan → Files in pieces → Fix a video file…",
+   "place": "Help → Fix a video file… (also Deep scan → Files in pieces, and Disk tools)",
    "milestone": "M2b",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1217,13 +1217,18 @@
    ],
    "terms": [
     "repair video",
+    "fix video",
     "unplayable",
     "broken",
+    "no duration",
+    "can't skip",
     "missing index",
+    "crashed recording",
+    "webm",
+    "mkv",
     "moov",
     "mdat",
-    "untrunc",
-    "crashed recording"
+    "untrunc"
    ]
   },
   {

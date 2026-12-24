@@ -1550,6 +1550,76 @@ Errors: `bad_params` (also a partition that doesn't start and end on the drive);
 `open_failed`; `drive_changed`, `read_failed` and `worker_failed` as for
 `check_partitions`.
 
+### fix_video
+
+Fix a video file, as a job: a copy of an MKV or WebM video that won't play, doesn't say
+how long it is, or can't be skipped through, made so that it can. For a recording cut
+short by a crash, a flat battery or a full card, a browser's recording (MediaRecorder
+leaves out sizes, the length and the index), or a video Salvor recovered. The video is
+only read; the copy is written beside it or in the chosen folder, as the user. No drive
+is opened and no admin rights are needed.
+
+| Param | |
+|---|---|
+| `file` | The video. |
+| `destination` | The folder for the copy. |
+| `reference` | Optional: a working MKV or WebM video from the same camera or app, with the same settings, whose start (EBML header, Info and Tracks) is lent to a video whose own start is missing or damaged. |
+| `name` | Optional: the copy's name. Default `<name> (fixed).<ext>`, the extension the video's own (mkv, webm, mka, mk3d) or else from its DocType. An existing file is never written over: `(2)` is added. |
+
+Refused at once (`bad_params`) when the video or the working video isn't there, the folder
+doesn't exist, or the name can't be a file's name.
+
+The engine reads the video's start, then walks its Clusters. Each is checked: its
+CRC-32 when it has one, its children's structure, its blocks' track numbers against
+Tracks, and its timestamp against the one before. Whole Clusters are copied as they are.
+One cut off by the end of the file keeps its whole blocks; one broken part-way keeps the
+blocks before the break; one of unknown size gets its size. Where the bytes aren't a
+Cluster, the engine looks ahead for the next one it can trust and jumps over the gap.
+A Cluster whose CRC-32 is wrong but whose structure holds is kept, and reported, since
+most of it plays. The copy gets a SeekHead, Info with the length (the end of the last
+frame of the longest track), the Tracks, the video's own Chapters, Attachments and Tags,
+the Clusters with their sizes, and an index (Cues) on the first video track's keyframes
+(or the first sound track's frames) at most a second apart.
+
+**job_progress** about once a second: `phase` (`checking`, then `writing`), `done` and
+`total` (bytes of the video read, then of the copy written), `elapsed`.
+
+**job_finished**, `completed`:
+
+| Key | |
+|---|---|
+| `fine` | true when the video already says how long it is, has an index and its own start, and nothing in it was cut, damaged or jumped over: then no copy is made, and `path`, `name`, `size` and `index` are left out. |
+| `format` | The copy's extension: the video's own (`mkv`, `webm`, `mka`, `mk3d`), or `webm` or `mkv` from its DocType. |
+| `duration`, `duration_before` | Seconds: the copy's length, and what the video said (null when it said nothing). |
+| `header` | `own` or `borrowed` (from `reference`). |
+| `clusters` | Clusters kept. |
+| `tracks` | `[{number, type, codec, blocks}]`, `type` being `video`, `audio`, `subtitles` or `other`. |
+| `changes` | What the copy changed: `header`, `duration`, `index`, `sizes`, `cut`, `skipped`, `damaged`. |
+| `cut` | When the video ends part-way through: `{after, bytes}`, the second the copy ends at and the bytes left out. |
+| `skipped` | Gaps jumped over: `[{from, to, bytes}]`, `from` null for the start of a video whose start was missing. |
+| `damaged` | Seconds where a Cluster's CRC-32 was wrong but it was kept. |
+| `path`, `name`, `size`, `index` | The copy, its size and its index points. |
+
+A 20-second H.264 and AAC recording cut off at 55%, whose header still said 20 seconds:
+
+```json
+{"event": "job_finished", "job": 1, "result": "completed", "format": "mkv",
+ "duration": 11.033, "duration_before": 20.021, "header": "own", "clusters": 6,
+ "tracks": [{"number": 1, "type": "video", "codec": "V_MPEG4/ISO/AVC", "blocks": 331},
+            {"number": 2, "type": "audio", "codec": "A_AAC", "blocks": 516}],
+ "changes": ["duration", "index", "sizes", "cut"], "cut": {"after": 11.033, "bytes": 441},
+ "skipped": [], "damaged": [], "fine": false,
+ "path": "/home/me/Videos/cut (fixed).mkv", "name": "cut (fixed).mkv",
+ "size": 528549, "index": 6}
+```
+
+`failed` comes with a `message`: an empty file; an MP4 or MOV video (with `format`:
+`mp4`; part 2 will fix those from a reference video); a file with no MKV or WebM in it; a
+video whose start is missing or damaged and no `reference` (with `needs`: `reference`);
+a working video that can't be opened or has no whole start; one whose tracks match
+nothing in the video; nothing playable left; a read error (the drive may be failing); a
+full destination drive (the part-made copy is removed). `stopped`: nothing is kept.
+
 ### job_stop
 
 | Param | |

@@ -5,6 +5,20 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Fix a video file** (MKV and WebM). For a video that won't play, doesn't show how long
+  it is, or can't be skipped through: a recording cut short by a crash, a flat battery or
+  a full card, a recording made in a browser, or a video Salvor recovered. Help → "Fix a
+  video file…" (also in Deep scan → Files in pieces and in Disk tools, or search "fix
+  video") picks the video and saves a fixed copy beside it, or in a folder you choose,
+  never on the drive you're recovering from; the video itself isn't changed. The copy
+  gets its length, an index so players can skip through it, and the sizes a browser's
+  recording leaves out. A recording cut off part-way ends with its last whole frames;
+  damaged parts are jumped over; a few damaged frames that still mostly play are kept and
+  listed. When the start of the video is gone, a working video made by the same app or
+  camera, with the same settings, can lend its own. Salvor says what it changed,
+  including any parts it had to leave out, and offers to play the copy; a video with
+  nothing wrong is left alone. No scan and no admin access needed. MP4 and MOV videos
+  come next.
 - **Rebuild's Expert settings.** In Expert mode, a rebuilt boot sector shows the numbers
   TestDisk built it from: for FAT, where the two FATs start, how many there are, the
   cluster size and the root folder's cluster; for NTFS, the cluster size, where the MFT
