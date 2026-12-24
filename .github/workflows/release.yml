@@ -8,7 +8,9 @@
 # publish job, in the protected `release` environment that holds the signing key, makes
 # the GitHub release (every file with its .minisig) and replaces the channel's signed
 # feed on the `feeds` release, which is where Salvor looks for updates. Nothing else
-# can sign a feed.
+# can sign a feed. The release also carries the full source (salvor-X.Y.Z.tar.gz, with
+# TestDisk), which distro packages build from; a release, not a test build, then goes
+# to the AUR and the openSUSE Build Service once their secrets are set (docs/releasing.md).
 #
 # Third-party Actions are pinned by commit SHA; the comment gives the release.
 name: Release
@@ -61,6 +63,25 @@ jobs:
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "Publishing Salvor $version on the $channel channel."
 
+  source:
+    name: Source tarball
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: The full source, TestDisk included
+        run: tools/make_source_tarball.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/salvor-${{ needs.check.outputs.version }}.tar.gz
+          archive: false
+          retention-days: 3
+          if-no-files-found: error
+
   packages:
     name: Build
     needs: check
@@ -72,7 +93,7 @@ jobs:
 
   publish:
     name: Sign and publish
-    needs: [check, packages]
+    needs: [check, source, packages]
     runs-on: ubuntu-latest
     # Arch, for the minisign that CI checks Salvor's feed reader against.
     container: archlinux:base-devel
@@ -105,15 +126,21 @@ jobs:
           merge-multiple: true
           skip-decompress: true
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: salvor-*.tar.gz
+          merge-multiple: true
+          skip-decompress: true
+          path: dist
 
       - name: Every file is there
         run: |
           ls -l dist
           for file in "Salvor-$VERSION-x86_64.AppImage" "Salvor-$VERSION-windows-x64-portable.zip" \
-                      "Salvor-$VERSION-windows-x64-setup.exe"; do
+                      "Salvor-$VERSION-windows-x64-setup.exe" "salvor-$VERSION.tar.gz"; do
             test -s "dist/$file" || { echo "::error::dist/$file is missing"; exit 1; }
           done
-          test "$(ls dist | wc -l)" = 3 || { echo "::error::dist holds other files besides the three"; exit 1; }
+          test "$(ls dist | wc -l)" = 4 || { echo "::error::dist holds other files besides the four"; exit 1; }
 
       - name: The channel doesn't go back
         # Two releases approved out of order mustn't move a channel's feed back to the
@@ -151,6 +178,8 @@ jobs:
               --out "feeds/$1.json"
           }
           feed "$CHANNEL" --sign-assets
+          python3 -I tools/make_update_feed.py sign --version "$VERSION" --secret-key "$key" \
+            "dist/salvor-$VERSION.tar.gz"
           # A release goes on the test channel too, unless that has a newer test build:
           # nobody on test builds is left behind, and nobody is moved back.
           if [ "$CHANNEL" = stable ]; then
@@ -168,7 +197,9 @@ jobs:
 
       - name: Check the signatures against the listed keys
         # A secret that isn't the listed main key would sign feeds that no copy accepts.
-        run: python3 -I tools/make_update_feed.py check --keys packaging/update-keys.txt --files dist feeds/*.json
+        run: |
+          python3 -I tools/make_update_feed.py check --keys packaging/update-keys.txt --files dist \
+            --also "dist/salvor-$VERSION.tar.gz" feeds/*.json
 
       - name: Publish the release
         run: |
@@ -189,6 +220,7 @@ jobs:
           | \`Salvor-$VERSION-windows-x64-setup.exe\` | Windows 10 and 11: installs Salvor for every user |
           | \`Salvor-$VERSION-windows-x64-portable.zip\` | Windows 10 and 11: unzip anywhere, a USB stick too, and run \`salvor.exe\` |
           | \`Salvor-$VERSION-x86_64.AppImage\` | Linux: make it executable (\`chmod +x\`) and run it |
+          | \`salvor-$VERSION.tar.gz\` | The full source, TestDisk included, for building Salvor yourself ([docs/building.md](https://github.com/$GH_REPO/blob/v$VERSION/docs/building.md)) |
 
           Salvor checks for new versions itself and offers them under the title bar. Each
           file has a \`.minisig\` signature, made with the key in
@@ -212,3 +244,78 @@ jobs:
               --notes "Salvor reads its signed update feeds from here (docs/updates.md). Nothing to download by hand."
           fi
           gh release upload feeds feeds/*.json --clobber
+
+  # A release, not a test build, goes to the AUR and the openSUSE Build Service. Each
+  # job needs its secrets in the `distros` environment (docs/releasing.md) and skips,
+  # with a note, until they're there.
+  aur:
+    name: AUR
+    needs: [check, publish]
+    if: needs.check.outputs.channel == 'stable'
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    environment: distros
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Install packages
+        run: pacman -Syu --noconfirm --needed git python github-cli
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The PKGBUILDs, from the published files
+        run: |
+          gh release download "v$VERSION" --dir dist \
+            --pattern "salvor-$VERSION.tar.gz" --pattern "Salvor-$VERSION-x86_64.AppImage"
+          python3 -I tools/make_distro_files.py --source "dist/salvor-$VERSION.tar.gz" \
+            --appimage "dist/Salvor-$VERSION-x86_64.AppImage" --out dist/packaging
+      - name: Push salvor and salvor-bin to the AUR
+        run: |
+          if [ -z "$AUR_SSH_KEY" ]; then
+            echo "::notice::Not sent to the AUR: the distros environment has no AUR_SSH_KEY (docs/releasing.md)."
+            exit 0
+          fi
+          bash packaging/ci/publish-aur.sh dist/packaging
+
+  obs:
+    name: openSUSE Build Service
+    needs: [check, publish]
+    if: needs.check.outputs.channel == 'stable'
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    environment: distros
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      OBS_USER: ${{ secrets.OBS_USER }}
+      OBS_PASSWORD: ${{ secrets.OBS_PASSWORD }}
+      OBS_PROJECT: ${{ vars.OBS_PROJECT }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Install packages
+        run: pacman -Syu --noconfirm --needed git python github-cli
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The packaging files, from the published source
+        run: |
+          gh release download "v$VERSION" --dir dist --pattern "salvor-$VERSION.tar.gz"
+          python3 -I tools/make_distro_files.py --source "dist/salvor-$VERSION.tar.gz" --out dist/packaging
+      - name: Send them to the Build Service
+        run: |
+          if [ -z "$OBS_USER" ] || [ -z "$OBS_PASSWORD" ] || [ -z "$OBS_PROJECT" ]; then
+            echo "::notice::Not sent to the openSUSE Build Service: the distros environment needs OBS_USER, OBS_PASSWORD and OBS_PROJECT (docs/releasing.md)."
+            exit 0
+          fi
+          bash packaging/ci/publish-obs.sh dist/packaging "dist/salvor-$VERSION.tar.gz"
