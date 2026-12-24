@@ -291,13 +291,20 @@ disk_t *sources_open_disk(const cJSON *params, int mode, const arch_fnct_t *fall
     mode |= TESTDISK_O_DIRECT;
   *code = "open_failed";
   disk = file_test_availability(path->valuestring, 0, mode);
+  if(disk == NULL && o.direct)
+  {
+    snprintf(error, size, "Salvor couldn't open the drive or image reading past the system's cache "
+        "(disk.direct): the drive or the filesystem it's on may not allow it.");
+    return NULL;
+  }
   if(disk == NULL)
   {
     snprintf(error, size, "Salvor couldn't open the drive or image. Check that it's still connected and "
         "that Salvor has admin access.");
     return NULL;
   }
-  /* /safe: the geometry the system reports isn't asked for (testdisk.c) */
+  /* /safe: no geometry guessed from the partition table (hd_update_geometry ends in
+     autoset_geometry, which reads it from the MBR); what the system reports still counts. */
   if(!o.safe)
     hd_update_geometry(disk, 0);
   disk = new_diskcache(disk, mode);
