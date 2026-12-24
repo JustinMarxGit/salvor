@@ -71,7 +71,12 @@ Popup {
         writing = true
         problem = null
         const done = staged
-        Engine.writeChanges({ path: path, changes: staged.changes, size: source.size }, qsTr("the partition table"), (result, error) => {
+        // The table as the system numbers its partitions, after the write and before it:
+        // the engine tells the system one partition at a time when one is in use, and the
+        // backup keeps the one before for Undo.
+        Engine.writeChanges({ path: path, changes: staged.changes, size: source.size,
+                              layout: staged.layout || [], layout_before: staged.layout_before || [] },
+                            qsTr("the partition table"), (result, error) => {
             dialog.writing = false
             if (error.code) {
                 dialog.problem = error

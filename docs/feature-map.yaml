@@ -383,9 +383,12 @@ features:
   up: [menu:tpartwr.c:menuWrite:W, cmd:write, manual:testdisk:write:reboot-notice]
   note: >-
     Intel and GPT. Mac, Sun, XBox, Humax and None say why not (upstream's writers for
-    them are still to do). After the commit: kernel re-read (BLKRRPART/BLKPG) instead of
-    upstream's "reboot", and boot-sector repair offered for partitions found through a
-    backup boot sector. Engine done: the table staged, then written by commit. App
+    them are still to do). After the commit: kernel re-read instead of upstream's
+    "reboot" (BLKRRPART, then BLKPG one partition at a time when one is in use: those
+    in use keep their old place and are named; tests/engine/test_reread.c, and
+    tests/engine/test_reread_loop.py on a loop device in CI), and boot-sector repair
+    offered for partitions found through a backup boot sector. Engine done: the table
+    staged, then written by commit. App
     done: Review changes (what changes in words, TestDisk's lines, the bytes before and
     after, the backup folder), then Undo in Activity (tests/app/tst_partitions.cpp). The
     boot-sector repair itself comes with the Repair tab (M5); Windows lock and dismount

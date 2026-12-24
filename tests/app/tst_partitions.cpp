@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJSEngine>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
@@ -276,13 +277,23 @@ private slots:
                         callback);
         });
         QVERIFY2(staged.value(QStringLiteral("error")).toMap().isEmpty(), qPrintable(QJsonDocument(QJsonObject::fromVariantMap(staged)).toJson()));
-        const QVariantList changes = staged.value(QStringLiteral("result")).toMap().value(QStringLiteral("changes")).toList();
+        const QVariantMap stagedResult = staged.value(QStringLiteral("result")).toMap();
+        const QVariantList changes = stagedResult.value(QStringLiteral("changes")).toList();
         QCOMPARE(changes.size(), 1);
+        // As the system will number the partition, and as it had them before: none.
+        const QVariantList layout = stagedResult.value(QStringLiteral("layout")).toList();
+        QCOMPARE(layout.size(), 1);
+        QCOMPARE(layout.first().toMap().value(QStringLiteral("number")).toInt(), 1);
+        QCOMPARE(layout.first().toMap().value(QStringLiteral("start")).toLongLong(), qint64(FatStart) * Sector);
+        QCOMPARE(layout.first().toMap().value(QStringLiteral("size")).toLongLong(), qint64(FatSectors) * Sector);
+        QVERIFY(stagedResult.value(QStringLiteral("layout_before")).toList().isEmpty());
         client.setPending(m_image, {{QStringLiteral("what"), QStringLiteral("partition table")}});
 
+        // As the Review dialog sends it.
         const QVariantMap written = answered([&](const QJSValue &callback) {
             client.writeChanges({{QStringLiteral("path"), m_image}, {QStringLiteral("changes"), changes},
-                                 {QStringLiteral("size"), 64 * MiB}},
+                                 {QStringLiteral("size"), 64 * MiB}, {QStringLiteral("layout"), layout},
+                                 {QStringLiteral("layout_before"), stagedResult.value(QStringLiteral("layout_before"))}},
                                 QStringLiteral("the partition table"), callback);
         });
         QVERIFY2(written.value(QStringLiteral("error")).toMap().isEmpty(), qPrintable(QJsonDocument(QJsonObject::fromVariantMap(written)).toJson()));
@@ -313,6 +324,8 @@ private slots:
         const QJsonObject saved = QJsonDocument::fromJson(file.readAll()).object();
         QCOMPARE(saved.value(QStringLiteral("salvor_backup")).toInt(), 1);
         QCOMPARE(saved.value(QStringLiteral("size")).toInteger(), 64 * MiB);
+        QVERIFY(saved.value(QStringLiteral("layout_before")).isArray());
+        QVERIFY(saved.value(QStringLiteral("layout_before")).toArray().isEmpty());
         QVERIFY(client.pending().isEmpty());
 
         // Undo: the sector as it was, and the write marked undone.
@@ -510,6 +523,22 @@ private slots:
         QCOMPARE(foreign.value(QStringLiteral("error")).toMap().value(QStringLiteral("code")).toString(), QStringLiteral("read_failed"));
         QCOMPARE(firstSector(m_image), table);
         QCOMPARE(client.writes().first().toMap().value(QStringLiteral("undone")).toBool(), false);
+
+        // Undo sends the layout from before the write, kept in the backup: one that isn't
+        // a layout is refused by the engine, and nothing is put back.
+        QVERIFY(QFile::remove(backup) && QFile::rename(backup + QStringLiteral(".away"), backup));
+        QFile real(backup);
+        QVERIFY(real.open(QIODevice::ReadOnly));
+        QJsonObject kept = QJsonDocument::fromJson(real.readAll()).object();
+        real.close();
+        kept.insert(QStringLiteral("layout_before"), QJsonArray{QJsonObject{{"number", 0}, {"start", 0}, {"size", 512}}});
+        QVERIFY(QFile::rename(backup, backup + QStringLiteral(".away")));
+        QFile odd(backup);
+        QVERIFY(odd.open(QIODevice::WriteOnly) && odd.write(QJsonDocument(kept).toJson()) > 0);
+        odd.close();
+        const QVariantMap refused = answered([&](const QJSValue &callback) { client.undoWrite(id, callback); });
+        QCOMPARE(refused.value(QStringLiteral("error")).toMap().value(QStringLiteral("code")).toString(), QStringLiteral("bad_params"));
+        QCOMPARE(firstSector(m_image), table);
 
         QVERIFY(QFile::remove(backup) && QFile::rename(backup + QStringLiteral(".away"), backup));
         const QVariantMap undone = answered([&](const QJSValue &callback) { client.undoWrite(id, callback); });

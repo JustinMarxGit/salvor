@@ -550,6 +550,10 @@ void EngineClient::undoWrite(int id, const QJSValue &callback)
     QJsonObject params{{"path", path}, {"changes", saved.value(QStringLiteral("changes"))}};
     if (saved.contains(QStringLiteral("size")))
         params.insert(QStringLiteral("size"), saved.value(QStringLiteral("size")));
+    // The table as the system numbered it before the write (older backups have none):
+    // what the system is told after undo when a partition on the drive is in use.
+    if (saved.value(QStringLiteral("layout_before")).isArray())
+        params.insert(QStringLiteral("layout"), saved.value(QStringLiteral("layout_before")));
     AppLog::write(QStringLiteral("undoing %1 on %2 from %3").arg(write.value(QStringLiteral("what")).toString(), path, backup));
     m_engine->request(QStringLiteral("undo"), params, [this, callback, id, path](const QJsonObject &reply) {
         const QVariantMap result = reply.value(QStringLiteral("result")).toObject().toVariantMap();
@@ -566,7 +570,7 @@ void EngineClient::undoWrite(int id, const QJSValue &callback)
             emit writesChanged();
             emit writeUndone(id, path);
         }
-        AppLog::write(error.isEmpty() ? QStringLiteral("undone")
+        AppLog::write(error.isEmpty() ? QStringLiteral("undone, re-read %1").arg(result.value(QStringLiteral("reread")).toString())
                                       : QStringLiteral("undo failed: %1 %2").arg(error.value(QStringLiteral("code")).toString(),
                                                                                 error.value(QStringLiteral("message")).toString()));
         answer(callback, result, error);

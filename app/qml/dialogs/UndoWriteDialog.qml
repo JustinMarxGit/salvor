@@ -109,7 +109,10 @@ Popup {
                             return
                         }
                         undoConfirm.close()
-                        undoConfirm.done(w.path, qsTr("Undid the write to %1: %2 put back as it was").arg(w.name).arg(w.what), true)
+                        let note = qsTr("Undid the write to %1: %2 put back as it was.").arg(w.name).arg(w.what)
+                        if ((result.reread === "failed" || result.reread === "partly") && result.reread_message)
+                            note += " " + result.reread_message
+                        undoConfirm.done(w.path, note, true)
                     })
                 }
             }

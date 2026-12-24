@@ -209,7 +209,11 @@ jobs:
       - name: The app tests' own reports
         if: failure()
         run: |
-          for test in tst_updater tst_jobs; do
+          # Each app test that failed, by its ctest name (app-partitions is tst_partitions).
+          failed=$(sed -n 's/^[0-9]*:app-//p' out/build/ci/Testing/Temporary/LastTestsFailed.log 2>/dev/null || true)
+          for name in $failed; do
+            test=tst_$name
+            [ -f "out/build/ci/app/$test.exe" ] || continue
             report="$(cygpath -m "$RUNNER_TEMP")/$test.txt"
             status=0
             out/build/ci/app/$test -o "$report,txt" || status=$?

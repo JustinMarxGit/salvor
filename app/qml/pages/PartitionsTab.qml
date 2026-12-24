@@ -571,6 +571,8 @@ ColumnLayout {
         if (r.reread === "failed")
             noted(qsTr("The system still shows the old partitions of %1 until it's unplugged or the computer restarts: %2")
                       .arg(name).arg(r.reread_message || ""), false)
+        else if (r.reread === "partly")
+            noted(qsTr("After the write to %1: %2").arg(name).arg(r.reread_message || ""), false)
         reopen()
     }
 
@@ -1560,6 +1562,15 @@ ColumnLayout {
         text: qsTr("Unplug the drive and plug it in again, or restart the computer, before you open its partitions in other programs. Salvor already reads the new table.")
               + (written.visible && tab.afterWrite.reread_message.length > 0 ? " (" + tab.afterWrite.reread_message + ")" : "")
     }
+    // Something had a partition open: the system took the new table except that one.
+    Callout {
+        Layout.fillWidth: true
+        visible: written.visible && tab.afterWrite.reread === "partly"
+        announced: true
+        tone: "warn"
+        title: qsTr("The system still shows some partitions as they were")
+        text: written.visible ? tab.afterWrite.reread_message + " " + qsTr("Salvor already reads the new table.") : ""
+    }
     Callout {
         Layout.fillWidth: true
         visible: written.visible && tab.afterWrite.rebuild.length > 0
@@ -1661,7 +1672,9 @@ ColumnLayout {
     // by ";": search[:depth] (waits for it to end), status:<row>:<status>, select:<row>,
     // type:<row> (Change type…), add (Add partition…), review (Write partition table…),
     // write (its red Write, once staged), browse:<row> (the Files tab on that partition),
-    // load:<file> (a backup file's saves), options (Search options), focus (the list).
+    // load:<file> (a backup file's saves), options (Search options), focus (the list),
+    // reread:<partly|failed> (after write: shows how a real drive's system could have taken
+    // it, which an image never does; nothing is written).
     property bool devDone: false
     onReadyChanged: {
         const spec = Desktop.devOption("partitions")
@@ -1711,6 +1724,20 @@ ColumnLayout {
             options.open()
         else if (parts[0] === "focus")
             rowList.forceActiveFocus(Qt.TabFocusReason)
+        else if (parts[0] === "reread") {
+            devTimer.until(() => tab.afterWrite !== null, () => {
+                const shown = Object.assign({}, tab.afterWrites)
+                shown[tab.path] = Object.assign({}, tab.afterWrites[tab.path], {
+                    reread: parts[1],
+                    reread_message: parts[1] === "partly"
+                        ? "The system knows the new table except partition sdb1: something is using it (Device or resource busy), so the system keeps its old place until it restarts or the drive is plugged in again."
+                        : "The system is still using a partition on this drive, so it keeps the old partition list until it restarts or the drive is plugged in again."
+                })
+                tab.afterWrites = shown
+                tab.devSteps(rest)
+            })
+            return
+        }
         next()
     }
     Timer {

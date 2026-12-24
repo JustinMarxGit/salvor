@@ -180,6 +180,13 @@ tags ending in `-test.N` are test builds.
   them for one drive. Dump (Expert) writes each boot sector and superblock a search
   checks to Salvor's log in hex, for someone helping you; TestDisk printed bytes from
   0x80 up wrongly there ("ffffffeb" for eb), which is fixed.
+- **The new partitions show up without a restart more often** (Linux). After writing a
+  partition table, Salvor asks the system to read it again, as before, and now asks
+  again for a second if the drive is busy. If something still has one of its partitions
+  open, Salvor tells the system about the others one at a time, as `partx` does, so
+  only the partition in use keeps its old place until the drive is plugged in again.
+  The Partitions tab and Activity name it. Undo does the same for the table it puts
+  back.
 - **Narrow windows:** the Partitions and Files tabs fit a 960-pixel-wide window. Rows
   of buttons wrap, and the partition list scrolls sideways only when it must. The status
   bar shortens its longer lines instead of cutting them off.

@@ -958,7 +958,14 @@ before it worked:
    can reach works, while the rest of the commit keeps admin rights for step 5.
 4. The new bytes are written and synced, the system's copy of those blocks is dropped,
    and each change is read back from the drive and compared.
-5. Linux asks the kernel to read the partition table again (`BLKRRPART`).
+5. Linux asks the kernel to read the partition table again (`BLKRRPART`), and asks
+   again for a second while it answers that the drive is busy (udev often still has a
+   partition open just then). If it stays busy and `layout` was sent, the engine
+   compares the partitions the kernel knows (`/sys/dev/block/MAJ:MIN`) with `layout`
+   and changes them one at a time (`BLKPG`, as `partx -u` does): deletes, then size
+   changes, then additions. A partition in use can't be deleted or moved, so it keeps
+   its old place; the others take their new ones. An extended partition is added as the
+   small stub Linux makes for one (1 KiB, or one sector where sectors are larger).
 
 | Param | |
 |---|---|
@@ -967,6 +974,12 @@ before it worked:
 | `backup` | The backup file to make, a full path; it must not exist. The app chooses it, on another drive (a folder on the drive being written can't be used anyway: its partition would be mounted, and step 1 refuses). |
 | `drive` | Optional: an object kept as it is in the backup file (the app puts the drive's model, serial and size there, to find the drive again for Undo). |
 | `size` | Optional: the drive's size in bytes when the changes were made; refused if it has changed. |
+| `layout` | Optional: the partition table after the write as Linux numbers it, as `stage_partitions` gives it: `[{"number", "start", "size", "extended"}]`, in bytes. Used in step 5. |
+| `layout_before` | Optional: the same before the write. Kept in the backup file for Undo. |
+
+A layout has at most 256 entries; each `number` is 1 to 256 and appears once, `start`
+and `size` are whole numbers of bytes (`size` above 0) within the drive, and
+`extended`, if given, is true or false. Anything else is `bad_params`.
 
 ```json
 {"written": 1024, "changes": 2, "already": 0, "backup": "/home/me/Salvor backups/sdb 2026-12-23 210405.json",
@@ -975,18 +988,21 @@ before it worked:
 
 `written` is the bytes written, `changes` how many changes there were, `already` how many
 the drive held already. `reread` is `done`, `not_needed` (an image, or a partition rather
-than a whole drive) or `failed`, with `reread_message`: the write is complete, but the
-system keeps the old partition list until it restarts or the drive is plugged in again.
+than a whole drive), `partly` or `failed`. With `partly` and `failed` comes
+`reread_message`: the write is complete, but the system keeps the old place of some
+partitions (`partly`, the message names them) or all of them (`failed`) until it
+restarts or the drive is plugged in again.
 
 **The backup file** is one line of JSON:
 
 ```json
 {"salvor_backup": 1, "made": "2026-12-23T21:04:05Z", "device": "/dev/sdb", "size": 64021856256,
- "drive": {"model": "SanDisk Ultra", "serial": "4C530001"}, "changes": [{"offset": 0, "old": "…", "new": "…"}]}
+ "drive": {"model": "SanDisk Ultra", "serial": "4C530001"}, "changes": [{"offset": 0, "old": "…", "new": "…"}],
+ "layout_before": [{"number": 1, "start": 1048576, "size": 63999999488}]}
 ```
 
-`made` is UTC; `changes` holds every change sent, `old` as the drive held it. Undo sends
-them back.
+`made` is UTC; `changes` holds every change sent, `old` as the drive held it;
+`layout_before` is there when the commit was sent one. Undo sends them back.
 
 Errors, and nothing is written for any but the last three: `read_only` (read-only mode
 is on, **set_safety**); `bad_params` (changes that
@@ -1011,6 +1027,7 @@ from holds both.
 | `path` | The drive or image. |
 | `changes` | The backup file's `changes`, as they are. |
 | `size` | Optional: the backup's `size`; refused if the drive's differs (another drive). |
+| `layout` | Optional: the backup's `layout_before`, used as `commit` uses its `layout`. |
 
 The reply is as for `commit`, without `backup`. Errors as for `commit`; `drive_changed`
 means something has written there since, and undoing would overwrite it.
@@ -1101,7 +1118,8 @@ them to `commit`. Runs in a worker process, like `list_dir`.
 {"changes": [{"offset": 0, "old": "…", "new": "…"}], "bytes": 512,
  "table": [Partition, ...],
  "lines": [" 1 * FAT16 <32M               0  32 33     2  42 40      32768 [CARD]"],
- "extended": {"can_choose": false, "max": false}}
+ "extended": {"can_choose": false, "max": false},
+ "layout": [{"number": 1, "start": 16384, "size": 16777216}], "layout_before": []}
 ```
 
 - `changes` are every change to the drive with this table written, the pending changes
@@ -1111,6 +1129,11 @@ them to `commit`. Runs in a worker process, like `list_dir`.
   TestDisk adds for logical ones. `lines` are TestDisk's own lines for them.
 - `extended.can_choose` is true when the smallest and largest extended partitions
   differ, so `max_extended` changes what is written; `max` is what was used.
+- `layout` is the table after the write as Linux numbers its partitions (`sdb1`,
+  `sdb5`…): MBR entries 1 to 4, logical partitions from 5 in chain order, GPT entries by
+  their place in the table. Starts and sizes are in bytes; the extended partition has
+  `"extended": true`. `layout_before` is the same for the table on the drive now (the
+  pending changes included), `[]` if it has none. The app sends both to `commit`.
 
 Errors: `bad_params`; `unsupported` (a Mac, Sun, Xbox, Humax or None table: the message says
 why, and what to do instead); `no_type` (a GPT partition to write has no type GUID, as
