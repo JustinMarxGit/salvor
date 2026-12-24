@@ -36,15 +36,26 @@ enable_testing()
 # The GUI only talks to an engine from its own build (docs/protocol.md, hello). The
 # timestamp honours SOURCE_DATE_EPOCH, so distro builds stay reproducible.
 set(SALVOR_BUILD_ID "${SALVOR_VERSION}")
-find_package(Git QUIET)
-if(GIT_FOUND)
-  execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --short=12 HEAD
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    OUTPUT_VARIABLE _salvor_sha OUTPUT_STRIP_TRAILING_WHITESPACE
-    RESULT_VARIABLE _salvor_git ERROR_QUIET)
-  if(_salvor_git EQUAL 0 AND _salvor_sha)
-    string(APPEND SALVOR_BUILD_ID "+${_salvor_sha}")
+# The commit: from git in a checkout; from SOURCE_COMMIT in a source tarball
+# (tools/make_source_tarball.sh), which may be unpacked inside some other git checkout,
+# such as a packaging repository, whose commit isn't Salvor's.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+  find_package(Git QUIET)
+  if(GIT_FOUND)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --short=12 HEAD
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+      OUTPUT_VARIABLE _salvor_sha OUTPUT_STRIP_TRAILING_WHITESPACE
+      RESULT_VARIABLE _salvor_git ERROR_QUIET)
+    if(NOT _salvor_git EQUAL 0)
+      unset(_salvor_sha)
+    endif()
   endif()
+elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/SOURCE_COMMIT")
+  file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/SOURCE_COMMIT" _salvor_sha LIMIT_COUNT 1 REGEX "^[0-9a-f]+$")
+  string(SUBSTRING "${_salvor_sha}" 0 12 _salvor_sha)
+endif()
+if(_salvor_sha)
+  string(APPEND SALVOR_BUILD_ID "+${_salvor_sha}")
 endif()
 string(TIMESTAMP _salvor_stamp "%Y%m%d%H%M%S" UTC)
 string(APPEND SALVOR_BUILD_ID ".${_salvor_stamp}")

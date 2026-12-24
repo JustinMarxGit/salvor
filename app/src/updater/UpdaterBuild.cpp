@@ -46,6 +46,10 @@ UpdaterSetup UpdaterSetup::fromBuild()
         && QCoreApplication::applicationFilePath().startsWith(appDir + QLatin1Char('/'))) {
         setup.kind = QStringLiteral("appimage");
         setup.appImage = QFileInfo(appImage).absoluteFilePath();
+    } else if (QFile::exists(QDir(QCoreApplication::applicationDirPath())
+                                 .filePath(QStringLiteral("../share/salvor/updated-by-package-manager")))) {
+        // The AppImage's files installed by a package, such as the AUR's salvor-bin.
+        setup.kind = QStringLiteral("package");
     } else {
         setup.kind = QStringLiteral("other");
     }
