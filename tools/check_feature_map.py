@@ -54,7 +54,7 @@ UI_DEFINITION_FILES = {"intrfn.c", "intrf.c", "askloc.c"}  # where those live
 # The hooks a front end installs (src/ui_hooks.h in the fork). Each call names its
 # site, e.g. ui_ask("dimage.append", ...); ui_hooks.c itself only defines them.
 HOOKS_FILE = "ui_hooks.c"
-HOOK_CALL = re.compile(r'\bui_(ask|progress|stop_requested|message)\s*\(\s*("(?:\\.|[^"\\])*"|[^,)]*)')
+HOOK_CALL = re.compile(r'\bui_(ask|progress|stop_requested|message|partition_found)\s*\(\s*("(?:\\.|[^"\\])*"|[^,)]*)')
 HOOK_SITE = re.compile(r"^[a-z0-9_]+(?:\.[a-z0-9_]+)*$")
 # A site marked hooked needs this hook in the same function (any hook for other calls).
 HOOK_FOR_CALL = {"ask_confirmation": "ask", "ask_YN": "ask", "check_enter_key_or_s": "stop_requested"}

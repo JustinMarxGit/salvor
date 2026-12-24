@@ -677,6 +677,9 @@ static int request = 0;     /* 2 skip, 3 jump: what the app asked for last, not 
 static int stop_sent = 0;   /* the search has been told to stop */
 static cJSON *found = NULL;          /* lines of partitions found so far */
 static int found_sent = 0;           /* how many of them job_progress has sent */
+static cJSON *found_parts = NULL;    /* the same finds as entries, for a plain list */
+static int found_parts_sent = 0;
+static const list_part_t *on_drive = NULL;  /* the table the search started from */
 static cJSON *beyond_end = NULL;     /* lines of partitions that end past the drive */
 static unsigned int depth = 0;
 static time_t started;
@@ -726,6 +729,12 @@ static void on_progress(const char *site, uint64_t done, uint64_t total)
     for(; found_sent < n; found_sent++)
       cJSON_AddItemToArray(fresh, cJSON_Duplicate(cJSON_GetArrayItem(found, found_sent), 1));
   }
+  {
+    cJSON *fresh = cJSON_AddArrayToObject(msg, "found_parts");
+    const int n = cJSON_GetArraySize(found_parts);
+    for(; found_parts_sent < n; found_parts_sent++)
+      cJSON_AddItemToArray(fresh, cJSON_Duplicate(cJSON_GetArrayItem(found_parts, found_parts_sent), 1));
+  }
   hooks_flush();
   proto_send(&worker, msg);
 }
@@ -743,6 +752,21 @@ static int on_message(const char *site, const char *text)
     return 1;
   }
   return 0;
+}
+
+/* A find as the results list shows it, without TestDisk's record (the results carry
+   that), and whether the table on the drive lists it already. */
+static void on_found(const char *site, const struct param_disk_struct *disk, const struct partition_struct *partition)
+{
+  cJSON *entry = partitions_entry((disk_t *)disk, partition);
+  const list_part_t *element;
+  int listed = 0;
+  (void)site;
+  cJSON_DeleteItemFromObjectCaseSensitive(entry, "td");
+  for(element = on_drive; element != NULL && !listed; element = element->next)
+    listed = element->part->part_offset == partition->part_offset && element->part->part_size == partition->part_size;
+  cJSON_AddBoolToObject(entry, "in_table", listed);
+  cJSON_AddItemToArray(found_parts, entry);
 }
 
 static void finish_job(cJSON *msg)
@@ -784,18 +808,23 @@ static void search(const cJSON *params)
   }
   depth = cJSON_IsNumber(depth_param) ? (unsigned int)depth_param->valueint : 0;
   found = cJSON_CreateArray();
+  found_parts = cJSON_CreateArray();
   beyond_end = cJSON_CreateArray();
   started = time(NULL);
   hooks_set_progress(on_progress);
   hooks_set_stop(on_stop_requested);
   hooks_set_messages(on_message);
+  hooks_set_found(on_found);
   /* As TestDisk's Analyse: the table on the drive first, whose partitions are the
      places Quick Search looks first. */
   current = disk->arch->read_part(disk, 0, 0);
+  on_drive = current;
   list_part = search_part(disk, current, 0, 0, (int)depth, &cmd);
   hooks_set_progress(NULL);
   hooks_set_stop(NULL);
   hooks_set_messages(NULL);
+  hooks_set_found(NULL);
+  on_drive = NULL;
   /* Then as interface_recovery: the geometry the partitions suggest, their ends
      aligned (TestDisk's Align option, on unless asked), and the statuses it proposes. */
   heads = list_part != NULL ? get_geometry_from_list_part(disk, list_part, 0) : disk->geom.heads_per_cylinder;
@@ -808,8 +837,9 @@ static void search(const cJSON *params)
   cJSON_AddItemToObject(msg, "partitions", list_json(disk, list_part, 1));
   add_structure(msg, disk, list_part);
   cJSON_AddItemToObject(msg, "found", found);
+  cJSON_AddItemToObject(msg, "found_parts", found_parts);
   cJSON_AddItemToObject(msg, "beyond_end", beyond_end);
-  found = beyond_end = NULL;
+  found = found_parts = beyond_end = NULL;
   if(heads != disk->geom.heads_per_cylinder &&
       (strcmp(sources_table_id(disk->arch), "intel") == 0 || strcmp(sources_table_id(disk->arch), "sun") == 0))
   {

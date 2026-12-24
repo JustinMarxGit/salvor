@@ -32,6 +32,12 @@ void hooks_set_stop(int (*stop_requested)(const char *site));
    NULL: all go to the app. */
 void hooks_set_messages(int (*take)(const char *site, const char *text));
 
+/* A partition a search has just found (ui_partition_found); NULL: ignored. */
+struct param_disk_struct;
+struct partition_struct;
+void hooks_set_found(void (*found)(const char *site, const struct param_disk_struct *disk,
+    const struct partition_struct *partition));
+
 /* Also writes every log line to f, until called again (NULL stops). */
 void hooks_copy_log(FILE *f);
 

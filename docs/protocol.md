@@ -1044,13 +1044,16 @@ at first. Only reads.
 | `align` | Optional, default `true`: round each partition's end up to a cylinder boundary, or to 1 MiB for one that starts on one, as TestDisk's Align option does. |
 
 **job_progress** about once a second: `phase` (`quick` or `deeper`), `done` and `total`
-(bytes into the drive, and its size), `elapsed` (seconds) and `found` (TestDisk's line
-for each partition found since the last `job_progress`, as its search screen shows them).
+(bytes into the drive, and its size), `elapsed` (seconds), `found` (TestDisk's line
+for each partition found since the last `job_progress`, as its search screen shows them)
+and `found_parts` (the same finds as partitions, without `td`, each with `in_table`: true
+when the table the search started from lists one at that place and size). A partition
+is often found more than once, at its boot sector and at its backup.
 
 **job_finished**: `result` (`completed`, `stopped` or `failed`), `depth`, `elapsed`,
 `partitions` (what was found, with the statuses TestDisk proposes for them, each with
 `statuses` and `td`), `valid`, `can_write` and `cannot_write` (as for
-`check_partitions`), `found` (every line, as in `job_progress`) and `beyond_end` (the
+`check_partitions`), `found` and `found_parts` (every find, as in `job_progress`) and `beyond_end` (the
 lines of partitions that end past the end of the drive, left out of `partitions`: the
 drive seems smaller than it was, as after copying it to a smaller one, or with a hidden
 area). `geometry` is there when the partitions found suggest another number of heads

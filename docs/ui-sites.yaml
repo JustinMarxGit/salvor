@@ -135,7 +135,8 @@ sites:
     status: todo
   godmode.c:ask_write_partition_table:ask_confirmation#1:
     status: waived
-    reason: salvor-engine doesn't call it; stage_partitions stages partitions_to_write's table and the app's Review changes asks before commit writes it
+    reason: salvor-engine doesn't call it; stage_partitions stages partitions_to_write's table and the
+      app's Review changes asks before commit writes it
   godmode.c:interface_part_bad_ncurses:wgetch#1:
     status: todo
   godmode.c:search_part:ask_confirmation#1:
@@ -344,6 +345,7 @@ hooks:
     message: godmode.c:search_part
   godmode.found:
     message: godmode.c:search_part
+    partition_found: godmode.c:search_part
   godmode.search:
     stop_requested: godmode.c:search_part
     progress: godmode.c:search_part

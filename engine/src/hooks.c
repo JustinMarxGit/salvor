@@ -151,7 +151,8 @@ static struct ui_hooks engine_hooks = {
   on_ask,   /* ask */
   NULL,     /* progress: set by the job that reports it (hooks_set_progress) */
   NULL,     /* stop_requested: PhotoRec stops through need_to_stop; others set it (hooks_set_stop) */
-  on_message
+  on_message,
+  NULL      /* partition_found: set by the partition search (hooks_set_found) */
 };
 
 void hooks_install(proto_t *p)
@@ -169,6 +170,12 @@ void hooks_set_progress(void (*progress)(const char *site, uint64_t done, uint64
 void hooks_set_stop(int (*stop_requested)(const char *site))
 {
   engine_hooks.stop_requested = stop_requested;
+}
+
+void hooks_set_found(void (*found)(const char *site, const struct param_disk_struct *disk,
+    const struct partition_struct *partition))
+{
+  engine_hooks.partition_found = found;
 }
 
 void hooks_set_messages(int (*take)(const char *site, const char *text))

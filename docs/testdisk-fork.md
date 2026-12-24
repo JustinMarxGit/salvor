@@ -39,6 +39,7 @@ a call that a front end can answer:
 | `ui_progress(site, done, total)` | Nothing |
 | `ui_stop_requested(site)` | 0 |
 | `ui_message(site, text)` | Nothing (`display_message` has already logged the text) |
+| `ui_partition_found(site, disk, partition)` | Nothing. The search's text line for the same find goes to `ui_message` |
 
 `site` names the place, e.g. `dimage.append`. salvor-engine installs its hooks with
 `ui_hooks_set()` (`engine/src/hooks.c`).
@@ -175,7 +176,8 @@ now declares three of its functions for a front end:
 
 | Call | Does |
 |---|---|
-| `search_part(disk, list_part_org, verbose, dump_ind, fast_mode, current_cmd)` | The search, as before (it was `static`). Built without ncurses, it asks `ui_stop_requested("godmode.search")` at each step: 1 stops, 2 skips to the next place to look first (TestDisk's F), 3 jumps about 5% ahead (TestDisk's +). It reports `ui_progress("godmode.search", position, end)` about once a second, each partition found as `ui_message("godmode.found", line)`, and each one that ends past the end of the disk as `ui_message("godmode.beyond_end", line)` |
+| `search_part(disk, list_part_org, verbose, dump_ind, fast_mode, current_cmd)` | The search, as before (it was `static`). Built without ncurses, it asks `ui_stop_requested("godmode.search")` at each step: 1 stops, 2 skips to the next place to look first (TestDisk's F), 3 jumps about 5% ahead (TestDisk's +). It reports `ui_progress("godmode.search", position, end)` about once a second, each partition found as `ui_message("godmode.found", line)` and
+`ui_partition_found("godmode.found", disk, partition)`, and each one that ends past the end of the disk as `ui_message("godmode.beyond_end", line)` |
 | `align_structure(list_part, disk, align)` | Rounds each partition's end up, as after a search (it was `static`) |
 | `partitions_to_write(disk, list_part_org, max_ext, verbose, &can_ask_minmax_ext)` | The list `ask_write_partition_table()` writes: partitions not deleted, sorted, with the Intel extended partition made around the logical ones (the smallest, or the largest with `max_ext`), in table order. `can_ask_minmax_ext` says whether the two differ |
 

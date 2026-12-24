@@ -216,6 +216,19 @@ class HandMadeTests(unittest.TestCase):
             self.assertIn("primary", p["statuses"])
         self.assertEqual(self.image_bytes(), self.original[:0] + bytes(512) + self.original[512:])
 
+    def test_finds_come_as_entries_too(self):
+        """Each find comes as an entry as well as TestDisk's line, marked when the table on
+        the drive lists it already: the app's plain list while a search runs."""
+        with open(self.image, "r+b") as f:
+            f.write(mbr([(self.STARTS[0], TOTAL, 0x06)]))
+        done = self.search()
+        parts = done["found_parts"]
+        self.assertEqual(len(parts), len(done["found"]), parts)
+        self.assertEqual([(p["start"], p["size"], p["fs"], p["label"], p["in_table"]) for p in parts],
+                         [(self.STARTS[0], TOTAL * SECTOR, "fat16", "CARD", True),
+                          (self.STARTS[1], TOTAL * SECTOR, "fat16", "CARD", False)])
+        self.assertFalse(any("td" in p for p in parts))
+
     def test_stage_then_commit_puts_the_table_back(self):
         self.wipe_table()
         wiped = self.image_bytes()
