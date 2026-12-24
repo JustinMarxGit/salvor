@@ -33,6 +33,7 @@
 #include "partitions.h"
 #include "repair.h"
 #include "image.h"
+#include "disktools.h"
 #include "serve.h"
 
 static cJSON *hello_result(void)
@@ -144,24 +145,19 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
   else if(strcmp(method, "open_source") == 0)
   {
     const char *path = string_param(params, "path");
-    const char *table = NULL;
-    const char *error = NULL;
+    const char *code = NULL;
+    char error[512];
     cJSON *result;
     if(path == NULL || path[0] == '\0')
     {
       proto_error(p, id, "bad_params", "open_source needs a path.");
       return;
     }
-    if(sources_table_param(params, &table, &error) < 0)
-    {
-      proto_error(p, id, "bad_params", error);
-      return;
-    }
-    result = sources_open(path, table, &error);
+    result = sources_open(params, &code, error, sizeof(error));
     if(result != NULL)
       proto_reply(p, id, result);
     else
-      proto_error(p, id, "open_failed", error);
+      proto_error(p, id, code, error);
   }
   else if(strcmp(method, "list_formats") == 0)
     proto_reply(p, id, formats_list());
@@ -170,7 +166,7 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
     const char *error = NULL;
     const char *table;
     cJSON *result;
-    if(params != NULL && sources_table_param(params, &table, &error) < 0)
+    if(params != NULL && (sources_table_param(params, &table, &error) < 0 || sources_disk_param(params, &error) < 0))
     {
       proto_error(p, id, "bad_params", error);
       return;
@@ -307,6 +303,25 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
     else
       jobs_call(p, id, "add-partition", params, "Salvor stopped while looking at the new partition: what "
           "is there may be damaged. The list is as it was.");
+  }
+  else if(strcmp(method, "look_at_offset") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || partitions_offset_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "look_at_offset needs params.");
+    else
+      jobs_call(p, id, "look-at-offset", params, "Salvor stopped while looking at that place on the drive: "
+          "what is there may be damaged.");
+  }
+  else if(strcmp(method, "read_sectors") == 0)
+  {
+    const char *code = "bad_params";
+    char error[512];
+    cJSON *result = params != NULL ? disktools_read_sectors(params, &code, error, sizeof(error)) : NULL;
+    if(result != NULL)
+      proto_reply(p, id, result);
+    else
+      proto_error(p, id, code, params != NULL ? error : "read_sectors needs params.");
   }
   else if(strcmp(method, "save_partitions") == 0)
   {

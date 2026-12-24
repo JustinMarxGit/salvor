@@ -62,7 +62,7 @@ int image_create_check(const cJSON *params, const char **error)
     *error = "The drive's path is missing.";
     return -1;
   }
-  if(sources_table_param(params, &table, error) < 0)
+  if(sources_table_param(params, &table, error) < 0 || sources_disk_param(params, error) < 0)
     return -1;
   if(destination == NULL)
   {

@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 #include "types.h"
 #include "common.h"
 #include "partgpt.h"
@@ -32,6 +33,7 @@
 #include "partauto.h"
 #include "autoset.h"
 #include "godmode.h"
+#include "analyse.h"
 #include "intrf.h"
 #include "log.h"
 #include "cJSON.h"
@@ -99,7 +101,7 @@ static int common_check(const cJSON *params, const char **error)
     *error = "The drive's path is missing.";
     return -1;
   }
-  if(sources_table_param(params, &table, error) < 0)
+  if(sources_table_param(params, &table, error) < 0 || sources_disk_param(params, error) < 0)
     return -1;
   if(changes != NULL && !cJSON_IsArray(changes))
   {
@@ -148,8 +150,16 @@ int partitions_search_check(const cJSON *params, const char **error)
 
 int partitions_check_check(const cJSON *params, const char **error)
 {
+  const cJSON *headers = cJSON_GetObjectItemCaseSensitive(params, "headers");
   if(common_check(params, error) < 0)
     return -1;
+  if(headers != NULL && !cJSON_IsNull(headers) &&
+      (!cJSON_IsString(headers) || headers->valuestring[0] == '\0' ||
+       cJSON_GetObjectItemCaseSensitive(params, "partitions") != NULL))
+  {
+    *error = "headers is the folder for header.log, with the table on the drive (no partitions).";
+    return -1;
+  }
   return list_check(cJSON_GetObjectItemCaseSensitive(params, "partitions"), 0, error);
 }
 
@@ -556,33 +566,16 @@ static list_part_t *without_extended(list_part_t *list_part)
 
 /* ---- the drive ----------------------------------------------------------------------- */
 
-static disk_t *open_disk(const cJSON *params, char *error, size_t size)
-{
-  disk_t *disk = file_test_availability(text_param(params, "path"), 0, READ_MODE);
-  if(disk == NULL)
-  {
-    snprintf(error, size, "Salvor couldn't open the drive or image. Check that it's still connected and "
-        "that Salvor has admin access.");
-    return NULL;
-  }
-  hd_update_geometry(disk, 0);
-  disk = new_diskcache(disk, READ_MODE);
-  autodetect_arch(disk, NULL);
-  sources_use_table(disk, text_param(params, "table"));
-  autoset_unit(disk);
-  return disk;
-}
-
 /* The drive with the app's pending changes staged on it (none: still staged, so
    anything TestDisk writes goes nowhere). NULL with *code and a message. */
 disk_t *partitions_open_staged(const cJSON *params, const char **code, char *error, size_t size)
 {
   const cJSON *list = cJSON_GetObjectItemCaseSensitive(params, "changes");
-  disk_t *disk = open_disk(params, error, size);
+  disk_t *disk = sources_open_disk(params, READ_MODE, NULL, code, error, size);
   disk_t *staged;
-  *code = "open_failed";
   if(disk == NULL)
     return NULL;
+  *code = "open_failed";
   staged = staging_new(disk);
   if(staged == NULL)
   {
@@ -991,11 +984,31 @@ int partitions_check_worker(void)
   }
   else
   {
-    /* TestDisk's Analyse: the table on the drive, and what reading it found wrong. */
+    /* TestDisk's Analyse: the table on the drive, and what reading it found wrong. With
+       headers (TestDisk's /saveheader), each partition's description and first 256
+       sectors are added to header.log in that folder, as the user. */
+    const char *headers = text_param(params, "headers");
     cJSON *messages = cJSON_AddArrayToObject(result, "messages");
     int i;
+    error[0] = '\0';
+    if(headers != NULL && (drop_to_user(error, sizeof(error)) < 0 || chdir(headers) != 0))
+    {
+      if(error[0] == '\0')
+        snprintf(error, sizeof(error), "Salvor can't save header.log in %s: choose a folder you can write to.", headers);
+      reply(NULL, "cannot_write", error);
+      cJSON_Delete(result);
+      disk->clean(disk);
+      cJSON_Delete(params);
+      return 0;
+    }
     screen_buffer_reset();
-    list_part = disk->arch->read_part(disk, 0, 0);
+    list_part = disk->arch->read_part(disk, 0, headers != NULL);
+    if(headers != NULL)
+    {
+      char where[4096];
+      snprintf(where, sizeof(where), "%s/header.log", headers);
+      cJSON_AddStringToObject(result, "headers", where);
+    }
     list_part = without_extended(list_part);
     if(intr_nbr_line < MAX_LINES && intr_buffer_screen[intr_nbr_line][0] != '\0')
       intr_nbr_line++;
@@ -1260,6 +1273,117 @@ int partitions_add_worker(void)
     reply(result, NULL, NULL);
   }
   part_free_list(list_part);
+  disk->clean(disk);
+  cJSON_Delete(params);
+  return 0;
+}
+
+/* ---- look_at_offset: a partition at a place the person gives ------------------------- */
+
+/* TestDisk's /cmd addpart, for Files and Repair: a partition at a chosen first sector,
+   not written anywhere. What it holds is found as TestDisk finds a filesystem at the
+   start of a drive with no table (read_part_none), at that offset instead. */
+int partitions_offset_check(const cJSON *params, const char **error)
+{
+  uint64_t n;
+  const cJSON *size = cJSON_GetObjectItemCaseSensitive(params, "size");
+  if(common_check(params, error) < 0)
+    return -1;
+  if(sector_param(params, "start", &n) < 0)
+  {
+    *error = "start must be a sector number.";
+    return -1;
+  }
+  if(size != NULL && !cJSON_IsNull(size) && (sector_param(params, "size", &n) < 0 || n == 0))
+  {
+    *error = "size, when given, must be a number of bytes above 0.";
+    return -1;
+  }
+  return 0;
+}
+
+/* Whether a filesystem starts at p->part_offset; sets its type, size and name. The tests
+   and buffers are read_part_none's, in its order. */
+static int filesystem_at(disk_t *disk, partition_t *p)
+{
+  unsigned char *buffer = (unsigned char *)MALLOC(16 * DEFAULT_SECTOR_SIZE);
+  const uint64_t at = p->part_offset;
+  int res = 0;
+  if(disk->pread(disk, buffer, 16 * DEFAULT_SECTOR_SIZE, at) == 16 * DEFAULT_SECTOR_SIZE)
+  {
+    res = search_type_2(buffer, disk, p, 0, 0);
+    if(res <= 0)
+      res = search_type_1(buffer, disk, p, 0, 0);
+    if(res <= 0)
+      res = search_type_0(buffer, disk, p, 0, 0);
+    if(res <= 0)
+      res = search_type_8(buffer, disk, p, 0, 0);
+  }
+  if(res <= 0 && disk->pread(disk, buffer, 3 * DEFAULT_SECTOR_SIZE, at + 16 * 512) == 3 * DEFAULT_SECTOR_SIZE)
+    res = search_type_16(buffer, disk, p, 0, 0);
+  if(res <= 0 && disk->pread(disk, buffer, 3 * DEFAULT_SECTOR_SIZE, at + 63 * 512) == 3 * DEFAULT_SECTOR_SIZE)
+    res = search_type_64(buffer, disk, p, 0, 0);
+  if(res <= 0 && disk->pread(disk, buffer, 11 * DEFAULT_SECTOR_SIZE, at + 126 * 512) == 11 * DEFAULT_SECTOR_SIZE)
+    res = search_type_128(buffer, disk, p, 0, 0);
+  if(res <= 0)
+    res = search_type_2048(buffer, disk, p, 0, 0);
+  free(buffer);
+  /* the tests move the offset while they look; the partition starts where it was asked */
+  p->part_offset = at;
+  return res > 0;
+}
+
+int partitions_offset_worker(void)
+{
+  cJSON *params = start_worker(partitions_offset_check, 0);
+  const char *code = NULL;
+  char error[600];
+  disk_t *disk;
+  partition_t *p;
+  uint64_t start = 0;
+  uint64_t size = 0;
+  int found;
+  cJSON *result;
+  if(params == NULL)
+    return worker.out != NULL ? 0 : 3;
+  disk = partitions_open_staged(params, &code, error, sizeof(error));
+  if(disk == NULL)
+  {
+    reply(NULL, code, error);
+    cJSON_Delete(params);
+    return 0;
+  }
+  sector_param(params, "start", &start);
+  sector_param(params, "size", &size);
+  if(start >= disk->disk_size / disk->sector_size ||
+      (size > 0 && size > disk->disk_size - start * disk->sector_size))
+  {
+    reply(NULL, "bad_params", "The partition must start and end on the drive.");
+    disk->clean(disk);
+    cJSON_Delete(params);
+    return 0;
+  }
+  p = partition_new(disk->arch);
+  p->part_offset = start * disk->sector_size;
+  p->part_size = size > 0 ? size : disk->disk_size - p->part_offset;
+  found = filesystem_at(disk, p);
+  if(!found)
+  {
+    /* nothing recognised: the place as given, for Treat as... in Files and Repair */
+    partition_reset(p, disk->arch);
+    p->part_offset = start * disk->sector_size;
+    p->part_size = size > 0 ? size : disk->disk_size - p->part_offset;
+  }
+  else if(p->part_offset + p->part_size > disk->disk_size)
+    p->part_size = disk->disk_size - p->part_offset;
+  p->status = STATUS_DELETED;
+  log_info("Look at an offset: sector %llu, %s\n", (long long unsigned)start,
+      found ? "a filesystem found" : "nothing recognised");
+  result = cJSON_CreateObject();
+  cJSON_AddBoolToObject(result, "found", found);
+  cJSON_AddItemToObject(result, "partition", partitions_entry(disk, p));
+  reply(result, NULL, NULL);
+  free(p);
   disk->clean(disk);
   cJSON_Delete(params);
   return 0;

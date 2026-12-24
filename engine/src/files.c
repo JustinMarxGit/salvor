@@ -138,7 +138,7 @@ static int source_check(const cJSON *params, const char **error)
     *error = "partition must have a start (a sector) and a size (bytes), from open_source.";
     return -1;
   }
-  if(sources_table_param(params, &table, error) < 0)
+  if(sources_table_param(params, &table, error) < 0 || sources_disk_param(params, error) < 0)
     return -1;
   if(cJSON_GetObjectItemCaseSensitive(params, "changes") != NULL &&
       !cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(params, "changes")))
@@ -323,20 +323,14 @@ static int fs_open(const cJSON *params, fs_t *fs, const char **code, const char 
   const uint64_t start = (uint64_t)cJSON_GetObjectItemCaseSensitive(wanted, "start")->valuedouble;
   const uint64_t size = (uint64_t)cJSON_GetObjectItemCaseSensitive(wanted, "size")->valuedouble;
   const list_part_t *element;
+  static char problem[512];
   memset(fs, 0, sizeof(*fs));
-  fs->disk = file_test_availability(text_param(params, "path"), 0, READ_MODE);
+  fs->disk = sources_open_disk(params, READ_MODE, &arch_none, code, problem, sizeof(problem));
   if(fs->disk == NULL)
   {
-    *code = "open_failed";
-    *message = "Salvor couldn't open the drive or image. Check that it's still connected and that "
-      "Salvor has admin access.";
+    *message = problem;
     return -1;
   }
-  hd_update_geometry(fs->disk, 0);
-  fs->disk = new_diskcache(fs->disk, READ_MODE);
-  autodetect_arch(fs->disk, &arch_none);
-  sources_use_table(fs->disk, text_param(params, "table"));
-  autoset_unit(fs->disk);
   /* Pending changes (a table or boot sector not written yet): read as if they were. */
   {
     const cJSON *list = cJSON_GetObjectItemCaseSensitive(params, "changes");

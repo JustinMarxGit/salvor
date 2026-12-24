@@ -16,6 +16,8 @@
 #include "types.h"
 #include "common.h"
 #include "hdaccess.h"
+#include "hdcache.h"
+#include "geometry.h"
 #include "fnctdsk.h"
 #include "partauto.h"
 #include "autoset.h"
@@ -135,15 +137,179 @@ int sources_table_param(const cJSON *params, const char **table, const char **er
   return 0;
 }
 
-void sources_use_table(disk_t *disk, const char *table)
+static void use_table(disk_t *disk, const char *table, const int safe)
 {
   const arch_fnct_t *arch = sources_table_arch(table);
   if(arch == NULL)
     return;
   disk->arch = arch;
   autoset_unit(disk);
-  hd_update_geometry(disk, 0);
+  if(!safe)
+    hd_update_geometry(disk, 0);
   log_info("Partition table type (chosen): %s\n", arch->part_name);
+}
+
+void sources_use_table(disk_t *disk, const char *table)
+{
+  use_table(disk, table, 0);
+}
+
+/* ---- opening a drive with the app's choices for it ------------------------------------ */
+
+typedef struct
+{
+  int safe;
+  int direct;
+  unsigned int cylinders, heads, sectors, sector_size;
+} disk_options_t;
+
+/* A whole number in 1..most, or 0 when left out; -1 when it's there but isn't one. */
+static long long optional_count(const cJSON *obj, const char *name, const long long most)
+{
+  const cJSON *item = cJSON_GetObjectItemCaseSensitive(obj, name);
+  if(item == NULL || cJSON_IsNull(item))
+    return 0;
+  if(!cJSON_IsNumber(item) || item->valuedouble < 1 || item->valuedouble > (double)most ||
+      item->valuedouble != (double)(long long)item->valuedouble)
+    return -1;
+  return (long long)item->valuedouble;
+}
+
+static int optional_flag(const cJSON *obj, const char *name, int *flag)
+{
+  const cJSON *item = cJSON_GetObjectItemCaseSensitive(obj, name);
+  *flag = 0;
+  if(item == NULL || cJSON_IsNull(item))
+    return 0;
+  if(!cJSON_IsBool(item))
+    return -1;
+  *flag = cJSON_IsTrue(item);
+  return 0;
+}
+
+static int disk_options(const cJSON *params, disk_options_t *o, const char **error)
+{
+  const cJSON *disk = cJSON_GetObjectItemCaseSensitive(params, "disk");
+  const cJSON *geometry;
+  long long n;
+  memset(o, 0, sizeof(*o));
+  if(disk == NULL || cJSON_IsNull(disk))
+    return 0;
+  if(!cJSON_IsObject(disk) || optional_flag(disk, "safe", &o->safe) < 0 ||
+      optional_flag(disk, "direct", &o->direct) < 0)
+  {
+    *error = "disk must be an object; its safe and direct are true or false.";
+    return -1;
+  }
+  geometry = cJSON_GetObjectItemCaseSensitive(disk, "geometry");
+  if(geometry != NULL && !cJSON_IsNull(geometry))
+  {
+    if(!cJSON_IsObject(geometry))
+    {
+      *error = "disk.geometry must be an object with cylinders, heads and sectors.";
+      return -1;
+    }
+    /* TestDisk's own limits (geometry.c): heads 1-255; cylinders and sectors above 0
+       (Sun partitions can have more than 63 sectors). */
+    if((n = optional_count(geometry, "cylinders", 0x7fffffff)) < 0)
+    {
+      *error = "disk.geometry.cylinders must be a whole number above 0.";
+      return -1;
+    }
+    o->cylinders = (unsigned int)n;
+    if((n = optional_count(geometry, "heads", 255)) < 0)
+    {
+      *error = "disk.geometry.heads must be a whole number from 1 to 255.";
+      return -1;
+    }
+    o->heads = (unsigned int)n;
+    if((n = optional_count(geometry, "sectors", 0x7fffffff)) < 0)
+    {
+      *error = "disk.geometry.sectors must be a whole number above 0.";
+      return -1;
+    }
+    o->sectors = (unsigned int)n;
+  }
+  if((n = optional_count(disk, "sector_size", 8192)) < 0 ||
+      (n != 0 && n != 256 && n != 512 && n != 1024 && n != 1536 && n != 2048 && n != 4096 && n != 8192))
+  {
+    *error = "disk.sector_size must be 256, 512, 1024, 1536, 2048, 4096 or 8192.";
+    return -1;
+  }
+  o->sector_size = (unsigned int)n;
+  return 0;
+}
+
+int sources_disk_param(const cJSON *params, const char **error)
+{
+  disk_options_t o;
+  return disk_options(params, &o, error);
+}
+
+/* A geometry chosen for the drive, through TestDisk's own command (change_geometry_cli),
+   so its rules hold: the sector size first, cylinders last so a number given wins over
+   the one worked out from the size. */
+static void use_geometry(disk_t *disk, const disk_options_t *o)
+{
+  char command[128];
+  char *cursor = command;
+  size_t used = 0;
+  command[0] = '\0';
+  if(o->sector_size > 0)
+    used += (size_t)snprintf(command + used, sizeof(command) - used, "N,%u,", o->sector_size);
+  if(o->heads > 0)
+    used += (size_t)snprintf(command + used, sizeof(command) - used, "H,%u,", o->heads);
+  if(o->sectors > 0)
+    used += (size_t)snprintf(command + used, sizeof(command) - used, "S,%u,", o->sectors);
+  if(o->cylinders > 0)
+    used += (size_t)snprintf(command + used, sizeof(command) - used, "C,%u,", o->cylinders);
+  if(used == 0)
+    return;
+  change_geometry_cli(disk, &cursor);
+}
+
+disk_t *sources_open_disk(const cJSON *params, int mode, const arch_fnct_t *fallback, const char **code,
+    char *error, size_t size)
+{
+  const cJSON *path = cJSON_GetObjectItemCaseSensitive(params, "path");
+  const char *table = NULL;
+  const char *problem = NULL;
+  disk_options_t o;
+  disk_t *disk;
+  *code = "bad_params";
+  if(!cJSON_IsString(path) || path->valuestring[0] == '\0')
+  {
+    snprintf(error, size, "path is required.");
+    return NULL;
+  }
+  if(sources_table_param(params, &table, &problem) < 0 || disk_options(params, &o, &problem) < 0)
+  {
+    snprintf(error, size, "%s", problem);
+    return NULL;
+  }
+  if(o.direct)
+    mode |= TESTDISK_O_DIRECT;
+  *code = "open_failed";
+  disk = file_test_availability(path->valuestring, 0, mode);
+  if(disk == NULL)
+  {
+    snprintf(error, size, "Salvor couldn't open the drive or image. Check that it's still connected and "
+        "that Salvor has admin access.");
+    return NULL;
+  }
+  /* /safe: the geometry the system reports isn't asked for (testdisk.c) */
+  if(!o.safe)
+    hd_update_geometry(disk, 0);
+  disk = new_diskcache(disk, mode);
+  autodetect_arch(disk, fallback);
+  use_table(disk, table, o.safe);
+  use_geometry(disk, &o);
+  autoset_unit(disk);
+  if(o.safe || o.direct || o.sector_size > 0 || o.heads > 0 || o.sectors > 0 || o.cylinders > 0)
+    log_info("Disk options: safe=%d direct=%d sector_size=%u geometry C=%u H=%u S=%u\n",
+        o.safe, o.direct, disk->sector_size, (unsigned int)disk->geom.cylinders, disk->geom.heads_per_cylinder,
+        disk->geom.sectors_per_head);
+  return disk;
 }
 
 const char *sources_status_id(status_type_t status)
@@ -374,9 +540,10 @@ static void add_report(cJSON *obj, disk_t *disk, const device_extra_t *extra, co
   free(sb.text);
 }
 
-cJSON *sources_open(const char *path, const char *table, const char **error)
+cJSON *sources_open(const cJSON *params, const char **code, char *error, size_t size)
 {
-  disk_t *disk = file_test_availability(path, 0, read_only_mode);
+  disk_t *disk = sources_open_disk(params, read_only_mode, NULL, code, error, size);
+  const int chosen = cJSON_IsString(cJSON_GetObjectItemCaseSensitive(params, "table"));
   cJSON *result;
   cJSON *source;
   cJSON *partitions;
@@ -387,13 +554,7 @@ cJSON *sources_open(const char *path, const char *table, const char **error)
   int bitlocker = 0;
   int hidden;
   if(disk == NULL)
-  {
-    *error = "Salvor couldn't open it. Check that it's still connected and that Salvor has admin access.";
     return NULL;
-  }
-  hd_update_geometry(disk, 0);
-  autodetect_arch(disk, NULL);
-  sources_use_table(disk, table);
   platform_device_extra(disk->device, &extra);
   hidden = is_hpa_or_dco(disk);
   result = cJSON_CreateObject();
@@ -414,7 +575,7 @@ cJSON *sources_open(const char *path, const char *table, const char **error)
     cJSON_AddNumberToObject(hpa, "native_max", (double)disk->native_max);
     cJSON_AddNumberToObject(hpa, "dco_max", (double)disk->dco);
   }
-  add_table(result, disk, table != NULL);
+  add_table(result, disk, chosen);
   list_part = disk->arch->read_part(disk, 0, 0);
   partitions = cJSON_AddArrayToObject(result, "partitions");
   for(element = list_part; element != NULL; element = element->next)
@@ -425,7 +586,7 @@ cJSON *sources_open(const char *path, const char *table, const char **error)
   }
   warnings = cJSON_AddArrayToObject(result, "warnings");
   add_warnings(warnings, disk, &extra, bitlocker, hidden);
-  add_report(result, disk, &extra, list_part, hidden, table != NULL);
+  add_report(result, disk, &extra, list_part, hidden, chosen);
   part_free_list(list_part);
   disk->clean(disk);
   return result;

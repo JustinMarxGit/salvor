@@ -425,7 +425,7 @@ static int common_check(const cJSON *params, const int needs_partition, const ch
     *error = "The drive's path is missing.";
     return -1;
   }
-  if(sources_table_param(params, &table, error) < 0)
+  if(sources_table_param(params, &table, error) < 0 || sources_disk_param(params, error) < 0)
     return -1;
   if(changes != NULL && !cJSON_IsArray(changes))
   {

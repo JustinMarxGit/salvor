@@ -127,7 +127,7 @@ static int expert_check(const cJSON *params, const char **error)
   const char *resume_from = text_param(params, "resume_from");
   const char *table;
   struct stat st;
-  if(sources_table_param(params, &table, error) < 0)
+  if(sources_table_param(params, &table, error) < 0 || sources_disk_param(params, error) < 0)
     return -1;
   if(region != NULL && !cJSON_IsNull(region))
   {
@@ -374,16 +374,16 @@ cJSON *trim_check(const cJSON *params, const char **error)
     *error = "trim_check needs a path and a partition with a start and a size.";
     return NULL;
   }
-  disk = file_test_availability(path, 0, SCAN_MODE);
-  if(disk == NULL)
   {
-    *error = "Salvor couldn't open the drive or image.";
-    return NULL;
+    static char problem[512];
+    const char *code;
+    disk = sources_open_disk(params, SCAN_MODE, &arch_none, &code, problem, sizeof(problem));
+    if(disk == NULL)
+    {
+      *error = problem;
+      return NULL;
+    }
   }
-  hd_update_geometry(disk, 0);
-  disk = new_diskcache(disk, SCAN_MODE);
-  autodetect_arch(disk, &arch_none);
-  sources_use_table(disk, table);
   list_part = disk->arch->read_part(disk, 0, 0);
   whole = new_whole_disk(disk);
   list_part = insert_new_partition(list_part, whole, 0, &insert_error);
@@ -2279,7 +2279,6 @@ static unsigned int count_lines(const char *path)
 
 static void run(const cJSON *request)
 {
-  const char *path = text_param(request, "path");
   const char *destination = text_param(request, "destination");
   uint64_t drive_size;
   char drive_model[256];
@@ -2290,24 +2289,23 @@ static void run(const cJSON *request)
   FILE *log_copy;
   FILE *probe;
 
-  disk = file_test_availability(path, 0, SCAN_MODE);
-  if(disk == NULL)
   {
-    finished("failed", "Salvor couldn't open the drive or image. Check that it's still connected "
-        "and that Salvor has admin access.", NULL);
-    return;
+    /* With the table type (Overview → Change…) and the disk options chosen for the drive
+       (Disk tools), so partitions are the ones the app listed. Checked by
+       deep_scan_check. */
+    const char *code;
+    disk = sources_open_disk(request, SCAN_MODE, &arch_none, &code, error, sizeof(error));
+    if(disk == NULL)
+    {
+      finished("failed", error, NULL);
+      return;
+    }
   }
-  /* Which drive this is, as recover_found will see it when it opens it again. */
-  drive_size = disk->disk_size;
+  /* Which drive this is, as recover_found will see it when it opens it again: its real
+     size, whatever geometry was chosen for it. */
+  drive_size = disk->disk_real_size;
   snprintf(drive_model, sizeof(drive_model), "%s", disk->model != NULL ? disk->model : "");
   snprintf(drive_serial, sizeof(drive_serial), "%s", disk->serial_no != NULL ? disk->serial_no : "");
-  hd_update_geometry(disk, 0);
-  disk = new_diskcache(disk, SCAN_MODE);
-  autodetect_arch(disk, &arch_none);
-  /* The table type chosen for the drive (Overview → Change…), so partitions are the
-     ones the app listed. Checked by deep_scan_check. */
-  sources_use_table(disk, text_param(request, "table"));
-  autoset_unit(disk);
 
   /* The source stays open as it was opened; everything written from here on is
      written as the user. */

@@ -37,6 +37,11 @@ int partitions_stage_worker(void);
 /* `salvor-engine job add-partition`: a partition added by hand (TestDisk's A), checked
    and given the status TestDisk would give it; replies with the new list. */
 int partitions_add_worker(void);
+/* look_at_offset: a partition at a first sector the person gives (TestDisk's addpart),
+   what it holds found as TestDisk finds it on a drive with no table; nothing written.
+   `salvor-engine job look-at-offset` replies {found, partition}. */
+int partitions_offset_check(const cJSON *params, const char **error);
+int partitions_offset_worker(void);
 /* `salvor-engine job save-partitions`: adds a list to a backup.log (TestDisk's
    Backup), as the person's user. */
 int partitions_save_worker(void);

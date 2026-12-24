@@ -7,6 +7,7 @@
 #ifndef SALVOR_SOURCES_H
 #define SALVOR_SOURCES_H
 
+#include <stddef.h>
 #include "cJSON.h"
 
 /* {"drives": [...], "volumes": [...]}. Every device is opened read-only. */
@@ -14,10 +15,10 @@ cJSON *sources_list(void);
 
 struct param_disk_struct;
 
-/* Partition table, partitions, warnings and the drive report for one drive,
-   volume or image file. table is a table type id to use instead of the one TestDisk
-   works out, or NULL. NULL with *error set when it can't be opened. */
-cJSON *sources_open(const char *path, const char *table, const char **error);
+/* Partition table, partitions, warnings and the drive report for one drive, volume or
+   image file, opened as sources_open_disk opens it (params.table, params.disk). NULL
+   with *code and a message when it can't be opened. */
+cJSON *sources_open(const cJSON *params, const char **code, char *error, size_t size);
 
 /* The "table" param of open_source, deep_scan and trim_check: left out or null for the
    type TestDisk works out, else intel, gpt, humax, mac, none, sun or xbox (TestDisk's
@@ -27,6 +28,19 @@ int sources_table_param(const cJSON *params, const char **table, const char **er
 /* Uses a table type chosen by id on an open disk, once autodetect_arch has run, as
    TestDisk's own menu does (chgarch.c). NULL keeps the type worked out. */
 void sources_use_table(struct param_disk_struct *disk, const char *table);
+
+/* The "disk" param every request that opens a drive takes (docs/protocol.md, "Disk
+   options"): checked only. 0, or -1 with *error set. */
+int sources_disk_param(const cJSON *params, const char **error);
+
+/* Opens params.path with TestDisk's mode flags and the app's choices for the drive, in
+   TestDisk's order: disk.direct (O_DIRECT), the geometry from the partition table unless
+   disk.safe, the cache, the table type worked out (fallback as autodetect_arch takes it)
+   or params.table, then disk.geometry and disk.sector_size. NULL with *code (bad_params,
+   open_failed) and a message. */
+struct arch_fnct_struct;
+struct param_disk_struct *sources_open_disk(const cJSON *params, int mode, const struct arch_fnct_struct *fallback,
+    const char **code, char *error, size_t size);
 
 /* TestDisk's partition table types by Salvor's id (intel, gpt, humax, mac, none, sun,
    xbox) and back: "unknown", or NULL for an id that isn't one. */

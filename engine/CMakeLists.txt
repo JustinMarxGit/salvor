@@ -53,7 +53,7 @@ else()
   set(_engine_threads Threads::Threads)
 endif()
 add_executable(salvor-engine
-  src/main.c src/changes.c src/commit.c src/reread.c src/staging.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/partitions.c src/protocol.c src/repair.c src/image.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_chain.c src/rebuild_png.c src/rebuild_ogg.c src/rebuild_flac.c src/rebuild_mp3.c src/rebuild_ts.c src/rebuild_zip.c src/rebuild_sqlite.c src/rebuild_7z.c src/rebuild_lzma.c src/serve.c src/sources.c
+  src/main.c src/changes.c src/commit.c src/disktools.c src/reread.c src/staging.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/partitions.c src/protocol.c src/repair.c src/image.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_chain.c src/rebuild_png.c src/rebuild_ogg.c src/rebuild_flac.c src/rebuild_mp3.c src/rebuild_ts.c src/rebuild_zip.c src/rebuild_sqlite.c src/rebuild_7z.c src/rebuild_lzma.c src/serve.c src/sources.c
   ${_engine_platform})
 # zlib unpacks and checks ZIP-based files when they are rebuilt from pieces.
 find_package(ZLIB REQUIRED)
@@ -106,6 +106,12 @@ if(Python3_FOUND)
   # stop; refusals. No other tools needed, so it runs on Windows too.
   add_test(NAME engine-image
     COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_image.py"
+            "$<TARGET_FILE:salvor-engine>")
+  # Disk tools: a drive's geometry, sector size, /safe and /direct reaching every
+  # request; the sector viewer; a partition at an offset; header.log. mkfs.vfat for the
+  # offset tests, O_DIRECT where the test folder takes it.
+  add_test(NAME engine-disk-tools
+    COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_disk_tools.py"
             "$<TARGET_FILE:salvor-engine>")
   # The system re-reads a written table on a loop device. Root only, with
   # SALVOR_LOOP_TESTS=1 (CI's re-read job); skipped everywhere else.
