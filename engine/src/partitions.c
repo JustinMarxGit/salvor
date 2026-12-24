@@ -575,7 +575,7 @@ static disk_t *open_disk(const cJSON *params, char *error, size_t size)
 
 /* The drive with the app's pending changes staged on it (none: still staged, so
    anything TestDisk writes goes nowhere). NULL with *code and a message. */
-static disk_t *open_staged(const cJSON *params, const char **code, char *error, size_t size)
+disk_t *partitions_open_staged(const cJSON *params, const char **code, char *error, size_t size)
 {
   const cJSON *list = cJSON_GetObjectItemCaseSensitive(params, "changes");
   disk_t *disk = open_disk(params, error, size);
@@ -802,7 +802,7 @@ static void search(const cJSON *params)
   char *cmd = NULL;
   const char *code = NULL;
   /* With the pending changes: the search sees the drive as it will be. */
-  disk_t *disk = open_staged(params, &code, error, sizeof(error));
+  disk_t *disk = partitions_open_staged(params, &code, error, sizeof(error));
   list_part_t *current;
   list_part_t *list_part;
   cJSON *msg;
@@ -924,7 +924,7 @@ int partitions_check_worker(void)
   if(params == NULL)
     return worker.out != NULL ? 0 : 3;
   given = cJSON_GetObjectItemCaseSensitive(params, "partitions");
-  disk = open_staged(params, &code, error, sizeof(error));
+  disk = partitions_open_staged(params, &code, error, sizeof(error));
   if(disk == NULL)
   {
     reply(NULL, code, error);
@@ -1012,7 +1012,7 @@ int partitions_stage_worker(void)
   if(params == NULL)
     return worker.out != NULL ? 0 : 3;
   max_ext = cJSON_GetObjectItemCaseSensitive(params, "max_extended");
-  disk = open_staged(params, &code, error, sizeof(error));
+  disk = partitions_open_staged(params, &code, error, sizeof(error));
   if(disk == NULL)
   {
     reply(NULL, code, error);
@@ -1148,7 +1148,7 @@ int partitions_add_worker(void)
   cJSON *result;
   if(params == NULL)
     return worker.out != NULL ? 0 : 3;
-  disk = open_staged(params, &code, error, sizeof(error));
+  disk = partitions_open_staged(params, &code, error, sizeof(error));
   if(disk == NULL)
   {
     reply(NULL, code, error);
@@ -1318,7 +1318,7 @@ int partitions_save_worker(void)
   int count = 0;
   if(params == NULL)
     return worker.out != NULL ? 0 : 3;
-  disk = open_staged(params, &code, error, sizeof(error));
+  disk = partitions_open_staged(params, &code, error, sizeof(error));
   if(disk == NULL)
   {
     reply(NULL, code, error);
@@ -1509,7 +1509,7 @@ int partitions_load_worker(void)
   if(params == NULL)
     return worker.out != NULL ? 0 : 3;
   choose = cJSON_GetObjectItemCaseSensitive(params, "choose");
-  disk = open_staged(params, &code, error, sizeof(error));
+  disk = partitions_open_staged(params, &code, error, sizeof(error));
   if(disk == NULL)
   {
     reply(NULL, code, error);

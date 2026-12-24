@@ -23,6 +23,14 @@ void hooks_flush(void);
 
 /* A job's progress (ui_progress sites, e.g. photorec.search); NULL for none.
    Needs "types.h" (uint64_t) first. */
+/* A request's own answers to TestDisk's questions, in place of the defaults (NULL:
+   back to them). Repair answers yes, since what it stages is only written after
+   Review, and records each question for the app. */
+void hooks_set_ask(int (*ask)(const char *site, const char *question));
+
+/* The choices each TestDisk menu offers as it is shown (ui_menu); NULL: none. */
+void hooks_set_menu(void (*menu)(const char *site, const char *options));
+
 void hooks_set_progress(void (*progress)(const char *site, uint64_t done, uint64_t total));
 /* Set by a job whose TestDisk code checks ui_stop_requested; NULL: never stop. */
 void hooks_set_stop(int (*stop_requested)(const char *site));

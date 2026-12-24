@@ -135,9 +135,18 @@ static unsigned int answer_count = 0;
 /* Questions arrive in the app with the jobs that ask them (milestone M4 and on).
    Until then nothing is confirmed on the user's behalf: the answer is No, unless the
    request already said (hooks_set_answer). */
+static int (*ask_handler)(const char *site, const char *question) = NULL;
+
+void hooks_set_ask(int (*ask)(const char *site, const char *question))
+{
+  ask_handler = ask;
+}
+
 static int on_ask(const char *site, const char *question)
 {
   unsigned int i;
+  if(ask_handler != NULL)
+    return ask_handler(site, question);
   for(i = 0; i < answer_count; i++)
   {
     if(strcmp(answers[i].site, site) == 0)
@@ -169,8 +178,14 @@ static struct ui_hooks engine_hooks = {
   NULL,     /* progress: set by the job that reports it (hooks_set_progress) */
   NULL,     /* stop_requested: PhotoRec stops through need_to_stop; others set it (hooks_set_stop) */
   on_message,
-  NULL      /* partition_found: set by the partition search (hooks_set_found) */
+  NULL,     /* partition_found: set by the partition search (hooks_set_found) */
+  NULL      /* menu: set by Repair (hooks_set_menu) */
 };
+
+void hooks_set_menu(void (*menu)(const char *site, const char *options))
+{
+  engine_hooks.menu = menu;
+}
 
 void hooks_install(proto_t *p)
 {

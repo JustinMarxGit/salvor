@@ -31,6 +31,7 @@
 #include "jobs.h"
 #include "commit.h"
 #include "partitions.h"
+#include "repair.h"
 #include "serve.h"
 
 static cJSON *hello_result(void)
@@ -254,6 +255,31 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
     else
       jobs_call(p, id, "stage-partitions", params, "Salvor stopped while making the new partition table. "
           "Nothing was written.");
+  }
+  else if(strcmp(method, "check_boot") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || repair_check_boot_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "check_boot needs params.");
+    else
+      jobs_call(p, id, "check-boot", params, "Salvor stopped while reading the partition's boot sector: it "
+          "may be badly damaged. Try Rebuild, or a Deep scan.");
+  }
+  else if(strcmp(method, "stage_repair") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || repair_stage_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "stage_repair needs params.");
+    else
+      jobs_start(p, id, "stage-repair", params);
+  }
+  else if(strcmp(method, "ext_superblocks") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || repair_superblocks_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "ext_superblocks needs params.");
+    else
+      jobs_call(p, id, "ext-superblocks", params, "Salvor stopped while looking for backup superblocks.");
   }
   else if(strcmp(method, "partition_types") == 0)
   {

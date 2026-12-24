@@ -53,5 +53,9 @@ cJSON *partitions_entry(struct param_disk_struct *disk, const struct partition_s
    with a message. */
 int partitions_read_entry(const struct param_disk_struct *disk, const cJSON *entry,
     struct partition_struct *partition, char *error, size_t size);
+/* Opens params' "path" read-only (its "table" type, if given) with params' "changes"
+   staged on it: anything TestDisk writes to the result stays staged. NULL with *code
+   (open_failed, bad_params, drive_changed, read_failed) and a message. */
+struct param_disk_struct *partitions_open_staged(const cJSON *params, const char **code, char *error, size_t size);
 
 #endif

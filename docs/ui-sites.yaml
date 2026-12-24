@@ -66,17 +66,15 @@ sites:
   ext2_sb.c:interface_superblock:screen_buffer_display#1:
     status: todo
   ext2_sbn.c:search_superblock:check_enter_key_or_s#1:
-    status: todo
+    status: hooked
   fat1x.c:fat1x_boot_sector:screen_buffer_display_ext#1:
-    status: todo
-  fat32.c:fat32_boot_sector:ask_confirmation#1:
-    status: todo
-  fat32.c:fat32_boot_sector:ask_confirmation#2:
-    status: todo
+    status: hooked
+    reason: The boot sector menu. ui_menu reports the choices it offers; the choice comes from stage_repair
+      as a /cmd word.
   fat32.c:fat32_boot_sector:screen_buffer_display_ext#1:
-    status: todo
-  fat_adv.c:FAT_init_rootdir:ask_confirmation#1:
-    status: todo
+    status: hooked
+    reason: The boot sector menu. ui_menu reports the choices it offers; the choice comes from stage_repair
+      as a /cmd word.
   fat_adv.c:ask_root_directory:wgetch#1:
     status: todo
   fat_adv.c:fat32_find_root_cluster:ask_confirmation#1:
@@ -84,28 +82,16 @@ sites:
   fat_adv.c:fat32_find_root_cluster:ask_confirmation#2:
     status: todo
   fat_adv.c:fat32_find_root_cluster:check_enter_key_or_s#1:
-    status: todo
+    status: hooked
   fat_adv.c:fat_find_type:check_enter_key_or_s#1:
-    status: todo
-  fat_adv.c:menu_write_fat_boot_sector:ask_confirmation#1:
-    status: todo
+    status: hooked
   fat_adv.c:menu_write_fat_boot_sector:wmenuSelect#1:
-    status: todo
+    status: waived
+    reason: The Dump/List/Write menu after a rebuild. salvor-engine always drives it with /cmd words (rebuildbs,noconfirm,write);
+      the app shows the rebuilt sector and its files, and Review changes asks before anything is written.
   fat_adv.c:rebuild_FAT_BS:ask_number#1:
     status: todo
   fat_adv.c:rebuild_FAT_BS:ask_number#2:
-    status: todo
-  fat_adv.c:repair_FAT_table:ask_confirmation#1:
-    status: todo
-  fat_adv.c:repair_FAT_table:ask_confirmation#2:
-    status: todo
-  fat_adv.c:repair_FAT_table:ask_confirmation#3:
-    status: todo
-  fat_adv.c:repair_FAT_table:ask_confirmation#4:
-    status: todo
-  fat_adv.c:repair_FAT_table:ask_confirmation#5:
-    status: todo
-  fat_adv.c:repair_FAT_table:ask_confirmation#6:
     status: todo
   fat_adv.c:select_fat_info:ask_number#1:
     status: todo
@@ -116,7 +102,7 @@ sites:
   fat_adv.c:select_fat_info:screen_buffer_display#1:
     status: todo
   fat_cluster.c:find_sectors_per_cluster:check_enter_key_or_s#1:
-    status: todo
+    status: hooked
   fat_unformat.c:fat_unformat_aux:check_enter_key_or_s#1:
     status: waived
     reason: Key check beside the ncurses progress. Progress goes through ui_progress (photorec.unformat);
@@ -154,12 +140,13 @@ sites:
     status: todo
   nodisk.c:intrf_no_disk_ncurses:wmenuSelect_ext#1:
     status: todo
-  ntfs_adv.c:menu_write_ntfs_boot_sector_cli:ask_confirmation#1:
-    status: todo
   ntfs_adv.c:menu_write_ntfs_boot_sector_ncurses:ask_confirmation#1:
-    status: todo
+    status: waived
+    reason: In the ncurses menu only; the /cmd path's confirmation is ui_ask (ntfs_adv.write).
   ntfs_adv.c:menu_write_ntfs_boot_sector_ncurses:wmenuSelect#1:
-    status: todo
+    status: waived
+    reason: The ncurses Dump/List/Write menu after a rebuild; salvor-engine goes through menu_write_ntfs_boot_sector_cli
+      with /cmd words, and Review changes asks before writing.
   ntfs_adv.c:rebuild_NTFS_BS:ask_confirmation#1:
     status: todo
   ntfs_adv.c:rebuild_NTFS_BS:ask_confirmation#2:
@@ -173,11 +160,7 @@ sites:
   ntfs_adv.c:rebuild_NTFS_BS:ask_number#4:
     status: todo
   ntfs_adv.c:rebuild_NTFS_BS:check_enter_key_or_s#1:
-    status: todo
-  ntfs_fix.c:repair_MFT:ask_confirmation#1:
-    status: todo
-  ntfs_fix.c:repair_MFT:ask_confirmation#2:
-    status: todo
+    status: hooked
   ntfs_fix.c:repair_MFT:wmenuSelect_ext#1:
     status: todo
   ntfs_udl.c:ntfs_undelete_menu_ncurses:ask_int_ncurses#1:
@@ -301,18 +284,14 @@ sites:
     status: todo
   tdisksel.c:testdisk_disk_selection_ncurses:wmenuSelect_ext#1:
     status: todo
-  texfat.c:exFAT_boot_sector:ask_confirmation#1:
-    status: todo
-  texfat.c:exFAT_boot_sector:ask_confirmation#2:
-    status: todo
   texfat.c:exFAT_boot_sector:screen_buffer_display_ext#1:
-    status: todo
-  thfs.c:HFS_HFSP_boot_sector:ask_confirmation#1:
-    status: todo
-  thfs.c:HFS_HFSP_boot_sector:ask_confirmation#2:
-    status: todo
+    status: hooked
+    reason: The boot sector menu. ui_menu reports the choices it offers; the choice comes from stage_repair
+      as a /cmd word.
   thfs.c:HFS_HFSP_boot_sector:screen_buffer_display_ext#1:
-    status: todo
+    status: hooked
+    reason: The boot sector menu. ui_menu reports the choices it offers; the choice comes from stage_repair
+      as a /cmd word.
   tload.c:interface_load_ncurses:wmenuSelect#1:
     status: todo
   tlog.c:ask_testdisk_log_creation:wmenuSelect_ext#1:
@@ -321,12 +300,10 @@ sites:
     status: todo
   tmbrcode.c:write_MBR_code:ask_confirmation#1:
     status: todo
-  tntfs.c:ntfs_boot_sector:ask_confirmation#1:
-    status: todo
-  tntfs.c:ntfs_boot_sector:ask_confirmation#2:
-    status: todo
   tntfs.c:ntfs_boot_sector:screen_buffer_display_ext#1:
-    status: todo
+    status: hooked
+    reason: The boot sector menu. ui_menu reports the choices it offers; the choice comes from stage_repair
+      as a /cmd word.
   toptions.c:interface_options_ncurses:wmenuSelect_ext#1:
     status: todo
   tpartwr.c:interface_write:screen_buffer_display_ext#1:
@@ -341,6 +318,48 @@ hooks:
     stop_requested: dimage.c:disk_image
   display_message:
     message: intrfn.c:display_message
+  exfat.boot:
+    menu: texfat.c:exFAT_boot_sector
+  exfat.copy_from_backup:
+    ask: texfat.c:exFAT_boot_sector
+  exfat.copy_to_backup:
+    ask: texfat.c:exFAT_boot_sector
+  ext2.search_superblock:
+    progress: ext2_sbn.c:search_superblock
+    stop_requested: ext2_sbn.c:search_superblock
+  fat.find_cluster_size:
+    progress: fat_cluster.c:find_sectors_per_cluster
+    stop_requested: fat_cluster.c:find_sectors_per_cluster
+  fat.find_root_cluster:
+    progress: fat_adv.c:fat32_find_root_cluster
+    stop_requested: fat_adv.c:fat32_find_root_cluster
+  fat.find_type:
+    progress: fat_adv.c:fat_find_type
+    stop_requested: fat_adv.c:fat_find_type
+  fat.init_root:
+    ask: fat_adv.c:FAT_init_rootdir
+  fat.rebuild.write:
+    ask: fat_adv.c:menu_write_fat_boot_sector
+  fat1x.boot:
+    menu: fat1x.c:fat1x_boot_sector
+  fat32.boot:
+    menu: fat32.c:fat32_boot_sector
+  fat32.copy_from_backup:
+    ask: fat32.c:fat32_boot_sector
+  fat32.copy_to_backup:
+    ask: fat32.c:fat32_boot_sector
+  fat_repair.copy_fat:
+    ask: fat_adv.c:repair_FAT_table
+  fat_repair.end.copy_fat:
+    ask: fat_adv.c:repair_FAT_table
+  fat_repair.end.remove_invalid:
+    ask: fat_adv.c:repair_FAT_table
+  fat_repair.end.remove_invalid_2:
+    ask: fat_adv.c:repair_FAT_table
+  fat_repair.remove_invalid:
+    ask: fat_adv.c:repair_FAT_table
+  fat_repair.remove_invalid_2:
+    ask: fat_adv.c:repair_FAT_table
   godmode.beyond_end:
     message: godmode.c:search_part
   godmode.found:
@@ -349,6 +368,27 @@ hooks:
   godmode.search:
     stop_requested: godmode.c:search_part
     progress: godmode.c:search_part
+  hfs.boot:
+    menu: thfs.c:HFS_HFSP_boot_sector
+  hfs.copy_from_backup:
+    ask: thfs.c:HFS_HFSP_boot_sector
+  hfs.copy_to_backup:
+    ask: thfs.c:HFS_HFSP_boot_sector
+  ntfs.boot:
+    menu: tntfs.c:ntfs_boot_sector
+  ntfs.copy_from_backup:
+    ask: tntfs.c:ntfs_boot_sector
+  ntfs.copy_to_backup:
+    ask: tntfs.c:ntfs_boot_sector
+  ntfs_adv.search_mft:
+    progress: ntfs_adv.c:rebuild_NTFS_BS
+    stop_requested: ntfs_adv.c:rebuild_NTFS_BS
+  ntfs_adv.write:
+    ask: ntfs_adv.c:menu_write_ntfs_boot_sector_cli
+  ntfs_fix.mft_from_mirror:
+    ask: ntfs_fix.c:repair_MFT
+  ntfs_fix.mirror_from_mft:
+    ask: ntfs_fix.c:repair_MFT
   ntfs_udl.scan:
     progress: ntfs_udl.c:scan_disk
     stop_requested: ntfs_udl.c:scan_disk
