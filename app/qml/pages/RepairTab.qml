@@ -171,6 +171,7 @@ ColumnLayout {
     onVisibleChanged: {
         checkPart(false)
         Qt.callLater(devStart)
+        focusMarked()
     }
     onPartKeyChanged: checkPart(false)
     Connections {
@@ -385,6 +386,23 @@ ColumnLayout {
     }
 
     // ---- what search brings you to ------------------------------------------------------------
+    // Brought to the boot sector (by search, or from the guide): the way on focused once
+    // the check shows it, so the keyboard starts there.
+    property string focusedFor: ""
+    function focusMarked() {
+        if (!visible || marked !== "boot" || focusedFor === highlight)
+            return
+        const target = tab.typeNeeded && treatButton.visible ? treatButton : suggestedButton.visible ? suggestedButton : null
+        if (target === null)
+            return
+        focusedFor = highlight
+        Qt.callLater(() => target.forceActiveFocus())
+    }
+    onMarkedChanged: {
+        if (marked.length === 0)
+            focusedFor = ""
+        focusMarked()
+    }
     readonly property string marked: {
         switch (highlight) {
         case "repair.boot-sectors": return "boot"
@@ -785,7 +803,9 @@ ColumnLayout {
                         visible: tab.suggestedNow
                         spacing: 12
                         SButton {
+                            id: suggestedButton
                             kind: "primary"
+                            onVisibleChanged: tab.focusMarked()
                             text: qsTr("%1…").arg(Theme.repairName(tab.suggested))
                             Accessible.name: qsTr("Prepare: %1").arg(Theme.repairName(tab.suggested))
                             Accessible.description: qsTr("Nothing is written until you review it and press Write")
@@ -811,8 +831,10 @@ ColumnLayout {
                     ? qsTr("The boot sector that would say is the damaged one, so TestDisk won't put the backup back until it knows. The partition's type says FAT32.")
                     : qsTr("The boot sector that would say is the damaged one, so TestDisk offers less until it knows. If you know what the partition held, tell it.")
                 SButton {
+                    id: treatButton
                     visible: tab.kind === "fat32" || tab.kind === "ntfs" || tab.kind === "exfat"
                     kind: tab.typeNeeded ? "primary" : "default"
+                    onVisibleChanged: tab.focusMarked()
                     text: tab.kind === "fat32" ? qsTr("Treat it as FAT32") : tab.kind === "ntfs" ? qsTr("Treat it as NTFS") : qsTr("Treat it as exFAT")
                     onClicked: tab.chooseType(tab.kind)
                 }

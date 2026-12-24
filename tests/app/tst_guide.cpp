@@ -127,6 +127,37 @@ private slots:
         QCOMPARE(js(QStringLiteral("Plan.suggestedPart('formatted', parts.slice(0, 1)).index")), QStringLiteral("1"));
     }
 
+    // Where a tab does better than the guide's search.
+    void routes()
+    {
+        m_engine.evaluate(QStringLiteral("var parts = Plan.usableParts(partitions); var drive = {path: '/dev/sdb', size: 64}; var image = {path: '/x/card.img', image: true, size: 64};"));
+        QCOMPARE(js(QStringLiteral("Plan.route('lost-partition', drive, parts, null)")),
+                 QStringLiteral("{\"tab\":\"partitions\",\"feature\":\"partitions.quick-search\",\"partIndex\":-1}"));
+        // Repair only for a damaged boot sector with a fix, the partition chosen going with it.
+        m_engine.evaluate(QStringLiteral("var fromBackup = {kind: 'fat32', boot: 'bad', backup: 'ok', actions: ['copy_from_backup', 'rebuild']};"
+                                         "var rebuild = {kind: 'fat32', boot: 'bad', backup: 'bad', actions: ['rebuild']};"
+                                         "var held = {kind: 'fat32', boot: 'bad', backup: 'ok', fs_known: false, actions: ['rebuild']};"
+                                         "var good = {kind: 'fat32', boot: 'ok', backup: 'ok', identical: true, actions: ['copy_to_backup']};"));
+        QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], fromBackup)")),
+                 QStringLiteral("{\"tab\":\"repair\",\"feature\":\"repair.boot-sectors\",\"partIndex\":1,\"fix\":\"copy_from_backup\"}"));
+        QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], rebuild).fix")), QStringLiteral("\"rebuild\""));
+        // TestDisk offers the backup once it knows the filesystem: still Repair's.
+        QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], held).fix")), QStringLiteral("\"copy_from_backup\""));
+        // A good boot sector, a check not back yet, or one that failed: nothing to send there.
+        QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], good)")), QStringLiteral("null"));
+        QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], undefined)")), QStringLiteral("null"));
+        QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], {})")), QStringLiteral("null"));
+        // The whole drive chosen: the partition the guide would suggest (the biggest).
+        QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, null, fromBackup).partIndex")), QStringLiteral("5"));
+        // No partition left to repair: look for it.
+        QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, [], null).tab")), QStringLiteral("\"partitions\""));
+        QCOMPARE(js(QStringLiteral("Plan.route('failing', drive, parts, null).tab")), QStringLiteral("\"create-image\""));
+        // An image file isn't failing.
+        QCOMPARE(js(QStringLiteral("Plan.route('failing', image, parts, null)")), QStringLiteral("null"));
+        QCOMPARE(js(QStringLiteral("Plan.route('deleted', drive, parts, null)")), QStringLiteral("null"));
+        QCOMPARE(js(QStringLiteral("Plan.route('lost-partition', null, parts, null)")), QStringLiteral("null"));
+    }
+
     // After a delete only the free space is read, where the filesystem says what's free.
     void whatIsSearched()
     {

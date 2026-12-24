@@ -15,6 +15,10 @@ Item {
     property bool shown: true
     // A line for the Activity panel.
     signal noted(string text)
+    // Leave the guide for a tab of the full interface (a route below).
+    signal leaveWanted(string tab)
+    // Scroll a step's item into view (GuidePage).
+    signal revealWanted(Item item)
 
     // ---- the steps ----------------------------------------------------------------------
     // 0 What happened · 1 Drive · 2 What to look for · 3 Search · 4 Your files
@@ -112,6 +116,8 @@ Item {
         readDrive()
     }
     function readDrive() {
+        // A drive read again may have been repaired since.
+        bootChecks = ({})
         driveResult = null
         driveError = ""
         driveReading = true
@@ -149,13 +155,57 @@ Item {
         const name = Theme.partitionName(drivePath, p.index)
         return name.length > 0 ? name : qsTr("Partition")
     }
+    // In a sentence: its label or name, else "partition 1" where the map says #1.
+    function partWords(p) {
+        const title = partTitle(p)
+        return title.startsWith("#") ? qsTr("partition %1").arg(p.index) : title
+    }
     // Where the search reads, in a few words.
     function scopeText() {
         if (part === null)
             return qsTr("the whole drive, every part of it")
         if (scope.space === "free")
-            return qsTr("the free space of %1, where deleted files are").arg(partTitle(part))
-        return qsTr("all of %1 (%2)").arg(partTitle(part)).arg(Theme.bytes(part.size))
+            return qsTr("the free space of %1, where deleted files are").arg(partWords(part))
+        return qsTr("all of %1 (%2)").arg(partWords(part)).arg(Theme.bytes(part.size))
+    }
+
+    // ---- a better tool for it ----------------------------------------------------------------
+    // Once the drive is read, the tab that usually does better than the guide's search
+    // ({tab, feature, partIndex, fix}, Plan.route), or null. The drive step asks which way
+    // to go, the tab chosen first; the footer's button follows the choice.
+    readonly property var route: driveResult !== null ? Plan.route(situation, driveResult.source, parts, part, boot) : null
+    readonly property string routeTab: route !== null ? route.tab : ""
+    property bool takeRoute: true
+    onRouteTabChanged: takeRoute = true
+    // The footer's button leaves the guide for the tab.
+    readonly property bool leavesForRoute: step === 1 && route !== null && takeRoute
+
+    // "Format this disk" goes to Repair only when the boot sector is damaged and there's a
+    // fix: the partition it would open is checked first, as the Repair tab checks it.
+    readonly property var bootTarget: situation === "format-prompt" && driveResult !== null && parts.length > 0
+        ? (part !== null ? part : Plan.suggestedPart(situation, parts)) : null
+    readonly property string bootKey: bootTarget !== null ? drivePath + "|" + bootTarget.start + ":" + bootTarget.size : ""
+    // check_boot replies by bootKey: the state, null when it couldn't be read; undefined
+    // while it's asked.
+    property var bootChecks: ({})
+    readonly property var boot: bootKey.length > 0 ? bootChecks[bootKey] : undefined
+    property bool bootAsking: false
+    onBootKeyChanged: checkBoot()
+    function checkBoot() {
+        if (bootKey.length === 0 || bootChecks[bootKey] !== undefined || bootAsking || Engine.state !== Engine.Ready)
+            return
+        const key = bootKey
+        const target = bootTarget
+        bootAsking = true
+        Engine.call("check_boot", { path: drivePath, partition: { start: target.start, size: target.size }, expert: AppSettings.expertMode }, (reply, error) => {
+            const next = Object.assign({}, wizard.bootChecks)
+            next[key] = error && error.code ? null : reply
+            wizard.bootChecks = next
+            wizard.bootAsking = false
+            // the part may have changed meanwhile
+            wizard.checkBoot()
+            wizard.devCheck()
+        })
     }
 
     // ---- what to look for ------------------------------------------------------------------
@@ -338,6 +388,7 @@ Item {
         function onStateChanged() {
             if (Engine.state === Engine.Ready && wizard.driveReading && wizard.drivePath.length > 0)
                 Engine.openSource(wizard.drivePath)
+            wizard.checkBoot()
         }
     }
 
@@ -358,6 +409,9 @@ Item {
         step = Math.max(0, Math.min(3, names.indexOf(bits[0])))
     }
     function devCheck() {
+        // SALVOR_DEV_GUIDE_ROUTE=1: take the recommended tab once the drive is read.
+        if (Desktop.devOption("guide_route") === "1" && route !== null && step === 1)
+            leaveWanted(route.tab)
         if (Desktop.devOption("deepscan_start") === "1" && !devStarted && step === 3 && driveResult !== null
                 && Engine.formats.length > 0 && blocker.length === 0) {
             devStarted = true

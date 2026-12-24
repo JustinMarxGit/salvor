@@ -278,7 +278,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         Layout.topMargin: 14
-        visible: page.guide.driveResult !== null && !page.guide.asksForPart
+        visible: page.guide.driveResult !== null && !page.guide.asksForPart && page.guide.route === null
         text: page.guide.situation === "lost-partition"
             ? qsTr("Salvor will search the whole drive, %1, since its map of parts can't be trusted.").arg(Theme.bytes(page.guide.searchSize))
             : page.guide.part !== null
@@ -304,6 +304,80 @@ ColumnLayout {
         font.pixelSize: 12
         color: Theme.text3
         wrapMode: Text.Wrap
+    }
+
+    // How to get them back, when a tab usually does better than the search (GuideState.route):
+    // asked like the part of the drive, the tab first; the footer's button follows.
+    ColumnLayout {
+        id: routeQuestion
+        Layout.fillWidth: true
+        Layout.topMargin: 22
+        readonly property var route: page.guide.route
+        readonly property string routeTab: page.guide.routeTab
+        readonly property string name: page.guide.driveName
+        readonly property string partName: route !== null && route.tab === "repair" && page.guide.bootTarget !== null
+            ? page.guide.partWords(page.guide.bootTarget) : ""
+        visible: route !== null
+        spacing: 8
+        // Said and brought into view once, when it appears.
+        onRouteTabChanged: if (routeTab.length > 0)
+            Qt.callLater(() => {
+                page.guide.revealWanted(routeQuestion)
+                Accessible.announce(routeHeading.text + ". " + routeLead.text)
+            })
+        Text {
+            id: routeHeading
+            Layout.fillWidth: true
+            text: qsTr("How do you want to get them back?")
+            font.family: Theme.sans
+            font.pixelSize: 20
+            font.weight: Font.DemiBold
+            color: Theme.text
+            Accessible.role: Accessible.Heading
+        }
+        Text {
+            id: routeLead
+            Layout.fillWidth: true
+            Layout.maximumWidth: 640
+            Layout.bottomMargin: 6
+            readonly property var route: routeQuestion.route
+            text: route === null ? ""
+                : route.tab === "partitions" && page.guide.situation === "format-prompt"
+                    ? qsTr("Salvor finds no parts on %1, so its map of them is probably damaged. Partitions, Salvor's tool for lost parts, looks for them. If it finds one, you can copy the files straight off it, names and all, without changing the drive; it goes back on the map only if you press Write.").arg(routeQuestion.name)
+                : route.tab === "partitions"
+                    ? qsTr("Partitions, Salvor's tool for lost parts, looks for the lost part on %1. If it finds it, you can copy the files straight off it, names and all, without changing the drive. It goes back on the drive's map only if you press Write.").arg(routeQuestion.name)
+                : route.tab === "repair" && route.fix === "rebuild"
+                    ? qsTr("The record at the start of %1 that tells the computer how to open it is damaged, and there's no good backup of it. Repair, Salvor's tool for this, can often rebuild it from what the partition still holds. You look over the change first; nothing is written until you press Write.").arg(routeQuestion.partName)
+                : route.tab === "repair"
+                    ? qsTr("The record at the start of %1 that tells the computer how to open it is damaged, but its backup copy is good. Repair, Salvor's tool for this, can put the backup back. You look over the change first; nothing is written until you press Write.").arg(routeQuestion.partName)
+                : qsTr("A failing drive can get worse each time it's read. Create image copies all of %1 into one image file on another drive, reading it one time; then you recover from the copy instead. The other drive needs %2 free.").arg(routeQuestion.name).arg(Theme.bytes(page.guide.driveSource ? page.guide.driveSource.size : 0))
+            font.family: Theme.sans
+            font.pixelSize: 15
+            color: Theme.text2
+            wrapMode: Text.Wrap
+        }
+        GuideChoice {
+            readonly property var route: routeQuestion.route
+            text: route === null ? ""
+                : route.tab === "partitions" ? (page.guide.situation === "format-prompt" ? qsTr("Look for the missing parts") : qsTr("Look for the lost part"))
+                : route.tab === "repair" ? qsTr("Repair %1").arg(routeQuestion.partName)
+                : qsTr("Copy the whole drive first")
+            detail: route === null ? ""
+                : route.tab === "partitions" ? qsTr("Opens Partitions · keeps the files' names")
+                : route.tab === "repair" ? (route.fix === "rebuild" ? qsTr("Opens Repair · rebuilt from what the partition holds") : qsTr("Opens Repair · from its backup copy, names and all"))
+                : qsTr("Opens Create image · then you recover from the copy")
+            tag: qsTr("Recommended")
+            chosen: page.guide.takeRoute
+            onClicked: page.guide.takeRoute = true
+        }
+        GuideChoice {
+            text: routeQuestion.routeTab === "create-image" ? qsTr("Search the drive now") : qsTr("Copy the files out, without their names")
+            detail: routeQuestion.routeTab === "create-image"
+                ? qsTr("The guide reads the drive one time, for just the kinds of files you choose, without their names.")
+                : qsTr("For the kinds of files you choose, the guide searches %1.").arg(page.guide.scopeText())
+            chosen: !page.guide.takeRoute
+            onClicked: page.guide.takeRoute = false
+        }
     }
 
     FileDialog {

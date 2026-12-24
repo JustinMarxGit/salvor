@@ -118,7 +118,10 @@ ColumnLayout {
                              check: { valid: r.valid, can_write: r.can_write, cannot_write: r.cannot_write || "" } })
         })
     }
-    onVisibleChanged: Qt.callLater(ensure)
+    onVisibleChanged: {
+        Qt.callLater(ensure)
+        focusMarked()
+    }
     onResultChanged: Qt.callLater(ensure)
     onPathChanged: {
         currentKey = ""
@@ -616,6 +619,20 @@ ColumnLayout {
     }
 
     // ---- what search brings you to ------------------------------------------------------------
+    // Brought to the search (by search, or from the guide): its button focused once it
+    // shows, so the keyboard starts there.
+    property string focusedFor: ""
+    function focusMarked() {
+        if (!visible || marked !== "search" || focusedFor === highlight || !searchButton.visible || !searchButton.enabled)
+            return
+        focusedFor = highlight
+        Qt.callLater(() => searchButton.forceActiveFocus())
+    }
+    onMarkedChanged: {
+        if (marked.length === 0)
+            focusedFor = ""
+        focusMarked()
+    }
     readonly property string marked: {
         switch (highlight) {
         case "partitions.quick-search": case "partitions.deeper-search": case "partitions.search-controls": return "search"
@@ -701,8 +718,11 @@ ColumnLayout {
             spacing: 8
             visible: tab.ready && !tab.searching
             SButton {
+                id: searchButton
                 // The way on, until a search has run (and not over a write that just worked).
                 kind: tab.last === null && tab.afterWrite === null ? "primary" : "default"
+                onVisibleChanged: tab.focusMarked()
+                onEnabledChanged: tab.focusMarked()
                 text: tab.last === null ? qsTr("Quick Search") : tab.last.depth === 0 ? qsTr("Deeper Search") : qsTr("Search deeper again")
                 enabled: Engine.state === Engine.Ready && !tab.busy
                 onClicked: tab.search(tab.nextDepth)

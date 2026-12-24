@@ -142,26 +142,31 @@ ApplicationWindow {
     }
 
     // Skip the guide: its drive on the Deep scan tab, with the choices made so far, or
-    // the drive list when no drive was chosen yet.
-    function leaveGuide() {
+    // the drive list when no drive was chosen yet. With a tab the guide recommends
+    // (guide.route), that tab instead, its partition chosen and the feature marked.
+    function leaveGuide(routeTab) {
+        const route = routeTab && guide.route !== null && guide.route.tab === routeTab ? guide.route : null
+        const tabId = route !== null ? route.tab : "deep-scan"
         if (guide.drivePath.length === 0) {
             pendingTab = guide.situation.length > 0 ? "deep-scan" : ""
             view = "pick"
             return
         }
-        highlight = ""
+        highlight = route !== null ? route.feature : ""
         if (guide.driveResult !== null) {
             currentPath = guide.drivePath
             result = guide.driveResult
             openError = ""
             opening = false
-            tab = "deep-scan"
+            tab = tabId
             view = "source"
         } else {
-            pendingTab = "deep-scan"
+            pendingTab = tabId
             openSource(guide.drivePath)
         }
-        if (guide.searchState === "ready")
+        if (route !== null)
+            sourcePage.selectedIndex = route.partIndex
+        else if (guide.searchState === "ready")
             sourcePage.applyGuide(guide.carried())
     }
 
@@ -547,7 +552,8 @@ ApplicationWindow {
 
             GuidePage {
                 id: guide
-                onSkip: window.leaveGuide()
+                onSkip: window.leaveGuide("")
+                onLeave: tab => window.leaveGuide(tab)
                 onNoted: text => activityDrawer.note(text)
             }
             PickSourcePage {

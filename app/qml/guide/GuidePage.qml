@@ -14,6 +14,8 @@ Rectangle {
     color: Theme.surface
     // Leave the guide for the full interface; Main reads the choices.
     signal skip()
+    // Leave for a tab the guide recommends (GuideState.route).
+    signal leave(string tab)
     // A line for the Activity panel.
     signal noted(string text)
 
@@ -21,6 +23,7 @@ Rectangle {
         id: wizard
         shown: page.visible
         onNoted: text => page.noted(text)
+        onLeaveWanted: tab => page.leave(tab)
     }
 
     // What Main reads when the guide is skipped, and the screenshot aid (GuideState).
@@ -28,11 +31,22 @@ Rectangle {
     readonly property var driveResult: wizard.driveResult
     readonly property string situation: wizard.situation
     readonly property string searchState: wizard.searchState
+    readonly property var route: wizard.route
     function carried() {
         return wizard.carried()
     }
     function devStart(spec, path) {
         wizard.devStart(spec, path)
+    }
+    // Leaving for a tab the guide recommends: the button, and what happens there.
+    function routeButton(tab) {
+        return tab === "partitions" ? qsTr("Go to Partitions") : tab === "repair" ? qsTr("Go to Repair") : qsTr("Go to Create image")
+    }
+    function routeWhere(tab) {
+        const there = tab === "partitions" ? qsTr("there, press Quick Search")
+            : tab === "repair" ? qsTr("there, the fix is shown first")
+            : qsTr("there, press Create the image")
+        return qsTr("This leaves the guide: %1. To come back, click Salvor at the top left.").arg(there)
     }
 
     // Each step starts at the top.
@@ -40,6 +54,27 @@ Rectangle {
         target: wizard
         function onStepChanged() {
             (scroll.contentItem as Flickable).contentY = 0
+        }
+        function onRevealWanted(item) {
+            revealTimer.item = item
+            revealTimer.restart()
+        }
+    }
+    // Scrolled just far enough to show an item, as when a recommended tab appears: once
+    // the layout has made room for it.
+    Timer {
+        id: revealTimer
+        property Item item: null
+        interval: 80
+        onTriggered: {
+            const flick = scroll.contentItem as Flickable
+            if (!item || !item.visible)
+                return
+            const top = item.mapToItem(flick.contentItem, 0, 0).y
+            const bottom = top + item.height
+            // its top stays in view when it's taller than the view
+            if (bottom > flick.contentY + flick.height)
+                flick.contentY = Math.min(top - 16, bottom - flick.height + 16, Math.max(0, flick.contentHeight - flick.height))
         }
     }
 
@@ -312,6 +347,8 @@ Rectangle {
                         return qsTr("You can use your computer while Salvor searches. Don't save anything onto %1.").arg(wizard.driveName)
                     if (wizard.step === 4)
                         return qsTr("Save as many of the files as you like, as often as you like. For Salvor's other tools, choose Skip the guide at the top.")
+                    if (wizard.blocker.length === 0 && wizard.leavesForRoute)
+                        return page.routeWhere(wizard.routeTab)
                     return wizard.blocker
                 }
                 font.family: Theme.sans
@@ -327,12 +364,19 @@ Rectangle {
             }
             SButton {
                 visible: wizard.step < 3
+                // On the drive step it follows the way chosen there: a tab, or the search.
                 kind: "primary"
-                text: qsTr("Next")
+                text: wizard.leavesForRoute ? page.routeButton(wizard.routeTab) : qsTr("Next")
                 font.pixelSize: 14
                 font.weight: Font.Medium
                 enabled: wizard.blocker.length === 0
-                onClicked: wizard.next()
+                Accessible.description: wizard.leavesForRoute ? page.routeWhere(wizard.routeTab) : ""
+                onClicked: {
+                    if (wizard.leavesForRoute)
+                        wizard.leaveWanted(wizard.routeTab)
+                    else
+                        wizard.next()
+                }
             }
             SButton {
                 visible: wizard.step === 3 && wizard.searchState === "ready"

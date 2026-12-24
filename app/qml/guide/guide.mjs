@@ -3,6 +3,8 @@
 // recovered a file, kept apart from its pages so tests can check them
 // (tests/app/tst_guide.cpp). The words people read stay in the pages, for translation.
 
+import { suggestion, heldFix } from "../pages/repair.mjs"
+
 // What happened, in the order the first step lists it.
 export const situations = ["deleted", "formatted", "lost-partition", "format-prompt", "failing", "not-sure"]
 
@@ -96,6 +98,41 @@ export function suggestedPart(situation, parts) {
     if (situation === "lost-partition" || situation === "not-sure" || parts.length === 0)
         return null
     return parts.reduce((a, b) => (b.size > a.size ? b : a))
+}
+
+// A tab that usually does better than the guide's search, once the drive is read:
+// {tab, feature (marked there, as search marks it), partIndex (-1 for the whole drive),
+// fix (Repair's)}, or null. A lost partition is often found whole (Partitions); "format
+// this disk" is Repair's only when the partition's boot sector is damaged and there's a
+// fix (boot: its check_boot state, undefined while it's checked); a failing drive is
+// best copied once to an image first (Create image), which an image file needn't be.
+export function route(situation, source, parts, part, boot) {
+    if (!source)
+        return null
+    if (situation === "lost-partition" || (situation === "format-prompt" && parts.length === 0))
+        return { tab: "partitions", feature: "partitions.quick-search", partIndex: -1 }
+    if (situation === "format-prompt") {
+        const fix = repairFix(boot)
+        if (fix === "")
+            return null
+        const target = part || suggestedPart(situation, parts)
+        return { tab: "repair", feature: "repair.boot-sectors", partIndex: target.index, fix: fix }
+    }
+    if (situation === "failing" && !source.image)
+        return { tab: "create-image", feature: "image.create", partIndex: -1 }
+    return null
+}
+
+// The fix Repair leads with for a damaged boot sector (repair.mjs): "copy_from_backup"
+// from a good backup (also when TestDisk first needs the filesystem's type), or
+// "rebuild" with none; "" when the boot sector isn't damaged or nothing is offered.
+export function repairFix(boot) {
+    if (!boot || !boot.kind || boot.boot !== "bad")
+        return ""
+    const s = suggestion(boot)
+    if (s === "copy_from_backup" || s === "rebuild")
+        return s
+    return heldFix(boot) === "copy_from_backup" ? "copy_from_backup" : ""
 }
 
 // How to search the part chosen (null: the whole drive). Deleted files are in the free
