@@ -748,57 +748,67 @@ ColumnLayout {
             }
         }
 
-        // How it's read and what's shown.
-        RowLayout {
+        // How it's read and what's shown, in groups that wrap rather than widen the page.
+        Flow {
             Layout.fillWidth: true
-            spacing: 18
-            Mark { name: "view" }
-            Text {
-                textFormat: Text.StyledText
-                text: filesTab.treatAs.length > 0
-                    ? qsTr("Read as <b>%1</b>, your choice").arg(filesTab.fsNames[filesTab.treatAs])
-                    : filesTab.part !== null && filesTab.fsNames[filesTab.part.fs]
-                        ? qsTr("Read as <b>%1</b>, as found").arg(filesTab.fsNames[filesTab.part.fs])
-                        : qsTr("No filesystem recognised")
-                font.family: Theme.sans
-                font.pixelSize: 13
-                color: Theme.text2
-            }
-            SButton {
-                kind: "link"
-                text: qsTr("Treat as…")
-                font.pixelSize: 13
-                onClicked: treatDialog.ask(filesTab.part, filesTab.treatAs)
-            }
-            SCheck {
-                visible: filesTab.listed !== null && filesTab.listed.can_show.deleted === true && !filesTab.deletedView
-                text: qsTr("Show deleted files")
-                font.pixelSize: 13
-                checked: filesTab.showDeleted
-                onToggled: filesTab.showDeleted = checked
-            }
-            SCheck {
-                visible: filesTab.ntfs && filesTab.listed !== null && !filesTab.deletedView
-                text: qsTr("Show data streams")
-                font.pixelSize: 13
-                checked: filesTab.showStreams
-                onToggled: filesTab.showStreams = checked
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("NTFS can keep more than one stream of data in a file (Alternate Data Streams), such as where a download came from.")
+            spacing: 12
+            RowLayout {
+                height: 28
+                spacing: 18
+                Mark { name: "view" }
+                Text {
+                    textFormat: Text.StyledText
+                    text: filesTab.treatAs.length > 0
+                        ? qsTr("Read as <b>%1</b>, your choice").arg(filesTab.fsNames[filesTab.treatAs])
+                        : filesTab.part !== null && filesTab.fsNames[filesTab.part.fs]
+                            ? qsTr("Read as <b>%1</b>, as found").arg(filesTab.fsNames[filesTab.part.fs])
+                            : qsTr("No filesystem recognised")
+                    font.family: Theme.sans
+                    font.pixelSize: 13
+                    color: Theme.text2
+                }
+                SButton {
+                    kind: "link"
+                    text: qsTr("Treat as…")
+                    font.pixelSize: 13
+                    onClicked: treatDialog.ask(filesTab.part, filesTab.treatAs)
+                }
             }
             RowLayout {
-                visible: AppSettings.expertMode && filesTab.ntfs && filesTab.listed !== null && !filesTab.deletedView
-                spacing: 6
+                height: 28
+                spacing: 18
+                // From the same facts as its boxes (a child's visible is false while this is hidden).
+                visible: filesTab.listed !== null && !filesTab.deletedView
+                         && (filesTab.listed.can_show.deleted === true || filesTab.ntfs)
                 SCheck {
-                    text: qsTr("System files")
+                    visible: filesTab.listed !== null && filesTab.listed.can_show.deleted === true && !filesTab.deletedView
+                    text: qsTr("Show deleted files")
                     font.pixelSize: 13
-                    checked: filesTab.systemFiles
-                    onToggled: filesTab.systemFiles = checked
+                    checked: filesTab.showDeleted
+                    onToggled: filesTab.showDeleted = checked
                 }
-                Tag { text: qsTr("Expert") }
+                SCheck {
+                    visible: filesTab.ntfs && filesTab.listed !== null && !filesTab.deletedView
+                    text: qsTr("Show data streams")
+                    font.pixelSize: 13
+                    checked: filesTab.showStreams
+                    onToggled: filesTab.showStreams = checked
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("NTFS can keep more than one stream of data in a file (Alternate Data Streams), such as where a download came from.")
+                }
+                RowLayout {
+                    visible: AppSettings.expertMode && filesTab.ntfs && filesTab.listed !== null && !filesTab.deletedView
+                    spacing: 6
+                    SCheck {
+                        text: qsTr("System files")
+                        font.pixelSize: 13
+                        checked: filesTab.systemFiles
+                        onToggled: filesTab.systemFiles = checked
+                    }
+                    Tag { text: qsTr("Expert") }
+                }
             }
-            Item { Layout.fillWidth: true }
         }
 
         // What went wrong reading it.
@@ -854,58 +864,68 @@ ColumnLayout {
             }
         }
 
-        // Find, and tick by name.
-        RowLayout {
+        // Find, and tick by name: two groups that wrap in a narrow window.
+        Flow {
+            id: findRow
             Layout.fillWidth: true
             visible: filesTab.listed !== null || filesTab.deletedView
-            spacing: 8
-            Mark { name: "find" }
-            SField {
-                id: findField
-                Layout.preferredWidth: 220
-                placeholderText: qsTr("Find a name here")
-                wrong: filesTab.findMissed
-                onTextChanged: filesTab.findMissed = false
-                onAccepted: filesTab.findNext(false)
-                Keys.onEscapePressed: list.forceActiveFocus()
-                Keys.onUpPressed: filesTab.findNext(true)
-                Keys.onDownPressed: filesTab.findNext(false)
+            spacing: 22
+            RowLayout {
+                id: findGroup
+                spacing: 8
+                Mark { name: "find" }
+                SField {
+                    id: findField
+                    Layout.preferredWidth: 220
+                    placeholderText: qsTr("Find a name here")
+                    wrong: filesTab.findMissed
+                    onTextChanged: filesTab.findMissed = false
+                    onAccepted: filesTab.findNext(false)
+                    Keys.onEscapePressed: list.forceActiveFocus()
+                    Keys.onUpPressed: filesTab.findNext(true)
+                    Keys.onDownPressed: filesTab.findNext(false)
+                }
+                SButton {
+                    kind: "quiet"
+                    text: qsTr("Previous")
+                    enabled: findField.text.trim().length > 0
+                    onClicked: filesTab.findNext(true)
+                }
+                SButton {
+                    kind: "quiet"
+                    text: qsTr("Next")
+                    enabled: findField.text.trim().length > 0
+                    onClicked: filesTab.findNext(false)
+                }
             }
-            SButton {
-                kind: "quiet"
-                text: qsTr("Previous")
-                enabled: findField.text.trim().length > 0
-                onClicked: filesTab.findNext(true)
-            }
-            SButton {
-                kind: "quiet"
-                text: qsTr("Next")
-                enabled: findField.text.trim().length > 0
-                onClicked: filesTab.findNext(false)
-            }
-            Item { implicitWidth: 14 }
-            SField {
-                id: patternField
-                Layout.preferredWidth: 200
-                mono: text.length > 0
-                placeholderText: qsTr("Tick by name, e.g. *.jpg")
-                onTextChanged: filesTab.tickNote = ""
-                onAccepted: filesTab.tickMatching(true)
-            }
-            SButton {
-                kind: "quiet"
-                text: qsTr("Tick")
-                enabled: patternField.text.trim().length > 0
-                onClicked: filesTab.tickMatching(true)
-            }
-            SButton {
-                kind: "quiet"
-                text: qsTr("Untick")
-                enabled: patternField.text.trim().length > 0
-                onClicked: filesTab.tickMatching(false)
+            RowLayout {
+                spacing: 8
+                SField {
+                    id: patternField
+                    Layout.preferredWidth: 200
+                    mono: text.length > 0
+                    placeholderText: qsTr("Tick by name, e.g. *.jpg")
+                    onTextChanged: filesTab.tickNote = ""
+                    onAccepted: filesTab.tickMatching(true)
+                }
+                SButton {
+                    kind: "quiet"
+                    text: qsTr("Tick")
+                    enabled: patternField.text.trim().length > 0
+                    onClicked: filesTab.tickMatching(true)
+                }
+                SButton {
+                    kind: "quiet"
+                    text: qsTr("Untick")
+                    enabled: patternField.text.trim().length > 0
+                    onClicked: filesTab.tickMatching(false)
+                }
             }
             Text {
-                Layout.fillWidth: true
+                visible: text.length > 0
+                width: Math.min(implicitWidth, findRow.width)
+                height: findGroup.height
+                verticalAlignment: Text.AlignVCenter
                 text: filesTab.findMissed ? qsTr("No name here has “%1” in it.").arg(findField.text.trim()) : filesTab.tickNote
                 font.family: Theme.sans
                 font.pixelSize: 12
@@ -915,39 +935,45 @@ ColumnLayout {
         }
 
         // The deleted NTFS files found: which to show.
-        RowLayout {
+        Flow {
             Layout.fillWidth: true
             visible: filesTab.deletedView
-            spacing: 10
-            Text {
-                text: filesTab.deletedFound.length === 1 ? qsTr("1 deleted file found")
-                    : qsTr("%1 deleted files found").arg(Theme.grouped(filesTab.deletedFound.length))
-                font.family: Theme.sans
-                font.pixelSize: 13
-                font.weight: Font.Medium
-                color: Theme.text
+            spacing: 16
+            RowLayout {
+                height: 32
+                spacing: 10
+                Text {
+                    text: filesTab.deletedFound.length === 1 ? qsTr("1 deleted file found")
+                        : qsTr("%1 deleted files found").arg(Theme.grouped(filesTab.deletedFound.length))
+                    font.family: Theme.sans
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    color: Theme.text
+                }
+                SField {
+                    Layout.preferredWidth: 200
+                    placeholderText: qsTr("Only names with…")
+                    text: filesTab.deletedName
+                    onTextEdited: filesTab.deletedName = text
+                }
             }
-            SField {
-                Layout.preferredWidth: 200
-                placeholderText: qsTr("Only names with…")
-                text: filesTab.deletedName
-                onTextEdited: filesTab.deletedName = text
+            RowLayout {
+                height: 32
+                spacing: 10
+                SChoice {
+                    options: [{ value: "0", label: qsTr("Any size") }, { value: "10000", label: qsTr("10 KB+") },
+                              { value: "1000000", label: qsTr("1 MB+") }, { value: "100000000", label: qsTr("100 MB+") }]
+                    value: String(filesTab.deletedMin)
+                    onPicked: value => filesTab.deletedMin = Number(value)
+                }
+                Text {
+                    visible: filesTab.deletedShown.length !== filesTab.deletedFound.length
+                    text: qsTr("%1 shown").arg(Theme.grouped(filesTab.deletedShown.length))
+                    font.family: Theme.sans
+                    font.pixelSize: 12
+                    color: Theme.text2
+                }
             }
-            SChoice {
-                options: [{ value: "0", label: qsTr("Any size") }, { value: "10000", label: qsTr("10 KB+") },
-                          { value: "1000000", label: qsTr("1 MB+") }, { value: "100000000", label: qsTr("100 MB+") }]
-                value: String(filesTab.deletedMin)
-                onPicked: value => filesTab.deletedMin = Number(value)
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: filesTab.deletedShown.length !== filesTab.deletedFound.length
-                text: qsTr("%1 shown").arg(Theme.grouped(filesTab.deletedShown.length))
-                font.family: Theme.sans
-                font.pixelSize: 12
-                color: Theme.text2
-            }
-            Item { Layout.fillWidth: true }
             SButton {
                 kind: "quiet"
                 text: qsTr("Back to the folders")

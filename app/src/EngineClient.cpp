@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -20,6 +21,7 @@
 EngineClient::EngineClient(QObject *parent) : QObject(parent)
 {
     m_formatCategories = FormatCatalog::categories(FormatCatalog::builtIn());
+    loadWrites();
     restart();
 }
 
@@ -348,6 +350,68 @@ QString EngineClient::backupFolder() const
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/backups");
 }
 
+// ---- writes, kept with their backups ---------------------------------------------------
+
+// Each write as Activity lists it, without the commit's full reply: writes.json in the
+// backups folder, newest last. Kept to the newest 50; their backup files stay.
+static constexpr int WritesKept = 50;
+
+static QString writesIndex(const QString &folder)
+{
+    return folder + QStringLiteral("/writes.json");
+}
+
+void EngineClient::loadWrites()
+{
+    QFile file(writesIndex(backupFolder()));
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    const QJsonArray saved = QJsonDocument::fromJson(file.readAll()).array();
+    m_writes.clear();
+    for (const QJsonValue &value : saved) {
+        QVariantMap write = value.toObject().toVariantMap();
+        // A write whose backup has gone can't be undone: it isn't listed.
+        if (!QFileInfo::exists(write.value(QStringLiteral("backup")).toString()))
+            continue;
+        write.insert(QStringLiteral("id"), ++m_lastWrite);
+        m_writes << write;
+    }
+}
+
+void EngineClient::saveWrites() const
+{
+    QJsonArray list;
+    for (const QVariant &item : m_writes) {
+        QVariantMap write = item.toMap();
+        write.remove(QStringLiteral("id"));
+        list.append(QJsonObject::fromVariantMap(write));
+    }
+    QSaveFile file(writesIndex(backupFolder()));
+    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(list).toJson()) < 0 || !file.commit())
+        AppLog::write(QStringLiteral("couldn't save the list of writes in %1").arg(file.fileName()));
+}
+
+void EngineClient::addWrite(const QString &path, const QString &what, const QString &backup, const QVariantMap &result,
+                            const QString &failed)
+{
+    QVariantMap write{{QStringLiteral("id"), ++m_lastWrite},
+                      {QStringLiteral("path"), path},
+                      {QStringLiteral("name"), QFileInfo(path).fileName()},
+                      {QStringLiteral("what"), what},
+                      {QStringLiteral("backup"), result.value(QStringLiteral("backup"), backup)},
+                      {QStringLiteral("made"), QDateTime::currentMSecsSinceEpoch()},
+                      {QStringLiteral("written"), result.value(QStringLiteral("written"))},
+                      {QStringLiteral("reread"), result.value(QStringLiteral("reread"))},
+                      {QStringLiteral("undone"), false}};
+    if (!failed.isEmpty())
+        write.insert(QStringLiteral("failed"), failed);
+    m_writes << write;
+    while (m_writes.size() > WritesKept)
+        m_writes.removeFirst();
+    saveWrites();
+    emit writesChanged();
+}
+
 void EngineClient::writeChanges(const QVariantMap &params, const QString &what, const QJSValue &callback)
 {
     const QString path = params.value(QStringLiteral("path")).toString();
@@ -394,23 +458,20 @@ void EngineClient::writeChanges(const QVariantMap &params, const QString &what, 
         const QVariantMap result = reply.value(QStringLiteral("result")).toObject().toVariantMap();
         const QVariantMap error = reply.value(QStringLiteral("error")).toObject().toVariantMap();
         if (error.isEmpty()) {
-            m_writes << QVariantMap{{QStringLiteral("id"), ++m_lastWrite},
-                                    {QStringLiteral("path"), path},
-                                    {QStringLiteral("name"), QFileInfo(path).fileName()},
-                                    {QStringLiteral("what"), what},
-                                    {QStringLiteral("backup"), result.value(QStringLiteral("backup"), backup)},
-                                    {QStringLiteral("made"), QDateTime::currentMSecsSinceEpoch()},
-                                    {QStringLiteral("result"), result},
-                                    {QStringLiteral("undone"), false}};
             AppLog::write(QStringLiteral("wrote %1 to %2: %3 bytes, re-read %4")
                               .arg(what, path).arg(result.value(QStringLiteral("written")).toLongLong())
                               .arg(result.value(QStringLiteral("reread")).toString()));
-            emit writesChanged();
+            addWrite(path, what, backup, result, {});
             discardPending(path);
         } else {
+            const QString code = error.value(QStringLiteral("code")).toString();
             AppLog::write(QStringLiteral("writing %1 to %2 failed: %3 %4")
-                              .arg(what, path, error.value(QStringLiteral("code")).toString(),
-                                   error.value(QStringLiteral("message")).toString()));
+                              .arg(what, path, code, error.value(QStringLiteral("message")).toString()));
+            // Part of it may have reached the drive: listed, so Undo can put back the
+            // sectors saved before it started.
+            if ((code == QStringLiteral("write_failed") || code == QStringLiteral("verify_failed"))
+                && QFileInfo::exists(backup))
+                addWrite(path, what, backup, result, code);
         }
         answer(callback, result, error);
     });
@@ -434,7 +495,7 @@ void EngineClient::undoWrite(int id, const QJSValue &callback)
         return;
     }
     const QVariantMap write = m_writes.at(at).toMap();
-    const QString path = write.value(QStringLiteral("path")).toString();
+    QString path = write.value(QStringLiteral("path")).toString();
     const QString backup = write.value(QStringLiteral("backup")).toString();
     QFile file(backup);
     QJsonObject saved;
@@ -444,6 +505,18 @@ void EngineClient::undoWrite(int id, const QJSValue &callback)
         answer(callback, {}, {{QStringLiteral("code"), QStringLiteral("read_failed")},
                               {QStringLiteral("message"), tr("Salvor couldn't read the backup, %1. Nothing was changed.").arg(backup)}});
         return;
+    }
+    // The drive by its serial number and size, if its path now names another one (or
+    // none). The engine still checks the drive holds what was written before it undoes.
+    const QJsonObject drive = saved.value(QStringLiteral("drive")).toObject();
+    const QString serial = drive.value(QStringLiteral("serial")).toString();
+    if (!serial.isEmpty() && listedSource(path).value(QStringLiteral("serial")).toString() != serial) {
+        for (const QVariant &item : std::as_const(m_drives)) {
+            const QVariantMap listed = item.toMap();
+            if (listed.value(QStringLiteral("serial")).toString() == serial
+                && listed.value(QStringLiteral("size")).toLongLong() == drive.value(QStringLiteral("size")).toInteger())
+                path = listed.value(QStringLiteral("path")).toString();
+        }
     }
     QJsonObject params{{"path", path}, {"changes", saved.value(QStringLiteral("changes"))}};
     if (saved.contains(QStringLiteral("size")))
@@ -460,6 +533,7 @@ void EngineClient::undoWrite(int id, const QJSValue &callback)
                     item = w;
                 }
             }
+            saveWrites();
             emit writesChanged();
         }
         AppLog::write(error.isEmpty() ? QStringLiteral("undone")
@@ -520,7 +594,10 @@ QVariantMap EngineClient::jobMap(const Job &job)
                        {QStringLiteral("mapTypes"), job.mapTypes},
                        {QStringLiteral("newest"), job.newest},
                        {QStringLiteral("saved"), job.saved},
-                       {QStringLiteral("found"), job.found},
+                       // The newest lines only: a Deeper Search can find thousands.
+                       {QStringLiteral("found"), job.found.mid(qMax(0, job.found.size() - 12))},
+                       {QStringLiteral("foundCount"), job.found.size()},
+                       {QStringLiteral("places"), job.places},
                        {QStringLiteral("started"), job.started}};
 }
 
@@ -687,12 +764,14 @@ void EngineClient::jobEvent(EngineConnection *engine, const QJsonObject &event)
         if (kind == QStringLiteral("job_progress")) {
             // A partition search sends the lines found since the last progress.
             job.found << event.value(QStringLiteral("found")).toArray().toVariantList();
+            addPlaces(job, event.value(QStringLiteral("found_parts")).toArray());
             job.progress = event.toVariantMap();
             job.progress.remove(QStringLiteral("map"));
             job.progress.remove(QStringLiteral("map_types"));
             job.progress.remove(QStringLiteral("newest"));
             job.progress.remove(QStringLiteral("saved"));
             job.progress.remove(QStringLiteral("found"));
+            job.progress.remove(QStringLiteral("found_parts"));
             const QString phase = event.value(QStringLiteral("phase")).toString();
             if (!phase.isEmpty() && (job.phases.isEmpty() || job.phases.constLast() != phase))
                 job.phases << phase;
@@ -700,9 +779,46 @@ void EngineClient::jobEvent(EngineConnection *engine, const QJsonObject &event)
         } else {
             if (event.value(QStringLiteral("found")).isArray())
                 job.found = event.value(QStringLiteral("found")).toArray().toVariantList();
-            finishJob(job, event.toVariantMap());
+            // The finished search lists every find again: the places start over from it.
+            QVariantMap finished = event.toVariantMap();
+            if (event.value(QStringLiteral("found_parts")).isArray()) {
+                job.places.clear();
+                job.placeAt.clear();
+                addPlaces(job, event.value(QStringLiteral("found_parts")).toArray());
+                finished.remove(QStringLiteral("found_parts"));
+            }
+            finishJob(job, finished);
         }
         return;
+    }
+}
+
+// A partition search's finds, grouped by what they are (filesystem, label, size): the
+// same partition is often found more than once, at its start and at a backup boot sector.
+void EngineClient::addPlaces(Job &job, const QJsonArray &parts)
+{
+    for (const QJsonValue &value : parts) {
+        const QJsonObject part = value.toObject();
+        const QString key = part.value(QStringLiteral("fs")).toString() + u'|'
+                          + part.value(QStringLiteral("label")).toString() + u'|'
+                          + QString::number(part.value(QStringLiteral("size")).toInteger());
+        const bool listed = part.value(QStringLiteral("in_table")).toBool();
+        if (job.placeAt.contains(key)) {
+            QVariantMap place = job.places.at(job.placeAt.value(key)).toMap();
+            place.insert(QStringLiteral("hits"), place.value(QStringLiteral("hits")).toInt() + 1);
+            if (listed)
+                place.insert(QStringLiteral("in_table"), true);
+            job.places[job.placeAt.value(key)] = place;
+        } else {
+            job.placeAt.insert(key, job.places.size());
+            job.places << QVariantMap{{QStringLiteral("fs"), part.value(QStringLiteral("fs")).toString()},
+                                      {QStringLiteral("fs_name"), part.value(QStringLiteral("fs_name")).toString()},
+                                      {QStringLiteral("label"), part.value(QStringLiteral("label")).toString()},
+                                      {QStringLiteral("size"), part.value(QStringLiteral("size")).toDouble()},
+                                      {QStringLiteral("start"), part.value(QStringLiteral("start")).toDouble()},
+                                      {QStringLiteral("hits"), 1},
+                                      {QStringLiteral("in_table"), listed}};
+        }
     }
 }
 

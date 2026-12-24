@@ -146,6 +146,32 @@ tags ending in `-test.N` are test builds.
   It only changes how Salvor reads the drive; nothing is written. Salvor remembers the
   choice for that drive, every tab uses it, and like TestDisk it warns against None for a
   drive with one partition.
+- **Partitions tab: find lost partitions and put them back** (TestDisk's Analyse). The
+  tab shows the drive's partition table and checks it. Quick Search looks for partitions
+  the table no longer lists, and Deeper Search looks across the whole drive. Both run in
+  Activity while you look at other drives, list what they find as they go (its name,
+  size and where on the drive it starts, with TestDisk's own lines a click away), and
+  can be stopped, skipped ahead or jumped 5% ahead. Found partitions are drawn dashed
+  on the map, and Browse opens one in the Files tab before anything is written, so you
+  can tell which is right. Each row says in plain words what writing does to it: Keep,
+  Keep (starts the computer), Keep (inside the extended part) or Leave out, with
+  TestDisk's Primary, Bootable, Logical and Deleted beside them; a GPT drive has just
+  Keep and Leave out. Partitions already in the table keep the status the drive gives
+  them; only found ones get TestDisk's suggestion. You can also change a type, add a
+  partition by hand, and save or load TestDisk's partition list (backup.log).
+  TestDisk's keys work on the list: ← → + − and Space change the status, T the type, P
+  browses, A adds, B saves the list, L loads one, and Enter goes to the review. Changes
+  wait in the status bar until you press the red Write partition table…. The review
+  says first that only the partition table changes and nothing inside the partitions is
+  touched, lists the changes in words, and keeps TestDisk's view and the bytes before
+  and after behind a click (open in Expert mode). Salvor saves the sectors it replaces
+  first. After a write the tab says which partitions are back and offers Browse and
+  Undo; Undo, there or in Activity, puts the old sectors back after checking the drive
+  still holds what was written, and still works after Salvor restarts. MBR and GPT
+  tables can be written.
+- **Narrow windows:** the Partitions and Files tabs fit a 960-pixel-wide window. Rows
+  of buttons wrap, and the partition list scrolls sideways only when it must. The status
+  bar shortens its longer lines instead of cutting them off.
 - **PhotoRec's log, your way** (Settings → Logging): each scan adds to the log beside
   its files, starts a new one, or keeps none (TestDisk's Append, Create and No Log), and
   the log can have a name of your own. It's only ever written beside what the scan

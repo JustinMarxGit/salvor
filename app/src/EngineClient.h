@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QJSValue>
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QStringList>
@@ -123,7 +124,11 @@ public:
     // for Activity ("the partition table"). callback(result, error) as for call(). Once
     // written, it's added to writes and the drive's pending entry goes.
     Q_INVOKABLE void writeChanges(const QVariantMap &params, const QString &what, const QJSValue &callback);
-    // Puts a write back from its backup file (undo). callback(result, error).
+    // Puts a write back from its backup file (undo). callback(result, error). A write
+    // that failed part way is listed too ("failed": its error code), so its backup can
+    // put back what reached the drive. Writes are kept in writes.json beside the
+    // backups, so Undo outlasts a restart; a drive found again by its serial number
+    // when its path has changed (/dev/sdb is /dev/sdc after a replug).
     Q_INVOKABLE void undoWrite(int id, const QJSValue &callback);
     // Where commits keep their backups: Salvor's data folder, never the drive written.
     Q_INVOKABLE QString backupFolder() const;
@@ -136,6 +141,10 @@ public:
     static QString enginePath();
     // The source as the drive list has it, or an image's path.
     QVariantMap listedSource(const QString &path) const;
+    void loadWrites();
+    void saveWrites() const;
+    void addWrite(const QString &path, const QString &what, const QString &backup, const QVariantMap &result,
+                  const QString &failed);
     // params with the drive's chosen table type, unless they say one (even null).
     QVariantMap withTable(const QVariantMap &params) const;
     // A deep scan's params with the drive's table type and the log settings (Settings
@@ -180,6 +189,10 @@ private:
         QVariantList newest;  // the newest files, likewise
         QVariantMap saved;    // files saved so far by extension as saved, likewise
         QVariantList found;   // a partition search's lines, each job_progress adding its own
+        // Its finds grouped by filesystem, size and label (Deeper Search finds one
+        // partition several times): {fs, label, size, start, hits, in_table}.
+        QVariantList places;
+        QHash<QString, int> placeAt;
         qint64 started = 0;
         bool stopWanted = false;
     };
@@ -188,6 +201,7 @@ private:
     void watchJobs(EngineConnection *engine);
     void jobEvent(EngineConnection *engine, const QJsonObject &event);
     void finishJob(Job &job, const QVariantMap &finished);
+    static void addPlaces(Job &job, const QJsonArray &parts);
     // Ends every job still going: the engine they ran on has gone.
     void endJobs(const QString &message);
     Job *job(int id);

@@ -25,7 +25,8 @@ QtObject {
     // Ink
     readonly property color text: dark ? "#ECE9E2" : "#1F1E1B"
     readonly property color text2: dark ? "#B8B3A8" : "#57534B"
-    readonly property color text3: dark ? "#8F8A80" : "#6B665C"
+    // The faintest ink: at least 4.5:1 on field, hover and selected too (WCAG 1.4.3).
+    readonly property color text3: dark ? "#9C978C" : "#645F56"
 
     // Lines
     readonly property color line: dark ? "#37352F" : "#D8D4CA"
@@ -48,6 +49,13 @@ QtObject {
     readonly property color warn: dark ? "#E3A72B" : "#D18F0A"
     readonly property color danger: dark ? "#D2453B" : "#B3261E"
     readonly property color dangerLine: dark ? "#A5322A" : "#8F1E18"
+    // Red as text (what's wrong with a field), readable on surface and field in both.
+    readonly property color dangerText: dark ? "#EB6B60" : "#B3261E"
+    // The accent as text or a thin mark (bytes that change): the accent is too light for
+    // that in light and too dark in dark, so these are the focus ring's.
+    readonly property color accentText: focus
+    // Behind a dialog.
+    readonly property color scrim: dark ? "#A0000000" : "#591F1E1B"
     readonly property color idle: "#9A958A"
     readonly property color okWash: dark ? "#1E2B22" : "#EEF5F0"
     readonly property color okWashLine: dark ? "#2F4A37" : "#BFD9C7"
@@ -466,9 +474,10 @@ QtObject {
             return qsTr("Stopping…")
         if (!(p.total > 0))
             return qsTr("Starting…")
-        const found = (job.found || []).length
+        // Partitions the table doesn't list, each once however often it was found.
+        const found = (job.places || []).filter(place => !place.in_table).length
         return Math.floor(p.done / p.total * 100) + "% · "
-            + (found === 1 ? qsTr("1 partition found") : qsTr("%1 partitions found").arg(found))
+            + (found === 0 ? qsTr("nothing new found yet") : found === 1 ? qsTr("1 new partition found") : qsTr("%1 new partitions found").arg(found))
     }
     function searchJobEnded(job) {
         const f = job.finished || {}

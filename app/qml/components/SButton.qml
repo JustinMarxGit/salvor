@@ -51,14 +51,17 @@ AbstractButton {
         border.width: control.kind === "quiet" ? 0 : 1
         border.color: control.kind === "danger" ? Theme.dangerLine
             : (control.kind === "primary" ? (control.down || control.hovered ? Theme.text2 : Theme.text) : Theme.buttonLine)
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -3
-            radius: 6
-            color: "transparent"
-            border.width: 2
-            border.color: Theme.focus
-            visible: control.visualFocus
-        }
+    }
+
+    // The keyboard's ring, on links too (they draw no background).
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: control.kind === "link" ? -4 : -3
+        z: 1
+        radius: 6
+        color: "transparent"
+        border.width: 2
+        border.color: Theme.focus
+        visible: control.visualFocus
     }
 }

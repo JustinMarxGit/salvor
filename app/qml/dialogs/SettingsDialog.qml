@@ -27,7 +27,7 @@ Popup {
     height: Math.min(600, (parent ? parent.height : 640) - 60)
     padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    Overlay.modal: Rectangle { color: Theme.dark ? "#A0000000" : "#591F1E1B" }
+    Overlay.modal: Rectangle { color: Theme.scrim }
     background: Rectangle {
         radius: 6
         color: Theme.surface

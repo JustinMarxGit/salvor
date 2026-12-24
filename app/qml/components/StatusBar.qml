@@ -16,6 +16,10 @@ Rectangle {
     property bool simple: false
     implicitHeight: 30
     color: Theme.panel
+    // Too little room for every line in full (a running job's line needs some too): the
+    // admin link, the pending line and the versions shorten first, then the read-only line.
+    readonly property bool tight: width < (runningJob !== null ? 1500 : 1200)
+    readonly property bool cramped: width < 1000
 
     // The first scan still going, else files being saved, for the line at the left.
     readonly property var runningJob: {
@@ -56,6 +60,10 @@ Rectangle {
             HandCursor {}
             visible: status.runningJob !== null
             hoverEnabled: true
+            // Shortened rather than pushing the rest off the window.
+            Layout.fillWidth: true
+            Layout.minimumWidth: 160
+            Layout.maximumWidth: Math.ceil(implicitWidth)
             Accessible.role: Accessible.Button
             Accessible.name: scanText.text
             onClicked: {
@@ -65,17 +73,18 @@ Rectangle {
                 else
                     Desktop.openFolder(status.runningJob.params.destination)
             }
-            contentItem: Row {
+            contentItem: RowLayout {
                 spacing: 6
                 Led {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 7
-                    height: 7
+                    Layout.preferredWidth: 7
+                    Layout.preferredHeight: 7
                     glow: false
-                    color: Theme.warn
+                    color: Theme.accent
                 }
                 StatusText {
                     id: scanText
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
                     font.underline: scanLine.hovered
                     text: {
                         const job = status.runningJob
@@ -113,49 +122,64 @@ Rectangle {
                 color: Theme.ok
             }
             // The guide has no Write button to wait for.
-            StatusText { text: status.simple ? qsTr("Read-only: Salvor never changes the drive it reads") : qsTr("Read-only until you press Write") }
+            StatusText {
+                text: status.simple ? qsTr("Read-only: Salvor never changes the drive it reads")
+                    : status.cramped ? qsTr("Read-only") : qsTr("Read-only until you press Write")
+            }
         }
         StatusText {
             visible: !status.simple && Object.keys(Engine.pending).length === 0
-            text: qsTr("No pending changes")
+            text: qsTr("No changes waiting")
         }
-        // What would be written to each drive: its Partitions tab.
-        Repeater {
-            model: status.simple ? [] : Object.keys(Engine.pending).map(path => Engine.pending[path])
-            delegate: AbstractButton {
-                id: pendingLine
-                HandCursor {}
-                required property var modelData
-                hoverEnabled: true
-                Accessible.role: Accessible.Button
-                Accessible.name: pendingText.text
-                onClicked: status.showJob(pendingLine.modelData.path, "partitions")
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                ToolTip.text: qsTr("Review and write it on the Partitions tab")
-                contentItem: Row {
-                    spacing: 6
-                    Led {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 7
-                        height: 7
-                        glow: false
-                        color: Theme.warn
-                    }
-                    StatusText {
-                        id: pendingText
-                        font.underline: pendingLine.hovered
-                        text: pendingLine.modelData.changes === 1
-                            ? qsTr("Pending: partition table on %1, 1 change").arg(pendingLine.modelData.name)
-                            : qsTr("Pending: partition table on %1, %2 changes").arg(pendingLine.modelData.name).arg(pendingLine.modelData.changes)
+        // What would be written, in one line however many drives: its Partitions tab.
+        AbstractButton {
+            id: pendingLine
+            HandCursor {}
+            readonly property var entries: Object.keys(Engine.pending).map(path => Engine.pending[path])
+            visible: !status.simple && entries.length > 0
+            hoverEnabled: true
+            Layout.fillWidth: true
+            Layout.minimumWidth: 140
+            Layout.maximumWidth: Math.ceil(implicitWidth)
+            Accessible.role: Accessible.Button
+            Accessible.name: pendingText.text
+            onClicked: if (entries.length > 0) status.showJob(entries[0].path, "partitions")
+            ToolTip.visible: hovered
+            ToolTip.delay: 600
+            ToolTip.text: entries.length > 1 ? entries.map(e => e.name).join(", ")
+                : entries.length === 1 ? qsTr("%1: review and write it on the Partitions tab").arg(entries[0].name) : ""
+            contentItem: RowLayout {
+                spacing: 6
+                Led {
+                    Layout.preferredWidth: 7
+                    Layout.preferredHeight: 7
+                    glow: false
+                    color: Theme.warn
+                }
+                StatusText {
+                    id: pendingText
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    font.underline: pendingLine.hovered
+                    text: {
+                        const e = pendingLine.entries
+                        if (e.length === 0)
+                            return ""
+                        if (e.length > 1)
+                            return qsTr("Not written: changes to %1 drives").arg(e.length)
+                        // Narrow: the drive is in the tooltip.
+                        if (status.tight)
+                            return e[0].changes === 1 ? qsTr("1 change not written") : qsTr("%1 changes not written").arg(e[0].changes)
+                        return e[0].changes === 1 ? qsTr("Not written: 1 change to %1").arg(e[0].name)
+                                                  : qsTr("Not written: %1 changes to %2").arg(e[0].changes).arg(e[0].name)
                     }
                 }
-                background: Rectangle {
-                    color: "transparent"
-                    border.width: pendingLine.visualFocus ? 2 : 0
-                    border.color: Theme.focus
-                    radius: 3
-                }
+            }
+            background: Rectangle {
+                color: "transparent"
+                border.width: pendingLine.visualFocus ? 2 : 0
+                border.color: Theme.focus
+                radius: 3
             }
         }
         StatusText {
@@ -167,7 +191,8 @@ Rectangle {
             kind: "link"
             font.family: Theme.mono
             font.pixelSize: 12
-            text: Engine.elevating ? qsTr("Asking for your permission…") : qsTr("Disk images only · Allow Salvor to read drives")
+            text: Engine.elevating ? qsTr("Asking for your permission…")
+                : status.tight ? qsTr("Allow Salvor to read drives") : qsTr("Disk images only · Allow Salvor to read drives")
             enabled: Engine.canElevate && !Engine.elevating
             onClicked: status.grantAdmin()
         }
@@ -226,7 +251,8 @@ Rectangle {
             elide: Text.ElideRight
             text: {
                 const core = Engine.info.core ? Engine.info.core.version : ""
-                return core.length > 0 ? qsTr("Salvor %1 · TestDisk %2").arg(Desktop.version).arg(core)
+                // TestDisk's version is in About too.
+                return core.length > 0 && !status.tight ? qsTr("Salvor %1 · TestDisk %2").arg(Desktop.version).arg(core)
                                        : qsTr("Salvor %1").arg(Desktop.version)
             }
         }

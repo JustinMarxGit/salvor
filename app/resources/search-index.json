@@ -441,7 +441,7 @@
   {
    "id": "partitions.extended",
    "title": "Extended partition size (smallest or largest)",
-   "place": "Partitions → Results → Extended partition",
+   "place": "Partitions → Write… → Extended partition",
    "milestone": "M4",
    "status": "in-progress",
    "writes": false,

@@ -189,6 +189,18 @@ private slots:
         QCOMPARE(found.size(), 1);
         QVERIFY2(found.first().toString().contains(QStringLiteral("CARD")), qPrintable(found.first().toString()));
         QVERIFY(!job.value(QStringLiteral("progress")).toMap().contains(QStringLiteral("found")));
+        // The same find as a place: what it is, where, and that the table never listed it.
+        const QVariantList places = job.value(QStringLiteral("places")).toList();
+        QCOMPARE(places.size(), 1);
+        const QVariantMap place = places.first().toMap();
+        QCOMPARE(place.value(QStringLiteral("fs")).toString(), QStringLiteral("fat16"));
+        QCOMPARE(place.value(QStringLiteral("label")).toString(), QStringLiteral("CARD"));
+        QCOMPARE(place.value(QStringLiteral("start")).toLongLong(), qint64(FatStart));
+        QCOMPARE(place.value(QStringLiteral("size")).toLongLong(), qint64(FatSectors) * Sector);
+        QCOMPARE(place.value(QStringLiteral("in_table")).toBool(), false);
+        QVERIFY(place.value(QStringLiteral("hits")).toInt() >= 1);
+        QCOMPARE(job.value(QStringLiteral("foundCount")).toInt(), found.size());
+        QVERIFY(!job.value(QStringLiteral("progress")).toMap().contains(QStringLiteral("found_parts")));
         QCOMPARE(firstSector(m_image), QByteArray(Sector, '\0'));
         client.forgetJob(id);
     }
@@ -332,8 +344,63 @@ private slots:
     }
 
     // A backup that's gone or isn't Salvor's: nothing is sent to the drive.
+    void writesOutlastARestart()
+    {
+        QDir(testBackups()).removeRecursively();
+        QByteArray table(Sector, '\0');
+        table[510] = char(0x55);
+        table[511] = char(0xaa);
+        const QVariantList changes{QVariantMap{{QStringLiteral("offset"), 0},
+                                               {QStringLiteral("old"), QString::fromLatin1(firstSector(m_image).toBase64())},
+                                               {QStringLiteral("new"), QString::fromLatin1(table.toBase64())}}};
+        const QByteArray before = firstSector(m_image);
+        QString backup;
+        {
+            EngineClient client;
+            expose(client);
+            QTRY_COMPARE_WITH_TIMEOUT(client.state(), EngineClient::Ready, 20000);
+            QVERIFY(client.writes().isEmpty());
+            const QVariantMap written = answered([&](const QJSValue &callback) {
+                client.writeChanges({{QStringLiteral("path"), m_image}, {QStringLiteral("changes"), changes}},
+                                    QStringLiteral("the partition table"), callback);
+            });
+            QVERIFY(written.value(QStringLiteral("error")).toMap().isEmpty());
+            backup = client.writes().last().toMap().value(QStringLiteral("backup")).toString();
+        }
+        // Salvor started again: the write is still there, and Undo works.
+        {
+            EngineClient client;
+            expose(client);
+            QTRY_COMPARE_WITH_TIMEOUT(client.state(), EngineClient::Ready, 20000);
+            QCOMPARE(client.writes().size(), 1);
+            const QVariantMap write = client.writes().first().toMap();
+            QCOMPARE(write.value(QStringLiteral("path")).toString(), m_image);
+            QCOMPARE(write.value(QStringLiteral("backup")).toString(), backup);
+            QCOMPARE(write.value(QStringLiteral("what")).toString(), QStringLiteral("the partition table"));
+            QCOMPARE(write.value(QStringLiteral("written")).toInt(), Sector);
+            QCOMPARE(write.value(QStringLiteral("undone")).toBool(), false);
+            const QVariantMap undone = answered([&](const QJSValue &callback) {
+                client.undoWrite(write.value(QStringLiteral("id")).toInt(), callback);
+            });
+            QVERIFY(undone.value(QStringLiteral("error")).toMap().isEmpty());
+            QCOMPARE(firstSector(m_image), before);
+        }
+        // And again: it stays undone. A write whose backup is gone isn't listed.
+        {
+            EngineClient client;
+            QCOMPARE(client.writes().size(), 1);
+            QCOMPARE(client.writes().first().toMap().value(QStringLiteral("undone")).toBool(), true);
+        }
+        QVERIFY(QFile::remove(backup));
+        {
+            EngineClient client;
+            QVERIFY(client.writes().isEmpty());
+        }
+    }
+
     void undoNeedsItsBackup()
     {
+        QDir(testBackups()).removeRecursively();
         EngineClient client;
         expose(client);
         QTRY_COMPARE_WITH_TIMEOUT(client.state(), EngineClient::Ready, 20000);

@@ -90,6 +90,7 @@ qt_add_qml_module(salvor
     qml/Main.qml
     qml/Theme.qml
     qml/components/Callout.qml
+    qml/components/Disclosure.qml
     qml/components/DriveStrip.qml
     qml/components/Glyph.qml
     qml/components/HandCursor.qml
@@ -117,6 +118,7 @@ qt_add_qml_module(salvor
     qml/dialogs/PartitionTypeDialog.qml
     qml/dialogs/PartitionTypeList.qml
     qml/dialogs/ReviewChangesDialog.qml
+    qml/dialogs/UndoWriteDialog.qml
     qml/dialogs/TableTypeDialog.qml
     qml/dialogs/TreatAsDialog.qml
     qml/dialogs/SettingsDialog.qml

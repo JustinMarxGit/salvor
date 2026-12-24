@@ -127,7 +127,7 @@
       "ink-tertiary": {
         "role": "neutral",
         "displayName": "Ink tertiary",
-        "canonical": "#6B665C",
+        "canonical": "#645F56",
         "tonalRamp": [
           "oklch(15% 0.012 85)",
           "oklch(26% 0.014 85)",
@@ -412,7 +412,7 @@
       "dark-ink-tertiary": {
         "role": "neutral",
         "displayName": "Dark ink tertiary",
-        "canonical": "#8F8A80",
+        "canonical": "#9C978C",
         "tonalRamp": [
           "oklch(15% 0.009 85)",
           "oklch(26% 0.011 85)",
@@ -569,7 +569,7 @@
       "refersTo": "field",
       "description": "Text input; mono for paths and numbers.",
       "html": "<input class=\"ds-field\" placeholder=\"Search tools and settings\">",
-      "css": ".ds-field { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #86827A; border-radius: 4px; padding: 7px 10px; } .ds-field::placeholder { color: #6B665C; } .ds-field:focus-visible { outline: none; border: 2px solid #A9430B; padding: 6px 9px; }"
+      "css": ".ds-field { font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; background: #FFFFFF; color: #1F1E1B; border: 1px solid #86827A; border-radius: 4px; padding: 7px 10px; } .ds-field::placeholder { color: #645F56; } .ds-field:focus-visible { outline: none; border: 2px solid #A9430B; padding: 6px 9px; }"
     },
     {
       "name": "Tag",
@@ -584,7 +584,7 @@
       "kind": "custom",
       "description": "Caddy-label heading above a group of controls.",
       "html": "<h3 class=\"ds-label\">Destination</h3>",
-      "css": ".ds-label { font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 400; letter-spacing: 1.3px; text-transform: uppercase; color: #6B665C; margin: 0; }"
+      "css": ".ds-label { font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 400; letter-spacing: 1.3px; text-transform: uppercase; color: #645F56; margin: 0; }"
     },
     {
       "name": "Callout",

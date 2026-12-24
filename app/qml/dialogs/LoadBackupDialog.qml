@@ -39,13 +39,15 @@ Popup {
 
     modal: true
     focus: true
-    // Sized and placed in the window, not the tab that opens it.
+    margins: 16
+    // Sized and placed in the window, not the tab that opens it; the saves scroll.
     parent: Overlay.overlay
     anchors.centerIn: Overlay.overlay
     width: Math.min(680, (parent ? parent.width : 760) - 80)
+    height: Math.min(implicitHeight, (parent ? parent.height : 800) - 40)
     padding: 22
     closePolicy: Popup.CloseOnEscape
-    Overlay.modal: Rectangle { color: Theme.dark ? "#A0000000" : "#591F1E1B" }
+    Overlay.modal: Rectangle { color: Theme.scrim }
     background: Rectangle {
         radius: 6
         color: Theme.surface
@@ -54,6 +56,8 @@ Popup {
     }
 
     contentItem: ColumnLayout {
+        Accessible.role: Accessible.Dialog
+        Accessible.name: qsTr("Load a saved partition list")
         spacing: 12
 
         RowLayout {
@@ -72,8 +76,8 @@ Popup {
         Text {
             Layout.fillWidth: true
             text: dialog.backups.length === 1
-                ? qsTr("%1 holds one saved list. Its partitions join the list on this tab; ones already there aren't added twice. Each is checked as it is on the drive now.").arg(Desktop.fileName(dialog.file))
-                : qsTr("%1 holds %2 saved lists, oldest first. The one you choose joins the list on this tab; partitions already there aren't added twice. Each is checked as it is on the drive now.").arg(Desktop.fileName(dialog.file)).arg(dialog.backups.length)
+                ? qsTr("%1 holds one saved list. Its partitions join the list on this tab; ones already there aren't added twice. Each is checked against what's on the drive now.").arg(Desktop.fileName(dialog.file))
+                : qsTr("%1 holds %2 saved lists, oldest first. The one you choose joins the list on this tab; partitions already there aren't added twice. Each is checked against what's on the drive now.").arg(Desktop.fileName(dialog.file)).arg(dialog.backups.length)
             font.family: Theme.sans
             font.pixelSize: 13
             color: Theme.text2
@@ -82,6 +86,7 @@ Popup {
 
         ScrollView {
             Layout.fillWidth: true
+            Layout.fillHeight: true
             Layout.preferredHeight: Math.min(360, saves.implicitHeight)
             contentWidth: availableWidth
             clip: true

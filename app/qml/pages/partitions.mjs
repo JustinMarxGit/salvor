@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The Partitions tab's rules: what writing its list would change on the drive, where
-// each partition came from, which ones overlap, TestDisk's status keys, and the bytes a
-// write changes. Kept apart from the page so tests can check them
+// each partition came from, which ones overlap, the statuses TestDisk's keys step
+// through, and the bytes a write changes. Kept apart from the page so tests can check them
 // (tests/app/tst_partitionlist.cpp); the words people read stay in the page, for
 // translation.
 
@@ -55,17 +55,50 @@ export function changeCount(list, table) {
     return d.added.length + d.removed.length + d.changed.length
 }
 
+// A key for each partition of the list that stays with it while the list is edited:
+// its place, and "#2", "#3"… for a second or third at the same place (a Deeper Search
+// can find two filesystems there).
+export function rowKeys(list) {
+    const seen = {}
+    return list.map(p => {
+        const key = placeKey(p)
+        seen[key] = (seen[key] || 0) + 1
+        return seen[key] === 1 ? key : key + "#" + seen[key]
+    })
+}
+
 // Each partition of the list as the map and the Files tab number them: the table's own
 // number when the table has it, else -2, -3, … (-1 is "none chosen"); found is true
-// for one the table doesn't have.
+// for one the table doesn't have; key is rowKeys'.
 export function numbered(list, table) {
     const inTable = {}
     for (const t of table)
         inTable[placeKey(t)] = t
+    const keys = rowKeys(list)
     return list.map((p, i) => {
         const t = inTable[placeKey(p)]
-        return Object.assign({}, p, { index: t !== undefined && t.index > 0 ? t.index : -(i + 2), found: t === undefined })
+        return Object.assign({}, p, { index: t !== undefined && t.index > 0 ? t.index : -(i + 2), found: t === undefined,
+                                      key: keys[i] })
     })
+}
+
+// A search's list with each partition the drive's table already lists keeping the status
+// it has there, when TestDisk lets it have that one: a search proposes statuses afresh
+// (the first partition it finds becomes bootable, say), and only what it found should
+// change. { list, changed }: changed counts the partitions given their status back.
+export function keepDriveStatus(found, table) {
+    const inTable = {}
+    for (const t of table)
+        inTable[placeKey(t)] = t
+    let changed = 0
+    const list = found.map(p => {
+        const t = inTable[placeKey(p)]
+        if (t === undefined || t.status === p.status || (p.statuses || []).indexOf(t.status) < 0)
+            return p
+        changed += 1
+        return Object.assign({}, p, { status: t.status })
+    })
+    return { list: list, changed: changed }
 }
 
 // Where a partition came from, for the Found by column: "table" (the table on the drive
@@ -104,14 +137,17 @@ export function overlaps(list, i) {
     return out
 }
 
-// TestDisk's keys on its list of partitions: P primary, * bootable, L logical,
-// D deleted; the status, or null when the partition can't have it.
-export function keyStatus(p, key) {
-    const wanted = { p: "primary", "*": "bootable", l: "logical", d: "deleted" }[String(key).toLowerCase()]
-    return wanted !== undefined && (p.statuses || []).indexOf(wanted) >= 0 ? wanted : null
+// The statuses a partition can have, in one order for every row's menu: kept ones first,
+// left out last.
+export function menuStatuses(p) {
+    const order = ["primary", "bootable", "logical", "extended", "deleted"]
+    const have = p.statuses && p.statuses.length > 0 ? p.statuses : [p.status]
+    return order.filter(s => have.indexOf(s) >= 0).concat(have.filter(s => order.indexOf(s) < 0))
 }
 
-// The arrow keys: the next (step 1) or previous (-1) of the statuses it can have.
+// TestDisk's keys on its list: Right, + and Space the next of the statuses it can have
+// (step 1), Left and - the one before (-1), in the order TestDisk steps through them
+// (statuses, from check_partitions, starts with the partition's own).
 export function stepStatus(p, step) {
     const statuses = p.statuses || []
     if (statuses.length === 0)

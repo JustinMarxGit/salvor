@@ -43,11 +43,25 @@ ColumnLayout {
         filterField.text = ""
         typedField.text = ""
     }
+    // The current type in view, once the list is there.
+    function showCurrent() {
+        for (let i = 0; i < shown.length; i++) {
+            if (same(shown[i].code, current)) {
+                list.positionViewAtIndex(i, ListView.Center)
+                return
+            }
+        }
+    }
+    function focusFilter() {
+        filterField.forceActiveFocus()
+    }
+    onReplyChanged: Qt.callLater(showCurrent)
 
     SField {
         id: filterField
         Layout.fillWidth: true
         placeholderText: types.gpt ? qsTr("Filter by name or GUID") : qsTr("Filter by name or code")
+        Accessible.name: types.gpt ? qsTr("Filter the types by name or GUID") : qsTr("Filter the types by name or code")
     }
 
     Rectangle {
@@ -146,9 +160,12 @@ ColumnLayout {
             Layout.fillWidth: types.gpt
             implicitWidth: types.gpt ? 320 : 80
             mono: true
-            placeholderText: types.gpt ? "0FC63DAF-8483-4772-8E79-3D69D8477DE4" : "83"
+            placeholderText: types.gpt ? qsTr("e.g. %1").arg("0FC63DAF-8483-4772-8E79-3D69D8477DE4") : qsTr("e.g. %1").arg("83")
+            Accessible.name: types.gpt ? qsTr("Or type a GUID") : qsTr("Or type a code")
+            Accessible.description: types.gpt ? qsTr("A GPT type GUID") : qsTr("One byte in hex, 01 to FF")
             wrong: text.trim().length > 0 && types.typed === null
-            onTextChanged: if (types.typed !== null) types.chosen(types.typed)
+            // A code that stops being valid is no longer the one picked.
+            onTextChanged: if (text.trim().length > 0) types.chosen(types.typed)
             onAccepted: if (types.typed !== null) types.accepted()
         }
         Text {
@@ -158,7 +175,7 @@ ColumnLayout {
                 : (types.nameOf(types.typed) || qsTr("Not in TestDisk's list, but it takes it."))
             font.family: Theme.sans
             font.pixelSize: 12
-            color: typedField.wrong ? Theme.danger : Theme.text2
+            color: typedField.wrong ? Theme.dangerText : Theme.text2
             elide: Text.ElideRight
         }
     }

@@ -1,8 +1,9 @@
 pragma ComponentBehavior: Bound
 // Review changes: what writing the partition table does, before anything reaches the
-// drive. TestDisk makes the table on a staging disk (stage_partitions); this shows its
-// lines, what changes, the bytes before and after, and where the backup goes. Only the
-// red Write here writes (commit), and only after the backup is saved.
+// drive. TestDisk makes the table on a staging disk (stage_partitions); this says what
+// changes in words, with TestDisk's lines and the bytes before and after one click away,
+// and where the backup goes. Only the red Write here writes (commit), and only after the
+// backup is saved.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -17,7 +18,8 @@ Popup {
     property string table: ""
     // The list as the engine takes it back (partitions.mjs sendable).
     property var partitions: []
-    // What changes, in words, from the tab: ["PHOTOS is added", ...].
+    // What changes, in words, from the tab: [{ text: "PHOTOS is added", tone: "add" }, ...];
+    // tone "add", "warn" or "".
     property var summary: []
     property bool maxExtended: false
     property var staged: null
@@ -72,15 +74,25 @@ Popup {
 
     readonly property bool needsAdmin: source !== null && !source.image && !Engine.admin
     readonly property var rows: staged ? P.changedRows(staged.changes, 12) : ({ rows: [], more: false })
+    // The offset column's width in characters, the same on both lines of each row.
+    readonly property int offsetChars: rows.rows.reduce((n, r) => Math.max(n, Theme.grouped(r.offset).length), 0)
     readonly property int sectors: staged && source ? P.sectorCount(staged.changes, source.sector_size) : 0
     readonly property bool nothing: staged !== null && staged.changes.length === 0
 
     function hexLine(bytes, differs, mark) {
         return bytes.map((b, k) => differs[k] ? "<b><font color=\"" + mark + "\">" + b + "</font></b>" : b).join(" ")
     }
+    // A row's start: its offset, right-aligned in the column, and "now" or "new" padded to
+    // one width, so the bytes line up whatever the language.
+    function rowHead(offset, word) {
+        const label = word.padEnd(Math.max(qsTr("now").length, qsTr("new").length), " ")
+        return (offset.length > 0 ? offset.padStart(offsetChars, " ") : " ".repeat(offsetChars)) + "  " + label + " "
+    }
 
     modal: true
     focus: true
+    margins: 16
+    onOpened: cancelButton.forceActiveFocus()
     // Sized and placed in the window, not the tab that opens it.
     parent: Overlay.overlay
     anchors.centerIn: Overlay.overlay
@@ -88,7 +100,7 @@ Popup {
     height: Math.min(implicitHeight, (parent ? parent.height : 800) - 60)
     padding: 22
     closePolicy: writing ? Popup.NoAutoClose : Popup.CloseOnEscape
-    Overlay.modal: Rectangle { color: Theme.dark ? "#A0000000" : "#591F1E1B" }
+    Overlay.modal: Rectangle { color: Theme.scrim }
     background: Rectangle {
         radius: 6
         color: Theme.surface
@@ -112,6 +124,8 @@ Popup {
     }
 
     contentItem: ColumnLayout {
+        Accessible.role: Accessible.Dialog
+        Accessible.name: qsTr("Write this partition table?")
         spacing: 14
 
         RowLayout {
@@ -141,9 +155,27 @@ Popup {
                 width: scroll.availableWidth
                 spacing: 14
 
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Only the partition table changes. Nothing inside your partitions is touched, so the files on them stay as they are.")
+                    font.family: Theme.sans
+                    font.pixelSize: 14
+                    color: Theme.text
+                    wrapMode: Text.Wrap
+                }
                 Body {
-                    text: qsTr("Salvor writes the table below to %1. First it saves the sectors as they are now, so Undo in Activity can put them back.")
-                        .arg(dialog.source ? Theme.sourceName(dialog.source) : dialog.path)
+                    text: qsTr("Salvor saves the sectors it replaces first, so the write can be undone later, from here or from Activity.")
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: dialog.source === null ? dialog.path
+                        : [Theme.sourceName(dialog.source), Theme.bytes(dialog.source.size), dialog.source.image ? "" : dialog.source.path,
+                           dialog.source.serial ? qsTr("serial …%1").arg(String(dialog.source.serial).slice(-6)) : ""]
+                              .filter(t => t.length > 0).join(" · ")
+                    font.family: Theme.mono
+                    font.pixelSize: 12
+                    color: Theme.text2
+                    elide: Text.ElideMiddle
                 }
 
                 // What changes, in words.
@@ -155,20 +187,20 @@ Popup {
                         model: dialog.summary
                         delegate: RowLayout {
                             id: point
-                            required property string modelData
+                            required property var modelData
                             Layout.fillWidth: true
                             spacing: 8
-                            Rectangle {
+                            Led {
                                 Layout.alignment: Qt.AlignTop
-                                Layout.topMargin: 7
-                                implicitWidth: 5
-                                implicitHeight: 5
-                                radius: 2.5
-                                color: Theme.text2
+                                Layout.topMargin: 5
+                                Layout.preferredWidth: 7
+                                Layout.preferredHeight: 7
+                                glow: false
+                                color: point.modelData.tone === "warn" ? Theme.warn : point.modelData.tone === "add" ? Theme.accent : Theme.idle
                             }
                             Text {
                                 Layout.fillWidth: true
-                                text: point.modelData
+                                text: point.modelData.text
                                 font.family: Theme.sans
                                 font.pixelSize: 13
                                 color: Theme.text
@@ -187,11 +219,12 @@ Popup {
                 }
 
                 // TestDisk's own lines for the table it made.
-                ColumnLayout {
+                Disclosure {
                     Layout.fillWidth: true
                     visible: dialog.staged !== null && dialog.staged.lines.length > 0
-                    spacing: 6
-                    Heading { text: qsTr("The new table, as TestDisk shows it") }
+                    title: qsTr("TestDisk's own view")
+                    note: qsTr("the new table, as TestDisk shows it")
+                    open: AppSettings.expertMode
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: lines.implicitHeight + 16
@@ -235,14 +268,12 @@ Popup {
                 }
 
                 // The bytes.
-                ColumnLayout {
+                Disclosure {
                     Layout.fillWidth: true
                     visible: dialog.staged !== null && !dialog.nothing
-                    spacing: 6
-                    Heading {
-                        text: dialog.sectors === 1 ? qsTr("1 sector changes")
-                                                   : qsTr("%1 sectors change").arg(dialog.sectors)
-                    }
+                    title: qsTr("The bytes that change")
+                    note: dialog.sectors === 1 ? qsTr("in 1 sector of the drive") : qsTr("in %1 sectors of the drive").arg(dialog.sectors)
+                    open: AppSettings.expertMode
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: hex.implicitHeight + 16
@@ -268,8 +299,8 @@ Popup {
                                     spacing: 0
                                     Text {
                                         textFormat: Text.StyledText
-                                        text: "<font color=\"" + Theme.text3 + "\">" + Theme.grouped(hexRow.modelData.offset).padStart(15, " ").replace(/ /g, "&nbsp;")
-                                              + "&nbsp;&nbsp;" + qsTr("now") + "&nbsp;</font>"
+                                        text: "<font color=\"" + Theme.text3 + "\">"
+                                              + dialog.rowHead(Theme.grouped(hexRow.modelData.offset), qsTr("now")).replace(/ /g, "&nbsp;") + "</font>"
                                               + dialog.hexLine(hexRow.modelData.old, hexRow.modelData.differs, Theme.text)
                                         font.family: Theme.mono
                                         font.pixelSize: 12
@@ -277,8 +308,9 @@ Popup {
                                     }
                                     Text {
                                         textFormat: Text.StyledText
-                                        text: "<font color=\"" + Theme.text3 + "\">" + "&nbsp;".repeat(17) + qsTr("new") + "&nbsp;</font>"
-                                              + dialog.hexLine(hexRow.modelData.new, hexRow.modelData.differs, Theme.accent)
+                                        text: "<font color=\"" + Theme.text3 + "\">"
+                                              + dialog.rowHead("", qsTr("new")).replace(/ /g, "&nbsp;") + "</font>"
+                                              + dialog.hexLine(hexRow.modelData.new, hexRow.modelData.differs, Theme.accentText)
                                         font.family: Theme.mono
                                         font.pixelSize: 12
                                         color: Theme.text2
@@ -296,7 +328,7 @@ Popup {
                     }
                     Body {
                         font.pixelSize: 12
-                        text: qsTr("Offsets are in bytes from the start of the drive; the bytes that change are marked.")
+                        text: qsTr("Offsets are in bytes from the start of the drive; the bytes that change are in bold.")
                     }
                 }
 
@@ -314,9 +346,14 @@ Popup {
                     visible: dialog.staged !== null && !dialog.nothing
                     spacing: 10
                     Body {
+                        id: backupLine
                         text: qsTr("Backup before writing: %1").arg(Engine.backupFolder())
                         elide: Text.ElideMiddle
                         wrapMode: Text.NoWrap
+                        HoverHandler { id: backupHover }
+                        ToolTip.visible: backupHover.hovered && backupLine.truncated
+                        ToolTip.delay: 500
+                        ToolTip.text: Engine.backupFolder()
                     }
                 }
 
@@ -325,9 +362,9 @@ Popup {
                     visible: dialog.needsAdmin && dialog.staged !== null && !dialog.nothing
                     tone: "warn"
                     title: qsTr("Writing to a drive needs admin access")
-                    text: qsTr("Salvor reads this drive through its images-only engine. Allow it to use drives, then write.")
+                    text: qsTr("Salvor is running without it, so it can only read disk images. Allow it, then write: nothing reaches the drive until you press Write.")
                     SButton {
-                        text: Engine.elevating ? qsTr("Asking for your permission…") : qsTr("Allow Salvor to use drives")
+                        text: Engine.elevating ? qsTr("Asking for your permission…") : qsTr("Allow Salvor to read drives")
                         enabled: Engine.canElevate && !Engine.elevating
                         onClicked: Engine.grantAdmin()
                     }
@@ -344,10 +381,18 @@ Popup {
                         ? qsTr("The write didn't finish") : qsTr("Nothing was written")
                     text: dialog.problem === null ? ""
                         : dialog.problem.code === "in_use"
-                        ? qsTr("Unmount its partitions (or close what has them open), then write again. %1").arg(dialog.problem.message)
+                        ? qsTr("A partition on it is open in another program, or mounted. Close what uses it (on Linux, unmount its partitions in your file manager), then press Write again. Nothing was written. (%1)").arg(dialog.problem.message)
                         : dialog.problem.code === "drive_changed"
-                        ? qsTr("The sectors no longer hold what TestDisk read, so nothing was written. Search again. %1").arg(dialog.problem.message)
+                        ? qsTr("The sectors no longer hold what TestDisk read, so nothing was written. Start again from the table on the drive, and search again. (%1)").arg(dialog.problem.message)
+                        : dialog.problem.code === "write_failed" || dialog.problem.code === "verify_failed"
+                        ? qsTr("Part of the table may have reached the drive. Salvor saved the backup first: Undo in Activity puts back what the drive held. (%1)").arg(dialog.problem.message)
                         : dialog.problem.message
+                    SButton {
+                        visible: dialog.problem !== null && dialog.problem.code !== "drive_changed"
+                        text: qsTr("Try again")
+                        enabled: !dialog.staging && !dialog.writing
+                        onClicked: dialog.stage()
+                    }
                 }
             }
         }
@@ -357,6 +402,7 @@ Popup {
             spacing: 10
             Item { Layout.fillWidth: true }
             SButton {
+                id: cancelButton
                 text: qsTr("Cancel")
                 enabled: !dialog.writing
                 onClicked: dialog.close()

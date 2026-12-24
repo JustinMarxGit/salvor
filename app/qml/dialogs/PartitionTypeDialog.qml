@@ -28,6 +28,8 @@ Popup {
         picked = none ? null : now
         typeList.reset()
         open()
+        typeList.showCurrent()
+        typeList.focusFilter()
     }
     function setTypes(types) {
         typeList.reply = types
@@ -41,13 +43,14 @@ Popup {
 
     modal: true
     focus: true
+    margins: 16
     // Sized and placed in the window, not the tab that opens it.
     parent: Overlay.overlay
     anchors.centerIn: Overlay.overlay
     width: Math.min(620, (parent ? parent.width : 700) - 80)
     padding: 22
     closePolicy: Popup.CloseOnEscape
-    Overlay.modal: Rectangle { color: Theme.dark ? "#A0000000" : "#591F1E1B" }
+    Overlay.modal: Rectangle { color: Theme.scrim }
     background: Rectangle {
         radius: 6
         color: Theme.surface
@@ -56,6 +59,8 @@ Popup {
     }
 
     contentItem: ColumnLayout {
+        Accessible.role: Accessible.Dialog
+        Accessible.name: qsTr("Change the type of %1").arg(dialog.name)
         spacing: 12
 
         RowLayout {
@@ -78,6 +83,18 @@ Popup {
             font.pixelSize: 13
             color: Theme.text2
             wrapMode: Text.Wrap
+        }
+
+        Text {
+            Layout.fillWidth: true
+            visible: typeList.current !== null
+            text: qsTr("Now: %1").arg(typeList.nameOf(typeList.current) || P.typeText(typeList.current))
+                  + (typeList.nameOf(typeList.current) ? " (" + P.typeText(typeList.current) + ")" : "")
+            font.family: Theme.sans
+            font.pixelSize: 13
+            font.weight: Font.Medium
+            color: Theme.text
+            elide: Text.ElideRight
         }
 
         PartitionTypeList {

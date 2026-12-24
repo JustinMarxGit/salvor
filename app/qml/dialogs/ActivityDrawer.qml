@@ -246,63 +246,93 @@ Drawer {
             visible: Engine.writes.length > 0
             text: qsTr("Written to drives")
         }
-        Repeater {
-            model: Engine.writes.slice().reverse()
-            delegate: Rectangle {
-                id: write
-                required property var modelData
-                Layout.fillWidth: true
-                Layout.leftMargin: 24
-                Layout.rightMargin: 24
-                Layout.topMargin: 6
-                implicitHeight: writeBody.implicitHeight + 20
-                radius: 4
-                color: "transparent"
-                border.width: 1
-                border.color: Theme.line
-                ColumnLayout {
-                    id: writeBody
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 10
-                    anchors.leftMargin: 12
-                    spacing: 4
-                    Text {
+        // They scroll on their own, so the session's list below keeps its room.
+        ScrollView {
+            id: writesScroll
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(writesColumn.implicitHeight, drawer.height * 0.4)
+            visible: Engine.writes.length > 0
+            contentWidth: availableWidth
+            clip: true
+            ColumnLayout {
+                id: writesColumn
+                width: writesScroll.availableWidth
+                spacing: 0
+                Repeater {
+                    model: Engine.writes.slice().reverse()
+                    delegate: Rectangle {
+                        id: write
+                        required property var modelData
                         Layout.fillWidth: true
-                        text: qsTr("%1 · %2").arg(write.modelData.what.charAt(0).toUpperCase() + write.modelData.what.slice(1))
-                                             .arg(write.modelData.name)
-                        font.family: Theme.sans
-                        font.pixelSize: 14
-                        font.weight: Font.Medium
-                        color: Theme.text
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        text: (write.modelData.undone ? qsTr("Written at %1, undone") : qsTr("Written at %1"))
-                                  .arg(new Date(write.modelData.made).toLocaleTimeString(Qt.locale(), "HH:mm:ss"))
-                              + " · " + qsTr("%n bytes", "", write.modelData.result.written || 0)
-                        font.family: Theme.mono
-                        font.pixelSize: 12
-                        color: Theme.text2
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        text: qsTr("Backup: %1").arg(write.modelData.backup)
-                        font.family: Theme.mono
-                        font.pixelSize: 11
-                        color: Theme.text3
-                        elide: Text.ElideMiddle
-                    }
-                    Row {
-                        Layout.topMargin: 4
-                        spacing: 8
-                        visible: !write.modelData.undone
-                        SButton {
-                            text: qsTr("Undo…")
-                            Accessible.description: qsTr("Puts back the sectors this write replaced")
-                            onClicked: undoConfirm.ask(write.modelData)
+                        Layout.leftMargin: 24
+                        Layout.rightMargin: 24
+                        Layout.topMargin: 6
+                        implicitHeight: writeBody.implicitHeight + 20
+                        radius: 4
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Theme.line
+                        ColumnLayout {
+                            id: writeBody
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.margins: 10
+                            anchors.leftMargin: 12
+                            spacing: 4
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("%1 · %2").arg(write.modelData.what.charAt(0).toUpperCase() + write.modelData.what.slice(1))
+                                                     .arg(write.modelData.name)
+                                font.family: Theme.sans
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                                color: Theme.text
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: (write.modelData.undone ? qsTr("Written at %1, undone")
+                                       : (write.modelData.failed || "").length > 0 ? qsTr("Written in part at %1: the write didn't finish")
+                                       : qsTr("Written at %1"))
+                                          .arg(new Date(write.modelData.made).toLocaleString(Qt.locale(), "d MMM, HH:mm"))
+                                      + ((write.modelData.written || 0) > 0 ? " · " + Theme.bytes(write.modelData.written) : "")
+                                wrapMode: Text.Wrap
+                                font.family: Theme.mono
+                                font.pixelSize: 12
+                                color: Theme.text2
+                            }
+                            Text {
+                                id: backupLine
+                                Layout.fillWidth: true
+                                text: qsTr("Backup: %1").arg(write.modelData.backup)
+                                font.family: Theme.mono
+                                font.pixelSize: 11
+                                color: Theme.text3
+                                elide: Text.ElideMiddle
+                                HoverHandler { id: backupHover }
+                                ToolTip.visible: backupHover.hovered && backupLine.truncated
+                                ToolTip.delay: 500
+                                ToolTip.text: write.modelData.backup
+                            }
+                            Row {
+                                Layout.topMargin: 4
+                                spacing: 8
+                                visible: !write.modelData.undone
+                                SButton {
+                                    text: qsTr("Undo…")
+                                    Accessible.name: qsTr("Undo the write to %1 at %2").arg(write.modelData.name)
+                                        .arg(new Date(write.modelData.made).toLocaleString(Qt.locale(), "d MMM, HH:mm"))
+                                    Accessible.description: qsTr("Puts back the sectors this write replaced")
+                                    onClicked: undoConfirm.ask(write.modelData)
+                                }
+                                SButton {
+                                    kind: "link"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: qsTr("Show backup")
+                                    onClicked: Desktop.openFolder(Desktop.parentFolder(write.modelData.backup))
+                                }
+                            }
                         }
                     }
                 }
@@ -364,91 +394,8 @@ Drawer {
     }
 
     // Undo writes to the drive too: asked first, with the red button.
-    Popup {
+    UndoWriteDialog {
         id: undoConfirm
-        property var write: null
-        property bool working: false
-        property string problem: ""
-        function ask(w) {
-            write = w
-            working = false
-            problem = ""
-            open()
-        }
-        parent: Overlay.overlay
-        anchors.centerIn: Overlay.overlay
-        modal: true
-        focus: true
-        width: Math.min(480, (parent ? parent.width : 520) - 60)
-        padding: 22
-        closePolicy: working ? Popup.NoAutoClose : Popup.CloseOnEscape
-        Overlay.modal: Rectangle { color: Theme.dark ? "#A0000000" : "#591F1E1B" }
-        background: Rectangle {
-            radius: 6
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.frameLine
-        }
-        contentItem: ColumnLayout {
-            spacing: 12
-            Text {
-                text: qsTr("Undo this write?")
-                font.family: Theme.sans
-                font.pixelSize: 18
-                font.weight: Font.DemiBold
-                color: Theme.text
-                Accessible.role: Accessible.Heading
-            }
-            Text {
-                Layout.fillWidth: true
-                text: undoConfirm.write === null ? ""
-                    : qsTr("Salvor puts back what %1 held before %2 was written, from the backup. It checks first that nothing else has written there since.")
-                          .arg(undoConfirm.write.name).arg(undoConfirm.write.what)
-                font.family: Theme.sans
-                font.pixelSize: 13
-                color: Theme.text2
-                wrapMode: Text.Wrap
-            }
-            Callout {
-                Layout.fillWidth: true
-                visible: undoConfirm.problem.length > 0
-                tone: "warn"
-                title: qsTr("Nothing was put back")
-                text: undoConfirm.problem
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: 6
-                spacing: 10
-                Item { Layout.fillWidth: true }
-                SButton {
-                    text: qsTr("Cancel")
-                    enabled: !undoConfirm.working
-                    onClicked: undoConfirm.close()
-                }
-                SButton {
-                    kind: "danger"
-                    text: qsTr("Undo the write")
-                    busy: undoConfirm.working
-                    enabled: !undoConfirm.working
-                    onClicked: {
-                        undoConfirm.working = true
-                        const w = undoConfirm.write
-                        Engine.undoWrite(w.id, (result, error) => {
-                            undoConfirm.working = false
-                            if (error.code) {
-                                undoConfirm.problem = error.code === "drive_changed"
-                                    ? qsTr("Something has written to those sectors since, and undoing would overwrite it. %1").arg(error.message)
-                                    : error.message
-                                drawer.undone(w.path, qsTr("Couldn't undo the write to %1: %2").arg(w.name).arg(error.message), false)
-                                return
-                            }
-                            undoConfirm.close()
-                            drawer.undone(w.path, qsTr("Undid the write to %1: %2 put back as it was").arg(w.name).arg(w.what), true)
-                        })
-                    }
-                }
-            }
-        }
+        onDone: (path, text, ok) => drawer.undone(path, text, ok)
     }
 }

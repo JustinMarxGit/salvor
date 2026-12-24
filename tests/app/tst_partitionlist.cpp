@@ -67,6 +67,11 @@ private slots:
     {
         QCOMPARE(js(QStringLiteral("P.numbered(list, table).map(p => [p.index, p.found])")),
                  QStringLiteral("[[1,false],[2,false],[-4,true],[-5,true]]"));
+        // Keys stay with a partition; a second one at the same place gets its own.
+        QCOMPARE(js(QStringLiteral("P.numbered(list, table).map(p => p.key)")),
+                 QStringLiteral("[\"2048:34815\",\"36864:69631\",\"71680:104447\",\"90000:99999\"]"));
+        QCOMPARE(js(QStringLiteral("P.rowKeys([list[0], list[2], list[0]])")),
+                 QStringLiteral("[\"2048:34815\",\"71680:104447\",\"2048:34815#2\"]"));
         // The list itself is left as it was.
         QCOMPARE(js(QStringLiteral("list[2].index === undefined")), QStringLiteral("true"));
         QCOMPARE(js(QStringLiteral("P.foundBy(list[0], table, {})")), QStringLiteral("\"table\""));
@@ -74,6 +79,22 @@ private slots:
         QCOMPARE(js(QStringLiteral("P.foundBy(list[3], table, P.noteOrigins({}, list, 'deeper'))")), QStringLiteral("\"deeper\""));
         // Origins noted before stay.
         QCOMPARE(js(QStringLiteral("P.noteOrigins({'90000:99999': 'file'}, list, 'quick')['90000:99999']")), QStringLiteral("\"file\""));
+    }
+
+    // A search proposes statuses afresh; the partitions the drive's table lists keep its.
+    void keepsTheDrivesStatus()
+    {
+        // The search made the second bootable; the drive has it as primary.
+        QCOMPARE(js(QStringLiteral("P.keepDriveStatus(list, table).changed")), QStringLiteral("1"));
+        QCOMPARE(js(QStringLiteral("P.keepDriveStatus(list, table).list.map(p => p.status)")),
+                 QStringLiteral("[\"primary\",\"primary\",\"primary\",\"deleted\"]"));
+        QCOMPARE(js(QStringLiteral("P.changeCount(P.keepDriveStatus(list, table).list, table)")), QStringLiteral("1"));
+        // Not a status the partition can have there: TestDisk's stays.
+        QCOMPARE(js(QStringLiteral(
+                     "P.keepDriveStatus([{start: 1, end: 9, status: 'primary', statuses: ['primary', 'deleted']}],"
+                     " [{start: 1, end: 9, status: 'logical'}]).changed")), QStringLiteral("0"));
+        // The list given is left as it was.
+        QCOMPARE(js(QStringLiteral("list[1].status")), QStringLiteral("\"bootable\""));
     }
 
     void overlaps()
@@ -88,10 +109,10 @@ private slots:
 
     void statusKeys()
     {
-        QCOMPARE(js(QStringLiteral("P.keyStatus(list[0], 'L')")), QStringLiteral("\"logical\""));
-        QCOMPARE(js(QStringLiteral("P.keyStatus(list[0], '*')")), QStringLiteral("\"bootable\""));
-        QCOMPARE(js(QStringLiteral("P.keyStatus(list[2], 'l')")), QStringLiteral("null"));
-        QCOMPARE(js(QStringLiteral("P.keyStatus(list[0], 'x')")), QStringLiteral("null"));
+        // The menu: the same order on every row, whatever order TestDisk steps in.
+        QCOMPARE(js(QStringLiteral("P.menuStatuses(list[1])")), QStringLiteral("[\"primary\",\"bootable\",\"deleted\"]"));
+        QCOMPARE(js(QStringLiteral("P.menuStatuses({status: 'primary'})")), QStringLiteral("[\"primary\"]"));
+        // TestDisk's arrows, + - and Space step in its own order.
         QCOMPARE(js(QStringLiteral("P.stepStatus(list[1], 1)")), QStringLiteral("\"primary\""));
         QCOMPARE(js(QStringLiteral("P.stepStatus(list[1], -1)")), QStringLiteral("\"deleted\""));
         QCOMPARE(js(QStringLiteral("P.stepStatus(list[3], 1)")), QStringLiteral("\"primary\""));

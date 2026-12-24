@@ -10,7 +10,7 @@ colors:
   selected: "#DDD9CF"
   ink: "#1F1E1B"
   ink-secondary: "#57534B"
-  ink-tertiary: "#6B665C"
+  ink-tertiary: "#645F56"
   line: "#D8D4CA"
   line-control: "#86827A"
   line-box: "#CFCAC0"
@@ -29,12 +29,15 @@ colors:
   dark-field: "#2A2926"
   dark-ink: "#ECE9E2"
   dark-ink-secondary: "#B8B3A8"
-  dark-ink-tertiary: "#8F8A80"
+  dark-ink-tertiary: "#9C978C"
   dark-line: "#37352F"
   dark-line-control: "#79766E"
   dark-buoy-orange: "#E2702A"
   dark-focus-ring: "#F0874A"
   dark-write-red: "#D2453B"
+  dark-write-red-text: "#EB6B60"
+  scrim: "rgba(31, 30, 27, 0.35)"
+  dark-scrim: "rgba(0, 0, 0, 0.63)"
 typography:
   guide-title:
     fontFamily: "IBM Plex Sans"
@@ -158,7 +161,9 @@ darker, rather than inverting to cold greys.
 ### Primary
 - **Salvage-buoy Orange** (#D35A12 light, #E2702A dark): the current tab's underline, the
   active part of the sector map, selection highlights in text fields, progress. Never used for
-  large fills or for text on its own.
+  large fills or for text on its own: the few words drawn in the accent (the new bytes in
+  Review) use `accentText`, the focus ring's deeper orange (#A9430B / #F0874A), which
+  reads at 4.5:1 where the buoy orange doesn't.
 
 ### Neutral
 - **Bench Paper** (#F3F1EC light, #1B1A18 dark): the window canvas.
@@ -166,7 +171,9 @@ darker, rather than inverting to cold greys.
   sources panel beside them.
 - **Field** (#FFFFFF / #2A2926): inputs, default buttons, the partition map's track.
 - **Ink** (#1F1E1B / #ECE9E2), **Secondary ink** (#57534B / #B8B3A8), **Tertiary ink**
-  (#6B665C / #8F8A80): text in three steps, from headings to labels and hints.
+  (#645F56 / #9C978C): text in three steps, from headings to labels and hints. Even
+  tertiary ink is at least 4.5:1 on the canvas, surfaces, panel and fields, so hints and
+  column heads stay readable.
 - **Hairline** (#D8D4CA / #37352F): every divider, and in two softer-than-ink variants the
   edges of boxes that are only drawn, not used: tags and key caps (#CFCAC0 / #45423B),
   popup and dialog frames and the map's legend (#BDB8AD / #57534B).
@@ -175,12 +182,15 @@ darker, rather than inverting to cold greys.
   sits on (WCAG 2.2, 1.4.11), so a control can be found by its outline alone.
 - **Map line** (#2A2925 / #0E0D0C): the dark outline of the partition map, like a printed
   instrument scale.
+- **Scrim** (ink at 35% / black at 63%): behind every dialog, from `Theme.scrim`.
 
 ### Status (with text or shape, never colour alone)
 - **LED Green** (#2F8A4F / #45A86A): healthy, done, safe.
 - **LED Amber** (#D18F0A / #E3A72B): a warning to read before going on.
 - **Write Red** (#B3261E / #D2453B, edge #8F1E18 / #A5322A): only on the Write button and
-  other actions that change a drive.
+  other actions that change a drive. Red *text* (an error, a field that's wrong) uses
+  `dangerText`: the same red in light, a lighter #EB6B60 in dark, at least 4.5:1 on
+  every dark surface.
 - **LED Idle** (#9A958A): nothing happening, or information only.
 - Callouts use pale washes of these (okWash, warnWash, infoWash in `Theme.qml`) with a matching
   1 px edge.
