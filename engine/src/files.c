@@ -116,6 +116,11 @@ static upart_type_t treat_as_type(const char *name)
   return UP_UNK;
 }
 
+int files_treat_as_type(const char *name)
+{
+  return (int)treat_as_type(name);
+}
+
 /* What list_dir and copy_files both need: the drive, the partition, how to read it. */
 static int source_check(const cJSON *params, const char **error)
 {

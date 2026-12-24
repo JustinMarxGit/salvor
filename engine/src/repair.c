@@ -43,6 +43,7 @@
 #include "staging.h"
 #include "sources.h"
 #include "partitions.h"
+#include "files.h"
 #include "repair.h"
 
 /* TestDisk's screen buffer (intrf.c): the text its screens show. */
@@ -403,6 +404,9 @@ static void add_state(cJSON *result, disk_t *disk, const partition_t *p, const k
   else
     cJSON_AddNullToObject(result, "backup");
   cJSON_AddItemToObject(result, "identical", identical_json(lines));
+  /* Without it TestDisk offers less (FAT32's Backup BS needs to know it's FAT32): the
+     boot sector that says is the damaged one. treat_as tells it. */
+  cJSON_AddBoolToObject(result, "fs_known", p->upart_type != UP_UNK);
   cJSON_AddItemToObject(result, "actions", actions_json(options));
   cJSON_AddStringToObject(result, "options", options);
   cJSON_AddItemToObject(result, "lines", lines);
@@ -428,9 +432,16 @@ static int common_check(const cJSON *params, const int needs_partition, const ch
     *error = "changes must be a list.";
     return -1;
   }
+  if(cJSON_GetObjectItemCaseSensitive(params, "treat_as") != NULL &&
+      !cJSON_IsNull(cJSON_GetObjectItemCaseSensitive(params, "treat_as")) &&
+      files_treat_as_type(text_param(params, "treat_as")) == UP_UNK)
+  {
+    *error = "treat_as must be fat12, fat16, fat32, exfat, ntfs, ext2, ext3 or ext4.";
+    return -1;
+  }
   if(needs_partition && !cJSON_IsObject(partition))
   {
-    *error = "partition must be a partition as check_partitions or a search gave it.";
+    *error = "partition must be {start, size} for one in the table, or a partition as check_partitions or a search gave it.";
     return -1;
   }
   return 0;
@@ -497,7 +508,43 @@ static cJSON *start_worker(int (*check)(const cJSON *, const char **), const int
   return request_json;
 }
 
-/* The drive (with its pending changes) and the partition the request names. On
+/* A partition the drive's table has, named by its first sector and size in bytes
+   ({"start", "size"}, as list_dir takes it), as TestDisk reads the table. */
+static int from_table(disk_t *disk, const cJSON *entry, partition_t *p, const char **code, char *error, size_t size)
+{
+  const cJSON *start = cJSON_GetObjectItemCaseSensitive(entry, "start");
+  const cJSON *bytes = cJSON_GetObjectItemCaseSensitive(entry, "size");
+  list_part_t *list;
+  const list_part_t *element;
+  int found = 0;
+  if(!cJSON_IsNumber(start) || !cJSON_IsNumber(bytes) || start->valuedouble < 0 || bytes->valuedouble <= 0)
+  {
+    *code = "bad_params";
+    snprintf(error, size, "partition must have start (a sector) and size (bytes), or TestDisk's record (td).");
+    return -1;
+  }
+  list = disk->arch->read_part(disk, 0, 0);
+  for(element = list; element != NULL && !found; element = element->next)
+  {
+    const partition_t *part = element->part;
+    if(part->part_offset == (uint64_t)start->valuedouble * disk->sector_size && part->part_size == (uint64_t)bytes->valuedouble)
+    {
+      dup_partition_t(p, part);
+      found = 1;
+    }
+  }
+  part_free_list(list);
+  if(!found)
+  {
+    *code = "no_partition";
+    snprintf(error, size, "That partition isn't in the drive's table any more. Open the drive again and choose it.");
+    return -1;
+  }
+  return 0;
+}
+
+/* The drive (with its pending changes) and the partition the request names: one from
+   the table ({"start", "size"}), or one check_partitions or a search gave (with td). On
    failure, sends the reply or finishes the job, and returns NULL. */
 static disk_t *open_with_partition(const cJSON *params, partition_t **out, const int as_job)
 {
@@ -518,15 +565,29 @@ static disk_t *open_with_partition(const cJSON *params, partition_t **out, const
   if(entry == NULL)
     return disk;
   p = partition_new(disk->arch);
-  if(p == NULL || partitions_read_entry(disk, entry, p, error, sizeof(error)) < 0)
+  code = "bad_params";
+  if(p == NULL)
+    snprintf(error, sizeof(error), "Out of memory.");
+  if(p == NULL || (cJSON_GetObjectItemCaseSensitive(entry, "td") != NULL
+                   ? partitions_read_entry(disk, entry, p, error, sizeof(error))
+                   : from_table(disk, entry, p, &code, error, sizeof(error))) < 0)
   {
     if(as_job)
-      failed("bad_params", p == NULL ? "Out of memory." : error);
+      failed(code, error);
     else
-      reply(NULL, "bad_params", p == NULL ? "Out of memory." : error);
+      reply(NULL, code, error);
     free(p);
     disk->clean(disk);
     return NULL;
+  }
+  {
+    /* TestDisk's Type: what the partition holds, when its boot sector no longer says. */
+    const int treat = files_treat_as_type(text_param(params, "treat_as"));
+    if(treat != UP_UNK)
+    {
+      log_info("Treat as (chosen): %s\n", text_param(params, "treat_as"));
+      p->upart_type = (upart_type_t)treat;
+    }
   }
   *out = p;
   return disk;

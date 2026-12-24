@@ -15,6 +15,10 @@ int files_list_check(const cJSON *params, const char **error);
 /* copy_files's params: 0, or -1 with *error set. */
 int files_copy_check(const cJSON *params, const char **error);
 
+/* TestDisk's Type: the filesystem a treat_as name stands for (fat12, fat16, fat32,
+   exfat, ntfs, ext2, ext3, ext4), as an upart_type_t; UP_UNK (0) for any other. */
+int files_treat_as_type(const char *name);
+
 /* `salvor-engine job list-dir`: lists one folder and sends a "reply" event. */
 int files_list_worker(void);
 /* `salvor-engine job copy-files`: copies files and folders out, as a job. */

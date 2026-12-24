@@ -226,6 +226,7 @@ class RepairTests(unittest.TestCase):
         state = self.check(image, self.partition(image))
         self.assertEqual(state["kind"], "fat32")
         self.assertEqual((state["boot"], state["backup"], state["identical"]), ("ok", "ok", True), state)
+        self.assertTrue(state["fs_known"], state)
         # TestDisk's "DRCL": both copies agree, so neither is offered over the other.
         self.assertEqual(state["actions"], ["dump", "rebuild", "repair_fat", "list"])
         self.assertIn("Sectors are identical.", state["lines"])
@@ -233,6 +234,49 @@ class RepairTests(unittest.TestCase):
         self.assertEqual((boot["name"], boot["offset"]), ("boot", self.part_offset))
         self.assertEqual((backup["name"], backup["offset"]), ("backup", self.part_offset + 6 * SECTOR))
         self.assertEqual(base64.b64decode(boot["bytes"]), read(image, self.part_offset, 3 * SECTOR))
+
+    @needs("sfdisk", "mkfs.vfat")
+    def test_a_partition_named_by_its_place_in_the_table(self):
+        # As the Repair tab sends it, from open_source: the first sector and the size.
+        image = self.image("c", "mkfs.vfat", "-F", "32", "-n", "SALVOR")
+        write(image, self.part_offset, bytes(SECTOR))
+        place = {"start": START, "size": FS_MIB * MIB}
+        state = self.check(image, place)
+        self.assertEqual((state["kind"], state["boot"], state["backup"]), ("fat32", "bad", "ok"), state)
+        # The table's type says FAT32, but the boot sector that would say which FAT it
+        # is is the damaged one: TestDisk won't put the backup back until it's told.
+        self.assertFalse(state["fs_known"], state)
+        self.assertNotIn("copy_from_backup", state["actions"])
+        state = self.check(image, place, treat_as="fat32")
+        self.assertTrue(state["fs_known"], state)
+        self.assertIn("copy_from_backup", state["actions"])
+        self.repaired(image, place, "copy_from_backup", treat_as="fat32")
+        state = self.check(image, place)
+        self.assertEqual(state["boot"], "ok")
+        self.assertTrue(state["fs_known"], state)
+        reply = self.engine.call("check_boot", path=image, partition={"start": START + 8, "size": FS_MIB * MIB})
+        self.assertEqual(reply["error"]["code"], "no_partition", reply)
+
+    @needs("sfdisk", "mkfs.vfat", "mmd", "mcopy")
+    def test_files_read_through_a_repair_before_it_is_written(self):
+        # The Repair tab's preview: the partition's files, read with the prepared changes.
+        image = self.image("c", "mkfs.vfat", "-F", "32", "-n", "SALVOR", files=True)
+        write(image, self.part_offset, bytes(SECTOR))
+        with open(image, "rb") as f:
+            damaged = f.read()
+        place = {"start": START, "size": FS_MIB * MIB}
+        reply = self.engine.call("list_dir", path=image, partition=place)
+        self.assertIn("error", reply, reply)
+        done = self.stage(image, place, "copy_from_backup", treat_as="fat32")
+        self.assertEqual(done.get("result"), "completed", done)
+        reply = self.engine.call("list_dir", path=image, partition=place, changes=done["changes"],
+                                 treat_as="fat32")
+        self.assertIn("result", reply, reply)
+        names = {e["name"] for e in reply["result"]["entries"] if not e.get("deleted")}
+        self.assertTrue({"Photos", "Documents", "Music"} <= {n for n in names}, names)
+        self.assertTrue(any(n.lower() == "readme.txt" for n in names), names)
+        with open(image, "rb") as f:
+            self.assertEqual(f.read(), damaged, "the preview wrote to the image")
 
     @needs("sfdisk", "mkfs.vfat")
     def test_fat32_boot_sector_from_its_backup(self):
@@ -252,6 +296,27 @@ class RepairTests(unittest.TestCase):
         self.assertTrue(all(a["answer"] for a in done["asked"]))
 
     @needs("sfdisk", "mkfs.vfat")
+    def test_a_repair_written_then_undone(self):
+        # As the app writes one: commit with a backup, then undo from that backup.
+        image = self.image("c", "mkfs.vfat", "-F", "32", "-n", "SALVOR")
+        part = self.partition(image)
+        write(image, self.part_offset, bytes(SECTOR))
+        with open(image, "rb") as f:
+            damaged = f.read()
+        done = self.stage(image, part, "copy_from_backup")
+        self.assertEqual(done.get("result"), "completed", done)
+        backup = os.path.join(self.dir, "repair-backup.json")
+        reply = self.engine.call("commit", path=image, changes=done["changes"], backup=backup)
+        self.assertIn("result", reply, reply)
+        self.assertEqual(self.check(image, part)["boot"], "ok")
+        with open(backup, encoding="utf-8") as f:
+            saved = json.load(f)
+        reply = self.engine.call("undo", path=image, changes=saved["changes"], size=saved["size"])
+        self.assertIn("result", reply, reply)
+        with open(image, "rb") as f:
+            self.assertEqual(f.read(), damaged)
+
+    @needs("sfdisk", "mkfs.vfat")
     def test_fat32_backup_from_the_boot_sector(self):
         image = self.image("c", "mkfs.vfat", "-F", "32", "-n", "SALVOR")
         part = self.partition(image)
@@ -269,7 +334,6 @@ class RepairTests(unittest.TestCase):
         done = self.stage(image, part, "copy_to_backup")
         self.assertEqual((done["result"], done["code"]), ("failed", "not_offered"), done)
         done = self.stage(image, part, "repair_mft")
-        self.assertEqual((done["result"], done["code"]), ("failed", "not_offered"), done)
         self.assertEqual((done["result"], done["code"]), ("failed", "not_offered"), done)
 
     @needs("sfdisk", "mkfs.vfat", "mmd", "mcopy")
@@ -438,6 +502,14 @@ class RepairTests(unittest.TestCase):
         self.assertTrue(all(s["blocksize"] == 1024 for s in result["superblocks"]))
         self.assertEqual(result["fsck"], "fsck.ext4")
         self.assertIn("fsck.ext4 -p -b superblock -B blocksize device", result["lines"])
+        # The main superblock is listed as 0 while it reads as ext; damaged, it isn't, and
+        # the backups still are. (The Repair tab tells the two apart this way.)
+        self.assertIn(0, found)
+        write(image, self.part_offset + 1024, bytes(1024))
+        result = self.engine.call("ext_superblocks", path=image, partition=part)["result"]
+        found = {s["superblock"] for s in result["superblocks"]}
+        self.assertNotIn(0, found)
+        self.assertTrue({8193, 24577} <= found, found)
 
     @needs("sfdisk", "mkfs.vfat")
     def test_superblocks_only_for_linux_partitions(self):
