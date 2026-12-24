@@ -98,6 +98,18 @@ class Engine:
         self.proc.stdout.close()
 
 
+def numbered(image):
+    """{number: (start, size)} in bytes, as Linux numbers the partitions (sfdisk's nodes)."""
+    dump = json.loads(subprocess.run(["sfdisk", "-J", image], capture_output=True, text=True, check=True).stdout)
+    table = dump["partitiontable"]
+    unit = table.get("sectorsize", 512)
+    return {int(p["node"][len(image):]): (p["start"] * unit, p["size"] * unit) for p in table["partitions"]}
+
+
+def as_numbered(layout):
+    return {p["number"]: (p["start"], p["size"]) for p in layout}
+
+
 def mbr_entries(data):
     """(status, type, first sector, sectors) for each used entry of an MBR."""
     out = []
@@ -257,8 +269,21 @@ class HandMadeTests(unittest.TestCase):
         self.assertEqual(len(staged["lines"]), 2)
         self.assertEqual([p["start"] for p in staged["table"]], list(self.STARTS))
         self.assertFalse(staged["extended"]["can_choose"])
-        reply = self.engine.call("commit", path=self.image, changes=staged["changes"], backup=self.backup)
+        # As the system will number them, and as it had them before: none.
+        self.assertEqual(staged["layout"], [{"number": i + 1, "start": s * SECTOR, "size": TOTAL * SECTOR}
+                                            for i, s in enumerate(self.STARTS)])
+        self.assertEqual(staged["layout_before"], [])
+        # A layout that isn't one writes nothing.
+        for bad in ([{"number": 0, "start": 0, "size": 512}], [{"number": 1, "start": 0}], {"number": 1}):
+            reply = self.engine.call("commit", path=self.image, changes=staged["changes"], backup=self.backup,
+                                     layout=bad)
+            self.assertEqual(reply.get("error", {}).get("code"), "bad_params", (bad, reply))
+        self.assertEqual(self.image_bytes(), wiped)
+        reply = self.engine.call("commit", path=self.image, changes=staged["changes"], backup=self.backup,
+                                 layout=staged["layout"], layout_before=staged["layout_before"])
         self.assertIn("result", reply, reply)
+        self.assertEqual(reply["result"]["reread"], "not_needed")
+        self.assertEqual(numbered(self.image), as_numbered(staged["layout"]))
         written = self.image_bytes()
         self.assertEqual([(lba, count) for _, _, lba, count in mbr_entries(written)],
                          [(s, TOTAL) for s in self.STARTS])
@@ -268,7 +293,10 @@ class HandMadeTests(unittest.TestCase):
         self.assertEqual([p["start"] for p in reply["result"]["partitions"]], list(self.STARTS))
         with open(self.backup, encoding="utf-8") as f:
             backup = json.load(f)
-        self.assertIn("result", self.engine.call("undo", path=self.image, changes=backup["changes"]))
+        # Undo's layout: the table before, kept in the backup.
+        self.assertEqual(backup["layout_before"], [])
+        self.assertIn("result", self.engine.call("undo", path=self.image, changes=backup["changes"],
+                                                 layout=backup["layout_before"]))
         self.assertEqual(self.image_bytes(), wiped)
 
     def test_a_found_partition_is_browsed_before_the_table_is_written(self):
@@ -371,6 +399,11 @@ class HandMadeTests(unittest.TestCase):
         staged = self.engine.call("stage_partitions", path=self.image, table="intel", partitions=found)["result"]
         self.assertIn("result", self.engine.call("commit", path=self.image, changes=staged["changes"],
                                                  backup=self.backup))
+        # Numbered as Linux numbers them: logical partitions from 5, one extended stub.
+        self.assertEqual(numbered(self.image), as_numbered(staged["layout"]))
+        self.assertEqual(sorted(p["number"] for p in staged["layout"] if not p.get("extended")),
+                         [1, 5, 6])
+        self.assertEqual(len([p for p in staged["layout"] if p.get("extended")]), 1)
         opened = self.engine.call("open_source", path=self.image, table="intel")["result"]
         self.assertIn("extended", [p["status"] for p in opened["partitions"]])
         # As a list to check and edit: the partitions only, valid as they are.
@@ -841,6 +874,8 @@ class ToolTests(unittest.TestCase):
         backup = image + ".backup.json"
         self.assertIn("result", self.engine.call("commit", path=image, changes=staged["changes"], backup=backup))
         self.assertEqual(self.layout(image), ("gpt", [(2048, 131072), (133120, 65536)]))
+        self.assertEqual(numbered(image), as_numbered(staged["layout"]))
+        self.assertEqual(staged["layout_before"], [])
         verify = subprocess.run(["sgdisk", "-v", image], capture_output=True, text=True)
         self.assertIn("No problems found", verify.stdout, verify.stdout)
         os.remove(backup)

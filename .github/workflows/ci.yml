@@ -5,6 +5,8 @@
 #                         search-index and config.h checks
 #   Linux · Ubuntu 22.04  the AppImage's base system (oldest glibc Salvor supports) with
 #                         Qt 6.8, the oldest Qt the app supports
+#   Linux · re-read       the engine on the runner itself, as root: a table written to a
+#                         loop device while one of its partitions is open
 #   Windows · MSYS2       native mingw-w64 build (UCRT64), so tests can run on Windows
 #
 # Third-party Actions are pinned by commit SHA; the comment gives the release.
@@ -147,6 +149,32 @@ jobs:
         run: |
           stock=$(tools/build_stock_testdisk.sh "$RUNNER_TEMP/stock")
           python3 -I tools/check_config_parity.py out/build/ci/engine/testdisk-config/config.h "$stock"
+
+  # Writing a table to a drive whose partition is open: the system learns the new table
+  # one partition at a time. That needs root and a block device, so it runs on the runner
+  # itself (not in a container), on a loop device backed by an image file.
+  reread:
+    name: Linux · re-read after a write (loop device)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build \
+            libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev fdisk
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Configure (the engine only)
+        run: cmake --preset ci -DSALVOR_BUILD_APP=OFF
+      - name: Build
+        run: cmake --build --preset ci --target salvor-engine
+      - name: Test on a loop device
+        run: sudo env SALVOR_LOOP_TESTS=1 RUNNER_TEMP="$RUNNER_TEMP" python3 -I tests/engine/test_reread_loop.py out/build/ci/engine/salvor-engine
 
   windows:
     name: Windows · MSYS2 UCRT64

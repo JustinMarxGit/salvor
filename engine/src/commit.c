@@ -32,6 +32,7 @@
 #include "platform.h"
 #include "changes.h"
 #include "commit.h"
+#include "reread.h"
 
 static proto_t worker;
 
@@ -57,7 +58,27 @@ static int check(const cJSON *params, const int undo, const char **error)
   else if(size != NULL && (!cJSON_IsNumber(size) || size->valuedouble < 0))
     *error = "size must be a number.";
   else
+  {
+    /* The table's layout as the system should number it, after (and, for commit's
+       backup, before): optional, checked here so a bad one writes nothing. */
+    static char message[300];
+    static const char *const names[] = { "layout", "layout_before" };
+    size_t i;
+    for(i = 0; i < (undo ? 1u : 2u); i++)
+    {
+      const cJSON *json = cJSON_GetObjectItemCaseSensitive(params, names[i]);
+      layout_t layout;
+      if(json == NULL)
+        continue;
+      if(layout_from_json(json, 0, &layout, message, sizeof(message)) < 0)
+      {
+        *error = message;
+        return -1;
+      }
+      layout_free(&layout);
+    }
     return 0;
+  }
   return -1;
 }
 
@@ -95,6 +116,7 @@ typedef struct
   const char *device;
   uint64_t size;
   const cJSON *drive;
+  const cJSON *layout_before;  /* the table as the system numbered it, for Undo */
   const changes_t *changes;
 } backup_t;
 
@@ -151,6 +173,8 @@ static int write_backup(void *arg, char *error, size_t size)
   cJSON_AddNumberToObject(doc, "size", (double)b->size);
   if(b->drive != NULL)
     cJSON_AddItemToObject(doc, "drive", cJSON_Duplicate(b->drive, 1));
+  if(b->layout_before != NULL)
+    cJSON_AddItemToObject(doc, "layout_before", cJSON_Duplicate(b->layout_before, 1));
   cJSON_AddItemToObject(doc, "changes", list);
   text = cJSON_PrintUnformatted(doc);
   cJSON_Delete(doc);
@@ -191,20 +215,21 @@ static int write_backup(void *arg, char *error, size_t size)
 /* ---- Writing -------------------------------------------------------------------------- */
 
 static cJSON *finish(platform_device_t *d, const uint64_t written, const size_t n, const size_t already,
-    const char *backup)
+    const char *backup, const layout_t *layout)
 {
   cJSON *result = cJSON_CreateObject();
-  char message[600];
+  char message[1000];
   int reread;
   message[0] = '\0';
-  reread = platform_device_reread(d, message, sizeof(message));
+  reread = platform_device_reread(d, layout, message, sizeof(message));
   cJSON_AddNumberToObject(result, "written", (double)written);
   cJSON_AddNumberToObject(result, "changes", (double)n);
   cJSON_AddNumberToObject(result, "already", (double)already);
   if(backup != NULL)
     cJSON_AddStringToObject(result, "backup", backup);
-  cJSON_AddStringToObject(result, "reread", reread > 0 ? "done" : reread == 0 ? "not_needed" : "failed");
-  if(reread < 0)
+  cJSON_AddStringToObject(result, "reread", reread == 2 ? "partly" : reread > 0 ? "done"
+      : reread == 0 ? "not_needed" : "failed");
+  if(reread < 0 || reread == 2)
     cJSON_AddItemToObject(result, "reread_message", proto_text(message));
   return result;
 }
@@ -305,6 +330,7 @@ static void apply(const cJSON *params, const int undo)
     b.device = path;
     b.size = size;
     b.drive = cJSON_GetObjectItemCaseSensitive(params, "drive");
+    b.layout_before = cJSON_GetObjectItemCaseSensitive(params, "layout_before");
     b.changes = &changes;
     if(run_as_user(write_backup, &b, message, sizeof(message)) < 0)
     {
@@ -354,8 +380,16 @@ static void apply(const cJSON *params, const int undo)
       goto done;
     }
   }
-  /* 5. The system's view of the drive. */
-  reply(finish(d, written, changes.n, already, backup), NULL, NULL);
+  /* 5. The system's view of the drive: with the new table's layout, partitions that
+     can't be re-read in one go are brought into line one at a time. */
+  {
+    layout_t layout;
+    const cJSON *json = cJSON_GetObjectItemCaseSensitive(params, "layout");
+    const int have_layout = json != NULL && layout_from_json(json, size, &layout, error, sizeof(error)) == 0;
+    reply(finish(d, written, changes.n, already, backup, have_layout ? &layout : NULL), NULL, NULL);
+    if(have_layout)
+      layout_free(&layout);
+  }
 done:
   platform_device_close(d);
   free(buf);

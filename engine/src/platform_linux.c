@@ -16,8 +16,11 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <sys/sysmacros.h>
+#include <linux/blkpg.h>
 #include <linux/fs.h>
 #include "platform.h"
+#include "reread.h"
 
 const char *platform_name(void)
 {
@@ -419,16 +422,113 @@ int platform_device_sync(platform_device_t *d)
   return 0;
 }
 
-int platform_device_reread(platform_device_t *d, char *error, size_t size)
+/* "1", "1 and 3", "1, 3 and 5" into out. */
+static void number_list(const unsigned *numbers, const size_t n, char *out, const size_t size)
 {
+  size_t i;
+  out[0] = '\0';
+  for(i = 0; i < n; i++)
+  {
+    char one[32];
+    snprintf(one, sizeof(one), "%s%u", i == 0 ? "" : i + 1 == n ? " and " : ", ", numbers[i]);
+    strncat(out, one, size - strlen(out) - 1);
+  }
+}
+
+/* What BLKRRPART does in one go, a partition at a time (as `partx -u`): the steps
+   from what sysfs says the system has to the new layout. Steps on a partition that is
+   in use fail; the others still happen. */
+static int reread_by_partition(platform_device_t *d, const layout_t *layout, char *error, size_t size)
+{
+  struct stat st;
+  char dir[64];
+  layout_t have;
+  reread_step_t *steps;
+  unsigned failed[LAYOUT_MAX];
+  size_t nfailed = 0;
+  size_t n, i;
+  int sector = 512;
+  int last_errno = 0;
+  if(fstat(d->fd, &st) != 0)
+    return -1;
+  snprintf(dir, sizeof(dir), "/sys/dev/block/%u:%u", major(st.st_rdev), minor(st.st_rdev));
+  if(layout_from_sysfs(dir, &have) < 0)
+  {
+    snprintf(error, size, "The system is still using a partition on this drive, and Salvor couldn't read "
+        "which partitions it knows (%s), so it keeps the old partition list until it restarts or the "
+        "drive is plugged in again.", dir);
+    return -1;
+  }
+  (void)ioctl(d->fd, BLKSSZGET, &sector);
+  steps = calloc(2 * (have.n + layout->n) + 1, sizeof(*steps));
+  if(steps == NULL)
+  {
+    layout_free(&have);
+    snprintf(error, size, "Out of memory.");
+    return -1;
+  }
+  n = reread_plan(&have, layout, sector > 0 ? (unsigned)sector : 512, steps);
+  for(i = 0; i < n; i++)
+  {
+    struct blkpg_partition part;
+    struct blkpg_ioctl_arg arg;
+    size_t j;
+    int seen = 0;
+    memset(&part, 0, sizeof(part));
+    memset(&arg, 0, sizeof(arg));
+    part.pno = (int)steps[i].number;
+    part.start = (long long)steps[i].start;
+    part.length = (long long)steps[i].size;
+    arg.op = steps[i].kind == REREAD_DELETE ? BLKPG_DEL_PARTITION
+           : steps[i].kind == REREAD_RESIZE ? BLKPG_RESIZE_PARTITION : BLKPG_ADD_PARTITION;
+    arg.datalen = sizeof(part);
+    arg.data = &part;
+    if(ioctl(d->fd, BLKPG, &arg) == 0)
+      continue;
+    last_errno = errno;
+    for(j = 0; j < nfailed; j++)
+      seen = seen || failed[j] == steps[i].number;
+    if(!seen && nfailed < LAYOUT_MAX)
+      failed[nfailed++] = steps[i].number;
+  }
+  free(steps);
+  layout_free(&have);
+  if(nfailed == 0)
+    return 1;
+  {
+    char numbers[400];
+    number_list(failed, nfailed, numbers, sizeof(numbers));
+    snprintf(error, size, nfailed == 1 ?
+        "The system knows the new table except partition %s: something is using it (%s), so the system "
+        "keeps its old place until it restarts or the drive is plugged in again." :
+        "The system knows the new table except partitions %s: something is using them (%s), so the "
+        "system keeps their old places until it restarts or the drive is plugged in again.",
+        numbers, strerror(last_errno));
+  }
+  return nfailed < n ? 2 : -1;
+}
+
+int platform_device_reread(platform_device_t *d, const layout_t *layout, char *error, size_t size)
+{
+  int tries;
   if(!d->block)
     return 0;
-  if(ioctl(d->fd, BLKRRPART) == 0)
-    return 1;
+  /* Right after a write, udev may still be looking at the old partitions: a busy
+     answer is tried again for a second before going one partition at a time. */
+  for(tries = 0; ; tries++)
+  {
+    if(ioctl(d->fd, BLKRRPART) == 0)
+      return 1;
+    if(errno != EBUSY || tries >= 4)
+      break;
+    usleep(250000);
+  }
   /* A partition, or a drive the kernel doesn't partition (a loop device without
      partition scanning): nothing to re-read. */
   if(errno == EINVAL)
     return 0;
+  if(errno == EBUSY && layout != NULL)
+    return reread_by_partition(d, layout, error, size);
   snprintf(error, size, errno == EBUSY ?
       "The system is still using a partition on this drive, so it keeps the old partition list "
       "until it restarts or the drive is plugged in again." :

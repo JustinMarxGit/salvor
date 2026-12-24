@@ -70,8 +70,12 @@ int platform_device_write(platform_device_t *d, const void *buf, size_t size, ui
 int platform_device_sync(platform_device_t *d);
 /* After a write: asks the system to read the drive's partition table again. 1 when
    it did, 0 when there's nothing to re-read (an image, or a partition rather than a
-   whole drive), -1 with a message when it couldn't. */
-int platform_device_reread(platform_device_t *d, char *error, size_t size);
+   whole drive), -1 with a message when it couldn't. When something holds a partition
+   open, Linux can't read the whole table: with the new table's layout (NULL: none
+   sent), the system's partitions are then brought into line one at a time, and 2
+   with a message says some couldn't be, being in use. */
+struct layout_s;
+int platform_device_reread(platform_device_t *d, const struct layout_s *layout, char *error, size_t size);
 void platform_device_close(platform_device_t *d);
 
 #endif

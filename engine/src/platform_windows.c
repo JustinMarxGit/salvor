@@ -466,8 +466,9 @@ int platform_device_sync(platform_device_t *d)
   return 0;
 }
 
-int platform_device_reread(platform_device_t *d, char *error, size_t size)
+int platform_device_reread(platform_device_t *d, const struct layout_s *layout, char *error, size_t size)
 {
+  (void)layout;
   (void)d;
   (void)error;
   (void)size;

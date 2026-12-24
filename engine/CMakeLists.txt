@@ -53,7 +53,7 @@ else()
   set(_engine_threads Threads::Threads)
 endif()
 add_executable(salvor-engine
-  src/main.c src/changes.c src/commit.c src/staging.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/partitions.c src/protocol.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_chain.c src/rebuild_png.c src/rebuild_ogg.c src/rebuild_flac.c src/rebuild_mp3.c src/rebuild_ts.c src/rebuild_zip.c src/rebuild_sqlite.c src/rebuild_7z.c src/rebuild_lzma.c src/serve.c src/sources.c
+  src/main.c src/changes.c src/commit.c src/reread.c src/staging.c src/deepscan.c src/files.c src/found.c src/hooks.c src/jobs.c src/partitions.c src/protocol.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_chain.c src/rebuild_png.c src/rebuild_ogg.c src/rebuild_flac.c src/rebuild_mp3.c src/rebuild_ts.c src/rebuild_zip.c src/rebuild_sqlite.c src/rebuild_7z.c src/rebuild_lzma.c src/serve.c src/sources.c
   ${_engine_platform})
 # zlib unpacks and checks ZIP-based files when they are rebuilt from pieces.
 find_package(ZLIB REQUIRED)
@@ -97,6 +97,11 @@ if(Python3_FOUND)
   add_test(NAME engine-partitions
     COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_partitions.py"
             "$<TARGET_FILE:salvor-engine>")
+  # The system re-reads a written table on a loop device. Root only, with
+  # SALVOR_LOOP_TESTS=1 (CI's re-read job); skipped everywhere else.
+  add_test(NAME engine-reread-loop
+    COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_reread_loop.py"
+            "$<TARGET_FILE:salvor-engine>")
 endif()
 
 # The staging disk on its own: writes kept as changes, reads that see them.
@@ -106,3 +111,11 @@ target_compile_definitions(test-staging PRIVATE HAVE_CONFIG_H)
 target_link_libraries(test-staging PRIVATE cjson)
 target_compile_options(test-staging PRIVATE -Wall -Wextra)
 add_test(NAME engine-staging COMMAND test-staging)
+
+# After a write the system can't re-read in one go: its partitions against the new
+# table, from a fake sysfs folder, and the steps between them.
+add_executable(test-reread "${PROJECT_SOURCE_DIR}/tests/engine/test_reread.c" src/reread.c)
+target_include_directories(test-reread PRIVATE src)
+target_link_libraries(test-reread PRIVATE cjson)
+target_compile_options(test-reread PRIVATE -Wall -Wextra)
+add_test(NAME engine-reread COMMAND test-reread)

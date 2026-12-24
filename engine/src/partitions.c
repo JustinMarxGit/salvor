@@ -37,6 +37,7 @@
 #include "cJSON.h"
 #include "protocol.h"
 #include "hooks.h"
+#include "reread.h"
 #include "child.h"
 #include "changes.h"
 #include "staging.h"
@@ -967,6 +968,33 @@ int partitions_check_worker(void)
   return 0;
 }
 
+/* The table on disk (with its staged changes) as the system numbers its partitions:
+   TestDisk reads it as Linux does (MBR slots 1 to 4, logical partitions from 5 in the
+   order of their chain, GPT entries from 1). The links of the logical chain aren't
+   partitions to the system and are left out. */
+static cJSON *system_layout(disk_t *disk)
+{
+  list_part_t *list;
+  const list_part_t *element;
+  layout_t layout = { NULL, 0 };
+  cJSON *json;
+  screen_buffer_reset();
+  list = disk->arch->read_part(disk, 0, 0);
+  screen_buffer_reset();
+  for(element = list; element != NULL; element = element->next)
+  {
+    const partition_t *part = element->part;
+    if(part->status == STATUS_EXT_IN_EXT || part->status == STATUS_DELETED
+       || part->order < 1 || part->order > LAYOUT_MAX || part->part_size == 0)
+      continue;
+    layout_add(&layout, part->order, part->part_offset, part->part_size, part->status == STATUS_EXT);
+  }
+  part_free_list(list);
+  json = layout_to_json(&layout);
+  layout_free(&layout);
+  return json;
+}
+
 int partitions_stage_worker(void)
 {
   cJSON *params = start_worker(partitions_stage_check, 0);
@@ -980,6 +1008,7 @@ int partitions_stage_worker(void)
   int can_ask_minmax_ext = 0;
   cJSON *result;
   cJSON *list;
+  cJSON *before = NULL;
   if(params == NULL)
     return worker.out != NULL ? 0 : 3;
   max_ext = cJSON_GetObjectItemCaseSensitive(params, "max_extended");
@@ -1005,6 +1034,7 @@ int partitions_stage_worker(void)
   else
   {
     to_write = partitions_to_write(disk, list_part, cJSON_IsTrue(max_ext), 0, &can_ask_minmax_ext);
+    before = system_layout(disk);
     /* 0: write, not just log what would be written (godmode.c's RW). */
     if(disk->arch->write_part(disk, to_write, 0, 0) != 0)
       reply(NULL, "write_failed", "TestDisk couldn't make the new partition table: see the log for why.");
@@ -1024,6 +1054,11 @@ int partitions_stage_worker(void)
       cJSON_AddItemToObject(result, "changes", list);
       cJSON_AddNumberToObject(result, "bytes", (double)changes_bytes(&changes));
       cJSON_AddItemToObject(result, "table", list_json(disk, to_write, 0));
+      /* What the system should know of the drive after the write, and before it (for
+         Undo): commit brings it into line partition by partition if it must. */
+      cJSON_AddItemToObject(result, "layout", system_layout(disk));
+      cJSON_AddItemToObject(result, "layout_before", before);
+      before = NULL;
       table_lines = cJSON_AddArrayToObject(result, "lines");
       for(element = to_write; element != NULL; element = element->next)
         cJSON_AddItemToArray(table_lines,
@@ -1037,6 +1072,7 @@ int partitions_stage_worker(void)
       changes_free(&changes);
     }
     part_free_list(to_write);
+    cJSON_Delete(before);
   }
   part_free_list(list_part);
   disk->clean(disk);
