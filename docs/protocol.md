@@ -39,6 +39,29 @@ saying anything, each side checks the other:
   (`GetNamedPipeClientProcessId` against the handle from `ShellExecuteEx`);
 - the engine accepts `hello` only with the token.
 
+## Command lines
+
+The same program also carries TestDisk's, PhotoRec's and fidentify's own command lines.
+They don't use the protocol:
+
+```
+salvor-engine testdisk [/log] [/list] [/cmd DEVICE COMMANDS] ...
+salvor-engine photorec [/log] [/d FOLDER] [/cmd DEVICE COMMANDS] ...
+salvor-engine fidentify [--check] [--time] [--json] [+ext] [folder|file] ...
+```
+
+Each is upstream's own `main()` (`testdisk.c`, `phmain.c`, `fidentify.c`), built in with
+the name changed, so options, output and logs are TestDisk's. No hooks are installed:
+they behave as TestDisk and PhotoRec built without ncurses. A question gets the answer
+the code assumes without a terminal, so `/cmd DEVICE analyze,search,write` writes
+nothing and `analyze,search,noconfirm,write` writes the table. Ctrl+C stops a search, and
+PhotoRec keeps its `photorec.ses`. PhotoRec makes `recup_dir.1` and so on inside `/d`'s
+folder, which must already exist. Logs go in the current folder.
+
+Changes made this way don't go through Salvor's review, backup or Undo. An AppImage
+starts them with `"$APPIMAGE" --engine testdisk ...`; Help → Command-line tools in the
+app shows the command for the copy it runs from. Tests: `tests/engine/test_cli.py`.
+
 ## Messages
 
 A request from the app:

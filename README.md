@@ -35,8 +35,11 @@ desktop interface, and it writes nothing to your drive until you press a clearly
 - **Repair:** rebuild FAT and NTFS boot sectors, fix FAT tables and the NTFS MFT, and find ext
   backup superblocks.
 - **Create an image** of a failing drive first, then recover from the copy.
-- **Disk tools:** geometry, partition table type, a sector viewer, and TestDisk's scripting
-  commands.
+- **Disk tools:** geometry, partition table type, a sector viewer, and opening a partition the
+  table doesn't list.
+- **Command-line tools:** TestDisk's, PhotoRec's and fidentify's own command lines, for scripts
+  (`salvor-engine testdisk /cmd …`). Help → Command-line tools shows how to start them. Changes
+  made there don't get Salvor's review, backup or Undo.
 
 Salvor starts by asking what happened and takes you to the right tool, or you can go straight to
 your drives. Every setting has one place, and a search box (Ctrl K) finds any of them, including

@@ -1485,31 +1485,43 @@ features:
 # ---- Command line (salvor-engine) ---------------------------------------------------
 - id: cli.testdisk
   title: TestDisk command line
-  place: Help → Command line (salvor-engine testdisk)
+  place: Help → Command-line tools (salvor-engine testdisk)
   milestone: M5
-  status: planned
-  terms: [/cmd, scripting, testdisk]
+  status: in-progress
+  engine: salvor-engine testdisk
+  test: tests/engine/test_cli.py
+  terms: [/cmd, /list, scripting, command line, testdisk]
   up: [flag:testdisk:cmd, cmd:noconfirm, "cmd:noconfirm,", flag:testdisk:help,
        flag:testdisk:h, "flag:testdisk:?", flag:testdisk:version, flag:testdisk:v]
   note: >-
-    salvor-engine testdisk /list and /cmd with TestDisk's grammar, no terminal.
-    Confirmations are answered only when noconfirm is given.
+    TestDisk's own command line (testdisk.c, main renamed): /list, /log, /cmd with
+    TestDisk's grammar, no text screens. It behaves as TestDisk built without ncurses:
+    a table is written only when the commands say noconfirm, and nothing goes through
+    Salvor's review, backup or Undo. Help → Command-line tools says how to start it on
+    each kind of copy and warns of that.
 
 - id: cli.photorec
   title: PhotoRec command line
-  place: Help → Command line (salvor-engine photorec)
+  place: Help → Command-line tools (salvor-engine photorec)
   milestone: M5
-  status: planned
-  terms: [/cmd, scripting, photorec]
+  status: in-progress
+  engine: salvor-engine photorec
+  test: tests/engine/test_cli.py
+  terms: [/cmd, scripting, command line, photorec]
   up: [flag:photorec:cmd, flag:photorec:help, flag:photorec:h, "flag:photorec:?",
        flag:photorec:version, flag:photorec:v]
+  note: >-
+    PhotoRec's own command line (phmain.c, main renamed): /log, /d, /cmd. Ctrl+C stops
+    it and keeps photorec.ses, as PhotoRec does. /d's folder must already exist.
 
 - id: cli.fidentify
   title: fidentify command line
-  place: Help → Command line (salvor-engine fidentify)
+  place: Help → Command-line tools (salvor-engine fidentify)
   milestone: M5
-  status: planned
-  terms: [fidentify]
+  status: in-progress
+  engine: salvor-engine fidentify
+  test: tests/engine/test_identify.py
+  terms: [fidentify, command line]
   up: [flag:fidentify:help, flag:fidentify:h, "flag:fidentify:?", flag:fidentify:version,
        flag:fidentify:v]
 

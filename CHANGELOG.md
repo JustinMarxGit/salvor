@@ -5,6 +5,13 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Command-line tools.** TestDisk's, PhotoRec's and fidentify's own command lines are
+  built into the engine, for scripts and for people who know them: `salvor-engine
+  testdisk /list`, `testdisk /cmd …`, `photorec /d … /cmd …`, `fidentify …`. They work as
+  the original programs do without their text screens. Help → Command-line tools shows
+  the command that starts them on your copy (an AppImage takes `--engine`), with
+  examples to copy, and warns that changes made there don't get Salvor's review, backup
+  or Undo.
 - **Disk tools tab.** How Salvor reads a drive can be set by hand when TestDisk gets it
   wrong: its geometry (cylinders, heads and sectors per track), its sector size (for an
   image of a 4096-byte-sector drive, say), TestDisk's /safe (no geometry guessed from

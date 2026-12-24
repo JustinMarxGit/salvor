@@ -1971,9 +1971,9 @@
   {
    "id": "cli.testdisk",
    "title": "TestDisk command line",
-   "place": "Help → Command line (salvor-engine testdisk)",
+   "place": "Help → Command-line tools (salvor-engine testdisk)",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1982,16 +1982,18 @@
    ],
    "terms": [
     "/cmd",
+    "/list",
     "scripting",
+    "command line",
     "testdisk"
    ]
   },
   {
    "id": "cli.photorec",
    "title": "PhotoRec command line",
-   "place": "Help → Command line (salvor-engine photorec)",
+   "place": "Help → Command-line tools (salvor-engine photorec)",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -2001,15 +2003,16 @@
    "terms": [
     "/cmd",
     "scripting",
+    "command line",
     "photorec"
    ]
   },
   {
    "id": "cli.fidentify",
    "title": "fidentify command line",
-   "place": "Help → Command line (salvor-engine fidentify)",
+   "place": "Help → Command-line tools (salvor-engine fidentify)",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -2017,7 +2020,8 @@
     "windows"
    ],
    "terms": [
-    "fidentify"
+    "fidentify",
+    "command line"
    ]
   },
   {

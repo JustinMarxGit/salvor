@@ -24,6 +24,8 @@ behave exactly as before unless a front end turns the new code on.
 | Fix: Linux GPT partitions unknown | Analyse named no filesystem in a GPT partition of Linux's own types (filesystem data, /home, /srv), so its files couldn't be listed | Not yet |
 | Fix: Load backup on Humax | Load backup called a check Humax tables don't have, and crashed | Not yet |
 | Repair | Boot sector repairs, Repair FAT, Init Root, Repair MFT and the ext superblock search without the text interface: their questions through `ui_ask`, each boot sector menu's choices through `ui_menu`, progress and Stop | Not yet |
+| Fix: dumps print bytes as unsigned | `dump_log()` and `dump2_log()` printed each byte from 0x80 up as eight hex digits | Not yet |
+| need_to_stop defined elsewhere | A program that builds in both TestDisk's and PhotoRec's command lines defines their stop flag once | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 and fixes found on the way.
@@ -244,6 +246,21 @@ salvor-engine runs these screens on a staging disk, driven by their `/cmd` words
 answers each question yes: nothing reaches the drive before the app's Review changes
 (`engine/src/repair.c`). The expert-only fields of a rebuild (FAT and NTFS values typed
 in, the root cluster to create, the MFT or its mirror chosen by hand) still need ncurses.
+
+## Fix: dumps print bytes as unsigned
+
+`dump_log()` and `dump2_log()` (`log.c`) read the buffer through a plain `char`, which is
+signed on x86, so each byte from 0x80 up was printed sign-extended: a FAT boot sector's
+first row came out as `0000 ffffffeb3cffffff904d` instead of `0000 eb3c904d`. They read
+it as `unsigned char` now. Salvor's sector viewer adds TestDisk's dump to the log.
+
+## need_to_stop defined elsewhere
+
+`testdisk.c` and `phmain.c` each define `need_to_stop`, the flag their Ctrl+C handler
+sets and the core checks. salvor-engine builds both in, with `main` renamed, for
+`salvor-engine testdisk` and `salvor-engine photorec`, and defines the flag itself.
+Built with `NEED_TO_STOP_DEFINED_ELSEWHERE`, each file declares it `extern` instead.
+Without the macro nothing changes.
 
 ## log_set_handler
 
