@@ -28,6 +28,7 @@
 #include "files.h"
 #include "deepscan.h"
 #include "found.h"
+#include "fixvideo.h"
 #include "jobs.h"
 #include "commit.h"
 #include "partitions.h"
@@ -193,6 +194,14 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
       proto_error(p, id, "bad_params", error != NULL ? error : "recover_found needs params.");
     else
       jobs_start(p, id, "recover-found", params);
+  }
+  else if(strcmp(method, "fix_video") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || fix_video_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "fix_video needs params.");
+    else
+      jobs_start(p, id, "fix-video", params);
   }
   else if(strcmp(method, "list_dir") == 0)
   {

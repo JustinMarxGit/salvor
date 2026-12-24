@@ -11,6 +11,7 @@
  *   salvor-engine job deep-scan  a worker the engine starts for a deep scan; it
  *                                talks to the engine, never to a person
  *   salvor-engine job recover-found  the same for saving files a deep scan listed
+ *   salvor-engine job fix-video      the same for fixing a video file
  *   salvor-engine job list-dir   the same for listing one folder of a partition
  *   salvor-engine job copy-files  the same for copying files out of a partition
  *   salvor-engine job ntfs-deleted  the same for finding an NTFS partition's deleted files
@@ -53,6 +54,7 @@
 #include "protocol.h"
 #include "deepscan.h"
 #include "found.h"
+#include "fixvideo.h"
 #include "files.h"
 #include "commit.h"
 #include "partitions.h"
@@ -192,6 +194,8 @@ int main(int argc, char **argv)
     return deep_scan_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "recover-found") == 0)
     return recover_found_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "fix-video") == 0)
+    return fix_video_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "list-dir") == 0)
     return files_list_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "copy-files") == 0)
