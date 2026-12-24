@@ -300,6 +300,10 @@ tags ending in `-test.N` are test builds.
   "sdb255"); it's now shown by its filesystem and label.
 - Fixed in Salvor's copy of PhotoRec: a FAT unformat could hang for ever while working
   out the block size.
+- **Ready for Linux distro packages.** An installed Salvor now comes with its entry for
+  software centres such as GNOME Software and KDE Discover, a man page (`man salvor`), and
+  its own admin prompt ("Salvor needs admin access to read your drives") in place of
+  polkit's generic one. The AppImage is unchanged: it can't install a prompt of its own.
 
 ## 0.1.0-test.6 (2026-12-13)
 

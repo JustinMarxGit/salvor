@@ -74,7 +74,9 @@ Try it:
 sudo ~/.cache/salvor/build/dev/engine/salvor-engine --list-disks
 ```
 
-Run from the build folder, the app finds the engine beside it. Drives appear once you press
+Run from the build folder, the app uses the engine built beside it: the `dev` and `release`
+presets turn on `SALVOR_ENGINE_FROM_BUILD` for that. Other builds leave it off, so a package
+neither carries its build path nor runs a program from that path. Drives appear once you press
 **Allow Salvor to read drives**, which asks for your password through polkit (`pkexec`). As a normal
 user, `--list-disks` lists nothing.
 
@@ -102,6 +104,34 @@ that folder with Inno Setup ([`packaging/windows/salvor.iss`](../packaging/windo
 ```sh
 ISCC /DSalvorVersion=0.1.0 /DPayload=C:\path\to\Salvor-0.1.0-windows-x64 /Ooutput packaging\windows\salvor.iss
 ```
+
+## Installing, for distro packages
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBEXECDIR=lib -DSALVOR_UPDATER=packaged
+cmake --build build
+DESTDIR="$PWD/stage" cmake --install build
+```
+
+`-DCMAKE_INSTALL_LIBEXECDIR=lib` is Arch's layout; leave it out where the distro uses
+`/usr/libexec`. `SALVOR_UPDATER=packaged` makes the app leave updating to the package
+manager: it still says when a new version is out, but doesn't replace its own files.
+
+| Installed file | What it's for |
+|---|---|
+| `bin/salvor` | the app |
+| `<libexecdir>/salvor/salvor-engine` | the engine. The app starts it, so it isn't on the PATH |
+| `share/applications/salvor.desktop` | the app's entry in desktop menus |
+| `share/icons/hicolor/*/apps/salvor.*` | its icon, in eight sizes and as an SVG |
+| `share/metainfo/io.github.justinmarxgit.salvor.metainfo.xml` | its entry in software centres. The build lists the releases from `CHANGELOG.md` |
+| `share/man/man1/salvor.1` | the man page |
+| `share/polkit-1/actions/io.github.justinmarxgit.salvor.policy` | the admin prompt: "Salvor needs admin access to read your drives". Its `exec.path` is this install's engine |
+
+pkexec uses that policy only when the app starts exactly the engine named in it, so the
+build writes in the full path from `CMAKE_INSTALL_PREFIX` and `CMAKE_INSTALL_LIBEXECDIR`:
+configure with the prefix the package installs to. Without the policy (the AppImage, or a
+build that isn't installed), polkit shows its generic prompt instead.
 
 ## Optional libraries
 
@@ -146,6 +176,16 @@ autoconf, automake, libtool, gettext (autopoint) and pkg-config.
 stock=$(tools/build_stock_testdisk.sh)     # builds stock TestDisk in ~/.cache/salvor/stock
 python3 -I tools/check_config_parity.py ~/.cache/salvor/build/dev/engine/testdisk-config/config.h "$stock"
 ```
+
+**What a package installs.** Needs `appstreamcli`, `desktop-file-validate`, `xmllint`, `groff`
+and polkit (for its DTD).
+
+```sh
+python3 -I tools/check_install.py "$PWD/stage"     # after the install above
+```
+
+Every file in the table above is there and passes its own validator, the policy names the
+installed engine, the installed app finds that engine, and the engine starts.
 
 **Search index.** Ctrl K search reads `app/resources/search-index.json`, which is generated from
 the feature map. After changing `feature-map.yaml`, regenerate it; CI fails if it's out of date.

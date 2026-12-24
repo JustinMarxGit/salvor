@@ -84,11 +84,13 @@ features:
   status: in-progress
   engine: hello
   test: tests/engine/test_protocol.py
-  terms: [Grant admin access, admin, Sudo, root, administrator, permission, password, pkexec, UAC]
+  terms: [Grant admin access, admin, Sudo, root, administrator, permission, password, pkexec, polkit, UAC]
   up: [menu:nodisk.c:menuSudo:S, menu:tdisksel.c:menuMain:S, menu:pdiskseln.c:menuMain:S]
   note: >-
     Starts the engine broker through pkexec (Linux) or UAC (Windows). Declined or no
-    polkit agent → images-only mode, with the reason shown.
+    polkit agent → images-only mode, with the reason shown. Installed from a distro
+    package, the prompt is Salvor's own polkit action (io.github.justinmarxgit.salvor.engine,
+    whose exec.path is the installed engine); the AppImage gets polkit's generic prompt.
 
 # ---- Overview tab -------------------------------------------------------------------
 - id: overview.drive-facts
