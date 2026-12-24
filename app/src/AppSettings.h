@@ -39,6 +39,9 @@ class AppSettings : public QObject
     Q_PROPERTY(QString scanFormats READ scanFormats WRITE setScanFormats NOTIFY changed)
     // PhotoRec's own custom signatures, photorec.sig's text, given to every deep scan.
     Q_PROPERTY(QString signatures READ signatures WRITE setSignatures NOTIFY changed)
+    // Create image: the part-made images to carry on, as JSON ([{drive, scope, file,
+    // total}], app/qml/pages/image.mjs).
+    Q_PROPERTY(QString imagesBegun READ imagesBegun WRITE setImagesBegun NOTIFY changed)
     // PhotoRec's own log beside what a scan saves: "append" (TestDisk's Append),
     // "create" or "none" (No Log); and its file name (TestDisk's /logname).
     Q_PROPERTY(QString toolLog READ toolLog WRITE setToolLog NOTIFY changed)
@@ -93,6 +96,8 @@ public:
     void setScanFormats(const QString &cfg);
     QString signatures() const;
     void setSignatures(const QString &text);
+    QString imagesBegun() const;
+    void setImagesBegun(const QString &json);
     // Places chosen for searches instead of Salvor's own folder (SearchFolders), newest
     // first, so the searches kept there are found and tidied too.
     QStringList searchPlaces() const;

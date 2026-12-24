@@ -153,6 +153,7 @@ Drawer {
                             text: Theme.isFilesJob(job.modelData) ? Theme.filesJobTitle(job.modelData)
                                 : job.modelData.kind === "partition-search" ? Theme.searchJobTitle(job.modelData)
                                 : job.modelData.kind === "repair" ? Theme.repairJobTitle(job.modelData)
+                                : job.modelData.kind === "image" ? Theme.imageJobTitle(job.modelData)
                                 : job.modelData.kind === "deep-scan"
                                 ? qsTr("Deep scan · %1").arg(Desktop.fileName(job.modelData.path) || job.modelData.path)
                                 : qsTr("Saving %1 files · %2").arg((job.modelData.params.files || []).length)
@@ -173,6 +174,8 @@ Drawer {
                                 return Theme.searchJobProgress(job.modelData)
                             if (job.modelData.kind === "repair")
                                 return Theme.repairJobProgress(job.modelData)
+                            if (job.modelData.kind === "image")
+                                return Theme.imageJobProgress(job.modelData)
                             if (job.modelData.state === "stopping")
                                 return qsTr("Stopping…")
                             if (!(p.total > 0))

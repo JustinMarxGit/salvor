@@ -724,6 +724,11 @@ int EngineClient::stageRepair(const QVariantMap &params)
     return startJob(QStringLiteral("stage_repair"), QStringLiteral("repair"), withTable(params));
 }
 
+int EngineClient::createImage(const QVariantMap &params)
+{
+    return startJob(QStringLiteral("create_image"), QStringLiteral("image"), withTable(params));
+}
+
 void EngineClient::controlJob(int id, const QString &action)
 {
     Job *job = this->job(id);
@@ -768,6 +773,9 @@ int EngineClient::startJob(const QString &method, const QString &kind, const QVa
         AppLog::write(QStringLiteral("partition search of %1, depth %2").arg(path).arg(params.value(QStringLiteral("depth")).toInt()));
     else if (kind == QStringLiteral("repair"))
         AppLog::write(QStringLiteral("staging %1 on %2").arg(params.value(QStringLiteral("action")).toString(), path));
+    else if (kind == QStringLiteral("image"))
+        AppLog::write(QStringLiteral("imaging %1 into %2%3").arg(path, destination,
+                          params.value(QStringLiteral("resume")).toBool() ? QStringLiteral(", carried on") : QString()));
     else
         AppLog::write(QStringLiteral("%1 of %2 found files from %3 into %4")
                           .arg(kind).arg(params.value(QStringLiteral("files")).toList().size()).arg(path, destination));

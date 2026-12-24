@@ -560,6 +560,48 @@ QtObject {
         return qsTr("%1 of %2 didn't work: %3").arg(repairName(job.params.action)).arg(name).arg(f.message || f.result || "")
     }
 
+    // Create image's job, for Activity, the status bar and the window.
+    function imageJobTitle(job) {
+        const name = Desktop.fileName(job.path) || job.path
+        const part = job.params.partition ? qsTr("partition starting at %1").arg(bytes(job.params.partition.start)) : ""
+        return qsTr("Image of %1").arg(part.length > 0 ? name + " · " + part : name)
+    }
+    function imageJobProgress(job) {
+        const p = job.progress || {}
+        if (job.state === "stopping")
+            return qsTr("Stopping…")
+        if (!(p.total > 0))
+            return qsTr("Starting…")
+        const bits = [Math.floor(p.done / p.total * 100) + "%", qsTr("%1 of %2").arg(bytes(p.done)).arg(bytes(p.total))]
+        if (p.read_errors > 0)
+            bits.push(p.read_errors === 1 ? qsTr("1 read error") : qsTr("%1 read errors").arg(grouped(p.read_errors)))
+        return bits.join(" · ")
+    }
+    function imageJobEnded(job) {
+        const f = job.finished || {}
+        const file = Desktop.fileName(job.params.destination) || job.params.destination
+        const name = Desktop.fileName(job.path) || job.path
+        if (f.result === "completed")
+            return f.read_errors > 0
+                ? (f.read_errors === 1 ? qsTr("Image of %1 saved as %2, with 1 read that failed").arg(name).arg(file) : qsTr("Image of %1 saved as %2, with %3 reads that failed").arg(name).arg(file).arg(grouped(f.read_errors)))
+                : qsTr("Image of %1 saved as %2").arg(name).arg(file)
+        if (f.result === "stopped")
+            return qsTr("Image of %1 stopped at %2 of %3; Carry on in Create image to finish it").arg(name).arg(bytes(f.bytes || 0)).arg(bytes(f.total || 0))
+        return qsTr("The image of %1 wasn't made: %2").arg(name).arg(imageFailure(f, qsTr("this drive")))
+    }
+    // Why an image wasn't made, in a sentence; of is what it was of ("the whole drive").
+    // The tab and the note in Activity say the same.
+    function imageFailure(f, of) {
+        switch (f.code) {
+        case "not_this_image": return qsTr("That file isn't an image of %1: its start doesn't match. Choose another file for a new image.").arg(of)
+        case "same_file": return qsTr("That's the file being copied: the image can't be written over it.")
+        case "exists": return qsTr("A file with that name is already there, and Salvor doesn't write over files. Choose another name.")
+        case "cannot_write": return qsTr("Salvor couldn't write the image file there. The folder may not take new files, or its drive may have been removed.")
+        case "no_space": return qsTr("The drive you're saving to is full. What's copied is kept: free some space, then carry on.")
+        }
+        return f.message || qsTr("Salvor couldn't make it. Salvor's log (Log, in the status bar) has the details.")
+    }
+
     // The tab a running job belongs on ("" for saving found files, which has a folder).
     function jobTab(job) {
         if (job.kind === "deep-scan")
@@ -570,6 +612,8 @@ QtObject {
             return "partitions"
         if (job.kind === "repair")
             return "repair"
+        if (job.kind === "image")
+            return "create-image"
         return ""
     }
 

@@ -8,6 +8,8 @@ Rectangle {
     property string tone: "info"
     property string title: ""
     property string text: ""
+    // A path or value on its own line under the text, in mono.
+    property string detail: ""
     default property alias actions: actionRow.data
     // Read out by screen readers when it appears or its words change: for results and
     // problems that show up in place after an action (WCAG 4.1.3), not standing notes.
@@ -25,7 +27,7 @@ Rectangle {
     border.width: 1
     border.color: tone === "ok" ? Theme.okWashLine : (tone === "warn" ? Theme.warnWashLine : Theme.line)
     Accessible.role: Accessible.StaticText
-    Accessible.name: title + ". " + text
+    Accessible.name: title + ". " + text + (detail.length > 0 ? " " + detail : "")
 
     RowLayout {
         id: body
@@ -64,6 +66,16 @@ Rectangle {
                 color: Theme.text2
                 wrapMode: Text.Wrap
                 lineHeight: 1.1
+            }
+            Text {
+                Layout.fillWidth: true
+                Layout.topMargin: 2
+                visible: callout.detail.length > 0
+                text: callout.detail
+                font.family: Theme.mono
+                font.pixelSize: 12
+                color: Theme.text2
+                elide: Text.ElideMiddle
             }
             Row {
                 id: actionRow

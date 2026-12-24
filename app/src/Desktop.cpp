@@ -176,6 +176,12 @@ bool Desktop::fileExists(const QString &path) const
     return !path.isEmpty() && QFileInfo(path).isFile();
 }
 
+double Desktop::fileSize(const QString &path) const
+{
+    const QFileInfo info(path);
+    return !path.isEmpty() && info.isFile() ? double(info.size()) : -1;
+}
+
 QVariantMap Desktop::folderInfo(const QString &folder, const QString &source) const
 {
     return inspectFolder(folder, source);
@@ -198,7 +204,14 @@ QVariantMap Desktop::inspectFolder(const QString &folder, const QString &source)
     if (storage.isValid()) {
         info.insert(QStringLiteral("free"), double(storage.bytesAvailable()));
         info.insert(QStringLiteral("total"), double(storage.bytesTotal()));
-        info.insert(QStringLiteral("volume"), storage.displayName());
+        QString name = storage.displayName();
+        // An unnamed volume is called by its mount point, which means nothing to most people
+        // when it's "/".
+        if (storage.isRoot() && (name.isEmpty() || name == storage.rootPath()))
+            name = tr("System drive (%1)").arg(QDir::toNativeSeparators(storage.rootPath()));
+        info.insert(QStringLiteral("volume"), name);
+        // "vfat", "ext4", "NTFS"…: Create image checks FAT's 4 GB file limit.
+        info.insert(QStringLiteral("fs"), QString::fromLatin1(storage.fileSystemType()));
     }
     QString problem;
     if (sameDrive)

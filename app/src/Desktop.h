@@ -49,13 +49,15 @@ public:
     Q_INVOKABLE bool makeFolder(const QString &path) const;
     Q_INVOKABLE QUrl fileUrl(const QString &path) const;
     // Whether recovered files can go into a folder: exists, sameDrive (on the drive
-    // being recovered from: safety rule 3), free and total bytes, volume (its name),
-    // and problem, a sentence when the folder won't do.
+    // being recovered from: safety rule 3), free and total bytes, volume (its name), fs
+    // (its filesystem type), and problem, a sentence when the folder won't do.
     Q_INVOKABLE QVariantMap folderInfo(const QString &folder, const QString &source) const;
     static QVariantMap inspectFolder(const QString &folder, const QString &source);
     // Opens a file in the app the system uses for its type.
     Q_INVOKABLE void openFile(const QString &path) const;
     Q_INVOKABLE bool fileExists(const QString &path) const;
+    // A file's size in bytes, or -1 when there's no such file.
+    Q_INVOKABLE double fileSize(const QString &path) const;
     // A small text file's contents (photorec.cfg, photorec.sig), or "" when it can't be
     // read or is larger than 1 MiB.
     Q_INVOKABLE QString readText(const QString &path) const;

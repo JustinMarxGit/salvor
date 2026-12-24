@@ -22,6 +22,8 @@ Rectangle {
     signal tabChosen(string tab)
     signal copied()
     signal retry()
+    // Open a file as a source (an image just made).
+    signal openWanted(string file)
     // Identify files, on these files or folders (none: the person chooses).
     signal identify(var paths)
     // Overview → Partition table → Change…
@@ -352,6 +354,21 @@ Rectangle {
                 onRevealWanted: (top, bottom) => page.reveal(top, bottom)
             }
 
+            CreateImageTab {
+                Layout.fillWidth: true
+                visible: page.tab === "create-image" && page.result !== null
+                path: page.path
+                result: page.result
+                selectedIndex: page.selectedIndex
+                highlight: page.highlight
+                onSelect: index => page.selectedIndex = index
+                onOpenTab: tab => page.tabChosen(tab)
+                onOpenWanted: file => page.openWanted(file)
+                onNoted: (text, toast) => page.noted(text, toast)
+                onSettingsWanted: section => page.settingsWanted(section)
+                onRevealWanted: (top, bottom) => page.reveal(top, bottom)
+            }
+
             DiskToolsTab {
                 Layout.fillWidth: true
                 visible: page.tab === "disk-tools"
@@ -361,7 +378,7 @@ Rectangle {
 
             ComingTab {
                 Layout.fillWidth: true
-                visible: ["overview", "partitions", "files", "deep-scan", "repair", "disk-tools"].indexOf(page.tab) < 0
+                visible: ["overview", "partitions", "files", "deep-scan", "repair", "create-image", "disk-tools"].indexOf(page.tab) < 0
                 tab: Theme.tab(page.tab)
                 highlight: page.highlight
             }

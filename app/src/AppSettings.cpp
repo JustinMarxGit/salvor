@@ -147,6 +147,16 @@ void AppSettings::setSignatures(const QString &text)
     set(QStringLiteral("DeepScan/signatures"), text);
 }
 
+QString AppSettings::imagesBegun() const
+{
+    return m_settings->value(QStringLiteral("Image/begun")).toString();
+}
+
+void AppSettings::setImagesBegun(const QString &json)
+{
+    set(QStringLiteral("Image/begun"), json);
+}
+
 QStringList AppSettings::searchPlaces() const
 {
     return m_settings->value(QStringLiteral("Searches/places")).toStringList();

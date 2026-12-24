@@ -125,6 +125,9 @@ public:
     // Repair tab: stage_repair as a job of kind repair. Its job_finished holds the
     // changes to review; nothing is written.
     Q_INVOKABLE int stageRepair(const QVariantMap &params);
+    // Create image tab: create_image as a job of kind image (a partition, or the whole
+    // drive, copied to an image file; resume carries a stopped one on).
+    Q_INVOKABLE int createImage(const QVariantMap &params);
     // TestDisk's keys while a partition search runs: "skip" (F) or "jump" (+).
     Q_INVOKABLE void controlJob(int id, const QString &action);
     // Keeps what would be written to a drive (pending), or forgets it.
