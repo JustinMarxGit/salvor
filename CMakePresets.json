@@ -13,14 +13,14 @@
       "displayName": "Development (Linux; builds on ext4 under ~/.cache/salvor)",
       "inherits": "base",
       "binaryDir": "$env{HOME}/.cache/salvor/build/${presetName}",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "SALVOR_ENGINE_FROM_BUILD": "ON" }
     },
     {
       "name": "release",
       "displayName": "Release (Linux)",
       "inherits": "base",
       "binaryDir": "$env{HOME}/.cache/salvor/build/${presetName}",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "SALVOR_ENGINE_FROM_BUILD": "ON" }
     },
     {
       "name": "ci",

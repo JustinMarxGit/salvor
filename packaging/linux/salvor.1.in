@@ -1,0 +1,94 @@
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.\" The build fills in the version, the date and where this install keeps the engine.
+.TH SALVOR 1 "@SALVOR_MAN_DATE@" "Salvor @SALVOR_VERSION@" "User Commands"
+.SH NAME
+salvor \- recover lost partitions and deleted files
+.SH SYNOPSIS
+.B salvor
+.RI [ options ]
+.RI [ source ]
+.SH DESCRIPTION
+Salvor gets back files and partitions that seem lost: deleted files, a formatted
+memory card, a drive that Windows says needs formatting, or a partition that
+disappeared.
+It is built on TestDisk and PhotoRec by Christophe Grenier (CGSecurity) and gives
+them a window, with a step-by-step guide for people who haven't recovered files
+before.
+.PP
+Salvor works from drives and from image files.
+It writes nothing to a drive until you have reviewed the changes and pressed
+.BR Write ,
+and it keeps a backup of what it wrote over, so the write can be undone.
+.SH OPTIONS
+.TP
+.I source
+A drive or an image file to open, such as
+.I /dev/sdb
+or
+.IR card.img .
+.TP
+.BR \-h ", " \-\-help
+Show the options and quit.
+.TP
+.BR \-v ", " \-\-version
+Show the version and quit.
+.SH ADMIN ACCESS
+Salvor runs as you, and without admin access it can open only image files.
+To read drives, press
+.B Allow Salvor to read drives
+in the list of drives or the status bar.
+Salvor then starts its engine,
+.IR @SALVOR_ENGINE_FULL_PATH@ ,
+through
+.BR pkexec (1),
+which asks for an administrator's password.
+Files Salvor recovers are still saved as you.
+.PP
+pkexec needs a polkit authentication agent.
+Desktops such as GNOME and KDE Plasma run one; on others, such as sway or Hyprland,
+start one (for example
+.BR polkit-gnome )
+or Salvor can't ask.
+.SH COMMAND-LINE TOOLS
+The engine includes the command lines of TestDisk, PhotoRec and fidentify, for scripts
+and for people who know them.
+They take the original programs' options, without their text screens: with
+.B /cmd
+you give every step at once.
+Reading a drive needs admin rights.
+For example:
+.PP
+.RS
+.nf
+sudo @SALVOR_ENGINE_FULL_PATH@ testdisk /list
+sudo @SALVOR_ENGINE_FULL_PATH@ testdisk /log /cmd DRIVE analyze,search
+sudo @SALVOR_ENGINE_FULL_PATH@ photorec /log /d FOLDER/recup \e
+    /cmd DRIVE fileopt,everything,enable,search
+@SALVOR_ENGINE_FULL_PATH@ fidentify \-\-check FOLDER
+.fi
+.RE
+.PP
+These change drives directly, without Salvor's review, backup or undo.
+In Salvor,
+.B Help \(-> Command-line tools
+shows the same examples.
+.SH FILES
+.TP
+.I ~/.config/Salvor/Salvor.conf
+Settings.
+.TP
+.I ~/.local/share/Salvor/Salvor/
+The log, and the backups Salvor keeps of what it wrote over.
+.TP
+.I ~/.cache/Salvor/Salvor/searches/
+Search folders, unless you chose another place for them.
+Salvor keeps each drive's latest search and removes older ones.
+.SH SEE ALSO
+.BR testdisk (8),
+.BR photorec (8),
+.BR fidentify (8),
+.BR pkexec (1)
+.PP
+https://github.com/JustinMarxGit/salvor
+.SH BUGS
+Report problems at https://github.com/JustinMarxGit/salvor/issues

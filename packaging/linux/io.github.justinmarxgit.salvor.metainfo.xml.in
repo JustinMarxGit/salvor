@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Salvor's entry in software centres (GNOME Software, KDE Discover) and distro
+     package indexes. The build fills in the releases from CHANGELOG.md. The desktop
+     file keeps the name salvor.desktop: <launchable> ties the two together. -->
+<component type="desktop-application">
+  <id>io.github.justinmarxgit.salvor</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later AND GPL-2.0-or-later</project_license>
+  <name>Salvor</name>
+  <summary>Recover lost partitions and deleted files</summary>
+  <developer id="io.github.justinmarxgit">
+    <name>The Salvor project</name>
+  </developer>
+  <description>
+    <p>
+      Salvor gets back files and partitions that seem lost: deleted photos and documents,
+      a memory card that was formatted, a drive that Windows says needs formatting, or a
+      partition that disappeared. It is built on TestDisk and PhotoRec, the free recovery
+      tools from CGSecurity, and gives them a window, with a step-by-step guide for people
+      who haven't recovered files before.
+    </p>
+    <p>What it does:</p>
+    <ul>
+      <li>Searches a drive, memory card or image file for deleted files, lists what it finds, and saves only the ones you choose, under the names you give them</li>
+      <li>Finds lost partitions and puts them back</li>
+      <li>Repairs damaged boot sectors, FAT tables and the NTFS file table (MFT)</li>
+      <li>Copies a failing drive to an image file, skipping the parts it can't read</li>
+      <li>Rebuilds files that were found in pieces, and fixes videos that were cut off</li>
+    </ul>
+    <p>
+      Nothing is written to a drive until you have reviewed the changes and pressed Write,
+      and Salvor keeps a backup of what it wrote over, so a write can be undone.
+    </p>
+  </description>
+  <launchable type="desktop-id">salvor.desktop</launchable>
+  <icon type="stock">salvor</icon>
+  <url type="homepage">https://github.com/JustinMarxGit/salvor</url>
+  <url type="bugtracker">https://github.com/JustinMarxGit/salvor/issues</url>
+  <url type="vcs-browser">https://github.com/JustinMarxGit/salvor</url>
+  <provides>
+    <binary>salvor</binary>
+  </provides>
+  <!-- As in salvor.desktop: appstreamcli doesn't take them from it through <launchable>. -->
+  <categories>
+    <category>System</category>
+    <category>Filesystem</category>
+  </categories>
+  <keywords>
+    <keyword>data recovery</keyword>
+    <keyword>undelete</keyword>
+    <keyword>deleted files</keyword>
+    <keyword>partition</keyword>
+    <keyword>TestDisk</keyword>
+    <keyword>PhotoRec</keyword>
+  </keywords>
+  <requires>
+    <display_length compare="ge">960</display_length>
+  </requires>
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </recommends>
+  <branding>
+    <color type="primary" scheme_preference="light">#D35A12</color>
+    <color type="primary" scheme_preference="dark">#E2702A</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <releases>
+@SALVOR_APPSTREAM_RELEASES@  </releases>
+</component>

@@ -21,6 +21,8 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#include <cstdio>
+
 int main(int argc, char *argv[])
 {
     // QML's compiled-code cache would be written to disk next to the user's
@@ -51,7 +53,16 @@ int main(int argc, char *argv[])
                                   QStringLiteral("name"));
     updatePipe.setFlags(QCommandLineOption::HiddenFromHelp);
     parser.addOption(updatePipe);
+    // For package checks: the engine this copy would start, and whether it's there.
+    QCommandLineOption enginePath(QStringLiteral("engine-path"), QStringLiteral("Print the engine's path and quit."));
+    enginePath.setFlags(QCommandLineOption::HiddenFromHelp);
+    parser.addOption(enginePath);
     parser.process(app);
+    if (parser.isSet(enginePath)) {
+        const QString path = EngineClient::enginePath();
+        fprintf(stdout, "%s\n", qPrintable(QDir::toNativeSeparators(path)));
+        return QFileInfo(path).isExecutable() ? 0 : 1;
+    }
     AppLog::captureQtMessages();
     AppLog::write(QStringLiteral("Salvor %1 starting (build %2, Qt %3)")
                       .arg(QStringLiteral(SALVOR_VERSION), QStringLiteral(SALVOR_BUILD_ID), QLatin1String(qVersion())));

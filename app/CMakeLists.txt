@@ -193,9 +193,11 @@ set(_updater_defines
   "${_updater_kind}")
 target_compile_definitions(salvor PRIVATE ${_updater_defines})
 if(TARGET salvor-engine)
-  # Run from the build folder during development.
-  target_compile_definitions(salvor PRIVATE "SALVOR_ENGINE_BUILD_PATH=\"$<TARGET_FILE:salvor-engine>\"")
   add_dependencies(salvor salvor-engine)
+  if(SALVOR_ENGINE_FROM_BUILD)
+    # Run from the build folder during development.
+    target_compile_definitions(salvor PRIVATE "SALVOR_ENGINE_BUILD_PATH=\"$<TARGET_FILE:salvor-engine>\"")
+  endif()
 endif()
 
 install(TARGETS salvor
@@ -203,14 +205,7 @@ install(TARGETS salvor
   RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 
 if(UNIX AND NOT APPLE)
-  install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/salvor.desktop"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
-  foreach(_size 16 24 32 48 64 128 256 512)
-    install(FILES "resources/icons/salvor-${_size}.png"
-      DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/${_size}x${_size}/apps" RENAME salvor.png)
-  endforeach()
-  install(FILES resources/icons/salvor.svg
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps")
+  include("${PROJECT_SOURCE_DIR}/packaging/linux/install.cmake")
 endif()
 
 # The updater's tests make up their own setup (keys, feed, install) and pass it in.
@@ -348,6 +343,10 @@ file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/app-starts")
 add_test(NAME app-starts COMMAND salvor)
 set_tests_properties(app-starts PROPERTIES ENVIRONMENT
   "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;SALVOR_SCREENSHOT=${CMAKE_CURRENT_BINARY_DIR}/app-starts/window.png;SALVOR_SCREENSHOT_DELAY=1500;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/data;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/cache")
+if(TARGET salvor-engine)
+  # As the other tests do: builds without SALVOR_ENGINE_FROM_BUILD don't look here themselves.
+  set_property(TEST app-starts APPEND PROPERTY ENVIRONMENT "SALVOR_ENGINE=$<TARGET_FILE:salvor-engine>")
+endif()
 
 # A deep scan through EngineClient and the real engine: jobs, their end, Stop.
 if(TARGET salvor-engine)

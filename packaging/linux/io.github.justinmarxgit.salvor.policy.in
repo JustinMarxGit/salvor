@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- The admin prompt when Salvor starts its engine through pkexec. pkexec picks this
+     action because exec.path is the engine this package installed (the build fills it
+     in); without it, polkit shows its generic "run a program as another user" prompt.
+     auth_admin, not auth_admin_keep: a kept answer would let anything in the session
+     start the engine as root for the next five minutes. The AppImage can't install
+     this, so it gets the generic prompt. -->
+<policyconfig>
+  <vendor>Salvor</vendor>
+  <vendor_url>https://github.com/JustinMarxGit/salvor</vendor_url>
+  <icon_name>salvor</icon_name>
+  <action id="io.github.justinmarxgit.salvor.engine">
+    <description>Let Salvor read your drives</description>
+    <message>Salvor needs admin access to read your drives. It changes a drive only when you press Write.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SALVOR_ENGINE_FULL_PATH@</annotate>
+  </action>
+</policyconfig>

@@ -25,6 +25,10 @@ option(SALVOR_WITH_EWF "Read EnCase (.E01) images through libewf" OFF)
 set(SALVOR_UPDATER "self" CACHE STRING
   "How this build updates: self (AppImage, Windows), packaged (distro packages), off")
 set_property(CACHE SALVOR_UPDATER PROPERTY STRINGS self packaged off)
+# For running the app from its build folder: it falls back to the engine built beside it.
+# Off by default, so a package neither carries its build path nor runs whatever is at
+# that path on someone else's computer. The dev and release presets turn it on.
+option(SALVOR_ENGINE_FROM_BUILD "Let the app use the engine in its build folder (development)" OFF)
 
 include(GNUInstallDirs)
 enable_testing()
