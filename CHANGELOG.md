@@ -11,7 +11,8 @@ tags ending in `-test.N` are test builds.
   lost partition (it only reads; the partition goes back on the drive's map only if you
   press Write), Repair when Salvor has checked the partition's boot sector and found it
   damaged in a way Repair can fix (from its backup, or by rebuilding it), and Create
-  image for a failing drive, so it is read only once. Its button leaves the guide for
+  image for a failing drive, so it is read only once. When the check finds nothing
+  Repair can fix, the drive step says what it found. Its button leaves the guide for
   that tab with the drive and partition already chosen, the right control marked and
   focused, and says what to press there and how to come back. The other answer still
   runs the guide's own search.
