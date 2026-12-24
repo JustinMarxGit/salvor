@@ -612,6 +612,51 @@ disk_t *partitions_open_staged(const cJSON *params, const char **code, char *err
   return staged;
 }
 
+/* A partition the drive's table has, named by its first sector and size in bytes
+   ({"start", "size"}, as list_dir takes it), as TestDisk reads the table. */
+static int from_table(disk_t *disk, const cJSON *entry, partition_t *p, const char **code, char *error, size_t size)
+{
+  const cJSON *start = cJSON_GetObjectItemCaseSensitive(entry, "start");
+  const cJSON *bytes = cJSON_GetObjectItemCaseSensitive(entry, "size");
+  list_part_t *list;
+  const list_part_t *element;
+  int found = 0;
+  if(!cJSON_IsNumber(start) || !cJSON_IsNumber(bytes) || start->valuedouble < 0 || bytes->valuedouble <= 0)
+  {
+    *code = "bad_params";
+    snprintf(error, size, "partition must have start (a sector) and size (bytes), or TestDisk's record (td).");
+    return -1;
+  }
+  list = disk->arch->read_part(disk, 0, 0);
+  for(element = list; element != NULL && !found; element = element->next)
+  {
+    const partition_t *part = element->part;
+    if(part->part_offset == (uint64_t)start->valuedouble * disk->sector_size && part->part_size == (uint64_t)bytes->valuedouble)
+    {
+      dup_partition_t(p, part);
+      found = 1;
+    }
+  }
+  part_free_list(list);
+  if(!found)
+  {
+    *code = "no_partition";
+    snprintf(error, size, "That partition isn't in the drive's table any more. Open the drive again and choose it.");
+    return -1;
+  }
+  return 0;
+}
+
+int partitions_find(disk_t *disk, const cJSON *entry, partition_t *p, const char **code, char *error, size_t size)
+{
+  if(cJSON_GetObjectItemCaseSensitive(entry, "td") != NULL)
+  {
+    *code = "bad_params";
+    return partitions_read_entry(disk, entry, p, error, size);
+  }
+  return from_table(disk, entry, p, code, error, size);
+}
+
 /* The statuses TestDisk lets this partition take in this table (its arrow keys cycle
    through them), starting with its own. */
 static cJSON *statuses(const disk_t *disk, const partition_t *partition)

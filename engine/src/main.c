@@ -56,6 +56,7 @@
 #include "commit.h"
 #include "partitions.h"
 #include "repair.h"
+#include "image.h"
 #include "serve.h"
 
 /* PhotoRec's stop flag. Upstream defines it beside main() in phmain.c and
@@ -208,6 +209,8 @@ int main(int argc, char **argv)
     return repair_check_boot_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "stage-repair") == 0)
     return repair_stage_worker();
+  if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "create-image") == 0)
+    return image_create_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "ext-superblocks") == 0)
     return repair_superblocks_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "commit") == 0)

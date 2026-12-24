@@ -32,6 +32,7 @@
 #include "commit.h"
 #include "partitions.h"
 #include "repair.h"
+#include "image.h"
 #include "serve.h"
 
 static cJSON *hello_result(void)
@@ -272,6 +273,14 @@ static void handle(proto_t *p, const cJSON *id, const char *method, const cJSON 
       proto_error(p, id, "bad_params", error != NULL ? error : "stage_repair needs params.");
     else
       jobs_start(p, id, "stage-repair", params);
+  }
+  else if(strcmp(method, "create_image") == 0)
+  {
+    const char *error = NULL;
+    if(params == NULL || image_create_check(params, &error) < 0)
+      proto_error(p, id, "bad_params", error != NULL ? error : "create_image needs params.");
+    else
+      jobs_start(p, id, "create-image", params);
   }
   else if(strcmp(method, "ext_superblocks") == 0)
   {

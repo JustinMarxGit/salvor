@@ -10,7 +10,8 @@
 # as todo, drops removed ones and rewrites hooks from the code.
 sites:
   adv.c:adv_menu_image_selected:ask_location#1:
-    status: todo
+    status: waived
+    reason: Salvor's Create image tab picks the file with the desktop's own picker; create_image takes it as destination.
   adv.c:interface_adv:wmenuSelect_ext#1:
     status: todo
   chgarchn.c:change_arch_type_ncurses:wmenuSelect_ext#1:
