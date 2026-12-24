@@ -133,6 +133,36 @@ build writes in the full path from `CMAKE_INSTALL_PREFIX` and `CMAKE_INSTALL_LIB
 configure with the prefix the package installs to. Without the policy (the AppImage, or a
 build that isn't installed), polkit shows its generic prompt instead.
 
+### Source tarball and packaging files
+
+GitHub's own source downloads leave out `third_party/testdisk`, so packages build from
+Salvor's source tarball instead:
+
+```sh
+tools/make_source_tarball.sh dist                 # dist/salvor-<version>.tar.gz
+python3 -I tools/make_distro_files.py --source dist/salvor-*.tar.gz \
+  [--appimage dist/Salvor-<version>-x86_64.AppImage] --out dist/packaging
+```
+
+The tarball holds the TestDisk commit Salvor records for its submodule, and
+`SOURCE_COMMIT`, which gives builds from it the commit in their build ID. The same commit
+gives the same file. `make_distro_files.py` fills in the version and checksums in
+`packaging/`'s templates:
+
+| Written | For |
+|---|---|
+| `arch/salvor/PKGBUILD` | the AUR's `salvor`, built from the tarball |
+| `arch/salvor-bin/PKGBUILD` | the AUR's `salvor-bin`: the AppImage's files in `/opt/salvor`, with a polkit policy for the engine there (only with `--appimage`) |
+| `rpm/salvor.spec` | Fedora and openSUSE |
+| `debian/` | Debian 13 and Ubuntu 25.04 or later (Qt 6.8 or newer) |
+
+A test version, `0.2.0-test.3`, becomes `0.2.0test.3` for pacman and `0.2.0~test.3` for rpm
+and dpkg, which each sort before `0.2.0`. The Test build builds every package in a clean
+container, installs it in a fresh one and starts it there
+([`distro-packages.yml`](../.github/workflows/distro-packages.yml),
+`packaging/ci/packages.sh`). Debian's files name `salvor@packages.invalid` as the
+maintainer until the project has an address for it.
+
 ## Optional libraries
 
 CMake finds these by itself and turns the matching TestDisk feature off when one is missing.
