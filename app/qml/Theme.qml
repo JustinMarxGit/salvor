@@ -605,6 +605,30 @@ QtObject {
         return f.message || qsTr("Salvor couldn't make it. Salvor's log (Log, in the status bar) has the details.")
     }
 
+    // ---- Fix a video file (no drive: the video is a file) ----------------------------------
+    function fixJobTitle(job) {
+        return qsTr("Fixing a video · %1").arg(Desktop.fileName(job.params.file) || job.params.file)
+    }
+    function fixJobProgress(job) {
+        const p = job.progress || {}
+        if (job.state === "stopping")
+            return qsTr("Stopping…")
+        if (!(p.total > 0))
+            return qsTr("Starting…")
+        const percent = Math.floor(p.done / p.total * 100) + "%"
+        return p.phase === "writing" ? qsTr("%1 · saving the fixed copy").arg(percent) : qsTr("%1 · checking").arg(percent)
+    }
+    function fixJobEnded(job) {
+        const f = job.finished || {}
+        const name = Desktop.fileName(job.params.file) || job.params.file
+        if (f.result === "completed")
+            return f.fine ? qsTr("%1 plays as it is: nothing to fix").arg(name)
+                          : qsTr("Fixed %1: the copy is %2").arg(name).arg(f.name || "")
+        if (f.result === "stopped")
+            return qsTr("Fixing %1 stopped: the copy wasn't kept").arg(name)
+        return qsTr("Couldn't fix %1: %2").arg(name).arg(f.message || f.result || "")
+    }
+
     // The tab a running job belongs on ("" for saving found files, which has a folder).
     function jobTab(job) {
         if (job.kind === "deep-scan")

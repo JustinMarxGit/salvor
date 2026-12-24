@@ -145,6 +145,9 @@ public:
     // Create image tab: create_image as a job of kind image (a partition, or the whole
     // drive, copied to an image file; resume carries a stopped one on).
     Q_INVOKABLE int createImage(const QVariantMap &params);
+    // Fix a video file: fix_video as a job of kind fix-video (a fixed copy of an MKV or
+    // WebM video; no drive involved, so nothing of a drive's is added).
+    Q_INVOKABLE int fixVideo(const QVariantMap &params);
     // TestDisk's keys while a partition search runs: "skip" (F) or "jump" (+).
     Q_INVOKABLE void controlJob(int id, const QString &action);
     // Keeps what would be written to a drive (pending), or forgets it.

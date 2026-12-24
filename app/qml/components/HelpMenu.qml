@@ -1,5 +1,5 @@
-// Help: the guided recovery, the log, reporting a problem, the command-line tools and
-// About.
+// Help: the guided recovery, Fix a video file, the log, reporting a problem, the
+// command-line tools and About.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -9,6 +9,7 @@ Popup {
     id: menu
     signal about()
     signal guide()
+    signal fixVideo(bool keyboard)
     // keyboard: chosen from the keyboard, so the dialog shows where focus is at once.
     signal commandLine(bool keyboard)
     // Opens under the given button, right-aligned with it.
@@ -67,6 +68,15 @@ Popup {
             onClicked: {
                 menu.close()
                 menu.guide()
+            }
+        }
+        MenuRow {
+            id: fixVideoRow
+            text: qsTr("Fix a video file…")
+            onClicked: {
+                const keyboard = fixVideoRow.visualFocus
+                menu.close()
+                menu.fixVideo(keyboard)
             }
         }
         Rectangle {

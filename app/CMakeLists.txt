@@ -114,6 +114,8 @@ qt_add_qml_module(salvor
     qml/dialogs/ActivityDrawer.qml
     qml/dialogs/AddPartitionDialog.qml
     qml/dialogs/CommandLineDialog.qml
+    qml/dialogs/FixVideoDialog.qml
+    qml/dialogs/fixvideo.mjs
     qml/dialogs/IdentifyDialog.qml
     qml/dialogs/LoadBackupDialog.qml
     qml/dialogs/PartitionTypeDialog.qml
@@ -289,6 +291,12 @@ target_compile_definitions(tst_repairrules PRIVATE
   "SALVOR_REPAIR_MODULE=\"${CMAKE_CURRENT_SOURCE_DIR}/qml/pages/repair.mjs\"")
 target_link_libraries(tst_repairrules PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
 add_test(NAME app-repairrules COMMAND tst_repairrules)
+# Fix a video file's rules (qml/dialogs/fixvideo.mjs).
+qt_add_executable(tst_fixvideo "${PROJECT_SOURCE_DIR}/tests/app/tst_fixvideo.cpp")
+target_compile_definitions(tst_fixvideo PRIVATE
+  "SALVOR_FIXVIDEO_MODULE=\"${CMAKE_CURRENT_SOURCE_DIR}/qml/dialogs/fixvideo.mjs\"")
+target_link_libraries(tst_fixvideo PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
+add_test(NAME app-fixvideo COMMAND tst_fixvideo)
 # The Create image tab's rules (qml/pages/image.mjs).
 qt_add_executable(tst_imagerules "${PROJECT_SOURCE_DIR}/tests/app/tst_imagerules.cpp")
 target_compile_definitions(tst_imagerules PRIVATE

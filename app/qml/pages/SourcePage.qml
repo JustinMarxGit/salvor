@@ -26,6 +26,7 @@ Rectangle {
     signal openWanted(string file)
     // Identify files, on these files or folders (none: the person chooses).
     signal identify(var paths)
+    signal fixVideo(string path)
     // Overview → Partition table → Change…
     signal changeTable()
     // A line for Activity from a tab, and whether it's worth a toast too.
@@ -330,6 +331,7 @@ Rectangle {
                 highlight: page.highlight
                 onSelect: index => page.selectedIndex = index
                 onIdentify: paths => page.identify(paths)
+                onFixVideo: path => page.fixVideo(path)
             }
 
             FilesTab {
@@ -383,6 +385,7 @@ Rectangle {
                 result: page.result
                 highlight: page.highlight
                 onIdentify: paths => page.identify(paths)
+                onFixVideo: path => page.fixVideo(path)
                 onReopen: page.retry()
                 // A partition at a place given by hand: Files and Repair take it as they
                 // take one a search found.

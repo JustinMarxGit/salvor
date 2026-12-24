@@ -19,6 +19,7 @@ ColumnLayout {
     // A feature chosen in search.
     property string highlight: ""
     signal identify(var paths)
+    signal fixVideo(string path)
     // Read the drive again (it's read another way now).
     signal reopen()
     // Open a partition not in the table in Files or Repair.
@@ -408,6 +409,19 @@ ColumnLayout {
             id: identifyButton
             text: qsTr("Identify files…")
             onClicked: tools.identify([])
+        }
+    }
+
+    // ---- Fix a video file (needs no drive: it's here beside Identify files) ----
+    Section {
+        title: qsTr("Fix a video file")
+        name: "fix-video"
+        Note {
+            text: qsTr("For an MKV or WebM video that won't play, doesn't show how long it is, or can't be skipped through. Salvor saves a fixed copy. It works on any video on this computer, not just this drive.")
+        }
+        SButton {
+            text: qsTr("Fix a video file…")
+            onClicked: tools.fixVideo("")
         }
     }
 

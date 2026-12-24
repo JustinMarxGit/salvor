@@ -106,6 +106,8 @@ Rectangle {
                             return Theme.repairJobTitle(job) + " · " + Theme.repairJobProgress(job)
                         if (job.kind === "image")
                             return Theme.imageJobTitle(job) + " · " + Theme.imageJobProgress(job)
+                        if (job.kind === "fix-video")
+                            return Theme.fixJobTitle(job) + " · " + Theme.fixJobProgress(job)
                         if (job.kind !== "deep-scan")
                             return job.state === "stopping" ? qsTr("Stopping saving")
                                 : qsTr("Saving %1 files · %2").arg((job.params.files || []).length).arg(percent)

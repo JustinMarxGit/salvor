@@ -212,6 +212,11 @@ QVariantMap Desktop::inspectFolder(const QString &folder, const QString &source)
         info.insert(QStringLiteral("volume"), name);
         // "vfat", "ext4", "NTFS"…: Create image checks FAT's 4 GB file limit.
         info.insert(QStringLiteral("fs"), QString::fromLatin1(storage.fileSystemType()));
+        // On the volume the system or the home folder is on, not a card or another drive:
+        // Fix a video file warns before a copy goes beside a video on a card.
+        const QString root = storage.rootPath();
+        info.insert(QStringLiteral("ownDrive"), root == QStorageInfo::root().rootPath()
+                                                    || root == QStorageInfo(QDir::homePath()).rootPath());
     }
     QString problem;
     if (sameDrive)

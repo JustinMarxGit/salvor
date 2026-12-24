@@ -815,6 +815,11 @@ int EngineClient::createImage(const QVariantMap &params)
     return startJob(QStringLiteral("create_image"), QStringLiteral("image"), withDrive(params));
 }
 
+int EngineClient::fixVideo(const QVariantMap &params)
+{
+    return startJob(QStringLiteral("fix_video"), QStringLiteral("fix-video"), params);
+}
+
 void EngineClient::controlJob(int id, const QString &action)
 {
     Job *job = this->job(id);
@@ -862,6 +867,11 @@ int EngineClient::startJob(const QString &method, const QString &kind, const QVa
     else if (kind == QStringLiteral("image"))
         AppLog::write(QStringLiteral("imaging %1 into %2%3").arg(path, destination,
                           params.value(QStringLiteral("resume")).toBool() ? QStringLiteral(", carried on") : QString()));
+    else if (kind == QStringLiteral("fix-video"))
+        AppLog::write(QStringLiteral("fixing the video %1 into %2%3").arg(params.value(QStringLiteral("file")).toString(), destination,
+                          params.contains(QStringLiteral("reference"))
+                              ? QStringLiteral(", start borrowed from ") + params.value(QStringLiteral("reference")).toString()
+                              : QString()));
     else
         AppLog::write(QStringLiteral("%1 of %2 found files from %3 into %4")
                           .arg(kind).arg(params.value(QStringLiteral("files")).toList().size()).arg(path, destination));

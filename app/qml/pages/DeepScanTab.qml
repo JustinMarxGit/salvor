@@ -23,6 +23,8 @@ ColumnLayout {
     signal select(int index)
     // Identify files on a scan's folder.
     signal identify(var paths)
+    // Fix a video file, on a video (or none yet).
+    signal fixVideo(string path)
     spacing: 18
 
     readonly property var source: result ? result.source : null
@@ -1015,11 +1017,25 @@ ColumnLayout {
                     onClicked: referencesDialog.open()
                 }
             }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                spacing: 10
+                Note {
+                    text: qsTr("Already have a video that won't play, or can't be skipped through? Salvor can fix MKV and WebM videos without a scan.")
+                    font.pixelSize: 12
+                }
+                SButton {
+                    id: fixVideoButton
+                    text: qsTr("Fix a video file…")
+                    onClicked: deepScan.fixVideo("")
+                }
+            }
             FileDialog {
                 id: referencesDialog
                 title: qsTr("Choose working videos from the same app or camera")
                 fileMode: FileDialog.OpenFiles
-                nameFilters: [qsTr("Matroska videos (*.mkv *.webm *.MKV *.WEBM)"), qsTr("All files (*)")]
+                nameFilters: [qsTr("MKV and WebM videos (*.mkv *.webm *.MKV *.WEBM)"), qsTr("All files (*)")]
                 onAccepted: {
                     const added = selectedFiles.map(url => Desktop.localPath(url)).filter(p => deepScan.references.indexOf(p) < 0)
                     deepScan.references = deepScan.references.concat(added).slice(0, 64)

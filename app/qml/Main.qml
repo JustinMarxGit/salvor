@@ -91,6 +91,17 @@ ApplicationWindow {
                 settingsDialog.pickSaveFolder()
         } else if (panel === "commandline") {
             commandLineDialog.show()
+        } else if (panel.startsWith("fixvideo")) {
+            // fixvideo[:<video>[|<working video>]]: Fix a video file, on that video, run
+            // at once; fixvideo alone opens it empty.
+            const given = panel.slice("fixvideo:".length).split("|")
+            fixVideoDialog.show(given[0] || "")
+            if (given.length > 1 && given[1].length > 0) {
+                fixVideoDialog.reference = given[1]
+                fixVideoDialog.referenceOpen = true
+            }
+            if ((given[0] || "").length > 0)
+                fixVideoDialog.runSoon()
         } else if (panel.startsWith("identify:")) {
             // identify:<folder>: Identify files on that folder, run at once.
             identifyDialog.show([panel.slice("identify:".length)])
@@ -178,6 +189,11 @@ ApplicationWindow {
         // Identify files needs no drive: its window opens wherever you are.
         if (feature.id.startsWith("identify.")) {
             identifyDialog.show([])
+            return
+        }
+        // So does Fix a video file.
+        if (feature.id === "rebuild.fix-video") {
+            fixVideoDialog.show("", window.currentPath, null, true)
             return
         }
         // So do the command lines' instructions.
@@ -298,6 +314,15 @@ ApplicationWindow {
                 toast.show(text)
                 return
             }
+            if (job.kind === "fix-video") {
+                // The window says it all; Activity keeps the line, and a toast when the
+                // window has been closed meanwhile.
+                text = Theme.fixJobEnded(job)
+                activityDrawer.note(text)
+                if (!fixVideoDialog.visible)
+                    toast.show(text)
+                return
+            }
             if (Theme.isFilesJob(job)) {
                 text = Theme.filesJobEnded(job)
                 activityDrawer.note(text)
@@ -348,6 +373,7 @@ ApplicationWindow {
                                 : kind === "partition-search" ? qsTr("The partition search of %1 didn't start: %2").arg(name).arg(message)
                                 : kind === "repair" ? qsTr("The repair on %1 didn't start: %2").arg(name).arg(message)
                                 : kind === "image" ? qsTr("The image of %1 didn't start: %2").arg(name).arg(message)
+                                : kind === "fix-video" ? qsTr("Fixing %1 didn't start: %2").arg(Desktop.fileName(params.file) || params.file).arg(message)
                                 : qsTr("Files from %1 weren't saved: %2").arg(name).arg(message))
         }
         function onAdminFailed(message) {
@@ -584,6 +610,7 @@ ApplicationWindow {
                 onRetry: window.openSource(window.currentPath)
                 onOpenWanted: file => window.openSource(file)
                 onIdentify: paths => identifyDialog.show(paths)
+                onFixVideo: path => fixVideoDialog.show(path, window.currentPath)
                 onSettingsWanted: section => settingsDialog.show(section)
                 onChangeTable: if (window.result !== null) tableDialog.show(window.result)
                 onNoted: (text, toastToo) => {
@@ -612,6 +639,7 @@ ApplicationWindow {
 
     SettingsDialog { id: settingsDialog }
     IdentifyDialog { id: identifyDialog }
+    FixVideoDialog { id: fixVideoDialog }
     // Read the drive again, the way just chosen.
     TableTypeDialog {
         id: tableDialog
@@ -635,6 +663,7 @@ ApplicationWindow {
         id: helpMenu
         onAbout: settingsDialog.show("about")
         onGuide: window.view = "guide"
+        onFixVideo: keyboard => fixVideoDialog.show("", window.currentPath, helpMenu.parent, keyboard)
         // Focus goes back to the Help button when it closes.
         onCommandLine: keyboard => commandLineDialog.show(helpMenu.parent, keyboard)
     }
