@@ -66,6 +66,13 @@ Popup {
         }
         Callout {
             Layout.fillWidth: true
+            visible: Engine.readOnly
+            tone: "info"
+            title: qsTr("Read-only mode is on")
+            text: qsTr("Undo writes to the drive too, so it's off while read-only mode is on. Turn it off in Settings, under Safety.")
+        }
+        Callout {
+            Layout.fillWidth: true
             visible: undoConfirm.problem.length > 0
             announced: true
             tone: "warn"
@@ -87,7 +94,7 @@ Popup {
                 kind: "danger"
                 text: qsTr("Undo the write")
                 busy: undoConfirm.working
-                enabled: !undoConfirm.working
+                enabled: !undoConfirm.working && !Engine.readOnly
                 Accessible.description: qsTr("Writes to the drive")
                 onClicked: {
                     undoConfirm.working = true

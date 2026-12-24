@@ -26,6 +26,8 @@ ColumnLayout {
     signal noted(string text, bool toast)
     // The drive was written, or a write undone: read it again.
     signal reopen()
+    // Settings at a section ("safety"): read-only mode is turned off there.
+    signal settingsWanted(string section)
     spacing: 16
 
     readonly property var source: result ? result.source : null
@@ -150,7 +152,7 @@ ColumnLayout {
                 problem: null,
                 search: { depth: depth, elapsed: f.elapsed || 0, result: f.result, beyond_end: f.beyond_end || [],
                           geometry: f.geometry || null, found: P.differences(found, s.table).added.length,
-                          lines: f.found || [] }
+                          lines: f.found || [], dump: job.params.dump === true }
             })
             if (kept.changed > 0 || found.length !== (f.partitions || []).length)
                 tab.edit(job.path, found)
@@ -197,7 +199,21 @@ ColumnLayout {
     }
 
     // ---- searching ------------------------------------------------------------------------
-    property bool align: true
+    // Each drive's search options this session (TestDisk's Align and Dump), apart from its
+    // session so reading the table again keeps them. A drive starts from Settings →
+    // Partition search.
+    property var searchOptions: ({})
+    readonly property bool align: optionFor("align", AppSettings.partitionAlign)
+    readonly property bool dump: optionFor("dump", AppSettings.partitionDump)
+    function optionFor(name, fallback) {
+        const o = searchOptions[path]
+        return o !== undefined && o[name] !== undefined ? o[name] : fallback
+    }
+    function setOption(name, value) {
+        const next = Object.assign({}, searchOptions)
+        next[path] = Object.assign({}, next[path] || {}, { [name]: value })
+        searchOptions = next
+    }
     readonly property var searchJob: {
         let found = null
         for (const job of Engine.jobs) {
@@ -216,7 +232,7 @@ ColumnLayout {
             delete next[path]
             afterWrites = next
         }
-        Engine.searchPartitions({ path: path, table: tableType, depth: depth, align: align })
+        Engine.searchPartitions({ path: path, table: tableType, depth: depth, align: align, dump: dump })
     }
     function spanText(seconds) {
         const s = Math.max(0, Math.round(seconds || 0))
@@ -627,12 +643,14 @@ ColumnLayout {
                     }
                     const how = l.result === "stopped" ? qsTr("%1 was stopped after %2").arg(tab.depthName(l.depth)).arg(tab.spanText(l.elapsed))
                                                        : qsTr("%1 finished in %2").arg(tab.depthName(l.depth)).arg(tab.spanText(l.elapsed))
+                    // Dump: where the sectors went (Log, in the status bar).
+                    const dumped = l.dump ? " " + qsTr("The sectors it checked are in Salvor's log.") : ""
                     if (l.found === 0)
                         return qsTr("%1 and found nothing the table doesn't list.").arg(how)
-                            + (l.depth < 2 ? " " + qsTr("Deeper Search looks in more places, and inside the partitions it finds.") : "")
+                            + (l.depth < 2 ? " " + qsTr("Deeper Search looks in more places, and inside the partitions it finds.") : "") + dumped
                     return (l.found === 1 ? qsTr("%1 and found 1 partition the table doesn't list.").arg(how)
                                           : qsTr("%1 and found %2 partitions the table doesn't list.").arg(how).arg(l.found))
-                        + " " + qsTr("Each is set to Keep or Leave out as TestDisk suggests. To check one, Browse it: if your files are there, keep it; if it's empty or the names are garbled, choose Leave out.")
+                        + " " + qsTr("Each is set to Keep or Leave out as TestDisk suggests. To check one, Browse it: if your files are there, keep it; if it's empty or the names are garbled, choose Leave out.") + dumped
                 }
             }
         }
@@ -681,9 +699,27 @@ ColumnLayout {
                             Layout.fillWidth: true
                             textWidth: options.availableWidth - 26
                             text: qsTr("Align partitions")
-                            description: qsTr("Lines partitions up the way partitioning tools make them, so their ends match what's on the drive. On unless you turn it off; turn it off for partitions made by old or unusual tools. (TestDisk's Align: to a cylinder, or to 1 MiB for a partition that starts on a MiB.)")
+                            description: qsTr("Lines partitions up the way partitioning tools make them, so their ends match what's on the drive. Turn it off for partitions made by old or unusual tools. (TestDisk's Align: to a cylinder, or to 1 MiB for a partition that starts on a MiB.) Every drive starts as Settings → Partition search says.")
                             checked: tab.align
-                            onToggled: tab.align = checked
+                            onToggled: tab.setOption("align", checked)
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: AppSettings.expertMode || tab.dump
+                            spacing: 8
+                            SCheck {
+                                Layout.fillWidth: true
+                                textWidth: options.availableWidth - 26 - dumpTag.width - 8
+                                text: qsTr("Dump the sectors it checks to the log")
+                                description: qsTr("Writes each boot sector and superblock the search checks to Salvor's log, in hex, for someone helping you to read. It changes nothing the search finds. (TestDisk's Dump.)")
+                                checked: tab.dump
+                                onToggled: tab.setOption("dump", checked)
+                            }
+                            Tag {
+                                id: dumpTag
+                                Layout.alignment: Qt.AlignTop
+                                text: qsTr("Expert")
+                            }
                         }
                         SButton {
                             visible: tab.last !== null && tab.last.depth > 0
@@ -1601,6 +1637,8 @@ ColumnLayout {
             horizontalAlignment: Text.AlignRight
             // Narrow: one short line between the buttons.
             text: tab.changes === 0 ? qsTr("Nothing to write.")
+                : Engine.readOnly ? (tab.width < 820 ? qsTr("Read-only mode is on")
+                                    : qsTr("Read-only mode is on, so nothing can be written. Review shows what would be."))
                 : tab.width < 820 ? (tab.changes === 1 ? qsTr("1 change, not written") : qsTr("%1 changes, not written").arg(tab.changes))
                 : tab.changes === 1 ? qsTr("1 change waiting. Nothing has been written yet.")
                 : qsTr("%1 changes waiting. Nothing has been written yet.").arg(tab.changes)
@@ -1724,6 +1762,7 @@ ColumnLayout {
             tab.forget(at)
             tab.reopen()
         }
+        onSettingsWanted: section => tab.settingsWanted(section)
     }
     UndoWriteDialog {
         id: undoDialog

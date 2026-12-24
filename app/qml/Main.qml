@@ -393,6 +393,12 @@ ApplicationWindow {
         property: "jobRunning"
         value: Engine.jobRunning
     }
+    // Settings → Safety: the engine holds read-only mode, not just the buttons.
+    Binding {
+        target: Engine
+        property: "readOnly"
+        value: AppSettings.readOnly
+    }
 
     // A running job's drive, on its tab: Deep scan, or Files.
     function showJob(path, tab) {
@@ -544,6 +550,7 @@ ApplicationWindow {
                 onCopied: toast.show(qsTr("Drive report copied"))
                 onRetry: window.openSource(window.currentPath)
                 onIdentify: paths => identifyDialog.show(paths)
+                onSettingsWanted: section => settingsDialog.show(section)
                 onChangeTable: if (window.result !== null) tableDialog.show(window.result)
                 onNoted: (text, toastToo) => {
                     activityDrawer.note(text)

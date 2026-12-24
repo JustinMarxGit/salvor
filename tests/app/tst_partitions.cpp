@@ -348,6 +348,58 @@ private slots:
         QCOMPARE(firstSector(m_image), QByteArray(Sector, '\0'));
     }
 
+    // Read-only mode (Settings → Safety) holds in the engine: set before the engine is
+    // ready, it reaches it with hello or straight after; Write and Undo are refused there.
+    void readOnlyModeHoldsInTheEngine()
+    {
+        QDir(testBackups()).removeRecursively();
+        QByteArray table(Sector, '\0');
+        table[510] = char(0x55);
+        table[511] = char(0xaa);
+        const QByteArray before = firstSector(m_image);
+        const QVariantList changes{QVariantMap{{QStringLiteral("offset"), 0},
+                                               {QStringLiteral("old"), QString::fromLatin1(before.toBase64())},
+                                               {QStringLiteral("new"), QString::fromLatin1(table.toBase64())}}};
+        const auto write = [&](EngineClient &client) {
+            return answered([&](const QJSValue &callback) {
+                client.writeChanges({{QStringLiteral("path"), m_image}, {QStringLiteral("changes"), changes}},
+                                    QStringLiteral("the partition table"), callback);
+            });
+        };
+        EngineClient client;
+        expose(client);
+        QSignalSpy changed(&client, &EngineClient::readOnlyChanged);
+        const bool saved = client.readOnly();
+        client.setReadOnly(true);
+        QCOMPARE(changed.size(), saved ? 0 : 1);
+        client.setReadOnly(true);  // no news
+        QCOMPARE(changed.size(), saved ? 0 : 1);
+        QTRY_COMPARE_WITH_TIMEOUT(client.state(), EngineClient::Ready, 20000);
+        const QVariantMap refused = write(client);
+        QCOMPARE(refused.value(QStringLiteral("error")).toMap().value(QStringLiteral("code")).toString(), QStringLiteral("read_only"));
+        QCOMPARE(firstSector(m_image), before);
+        QVERIFY(client.writes().isEmpty());
+
+        client.setReadOnly(false);
+        const QVariantMap written = write(client);
+        QVERIFY(written.value(QStringLiteral("error")).toMap().isEmpty());
+        QCOMPARE(firstSector(m_image), table);
+        const int id = client.writes().last().toMap().value(QStringLiteral("id")).toInt();
+
+        client.setReadOnly(true);
+        const QVariantMap kept = answered([&](const QJSValue &callback) { client.undoWrite(id, callback); });
+        QCOMPARE(kept.value(QStringLiteral("error")).toMap().value(QStringLiteral("code")).toString(), QStringLiteral("read_only"));
+        QCOMPARE(firstSector(m_image), table);
+        QCOMPARE(client.writes().last().toMap().value(QStringLiteral("undone")).toBool(), false);
+
+        client.setReadOnly(false);
+        const QVariantMap undone = answered([&](const QJSValue &callback) { client.undoWrite(id, callback); });
+        QVERIFY(undone.value(QStringLiteral("error")).toMap().isEmpty());
+        QCOMPARE(firstSector(m_image), before);
+        client.setReadOnly(saved);
+        QDir(testBackups()).removeRecursively();
+    }
+
     // A backup that's gone or isn't Salvor's: nothing is sent to the drive.
     void writesOutlastARestart()
     {

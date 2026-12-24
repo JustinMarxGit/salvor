@@ -127,6 +127,7 @@ Rectangle {
             // The guide has no Write button to wait for.
             StatusText {
                 text: status.simple ? qsTr("Read-only: Salvor never changes the drive it reads")
+                    : Engine.readOnly ? (status.cramped ? qsTr("Read-only mode") : qsTr("Read-only mode: nothing is written"))
                     : status.cramped ? qsTr("Read-only") : qsTr("Read-only until you press Write")
             }
         }

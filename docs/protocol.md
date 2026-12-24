@@ -85,7 +85,8 @@ arrives before that request's reply.
 
 - `log`: one complete line of TestDisk's log. `level` is `debug`, `info`, `warning` or
   `error`. The app writes warnings and errors to its log always, the rest only with
-  Settings → Logging → **Debug detail**.
+  Settings → Logging → **Debug detail**. `"keep": true` (a partition search with
+  `dump`) asks the app to keep the line whatever its level.
 - `message`: something TestDisk's text interface shows in a window. `site` names the place
   in TestDisk that sent it. The app logs it and shows it in the Activity panel.
 
@@ -173,6 +174,7 @@ Must come first.
 | `protocol` | `1` |
 | `build_id` | The app's own build ID. It must equal the engine's exactly: both come from the same CMake configure, as `VERSION+gitsha.UTCtimestamp`. After an update, an old window could otherwise start a new engine. |
 | `token` | Only for the elevated Windows engine. |
+| `read_only` | Optional: `true` turns read-only mode on from the start (**set_safety**). |
 
 Result:
 
@@ -186,12 +188,29 @@ Result:
   "os": "Linux, kernel 7.3.7-arch1-1 ...",
   "compiler": "GCC 16.2",
   "platform": "linux",
-  "admin": false
+  "admin": false,
+  "read_only": false
 }
 ```
 
 `admin` says whether the engine can read drives: root on Linux, an elevated token on
-Windows.
+Windows. `read_only` is read-only mode as it now stands.
+
+### set_safety
+
+Turns read-only mode on or off (Settings → Safety). While it is on, `commit` and `undo`
+are refused with `read_only` before anything is opened: the engine holds the switch, not
+only the app's buttons. Requests that make changes without writing them
+(`stage_partitions`, `add_partition`…) still work, so a person can look at what a write
+would do. It lasts as long as the engine: the app sends it with `hello` and again
+whenever it changes.
+
+| Param | |
+|---|---|
+| `read_only` | `true` or `false`. |
+
+Result: `{"read_only": true}`. A value that isn't `true` or `false` is `bad_params` and
+changes nothing.
 
 ### list_sources
 
@@ -969,7 +988,8 @@ system keeps the old partition list until it restarts or the drive is plugged in
 `made` is UTC; `changes` holds every change sent, `old` as the drive held it. Undo sends
 them back.
 
-Errors, and nothing is written for any but the last three: `bad_params` (changes that
+Errors, and nothing is written for any but the last three: `read_only` (read-only mode
+is on, **set_safety**); `bad_params` (changes that
 aren't valid, overlap, lie past the end of the drive, or are more than 5 MiB);
 `in_use`; `open_failed` (can't be opened to write: not found, read-only, no admin
 access, not a drive or image, or a drive on Windows); `drive_changed` (a place holds
@@ -1042,6 +1062,7 @@ at first. Only reads.
 | `path`, `table`, `changes` | As for `check_partitions`. |
 | `depth` | Optional: `0` Quick Search (the default), which steps over each partition it finds. `1` Deeper Search: looks inside them too, at more places, and for NTFS partitions from their backup boot sector. `2`: Deeper Search a second time, looking at more places on every track (TestDisk's Deeper Search after a Deeper Search). |
 | `align` | Optional, default `true`: round each partition's end up to a cylinder boundary, or to 1 MiB for one that starts on one, as TestDisk's Align option does. |
+| `dump` | Optional, default `false`: TestDisk's Dump. Each boot sector and superblock the search tests is written to the log in hex, and the search's log lines carry `"keep": true`. It changes nothing that is found. |
 
 **job_progress** about once a second: `phase` (`quick` or `deeper`), `done` and `total`
 (bytes into the drive, and its size), `elapsed` (seconds), `found` (TestDisk's line

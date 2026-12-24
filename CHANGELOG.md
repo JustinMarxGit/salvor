@@ -170,6 +170,16 @@ tags ending in `-test.N` are test builds.
   still holds what was written, and still works after Salvor restarts. MBR and GPT
   tables can be written. Screen readers hear a search's result, a problem and the
   outcome of a write as they appear.
+- **Read-only mode** (Settings → Safety): while it's on, Salvor writes nothing to any
+  drive, Undo included. Salvor's engine refuses the write itself, so no button can get
+  past it. Searching, making changes and reviewing exactly what would be written still
+  work, and the status bar says the mode is on. The same page shows where backups of
+  replaced sectors are kept, with a button to open the folder.
+- **Partition search options are remembered** (Settings → Partition search): TestDisk's
+  Align and Dump. Every drive starts from them, and Partitions → Search options changes
+  them for one drive. Dump (Expert) writes each boot sector and superblock a search
+  checks to Salvor's log in hex, for someone helping you; TestDisk printed bytes from
+  0x80 up wrongly there ("ffffffeb" for eb), which is fixed.
 - **Narrow windows:** the Partitions and Files tabs fit a 960-pixel-wide window. Rows
   of buttons wrap, and the partition list scrolls sideways only when it must. The status
   bar shortens its longer lines instead of cutting them off.

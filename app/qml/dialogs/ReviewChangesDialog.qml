@@ -36,6 +36,8 @@ Popup {
     // The drive must be read again: it changed since the search, or a write stopped partway
     // and the drive may hold part of the new table.
     signal readAgain(string path)
+    // Settings at a section: read-only mode is turned off in "safety".
+    signal settingsWanted(string section)
 
     function show(drivePath, driveSource, tableType, list, words) {
         path = drivePath
@@ -83,7 +85,7 @@ Popup {
     }
 
     readonly property bool needsAdmin: source !== null && !source.image && !Engine.admin
-    readonly property bool canWrite: staged !== null && !nothing && !staging && !writing && !needsAdmin
+    readonly property bool canWrite: staged !== null && !nothing && !staging && !writing && !needsAdmin && !Engine.readOnly
     readonly property var rows: staged ? P.changedRows(staged.changes, 12) : ({ rows: [], more: false })
     // The offset column's width in characters, the same on both lines of each row.
     readonly property int offsetChars: rows.rows.reduce((n, r) => Math.max(n, Theme.grouped(r.offset).length), 0)
@@ -365,6 +367,19 @@ Popup {
                         ToolTip.visible: backupHover.hovered && backupLine.truncated
                         ToolTip.delay: 500
                         ToolTip.text: Engine.backupFolder()
+                    }
+                }
+
+                // Read-only mode: everything above is as it would be written; Write is off.
+                Callout {
+                    Layout.fillWidth: true
+                    visible: Engine.readOnly && dialog.staged !== null && !dialog.nothing
+                    tone: "info"
+                    title: qsTr("Read-only mode is on")
+                    text: qsTr("Salvor writes nothing to drives while it's on, so Write is off. What's above is exactly what would be written.")
+                    SButton {
+                        text: qsTr("Safety settings…")
+                        onClicked: dialog.settingsWanted("safety")
                     }
                 }
 

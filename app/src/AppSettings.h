@@ -20,6 +20,13 @@ class AppSettings : public QObject
     Q_PROPERTY(QString startScreen READ startScreen WRITE setStartScreen NOTIFY changed)
     Q_PROPERTY(bool expertMode READ expertMode WRITE setExpertMode NOTIFY changed)
     Q_PROPERTY(bool debugLog READ debugLog WRITE setDebugLog NOTIFY changed)
+    // Settings → Safety: nothing is written to any drive while it's on (the engine
+    // refuses commit and undo, EngineClient::readOnly).
+    Q_PROPERTY(bool readOnly READ readOnly WRITE setReadOnly NOTIFY changed)
+    // Settings → Partition search: what each drive's search starts with (TestDisk's
+    // Align, on, and Dump, off); a drive's own choice is in Partitions → Search options.
+    Q_PROPERTY(bool partitionAlign READ partitionAlign WRITE setPartitionAlign NOTIFY changed)
+    Q_PROPERTY(bool partitionDump READ partitionDump WRITE setPartitionDump NOTIFY changed)
     Q_PROPERTY(QStringList recentImages READ recentImages NOTIFY changed)
     // The folder the last deep scan saved into, offered for the next.
     Q_PROPERTY(QString recoveryFolder READ recoveryFolder WRITE setRecoveryFolder NOTIFY changed)
@@ -69,6 +76,12 @@ public:
     void setExpertMode(bool on);
     bool debugLog() const;
     void setDebugLog(bool on);
+    bool readOnly() const;
+    void setReadOnly(bool on);
+    bool partitionAlign() const;
+    void setPartitionAlign(bool on);
+    bool partitionDump() const;
+    void setPartitionDump(bool on);
     QStringList recentImages() const;
     QString recoveryFolder() const;
     void setRecoveryFolder(const QString &folder);

@@ -299,23 +299,68 @@ Popup {
                         Body {
                             text: qsTr("Recovered files can't be saved to the drive they come from, and Salvor keeps its own log and settings off the drives you're recovering.")
                         }
-                        Planned {
-                            Layout.topMargin: 10
-                            place: "Settings → Safety"
-                            milestone: "M4"
-                            summary: qsTr("A read-only switch that blocks every write, and where backups of replaced sectors are kept. These arrive with the first tools that can write.")
+                        Heading {
+                            Layout.topMargin: 18
+                            text: qsTr("Read-only mode")
                         }
+                        SCheck {
+                            checked: AppSettings.readOnly
+                            onToggled: AppSettings.readOnly = checked
+                            text: qsTr("Write nothing to any drive")
+                            description: qsTr("While this is on, Salvor's engine refuses every write, Undo included, whatever is pressed. You can still search, make changes and review exactly what would be written.")
+                        }
+                        Heading {
+                            Layout.topMargin: 18
+                            text: qsTr("Backups before writing")
+                        }
+                        Body {
+                            text: qsTr("Before each write, Salvor saves the sectors it replaces in this folder on this computer, never on the drive it writes to. Undo, in Activity, puts them back.")
+                        }
+                        RowLayout {
+                            spacing: 8
+                            Mono {
+                                Layout.fillWidth: true
+                                text: Engine.backupFolder()
+                            }
+                            SButton {
+                                text: qsTr("Open")
+                                // Made here if no write has made it yet.
+                                onClicked: {
+                                    Desktop.makeFolder(Engine.backupFolder())
+                                    Desktop.openFolder(Engine.backupFolder())
+                                }
+                            }
+                        }
+                        Item { implicitHeight: 24 }
                     }
 
                     // Partition search
                     ColumnLayout {
                         spacing: 8
-                        Body { text: qsTr("Defaults for TestDisk's search options: Expert, Align to cylinder boundary and Dump. TestDisk resets them for each drive; Salvor will remember them, and each drive can still change its own on the Disk tools tab.") }
-                        Planned {
+                        Body { text: qsTr("What each drive's partition search starts with. TestDisk sets these afresh for every drive; Salvor starts every drive from these, and a drive's own choice is in Partitions → Search options. TestDisk's Expert mode is the one switch in General.") }
+                        SCheck {
                             Layout.topMargin: 10
-                            milestone: "M4"
-                            summary: qsTr("These arrive with the Partitions tab.")
+                            checked: AppSettings.partitionAlign
+                            onToggled: AppSettings.partitionAlign = checked
+                            text: qsTr("Align partitions")
+                            description: qsTr("Lines partitions up the way partitioning tools make them, so their ends match what's on the drive. Turn it off for partitions made by old or unusual tools. (TestDisk's Align: to a cylinder, or to 1 MiB for a partition that starts on a MiB.)")
                         }
+                        RowLayout {
+                            visible: AppSettings.expertMode || AppSettings.partitionDump
+                            spacing: 10
+                            SCheck {
+                                Layout.fillWidth: true
+                                checked: AppSettings.partitionDump
+                                onToggled: AppSettings.partitionDump = checked
+                                text: qsTr("Dump the sectors searched to the log")
+                                description: qsTr("Writes each boot sector and superblock a search checks to Salvor's log, in hex, for someone helping you to read. It changes nothing a search finds. (TestDisk's Dump.)")
+                            }
+                            Tag {
+                                Layout.alignment: Qt.AlignTop
+                                text: qsTr("Expert")
+                            }
+                        }
+                        Item { implicitHeight: 24 }
                     }
 
                     // Deep scan

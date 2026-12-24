@@ -251,8 +251,9 @@ void EngineConnection::acceptElevated(QLocalSocket *socket)
 }
 #endif
 
-// Events (docs/protocol.md): TestDisk's log lines and messages. Warnings and errors
-// always reach the log; the rest only with Settings → Logging → Debug detail.
+// Events (docs/protocol.md): TestDisk's log lines and messages. Warnings, errors and
+// lines marked keep (a partition search with Dump) always reach the log; the rest only
+// with Settings → Logging → Debug detail.
 void EngineConnection::handleEvent(const QJsonObject &event)
 {
     const QString kind = event.value(QStringLiteral("event")).toString();
@@ -260,7 +261,8 @@ void EngineConnection::handleEvent(const QJsonObject &event)
     const QString who = m_mode == Mode::Elevated ? QStringLiteral("engine (admin)") : QStringLiteral("engine");
     if (kind == QStringLiteral("log")) {
         const QString level = event.value(QStringLiteral("level")).toString();
-        if (level == QStringLiteral("warning") || level == QStringLiteral("error"))
+        if (level == QStringLiteral("warning") || level == QStringLiteral("error")
+            || event.value(QStringLiteral("keep")).toBool())
             AppLog::write(QStringLiteral("%1 %2: %3").arg(who, level, text));
         else
             AppLog::debug(QStringLiteral("%1: %2").arg(who, text));

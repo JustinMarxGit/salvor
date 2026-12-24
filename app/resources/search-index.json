@@ -1875,9 +1875,9 @@
   {
    "id": "disk-tools.align",
    "title": "Align partitions",
-   "place": "Disk tools → Options (default in Settings → Partition search)",
+   "place": "Partitions → Search options (default in Settings → Partition search)",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1893,18 +1893,20 @@
   {
    "id": "disk-tools.dump",
    "title": "Dump essential sectors to the log",
-   "place": "Disk tools → Options (default in Settings → Partition search)",
+   "place": "Partitions → Search options (default in Settings → Partition search)",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
-   "expert": false,
+   "expert": true,
    "platforms": [
     "linux",
     "windows"
    ],
    "terms": [
     "Dump",
-    "/dump"
+    "/dump",
+    "hex",
+    "log"
    ]
   },
   {
@@ -2152,7 +2154,7 @@
    "title": "Read-only mode",
    "place": "Settings → Safety",
    "milestone": "M4",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -2161,7 +2163,9 @@
    ],
    "terms": [
     "read-only",
-    "no writes"
+    "no writes",
+    "write protect",
+    "safe mode"
    ]
   },
   {

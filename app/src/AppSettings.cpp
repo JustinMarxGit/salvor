@@ -253,6 +253,36 @@ void AppSettings::setDebugLog(bool on)
     set(QStringLiteral("logging/debug"), on);
 }
 
+bool AppSettings::readOnly() const
+{
+    return m_settings->value(QStringLiteral("safety/readOnly"), false).toBool();
+}
+
+void AppSettings::setReadOnly(bool on)
+{
+    set(QStringLiteral("safety/readOnly"), on);
+}
+
+bool AppSettings::partitionAlign() const
+{
+    return m_settings->value(QStringLiteral("partitions/align"), true).toBool();
+}
+
+void AppSettings::setPartitionAlign(bool on)
+{
+    set(QStringLiteral("partitions/align"), on);
+}
+
+bool AppSettings::partitionDump() const
+{
+    return m_settings->value(QStringLiteral("partitions/dump"), false).toBool();
+}
+
+void AppSettings::setPartitionDump(bool on)
+{
+    set(QStringLiteral("partitions/dump"), on);
+}
+
 QStringList AppSettings::recentImages() const
 {
     return m_settings->value(QStringLiteral("sources/recentImages")).toStringList();

@@ -1360,20 +1360,33 @@ features:
 
 - id: disk-tools.align
   title: Align partitions
-  place: Disk tools → Options (default in Settings → Partition search)
+  place: Partitions → Search options (default in Settings → Partition search)
   milestone: M4
-  status: planned
+  status: in-progress
+  engine: search_partitions (align)
+  test: tests/engine/test_partitions.py
   terms: [align, cylinder boundary, 1 MiB]
   up: [menu:toptions.c:menuOptions:C, cmd:align, cmd:noalign]
-  note: TestDisk resets its options per disk; Salvor remembers the default.
+  note: >-
+    TestDisk resets its options per disk; Salvor keeps each drive's choice for the
+    session and starts every drive from the default in Settings. Placed where it acts,
+    beside the search, rather than in Disk tools.
 
 - id: disk-tools.dump
   title: Dump essential sectors to the log
-  place: Disk tools → Options (default in Settings → Partition search)
+  place: Partitions → Search options (default in Settings → Partition search)
   milestone: M4
-  status: planned
-  terms: [Dump, /dump]
+  status: in-progress
+  expert: true
+  engine: search_partitions (dump)
+  test: tests/engine/test_partitions.py
+  terms: [Dump, /dump, hex, log]
   up: [menu:toptions.c:menuOptions:D, cmd:dump, cmd:nodump, flag:testdisk:dump]
+  note: >-
+    Each boot sector and superblock the search tests goes to Salvor's log in hex,
+    whatever Settings → Logging says. Shown in Expert mode. The Repair tab's own Dump
+    is repair.dump (M5). Fork fix: TestDisk printed bytes from 0x80 up sign-extended
+    ("ffffffeb" for eb).
 
 - id: disk-tools.os-geometry
   title: Don't ask the system for geometry
@@ -1526,9 +1539,13 @@ features:
   title: Read-only mode
   place: Settings → Safety
   milestone: M4
-  status: planned
-  terms: [read-only, no writes]
-  note: Salvor's own. Blocks every commit.
+  status: in-progress
+  engine: set_safety, hello (read_only)
+  test: tests/engine/test_commit.py
+  terms: [read-only, no writes, write protect, safe mode]
+  note: >-
+    Salvor's own. The engine refuses commit and undo while it's on, so no button can
+    write; making changes and reviewing them still works. The status bar says so.
 
 # ---- App ----------------------------------------------------------------------------
 - id: app.guided-recovery

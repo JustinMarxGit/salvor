@@ -28,6 +28,8 @@ Rectangle {
     signal changeTable()
     // A line for Activity from a tab, and whether it's worth a toast too.
     signal noted(string text, bool toast)
+    // Settings at a section, e.g. "safety" (read-only mode is turned off there).
+    signal settingsWanted(string section)
     color: Theme.surface
 
     readonly property var source: result ? result.source : listed
@@ -277,6 +279,7 @@ Rectangle {
                 }
                 onNoted: (text, toast) => page.noted(text, toast)
                 onReopen: page.retry()
+                onSettingsWanted: section => page.settingsWanted(section)
             }
 
             DeepScanTab {

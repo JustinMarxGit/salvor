@@ -21,6 +21,7 @@
 EngineClient::EngineClient(QObject *parent) : QObject(parent)
 {
     m_formatCategories = FormatCatalog::categories(FormatCatalog::builtIn());
+    m_readOnly = AppSettings().readOnly();
     loadWrites();
     restart();
 }
@@ -97,7 +98,7 @@ void EngineClient::restart()
 
 void EngineClient::hello(EngineConnection *connection, bool elevated)
 {
-    QJsonObject params{{"protocol", 1}, {"build_id", QStringLiteral(SALVOR_BUILD_ID)}};
+    QJsonObject params{{"protocol", 1}, {"build_id", QStringLiteral(SALVOR_BUILD_ID)}, {"read_only", m_readOnly}};
     if (!connection->token().isEmpty())
         params.insert(QStringLiteral("token"), connection->token());
     connection->request(QStringLiteral("hello"), params, [this, connection, elevated](const QJsonObject &reply) {
@@ -150,6 +151,9 @@ void EngineClient::hello(EngineConnection *connection, bool elevated)
         }
         m_info = info;
         m_admin = info.value(QStringLiteral("admin")).toBool();
+        // Changed while this engine was starting: the engine has to hold it too.
+        if (info.value(QStringLiteral("read_only")).toBool() != m_readOnly)
+            sendSafety();
         AppLog::write(QStringLiteral("engine ready: TestDisk %1, %2, admin %3")
                           .arg(info.value(QStringLiteral("core")).toMap().value(QStringLiteral("version")).toString(),
                                info.value(QStringLiteral("os")).toString(),
@@ -157,6 +161,31 @@ void EngineClient::hello(EngineConnection *connection, bool elevated)
         setState(Ready);
         refreshSources();
         loadFormats();
+    });
+}
+
+void EngineClient::setReadOnly(bool on)
+{
+    if (on == m_readOnly)
+        return;
+    m_readOnly = on;
+    AppLog::write(on ? QStringLiteral("read-only mode on: nothing will be written to drives")
+                     : QStringLiteral("read-only mode off"));
+    emit readOnlyChanged();
+    sendSafety();
+}
+
+void EngineClient::sendSafety()
+{
+    // An engine still starting gets it with hello, and checks it then.
+    if (!m_engine || m_state != Ready)
+        return;
+    m_engine->request(QStringLiteral("set_safety"), QJsonObject{{"read_only", m_readOnly}},
+                      [](const QJsonObject &reply) {
+        const QJsonObject error = reply.value(QStringLiteral("error")).toObject();
+        if (!error.isEmpty())
+            AppLog::write(QStringLiteral("the engine didn't take read-only mode: %1")
+                              .arg(error.value(QStringLiteral("message")).toString()));
     });
 }
 

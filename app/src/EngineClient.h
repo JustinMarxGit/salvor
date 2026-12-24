@@ -56,6 +56,10 @@ class EngineClient : public QObject
     // Writes this session, oldest first: {id, path, name, what, backup, made (ms since the
     // epoch), result (commit's reply), undone}. Each has its Undo in Activity.
     Q_PROPERTY(QVariantList writes READ writes NOTIFY writesChanged)
+    // Read-only mode (Settings → Safety), as the engine holds it: commit and undo are
+    // refused there while it's on, whatever a button does. Starts from the saved
+    // setting; Main.qml keeps it in step with AppSettings.readOnly.
+    Q_PROPERTY(bool readOnly READ readOnly WRITE setReadOnly NOTIFY readOnlyChanged)
 
 public:
     enum State { Starting, Ready, Failed };
@@ -80,6 +84,8 @@ public:
     QVariantList formatCategories() const { return m_formatCategories; }
     QVariantMap pending() const { return m_pending; }
     QVariantList writes() const { return m_writes; }
+    bool readOnly() const { return m_readOnly; }
+    void setReadOnly(bool on);
 
     Q_INVOKABLE void restart();
     Q_INVOKABLE void refreshSources();
@@ -167,6 +173,7 @@ signals:
     void formatsChanged();
     void pendingChanged();
     void writesChanged();
+    void readOnlyChanged();
     // A write was undone just now (not one undone in an earlier session): its drive
     // holds the old table again.
     void writeUndone(int id, const QString &path);
@@ -214,6 +221,8 @@ private:
     void answer(const QJSValue &callback, const QVariantMap &result, const QVariantMap &error);
     EngineConnection *connectEngine(int mode);
     void hello(EngineConnection *connection, bool elevated);
+    // Tells the engine read-only mode as it now stands (set_safety).
+    void sendSafety();
     void setState(State state, const QString &problem = {});
 
     QPointer<EngineConnection> m_engine;
@@ -223,6 +232,7 @@ private:
     bool m_elevating = false;
     bool m_listing = false;
     bool m_outdated = false;
+    bool m_readOnly = false;
     QString m_problem;
     QVariantMap m_info;
     QVariantList m_drives;
