@@ -9,6 +9,9 @@ DIR gets:
     arch/salvor-bin/PKGBUILD + policy     AUR, the AppImage's files (only with --appimage)
     rpm/salvor.spec                       Fedora, openSUSE
     debian/                               Debian, Ubuntu (with a changelog for the version)
+    obs/                                  the openSUSE Build Service: the spec, the PKGBUILD,
+                                          and salvor.dsc + debian.tar.xz for its Debian builds
+                                          (the tarball goes beside them)
 
 The version comes from the tarball's name (tools/make_source_tarball.sh makes it). A test
 version (0.2.0-test.3) becomes 0.2.0test.3 for pacman and 0.2.0~test.3 for rpm and dpkg,
@@ -103,7 +106,51 @@ def main():
           f"salvor ({tilde}-1) {channel}; urgency=medium\n\n"
           f"  * Salvor {version}: https://github.com/JustinMarxGit/salvor/releases/tag/v{version}\n\n"
           f" -- {MAINTAINER}  {email.utils.format_datetime(when)}\n")
+
+    obs(out, version, tilde, args.source.name, when)
     return 0
+
+
+def obs(out, version, tilde, tarball, when):
+    """The Build Service's files: it builds rpm, Arch and Debian packages from one folder.
+    For Debian it unpacks debian.tar.xz into the source (its "debtransform"), as the
+    .dsc's DEBTRANSFORM-TAR line says."""
+    folder = out / "obs"
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    shutil.copyfile(out / "rpm/salvor.spec", folder / "salvor.spec")
+    shutil.copyfile(out / "arch/salvor/PKGBUILD", folder / "PKGBUILD")
+
+    control = (out / "debian/control").read_text(encoding="utf-8")
+    m = re.search(r"^Build-Depends:\s*\n((?:[ \t].*\n)+)", control, re.M)
+    if not m:
+        sys.exit("packaging/debian/control: no Build-Depends")
+    build_depends = ", ".join(d.strip().rstrip(",") for d in m.group(1).splitlines() if d.strip())
+    write(folder / "salvor.dsc",
+          "Format: 1.0\n"
+          "Source: salvor\n"
+          "Binary: salvor\n"
+          "Architecture: any\n"
+          f"Version: {tilde}-1\n"
+          f"Maintainer: {MAINTAINER}\n"
+          "Homepage: https://github.com/JustinMarxGit/salvor\n"
+          f"Build-Depends: {build_depends}\n"
+          f"DEBTRANSFORM-TAR: {tarball}\n")
+
+    # The same files give the same archive: sorted, owned by root, dated by the commit.
+    def tidy(info):
+        info.uid = info.gid = 0
+        info.uname = info.gname = "root"
+        info.mtime = int(when.timestamp())
+        return info
+    # Without debian/source/format: debtransform makes a format 1.0 source package, and
+    # 3.0 (quilt) would ask for an orig tarball named as Debian names them.
+    with tarfile.open(folder / "debian.tar.xz", "w:xz", format=tarfile.PAX_FORMAT) as tar:
+        for path in [out / "debian"] + sorted((out / "debian").rglob("*")):
+            if path.relative_to(out / "debian").parts[:1] != ("source",):
+                tar.add(path, arcname=str(path.relative_to(out)), recursive=False, filter=tidy)
+    print(folder / "debian.tar.xz")
 
 
 if __name__ == "__main__":

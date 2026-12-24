@@ -11,6 +11,10 @@ CI runs it with a throwaway key, so a feed it makes is checked by Salvor's own c
         Writes the feed: {"feed": "<the signed text>", "minisig": "<its signature>"}.
         With --sign-assets, also writes <asset>.minisig beside each asset.
 
+    make_update_feed.py sign --version 0.2.0 --secret-key main.key dist/salvor-0.2.0.tar.gz
+        Writes <file>.minisig for a release file the feed doesn't name, such as the source
+        tarball, with the comment make gives the files it names.
+
     make_update_feed.py version feeds/test.json
         Prints the version a feed names (without checking its signature).
 
@@ -25,7 +29,8 @@ CI runs it with a throwaway key, so a feed it makes is checked by Salvor's own c
     make_update_feed.py check --keys packaging/update-keys.txt --files dist feeds/stable.json
         Before anything is published: each feed and each file it names (in --files, with its
         .minisig) must be signed by a listed key, with the comment make gives it, and each
-        file must have the size and SHA-256 the feed gives.
+        file must have the size and SHA-256 the feed gives. --also FILE checks a file the
+        feeds don't name (signed with sign) the same way.
 
 Signing needs minisign and a secret key without a password (minisign -G -E -W), which
 the release workflow gets from its protected environment.
@@ -150,6 +155,12 @@ def make(args):
     print(f"{out}: {args.channel} {args.version}, {', '.join(assets)}")
 
 
+def sign_files(args):
+    for name in args.files:
+        sign(Path(name), args.secret_key, f"salvor {args.version} {Path(name).name}")
+        print(f"{name}.minisig")
+
+
 def version(args):
     envelope = json.loads(Path(args.feed).read_text(encoding="utf-8"))
     print(json.loads(envelope["feed"])["version"])
@@ -239,6 +250,10 @@ def check(args):
                 raise SystemExit(f"{path} is missing, or isn't the file {feed_file} names (size or SHA-256)")
             signer = verify(path, listed, f"salvor {feed['version']} {asset['name']}")
             print(f"  {asset['name']}: signed with key {signer}")
+    for name in args.also:
+        path = Path(name)
+        signer = verify(path, listed, f"salvor {feed['version']} {path.name}")
+        print(f"{path.name}: signed with key {signer}")
 
 
 def main():
@@ -254,6 +269,11 @@ def main():
     m.add_argument("--releases-url", default=RELEASES_URL)
     m.add_argument("--sign-assets", action="store_true")
     m.set_defaults(run=make)
+    s = commands.add_parser("sign", help="sign release files the feed doesn't name")
+    s.add_argument("--version", required=True)
+    s.add_argument("--secret-key", required=True)
+    s.add_argument("files", nargs="+")
+    s.set_defaults(run=sign_files)
     v = commands.add_parser("version", help="print the version a feed names")
     v.add_argument("feed")
     v.set_defaults(run=version)
@@ -268,6 +288,8 @@ def main():
     c = commands.add_parser("check", help="check feeds and their files against a keys file")
     c.add_argument("--keys", required=True)
     c.add_argument("--files", required=True, help="the folder holding the files the feeds name")
+    c.add_argument("--also", action="append", default=[], metavar="FILE",
+                   help="a release file the feeds don't name, signed with sign")
     c.add_argument("feeds", nargs="+")
     c.set_defaults(run=check)
     args = parser.parse_args()
