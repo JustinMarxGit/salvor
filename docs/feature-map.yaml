@@ -943,17 +943,18 @@ features:
   title: Fix a video file that won't play
   place: Help → Fix a video file… (also Deep scan → Files in pieces, and Disk tools)
   milestone: M2b
-  status: in-progress
+  status: done
   engine: fix_video
   test: tests/engine/test_fixvideo.py
-  terms: [repair video, fix video, unplayable, broken, no duration, can't skip, missing index, crashed recording, webm, mkv, moov, mdat, untrunc]
+  terms: [repair video, fix video, unplayable, broken, no duration, can't skip, missing index, crashed recording, webm, mkv, mp4, mov, m4a, 3gp, phone video, moov, mdat, untrunc, working video, reference video]
   note: >-
-    MKV and WebM done: a fixed copy with a new header, its length and an index, the sizes
-    a browser's recording leaves out, cut after the last whole frames, damaged parts
-    jumped over, and a missing start borrowed from a working video from the same camera
-    or app (FixVideoDialog; rules tested in tests/app/tst_fixvideo.cpp). Still to do: MP4
-    and MOV, their lost index rebuilt from a reference video from the same device, which
-    also makes PhotoRec's mov/mdat pieces playable.
+    MKV and WebM: a fixed copy with a new header, its length and an index, the sizes a
+    browser's recording leaves out, cut after the last whole frames, damaged parts jumped
+    over, and a missing start borrowed from a working video from the same camera or app.
+    MP4 and MOV: the lost index (moov) rebuilt from the video's own whole moov or a working
+    video's, finding H.264, HEVC, AAC (through FAAD2) and PCM frames in the mdat; tracks it
+    can't read are left out and named. FixVideoDialog; rules tested in
+    tests/app/tst_fixvideo.cpp.
 
 - id: rebuild.jpeg
   title: Rebuild JPEG photos

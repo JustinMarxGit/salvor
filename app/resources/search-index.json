@@ -1208,7 +1208,7 @@
    "title": "Fix a video file that won't play",
    "place": "Help → Fix a video file… (also Deep scan → Files in pieces, and Disk tools)",
    "milestone": "M2b",
-   "status": "in-progress",
+   "status": "done",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1226,9 +1226,16 @@
     "crashed recording",
     "webm",
     "mkv",
+    "mp4",
+    "mov",
+    "m4a",
+    "3gp",
+    "phone video",
     "moov",
     "mdat",
-    "untrunc"
+    "untrunc",
+    "working video",
+    "reference video"
    ]
   },
   {

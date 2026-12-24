@@ -5,7 +5,7 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
-- **Fix a video file** (MKV and WebM). For a video that won't play, doesn't show how long
+- **Fix a video file** (MKV, WebM, MP4 and MOV). For a video that won't play, doesn't show how long
   it is, or can't be skipped through: a recording cut short by a crash, a flat battery or
   a full card, a recording made in a browser, or a video Salvor recovered. Help → "Fix a
   video file…" (also in Deep scan → Files in pieces and in Disk tools, or search "fix
@@ -17,8 +17,16 @@ tags ending in `-test.N` are test builds.
   listed. When the start of the video is gone, a working video made by the same app or
   camera, with the same settings, can lend its own. Salvor says what it changed,
   including any parts it had to leave out, and offers to play the copy; a video with
-  nothing wrong is left alone. No scan and no admin access needed. MP4 and MOV videos
-  come next.
+  nothing wrong is left alone. No scan and no admin access needed. An MP4 or MOV video
+  (what phones and most cameras record) that was cut short has lost its index, which is
+  written when recording stops; Salvor asks for a working video made by the same phone,
+  camera or app, with the same settings, and rebuilds the index from it, finding each
+  frame of H.264 or HEVC video and AAC or PCM sound. Tracks it can't read, such as a
+  timecode, a phone's metadata or sound of a kind it can't read, are left out and named,
+  and a copy without its sound says so. A working video recorded another way is told
+  apart, and Salvor asks for another; one recorded at another frame rate is timed from
+  the video's own sound. A video whose index came first in the file, or was written as it
+  recorded, is fixed from its own.
 - **Rebuild's Expert settings.** In Expert mode, a rebuilt boot sector shows the numbers
   TestDisk built it from: for FAT, where the two FATs start, how many there are, the
   cluster size and the root folder's cluster; for NTFS, the cluster size, where the MFT

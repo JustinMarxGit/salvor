@@ -1552,34 +1552,66 @@ Errors: `bad_params` (also a partition that doesn't start and end on the drive);
 
 ### fix_video
 
-Fix a video file, as a job: a copy of an MKV or WebM video that won't play, doesn't say
-how long it is, or can't be skipped through, made so that it can. For a recording cut
-short by a crash, a flat battery or a full card, a browser's recording (MediaRecorder
-leaves out sizes, the length and the index), or a video Salvor recovered. The video is
-only read; the copy is written beside it or in the chosen folder, as the user. No drive
-is opened and no admin rights are needed.
+Fix a video file, as a job: a copy of an MKV, WebM, MP4 or MOV video that won't play,
+doesn't say how long it is, or can't be skipped through, made so that it can. For a
+recording cut short by a crash, a flat battery or a full card, a browser's recording
+(MediaRecorder leaves out sizes, the length and the index), or a video Salvor recovered.
+The video is only read; the copy is written beside it or in the chosen folder, as the
+user. No drive is opened and no admin rights are needed.
 
 | Param | |
 |---|---|
 | `file` | The video. |
 | `destination` | The folder for the copy. |
-| `reference` | Optional: a working MKV or WebM video from the same camera or app, with the same settings, whose start (EBML header, Info and Tracks) is lent to a video whose own start is missing or damaged. |
-| `name` | Optional: the copy's name. Default `<name> (fixed).<ext>`, the extension the video's own (mkv, webm, mka, mk3d) or else from its DocType. An existing file is never written over: `(2)` is added. |
+| `reference` | Optional: a working video from the same camera or app, with the same settings. An MKV or WebM one lends its start (EBML header, Info and Tracks) to a video whose own start is missing or damaged; an MP4 or MOV one lends its moov, which says what the tracks are and how their frames are stored, to a video whose own moov is missing. |
+| `name` | Optional: the copy's name. Default `<name> (fixed).<ext>`, the extension the video's own (mkv, webm, mka, mk3d; mp4, mov, m4v, m4a, 3gp, 3g2) or else from its DocType or ftyp brand. An existing file is never written over: `(2)` is added. |
 
 Refused at once (`bad_params`) when the video or the working video isn't there, the folder
 doesn't exist, or the name can't be a file's name.
 
-The engine reads the video's start, then walks its Clusters. Each is checked: its
-CRC-32 when it has one, its children's structure, its blocks' track numbers against
-Tracks, and its timestamp against the one before. Whole Clusters are copied as they are.
-One cut off by the end of the file keeps its whole blocks; one broken part-way keeps the
-blocks before the break; one of unknown size gets its size. Where the bytes aren't a
-Cluster, the engine looks ahead for the next one it can trust and jumps over the gap.
-A Cluster whose CRC-32 is wrong but whose structure holds is kept, and reported, since
-most of it plays. The copy gets a SeekHead, Info with the length (the end of the last
-frame of the longest track), the Tracks, the video's own Chapters, Attachments and Tags,
-the Clusters with their sizes, and an index (Cues) on the first video track's keyframes
-(or the first sound track's frames) at most a second apart.
+**MKV and WebM.** The engine reads the video's start, then walks its Clusters. Each is
+checked: its CRC-32 when it has one, its children's structure, its blocks' track numbers
+against Tracks, and its timestamp against the one before. Whole Clusters are copied as
+they are. One cut off by the end of the file keeps its whole blocks; one broken part-way
+keeps the blocks before the break; one of unknown size gets its size. Where the bytes
+aren't a Cluster, the engine looks ahead for the next one it can trust and jumps over the
+gap. A Cluster whose CRC-32 is wrong but whose structure holds is kept, and reported,
+since most of it plays. The copy gets a SeekHead, Info with the length (the end of the
+last frame of the longest track), the Tracks, the video's own Chapters, Attachments and
+Tags, the Clusters with their sizes, and an index (Cues) on the first video track's
+keyframes (or the first sound track's frames) at most a second apart.
+
+**MP4 and MOV.** A camera or phone writes the frames into the mdat box as it records, and
+the moov, the index of where each frame is, when it stops; a recording cut short has
+frames and no moov. The engine takes the tracks from the video's own moov when it has a
+whole one (a "faststart" file whose moov comes first, or a camera that writes its index
+as it goes), or else from `reference`'s, and walks the mdat frame by frame:
+
+- H.264 (`avc1`, and `avc3` when its avcC holds the parameter sets) and HEVC (`hvc1`, and
+  `hev1` likewise): runs of units, each with its length before it, told apart by the
+  units' headers and their slices' first fields, checked against the parameter sets in the
+  moov.
+- AAC (`mp4a`): a frame ends where FAAD2 says it does. A build made without FAAD2
+  (`-DSALVOR_WITH_FAAD=OFF`) leaves AAC sound out and lists it in `left_out`.
+- PCM (`sowt`, `twos`, `lpcm`, `in24` and the like): sound runs, in whole sound frames, up
+  to the next video frame, about as long as the working video's chunks.
+
+Samples of tracks it can't read (a timecode, a phone's metadata, sound of another kind)
+are stepped over: after them, within twice their longest chunk in the moov, comes a video
+frame or an AAC frame. Where nothing fits, it looks ahead for the next video frame (or AAC
+frame, for sound alone) and jumps over the gap; gaps no bigger than the chunks of tracks
+it can't read are those tracks' and aren't reported. The frames are timed from the moov,
+or from the sound when the moov's frame rate varies (a phone's) or, at its rate, the
+picture would last more than 5% and a second longer or shorter than the sound (a working
+video recorded at another frame rate). The copy keeps
+everything before the mdat (an old moov there becomes free space, so every frame stays
+where it was), the mdat up to the last whole frame, and a new moov: each track's
+durations, sizes, chunks (`stco`, or `co64` past 4 GiB), key frames (`stss`) and, for
+B-frames, the order frames are shown in (`ctts` and an edit list), worked out from each
+picture's order count. A video whose own moov is whole and lists every frame to the end
+of the mdat is `fine`. With a working video's moov, sound that lasts less than half as
+long as the picture wasn't this video's sound (PCM where it has AAC, say): the working
+video doesn't match.
 
 **job_progress** about once a second: `phase` (`checking`, then `writing`), `done` and
 `total` (bytes of the video read, then of the copy written), `elapsed`.
@@ -1589,16 +1621,17 @@ the Clusters with their sizes, and an index (Cues) on the first video track's ke
 | Key | |
 |---|---|
 | `fine` | true when the video already says how long it is, has an index and its own start, and nothing in it was cut, damaged or jumped over: then no copy is made, and `path`, `name`, `size` and `index` are left out. |
-| `format` | The copy's extension: the video's own (`mkv`, `webm`, `mka`, `mk3d`), or `webm` or `mkv` from its DocType. |
+| `format` | The copy's extension: the video's own (`mkv`, `webm`, `mka`, `mk3d`, `mp4`, `mov`, `m4v`, `m4a`, `3gp`, `3g2`), or else from its DocType (`webm`, `mkv`) or ftyp brand (`mov` for QuickTime's, `3gp`, else `mp4`). |
 | `duration`, `duration_before` | Seconds: the copy's length, and what the video said (null when it said nothing). |
 | `header` | `own` or `borrowed` (from `reference`). |
-| `clusters` | Clusters kept. |
-| `tracks` | `[{number, type, codec, blocks}]`, `type` being `video`, `audio`, `subtitles` or `other`. |
+| `clusters` | MKV and WebM: Clusters kept. |
+| `tracks` | `[{number, type, codec, blocks}]`, `type` being `video`, `audio`, `subtitles` or `other`; in an MP4, `codec` is the sample entry's four letters and `blocks` its samples (for PCM, sound frames). |
+| `left_out` | MP4 and MOV: tracks not in the copy, `[{number, type, codec, why}]`, `why` being `aac` (built without FAAD2) or `unknown` (frames it can't find). |
 | `changes` | What the copy changed: `header`, `duration`, `index`, `sizes`, `cut`, `skipped`, `damaged`. |
 | `cut` | When the video ends part-way through: `{after, bytes}`, the second the copy ends at and the bytes left out. |
-| `skipped` | Gaps jumped over: `[{from, to, bytes}]`, `from` null for the start of a video whose start was missing. |
-| `damaged` | Seconds where a Cluster's CRC-32 was wrong but it was kept. |
-| `path`, `name`, `size`, `index` | The copy, its size and its index points. |
+| `skipped` | Gaps jumped over: `[{from, to, bytes}]`, `from` null for the start of a video whose start was missing. In an MP4, `to` is reckoned from the video's bytes a second. |
+| `damaged` | MKV and WebM: seconds where a Cluster's CRC-32 was wrong but it was kept. |
+| `path`, `name`, `size`, `index` | The copy, its size and its index points (in an MP4, its key frames). |
 
 A 20-second H.264 and AAC recording cut off at 55%, whose header still said 20 seconds:
 
@@ -1613,12 +1646,34 @@ A 20-second H.264 and AAC recording cut off at 55%, whose header still said 20 s
  "size": 528549, "index": 6}
 ```
 
-`failed` comes with a `message`: an empty file; an MP4 or MOV video (with `format`:
-`mp4`; part 2 will fix those from a reference video); a file with no MKV or WebM in it; a
-video whose start is missing or damaged and no `reference` (with `needs`: `reference`);
-a working video that can't be opened or has no whole start; one whose tracks match
-nothing in the video; nothing playable left; a read error (the drive may be failing); a
-full destination drive (the part-made copy is removed). `stopped`: nothing is kept.
+An 8-second H.264 and AAC phone recording with no moov, cut off at 60%, fixed with a
+working video from the same phone (first without one):
+
+```json
+{"event": "job_finished", "job": 1, "result": "failed", "needs": "reference", "format": "mp4",
+ "message": "This video's index, which MP4 and MOV videos keep at the end, is missing. A working video made by the same phone, camera or app, with the same settings, lets Salvor rebuild it."}
+{"event": "job_finished", "job": 2, "result": "completed", "format": "mp4",
+ "duration": 4.766666666666667, "duration_before": null, "header": "borrowed",
+ "tracks": [{"number": 1, "type": "video", "codec": "avc1", "blocks": 144},
+            {"number": 2, "type": "audio", "codec": "mp4a", "blocks": 222}],
+ "left_out": [], "changes": ["header", "duration", "index", "cut"],
+ "cut": {"after": 4.766666666666667, "bytes": 114}, "skipped": [], "damaged": [],
+ "fine": false, "path": "/home/me/Videos/Holiday (fixed).mp4", "name": "Holiday (fixed).mp4",
+ "size": 136868, "index": 3}
+```
+
+`failed` comes with a `message`: an empty file; a file with no MKV, WebM, MP4 or MOV in
+it; an MKV whose start is missing or damaged, or an MP4 or MOV with no moov, and no
+`reference` (with `needs`: `reference`, and `format`); a working video that can't be
+used, with `needs`: `other_reference`, `format` when the video's is known, and `why`:
+`unreadable` (it can't be opened), `not_whole` (it has no whole start or moov itself),
+`other_format` (an MP4 for an MKV, or the other way round), or no `why` when it was
+recorded another way (its tracks match nothing in the video, or its sound isn't the
+video's); an MP4 or MOV, or its working video, whose frames are of a kind it can't find
+yet (`why`: `kind`, `of`: `video` or `reference`, `kinds` naming them, such as `mp4v`: no
+`needs`, as a working video from the same camera would be the same kind); an MP4 or MOV
+with no mdat; nothing playable left; a read error (the drive may be failing); a full
+destination drive (the part-made copy is removed). `stopped`: nothing is kept.
 
 ### job_stop
 
