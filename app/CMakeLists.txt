@@ -113,6 +113,7 @@ qt_add_qml_module(salvor
     qml/components/UpdateBanner.qml
     qml/dialogs/ActivityDrawer.qml
     qml/dialogs/AddPartitionDialog.qml
+    qml/dialogs/CommandLineDialog.qml
     qml/dialogs/IdentifyDialog.qml
     qml/dialogs/LoadBackupDialog.qml
     qml/dialogs/PartitionTypeDialog.qml

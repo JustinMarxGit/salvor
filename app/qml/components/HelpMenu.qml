@@ -9,6 +9,8 @@ Popup {
     id: menu
     signal about()
     signal guide()
+    // keyboard: chosen from the keyboard, so the dialog shows where focus is at once.
+    signal commandLine(bool keyboard)
     // Opens under the given button, right-aligned with it.
     function showAt(anchor) {
         parent = anchor
@@ -72,7 +74,7 @@ Popup {
             Layout.topMargin: 4
             Layout.bottomMargin: 4
             implicitHeight: 1
-            color: Theme.lineSoft
+            color: Theme.boxLine     // lineSoft all but vanishes on the field colour in dark
         }
         MenuRow {
             text: qsTr("Open Salvor's log")
@@ -89,16 +91,20 @@ Popup {
             }
         }
         MenuRow {
+            id: commandLineRow
             text: qsTr("Command-line tools")
-            note: "M5"
-            enabled: false
+            onClicked: {
+                const keyboard = commandLineRow.visualFocus
+                menu.close()
+                menu.commandLine(keyboard)
+            }
         }
         Rectangle {
             Layout.fillWidth: true
             Layout.topMargin: 4
             Layout.bottomMargin: 4
             implicitHeight: 1
-            color: Theme.lineSoft
+            color: Theme.boxLine     // lineSoft all but vanishes on the field colour in dark
         }
         MenuRow {
             text: qsTr("About Salvor")

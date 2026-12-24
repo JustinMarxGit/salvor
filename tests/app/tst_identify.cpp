@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Identify files (Identifier) with the real engine's fidentify: each file told by what's
 // inside it, a broken one marked broken, rows that a filter shows, the person's own
-// signatures counted, Stop, and the arguments it passes.
+// signatures counted, Stop, and the arguments it passes. Also the command Help →
+// Command-line tools gives for starting the engine from a terminal.
+#include "EngineClient.h"
 #include "Identifier.h"
 
 #include <QDir>
@@ -141,6 +143,30 @@ private slots:
         QVERIFY(finished.wait(30000));
         QVERIFY(!model.running());
         QVERIFY(model.outcome() == QStringLiteral("stopped") || model.outcome() == QStringLiteral("finished"));
+    }
+
+    // The engine's path, quoted only when the shell needs it; an AppImage starts it with
+    // --engine (Linux).
+    void commandLineIsQuotedForTheShell()
+    {
+#ifdef Q_OS_WIN
+        QCOMPARE(EngineClient::commandLineFor(QStringLiteral("C:/Salvor/app-0.1.0/salvor-engine.exe"), {}),
+                 QStringLiteral("C:\\Salvor\\app-0.1.0\\salvor-engine.exe"));
+        QCOMPARE(EngineClient::commandLineFor(QStringLiteral("C:/Program Files/Salvor/app-0.1.0/salvor-engine.exe"),
+                                              QStringLiteral("/ignored.AppImage")),
+                 QStringLiteral("\"C:\\Program Files\\Salvor\\app-0.1.0\\salvor-engine.exe\""));
+#else
+        QCOMPARE(EngineClient::commandLineFor(QStringLiteral("/usr/lib/salvor/salvor-engine"), {}),
+                 QStringLiteral("/usr/lib/salvor/salvor-engine"));
+        QCOMPARE(EngineClient::commandLineFor(QStringLiteral("/tmp/.mount_x/usr/bin/salvor-engine"),
+                                              QStringLiteral("/home/sam/Apps/Salvor-x86_64.AppImage")),
+                 QStringLiteral("/home/sam/Apps/Salvor-x86_64.AppImage --engine"));
+        QCOMPARE(EngineClient::commandLineFor(QStringLiteral("/tmp/.mount_x/usr/bin/salvor-engine"),
+                                              QStringLiteral("/home/sam/My Apps/Sam's Salvor.AppImage")),
+                 QStringLiteral("'/home/sam/My Apps/Sam'\\''s Salvor.AppImage' --engine"));
+        QCOMPARE(EngineClient::commandLineFor(QStringLiteral("/opt/$alvor/salvor-engine"), {}),
+                 QStringLiteral("'/opt/$alvor/salvor-engine'"));
+#endif
     }
 };
 

@@ -62,6 +62,13 @@ class EngineClient : public QObject
     // refused there while it's on, whatever a button does. Starts from the saved
     // setting; Main.qml keeps it in step with AppSettings.readOnly.
     Q_PROPERTY(bool readOnly READ readOnly WRITE setReadOnly NOTIFY readOnlyChanged)
+    // What to type to start salvor-engine from a terminal, for its command lines
+    // (testdisk, photorec, fidentify): the AppImage with --engine, or the engine's own
+    // path, quoted when it holds a space. Help → Command-line tools shows it.
+    Q_PROPERTY(QString commandLine READ commandLine CONSTANT)
+    // That path names this version's folder (app-<version> under the Windows
+    // launcher), so it changes when Salvor updates.
+    Q_PROPERTY(bool commandLineMoves READ commandLineMoves CONSTANT)
 
 public:
     enum State { Starting, Ready, Failed };
@@ -74,6 +81,8 @@ public:
     bool admin() const { return m_admin; }
     bool elevating() const { return m_elevating; }
     bool canElevate() const;
+    QString commandLine() const;
+    bool commandLineMoves() const;
     QString problem() const { return m_problem; }
     bool outdated() const { return m_outdated; }
     QVariantMap info() const { return m_info; }
@@ -162,6 +171,8 @@ public:
     // salvor-engine: beside the app, in its engine folder, or (in development) the
     // build's; SALVOR_ENGINE overrides it.
     static QString enginePath();
+    // commandLine for an engine path and $APPIMAGE (empty when not an AppImage; Linux).
+    static QString commandLineFor(const QString &engine, const QString &appImage);
     // The source as the drive list has it, or an image's path.
     QVariantMap listedSource(const QString &path) const;
     void loadWrites();

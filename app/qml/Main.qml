@@ -89,6 +89,8 @@ ApplicationWindow {
             settingsDialog.show(panel.split(":")[1] || "general")
             if (panel.split(":")[2] === "pick")
                 settingsDialog.pickSaveFolder()
+        } else if (panel === "commandline") {
+            commandLineDialog.show()
         } else if (panel.startsWith("identify:")) {
             // identify:<folder>: Identify files on that folder, run at once.
             identifyDialog.show([panel.slice("identify:".length)])
@@ -176,6 +178,11 @@ ApplicationWindow {
         // Identify files needs no drive: its window opens wherever you are.
         if (feature.id.startsWith("identify.")) {
             identifyDialog.show([])
+            return
+        }
+        // So do the command lines' instructions.
+        if (feature.id.startsWith("cli.")) {
+            commandLineDialog.show(null, true)
             return
         }
         if (tabId.length > 0) {
@@ -628,7 +635,10 @@ ApplicationWindow {
         id: helpMenu
         onAbout: settingsDialog.show("about")
         onGuide: window.view = "guide"
+        // Focus goes back to the Help button when it closes.
+        onCommandLine: keyboard => commandLineDialog.show(helpMenu.parent, keyboard)
     }
+    CommandLineDialog { id: commandLineDialog }
 
     Shortcut {
         sequence: "Ctrl+K"

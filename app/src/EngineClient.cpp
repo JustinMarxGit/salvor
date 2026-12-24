@@ -53,6 +53,46 @@ QString EngineClient::enginePath()
     return QDir::cleanPath(candidates.first());
 }
 
+QString EngineClient::commandLine() const
+{
+    return commandLineFor(enginePath(), qEnvironmentVariable("APPIMAGE"));
+}
+
+QString EngineClient::commandLineFor(const QString &engine, const QString &appImage)
+{
+    QString program = QDir::toNativeSeparators(engine);
+    QString suffix;
+#ifndef Q_OS_WIN
+    // The engine inside an AppImage is in its mount, which goes when this copy closes;
+    // the AppImage starts it itself with --engine (packaging/linux/AppRun).
+    if (!appImage.isEmpty()) {
+        program = appImage;
+        suffix = QStringLiteral(" --engine");
+    }
+#else
+    Q_UNUSED(appImage)
+#endif
+    // Quoted as the platform's shell needs it: anything past plain path characters.
+#ifdef Q_OS_WIN
+    static const QRegularExpression plain(QStringLiteral("^[A-Za-z0-9_.\\\\:+@-]+$"));
+#else
+    static const QRegularExpression plain(QStringLiteral("^[A-Za-z0-9_./:+@%=,-]+$"));
+#endif
+    if (!plain.match(program).hasMatch()) {
+#ifdef Q_OS_WIN
+        program = u'"' + program + u'"';
+#else
+        program = u'\'' + program.replace(u'\'', QStringLiteral("'\\''")) + u'\'';
+#endif
+    }
+    return program + suffix;
+}
+
+bool EngineClient::commandLineMoves() const
+{
+    return AppSettings::underLauncher();
+}
+
 bool EngineClient::canElevate() const
 {
 #ifdef Q_OS_WIN
