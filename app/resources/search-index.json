@@ -1781,7 +1781,7 @@
    "title": "Create an image",
    "place": "Create image",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1793,7 +1793,10 @@
     "image.dd",
     "copy",
     "clone",
-    "bad sectors"
+    "bad sectors",
+    "append",
+    "resume image",
+    "failing drive"
    ]
   },
   {

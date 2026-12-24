@@ -1328,14 +1328,20 @@ features:
   title: Create an image
   place: Create image
   milestone: M5
-  status: planned
-  terms: [Image Creation, image.dd, copy, clone, bad sectors]
+  status: in-progress
+  engine: create_image
+  test: tests/engine/test_image.py
+  terms: [Image Creation, image.dd, copy, clone, bad sectors, append, resume image,
+          failing drive]
   up: [menu:adv.c:menuAdv:c, cmd:copy, manual:testdisk:image:file,
        manual:testdisk:image:append]
   note: >-
-    A partition, or the whole drive through table type None. Resumes an existing image
-    file (TestDisk's append). Bad areas are skipped 10 MiB at a time, then filled in
-    backwards (dimage.c).
+    A partition, or the whole drive (TestDisk reaches that through table type None;
+    Salvor asks for it directly). A job: it runs while other tabs are used, Stop keeps
+    what's copied, and the same file carries it on (TestDisk's append), after checking
+    the file starts as this drive does. Bad areas are skipped 10 MiB at a time, then
+    filled in backwards (dimage.c); the tab counts the reads that failed. The file is
+    written as the user, never onto the source itself.
 
 # ---- Disk tools tab -----------------------------------------------------------------
 - id: disk-tools.geometry
@@ -1592,9 +1598,10 @@ features:
     It chooses the settings from the answers (free space or the whole partition, file
     types by kind), runs a listing Deep scan itself, and offers a wider search when the
     first finds too little. "Skip the guide" on every step opens
-    the full interface with the choices so far. Until Partitions, Repair and Create
-    image are built, every situation leads to a Deep scan, and the guide says what
-    comes later. The plan's logic is in app/qml/guide/guide.mjs.
+    the full interface with the choices so far. Every situation still leads to a Deep
+    scan; where the Partitions, Repair or Create image tab does better (a lost
+    partition, "format this drive", a failing drive) the answer says so and points to
+    it. The plan's logic is in app/qml/guide/guide.mjs.
 
 - id: app.search
   title: Search tools and settings

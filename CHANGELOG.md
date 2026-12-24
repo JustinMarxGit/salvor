@@ -5,6 +5,20 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Create image tab** (TestDisk's Image Creation). Copy a drive, or one partition, byte
+  for byte into an image file, then open the image and recover from it, so a failing
+  drive is read only once. The copy runs in the background with its progress, speed,
+  time left and read errors, and keeps going while other tabs and drives are open. Parts
+  that don't read are skipped and left blank in the image (TestDisk skips 10 MiB, then
+  reads back from the far side), so everything else keeps its place. Stop keeps what's
+  copied, and Carry on finishes it later, even after Salvor restarts: Salvor remembers
+  which file it began for which drive, and carries on only into that file, or one you
+  choose, after checking that the file starts as the drive does. A new image always
+  gets a name no file has. Salvor won't save the image on the drive being copied, warns
+  when there's less room than the image needs, and refuses a FAT32 drive for an image
+  over 4 GB. The finished image opens in one click. The guide's answers for a failing
+  drive, a lost partition and "format this disk" now point to the Create image,
+  Partitions and Repair tabs.
 - **Repair tab** (TestDisk's Advanced). Choose a partition and Salvor shows whether its
   boot sector and the backup the filesystem keeps of it are good, damaged or the same,
   in plain words, with the repairs TestDisk offers for it: restore the boot sector from

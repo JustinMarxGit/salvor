@@ -1372,12 +1372,55 @@ Only reads. Runs in a worker process, like `list_dir`.
 ```
 
 `superblock` is in blocks, as `fsck -b` takes it; `offset` is `superblock` × `blocksize`,
-in bytes from the start of the partition. The main superblock is listed, as `superblock` 0, only
-while it reads as ext2/3/4: when it's damaged, only the backups are. `fsck` is `null` and the lists empty when none was found. `lines` is
-TestDisk's screen, with its advice.
+in bytes from the start of the partition. The main superblock is listed, as `superblock`
+0, only while it reads as ext2/3/4: when it's damaged, only the backups are. `fsck` is
+`null` and the lists empty when none was found. `lines` is TestDisk's screen, with its
+advice.
 
 Errors: `not_offered` (not a Linux partition), `bad_params`, `no_partition`, and the open
 errors of `check_partitions`.
+
+### create_image
+
+TestDisk's Image Creation, as a job: a partition, or the whole drive, copied byte for
+byte to an image file that Salvor, TestDisk or PhotoRec can open in place of the drive.
+Only reads the drive. The file is written as the user (on Linux, after dropping from
+root, as Deep scan's files are).
+
+| Param | |
+|---|---|
+| `path`, `table` | As for `check_partitions`. |
+| `partition` | Optional: `{start, size}` for one in the table, or a partition as `check_partitions` or a search gave it. Left out: the whole drive (TestDisk's way is table type None). |
+| `destination` | The image file. |
+| `resume` | Optional, default false: carry on a file stopped part way, from its end (TestDisk's "Append to existing file"). |
+
+`changes` isn't taken: an image is of what the drive holds.
+
+TestDisk reads 1 MiB at a time. Where a read fails it skips 10 MiB, then, from the next
+read that works, fills the skipped part in backwards as far as it reads; what can't be
+read stays zeros in the image, so everything after it is still at its place.
+
+**job_progress** about once a second: `phase` (`dimage.copy`), `done` and `total` (bytes
+into the partition or drive, and its size), `read_errors` (reads that failed so far),
+`elapsed` (seconds).
+
+**job_finished**: `result` (`completed`, `stopped` or `failed`), `bytes` (the file's
+size now), `total`, `carried_on_from` (the file's size before, when carried on),
+`read_errors`, `elapsed`, `messages` (TestDisk's, e.g. "Image created successfully but
+read errors have occured."). A stopped image is carried on with `resume`.
+
+```json
+{"event": "job_finished", "job": 1, "result": "completed", "bytes": 50331648,
+ "total": 50331648, "carried_on_from": 0, "read_errors": 0, "elapsed": 0,
+ "messages": ["Image created successfully."]}
+```
+
+Errors (`failed` with `code`): `bad_params` (also a destination that's a folder),
+`no_partition`, `open_failed`; `exists` (a file is there and `resume` isn't set, or it's
+as large as the image would be); `not_this_image` (carrying on a file whose first bytes
+aren't the partition's); `same_file` (the destination is the source image);
+`cannot_write`; `no_space` (the destination's drive filled up: what was copied is kept).
+The app checks that the destination isn't on the drive being imaged (safety rule 3).
 
 ### job_stop
 
