@@ -1598,10 +1598,12 @@ features:
     It chooses the settings from the answers (free space or the whole partition, file
     types by kind), runs a listing Deep scan itself, and offers a wider search when the
     first finds too little. "Skip the guide" on every step opens
-    the full interface with the choices so far. Every situation still leads to a Deep
-    scan; where the Partitions, Repair or Create image tab does better (a lost
-    partition, "format this drive", a failing drive) the answer says so and points to
-    it. The plan's logic is in app/qml/guide/guide.mjs.
+    the full interface with the choices so far. Once the drive is read, the situations a
+    tab does better get a card that opens it with the drive (and partition) chosen and
+    the control marked: a lost partition → Partitions (Quick Search), "format this
+    disk" → Repair (the partition's boot sector), a failing drive → Create image (real
+    drives only). Next goes on with the guide's own search. The plan's logic is in
+    app/qml/guide/guide.mjs (route()).
 
 - id: app.search
   title: Search tools and settings

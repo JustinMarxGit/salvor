@@ -5,6 +5,16 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **The guide leads to Partitions, Repair and Create image.** Once the drive is chosen,
+  the drive step asks how to get the files back when another tab usually does better
+  than copying them out without their names, and recommends it: Partitions to look for a
+  lost partition (it only reads; the partition goes back on the drive's map only if you
+  press Write), Repair when Salvor has checked the partition's boot sector and found it
+  damaged in a way Repair can fix (from its backup, or by rebuilding it), and Create
+  image for a failing drive, so it is read only once. Its button leaves the guide for
+  that tab with the drive and partition already chosen, the right control marked and
+  focused, and says what to press there and how to come back. The other answer still
+  runs the guide's own search.
 - **Create image tab** (TestDisk's Image Creation). Copy a drive, or one partition, byte
   for byte into an image file, then open the image and recover from it, so a failing
   drive is read only once. The copy runs in the background with its progress, speed,
@@ -16,9 +26,7 @@ tags ending in `-test.N` are test builds.
   choose, after checking that the file starts as the drive does. A new image always
   gets a name no file has. Salvor won't save the image on the drive being copied, warns
   when there's less room than the image needs, and refuses a FAT32 drive for an image
-  over 4 GB. The finished image opens in one click. The guide's answers for a failing
-  drive, a lost partition and "format this disk" now point to the Create image,
-  Partitions and Repair tabs.
+  over 4 GB. The finished image opens in one click.
 - **Repair tab** (TestDisk's Advanced). Choose a partition and Salvor shows whether its
   boot sector and the backup the filesystem keeps of it are good, damaged or the same,
   in plain words, with the repairs TestDisk offers for it: restore the boot sector from
