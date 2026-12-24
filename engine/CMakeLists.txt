@@ -63,13 +63,32 @@ else()
   set(_engine_threads Threads::Threads)
 endif()
 add_executable(salvor-engine
-  src/main.c src/changes.c src/commit.c src/disktools.c src/reread.c src/staging.c src/deepscan.c src/files.c src/found.c src/fixvideo.c src/hooks.c src/jobs.c src/partitions.c src/protocol.c src/repair.c src/image.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_chain.c src/rebuild_png.c src/rebuild_ogg.c src/rebuild_flac.c src/rebuild_mp3.c src/rebuild_ts.c src/rebuild_zip.c src/rebuild_sqlite.c src/rebuild_7z.c src/rebuild_lzma.c src/serve.c src/sources.c
+  src/main.c src/changes.c src/commit.c src/disktools.c src/reread.c src/staging.c src/deepscan.c src/files.c src/found.c src/fixvideo.c src/fixmp4.c src/hooks.c src/jobs.c src/partitions.c src/protocol.c src/repair.c src/image.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_chain.c src/rebuild_png.c src/rebuild_ogg.c src/rebuild_flac.c src/rebuild_mp3.c src/rebuild_ts.c src/rebuild_zip.c src/rebuild_sqlite.c src/rebuild_7z.c src/rebuild_lzma.c src/serve.c src/sources.c
   ${_engine_platform})
 # zlib unpacks and checks ZIP-based files when they are rebuilt from pieces.
 find_package(ZLIB REQUIRED)
 target_link_libraries(salvor-engine PRIVATE testdisk_core testdisk_fidentify testdisk_cli cjson ${TD_LIBRARIES} ZLIB::ZLIB ${_engine_threads})
 target_compile_definitions(salvor-engine PRIVATE
   "SALVOR_VERSION=\"${SALVOR_VERSION}\"" "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")
+# FAAD2 (GPL-2.0-or-later) tells where each AAC frame ends, for Fix a video file on MP4
+# and MOV videos with AAC sound. Optional: without it, such a copy keeps the picture and
+# leaves the sound out.
+option(SALVOR_WITH_FAAD "Read AAC sound in Fix a video file (needs FAAD2)" ON)
+if(SALVOR_WITH_FAAD)
+  find_path(FAAD_INCLUDE_DIR neaacdec.h)
+  find_library(FAAD_LIBRARY NAMES faad faad2)
+  if(FAAD_INCLUDE_DIR AND FAAD_LIBRARY)
+    message(STATUS "FAAD2: ${FAAD_LIBRARY}")
+    target_include_directories(salvor-engine PRIVATE "${FAAD_INCLUDE_DIR}")
+    target_link_libraries(salvor-engine PRIVATE "${FAAD_LIBRARY}")
+    target_compile_definitions(salvor-engine PRIVATE SALVOR_HAVE_FAAD=1)
+  else()
+    # Every build Salvor ships has it; a build without it must say so.
+    message(FATAL_ERROR "FAAD2 not found (Arch: faad2; Debian and Ubuntu: libfaad-dev; MSYS2: "
+      "mingw-w64-ucrt-x86_64-faad2). Configure with -DSALVOR_WITH_FAAD=OFF to build without it: "
+      "Fix a video file then leaves AAC sound out of MP4 and MOV copies.")
+  endif()
+endif()
 target_compile_options(salvor-engine PRIVATE -Wall -Wextra)
 install(TARGETS salvor-engine RUNTIME DESTINATION "${SALVOR_ENGINE_INSTALL_DIR}")
 

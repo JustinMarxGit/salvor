@@ -34,16 +34,11 @@
 #include "rebuild.h"
 #include "ebml.h"
 #include "fixvideo.h"
+#include "fixvideo_int.h"
 
-/* The video is read through a window this large. */
-#define WINDOW (4u << 20)
-/* The copy is written this much at a time. */
-#define OUT_BUFFER (1u << 20)
 /* Info and Tracks are read whole: larger ones aren't taken as theirs. */
 #define MAX_HEAD_ELEMENT (16u << 20)
 #define MAX_TRACKS 128
-/* Longer names are refused: filesystems allow 255 bytes, and Salvor may add " (2)". */
-#define NAME_MAX_BYTES 240
 #define NONE INT64_MIN
 
 #define ID_TRACKENTRY 0xAEu
@@ -74,7 +69,7 @@ static const char *text_param(const cJSON *params, const char *name)
 /* A name a file can have on Linux and on Windows (as found.c's: no separators or
    characters Windows refuses, not "." or "..", not ending in a dot or a space, not one
    of Windows' device names). */
-static int usable_name(const char *name)
+int fv_usable_name(const char *name)
 {
   static const char *const devices[] = { "con", "prn", "aux", "nul", "com1", "com2", "com3",
     "com4", "com5", "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5",
@@ -130,7 +125,7 @@ int fix_video_check(const cJSON *params, const char **error)
     *error = "The working video to borrow from isn't there any more.";
     return -1;
   }
-  if(name != NULL && !(cJSON_IsString(name) && usable_name(name->valuestring)))
+  if(name != NULL && !(cJSON_IsString(name) && fv_usable_name(name->valuestring)))
   {
     *error = "A file can't have that name. Names can't be empty, contain / \\ : * ? \" < > | "
       "or end with a dot or a space.";
@@ -141,15 +136,6 @@ int fix_video_check(const cJSON *params, const char **error)
 
 /* ---- reading the video ------------------------------------------------------------------ */
 
-typedef struct
-{
-  FILE *f;
-  uint64_t size;
-  unsigned char *buf;
-  uint64_t at;          /* where the window starts in the file */
-  size_t len;           /* and how much of it is read */
-  int error;            /* a read failed */
-} src_t;
 
 static int seek_to(FILE *f, const uint64_t offset)
 {
@@ -160,7 +146,7 @@ static int seek_to(FILE *f, const uint64_t offset)
 #endif
 }
 
-static int src_open(src_t *s, const char *path)
+int fv_src_open(src_t *s, const char *path)
 {
   memset(s, 0, sizeof(*s));
   if((s->f = platform_open_to_read(path)) == NULL)
@@ -181,7 +167,7 @@ static int src_open(src_t *s, const char *path)
   return 0;
 }
 
-static void src_close(src_t *s)
+void fv_src_close(src_t *s)
 {
   if(s->f != NULL)
     fclose(s->f);
@@ -191,7 +177,7 @@ static void src_close(src_t *s)
 
 /* The bytes at offset: as many as the window holds from there, at least 64 unless the
    file ends sooner. NULL past the end, or when the file can't be read there. */
-static const unsigned char *peek(src_t *s, const uint64_t offset, size_t *got)
+const unsigned char *fv_peek(src_t *s, const uint64_t offset, size_t *got)
 {
   const uint64_t window_end = s->at + s->len;
   *got = 0;
@@ -232,7 +218,7 @@ static int read_elem(src_t *s, const uint64_t at, const uint64_t end, elem_t *e)
   size_t got;
   unsigned int il;
   unsigned int sl;
-  const unsigned char *p = at < end ? peek(s, at, &got) : NULL;
+  const unsigned char *p = at < end ? fv_peek(s, at, &got) : NULL;
   if(p == NULL)
     return -1;
   if(got > end - at)
@@ -262,13 +248,13 @@ static int read_uint(src_t *s, const uint64_t at, const uint64_t size, uint64_t 
   *v = 0;
   if(size == 0)
     return 0;
-  if(size > 8 || (p = peek(s, at, &got)) == NULL || got < size)
+  if(size > 8 || (p = fv_peek(s, at, &got)) == NULL || got < size)
     return -1;
   *v = be_uint(p, (unsigned int)size);
   return 0;
 }
 
-static unsigned char *read_range(src_t *s, const uint64_t from, const uint64_t len)
+unsigned char *fv_read_range(src_t *s, const uint64_t from, const uint64_t len)
 {
   unsigned char *out;
   uint64_t done = 0;
@@ -277,7 +263,7 @@ static unsigned char *read_range(src_t *s, const uint64_t from, const uint64_t l
   while(done < len)
   {
     size_t got;
-    const unsigned char *p = peek(s, from + done, &got);
+    const unsigned char *p = fv_peek(s, from + done, &got);
     size_t n;
     if(p == NULL)
     {
@@ -297,7 +283,7 @@ static int crc_range(src_t *s, uint64_t from, const uint64_t to, uint32_t *crc)
   while(from < to)
   {
     size_t got;
-    const unsigned char *p = peek(s, from, &got);
+    const unsigned char *p = fv_peek(s, from, &got);
     size_t n;
     if(p == NULL)
       return -1;
@@ -499,7 +485,7 @@ static int parse_head(src_t *s, head_t *h, const int borrowed)
   h->ebml.at = 0;
   h->ebml.len = e.head + e.size;
   h->ebml.head = e.head;
-  if((bytes = read_range(s, e.head, e.size)) != NULL)
+  if((bytes = fv_read_range(s, e.head, e.size)) != NULL)
   {
     size_t at = 0;
     elem_t d;
@@ -563,14 +549,14 @@ static int parse_head(src_t *s, head_t *h, const int borrowed)
   }
   if(h->info.len == 0 || h->tracks.len == 0)
     return HEAD_BROKEN;
-  bytes = read_range(s, h->info.at + h->info.head, h->info.len - h->info.head);
+  bytes = fv_read_range(s, h->info.at + h->info.head, h->info.len - h->info.head);
   if(bytes == NULL || parse_info(h, bytes, (size_t)(h->info.len - h->info.head), borrowed) < 0)
   {
     free(bytes);
     return HEAD_BROKEN;
   }
   free(bytes);
-  bytes = read_range(s, h->tracks.at + h->tracks.head, h->tracks.len - h->tracks.head);
+  bytes = fv_read_range(s, h->tracks.at + h->tracks.head, h->tracks.len - h->tracks.head);
   if(bytes == NULL || parse_tracks(h, bytes, (size_t)(h->tracks.len - h->tracks.head)) < 0)
   {
     free(bytes);
@@ -587,7 +573,7 @@ static int looks_like_mp4(src_t *s)
   static const char *const types[] = { "ftyp", "moov", "mdat", "free", "wide", "skip", "pnot", NULL };
   size_t got;
   unsigned int i;
-  const unsigned char *p = peek(s, 0, &got);
+  const unsigned char *p = fv_peek(s, 0, &got);
   if(p == NULL || got < 8)
     return 0;
   for(i = 0; types[i] != NULL; i++)
@@ -602,7 +588,7 @@ static int has_clusters(src_t *s)
 {
   size_t got;
   size_t i;
-  const unsigned char *p = peek(s, 0, &got);
+  const unsigned char *p = fv_peek(s, 0, &got);
   for(i = 0; p != NULL && i + 6 <= got; i++)
   {
     uint64_t size;
@@ -654,14 +640,6 @@ typedef struct
   int64_t after;                /* the first time after it */
 } skip_t;
 
-typedef struct
-{
-  const char *phase;
-  uint64_t done;
-  uint64_t total;
-  time_t start;
-  time_t sent;
-} progress_t;
 
 typedef struct
 {
@@ -736,7 +714,7 @@ static int block_head(src_t *s, const uint64_t at, const uint64_t len, head_t *h
   unsigned int tl;
   int unknown;
   unsigned char flags;
-  const unsigned char *p = peek(s, at, &got);
+  const unsigned char *p = fv_peek(s, at, &got);
   if(p == NULL)
     return -1;
   if(got > len)
@@ -874,7 +852,7 @@ static void parse_cluster(scan_t *sc, const uint64_t pos, const uint64_t limit, 
     {
       size_t got;
       const unsigned char *p;
-      if(at != c->data || e.size != 4 || (p = peek(s, at + e.head, &got)) == NULL || got < 4)
+      if(at != c->data || e.size != 4 || (p = fv_peek(s, at + e.head, &got)) == NULL || got < 4)
         bad = 1;
       else
       {
@@ -1062,7 +1040,7 @@ static int commit(scan_t *sc, const cluster_t *c)
 
 /* ---- the worker ------------------------------------------------------------------------ */
 
-static void finished(const char *result, const char *message, cJSON *details)
+void fv_finished(const char *result, const char *message, cJSON *details)
 {
   cJSON *msg = details != NULL ? details : cJSON_CreateObject();
   cJSON_AddStringToObject(msg, "event", "job_finished");
@@ -1073,7 +1051,7 @@ static void finished(const char *result, const char *message, cJSON *details)
   proto_send(&worker, msg);
 }
 
-static int stopping(void)
+int fv_stopping(void)
 {
   return __atomic_load_n(&stop_requested, __ATOMIC_SEQ_CST);
 }
@@ -1092,7 +1070,7 @@ static void watch_for_stop(void *arg)
   __atomic_store_n(&stop_requested, 1, __ATOMIC_SEQ_CST);
 }
 
-static void send_progress(progress_t *pr, const int always)
+void fv_send_progress(progress_t *pr, const int always)
 {
   const time_t now = time(NULL);
   cJSON *msg;
@@ -1143,12 +1121,12 @@ static void note_skip(scan_t *sc, const uint64_t from, const uint64_t to, const 
 static uint64_t resync(scan_t *sc, const uint64_t skip_from, uint64_t at)
 {
   src_t *s = sc->src;
-  while(at + 4 <= sc->end && !stopping() && !sc->no_memory)
+  while(at + 4 <= sc->end && !fv_stopping() && !sc->no_memory)
   {
     size_t got;
     size_t n;
     size_t i = 0;
-    const unsigned char *p = peek(s, at, &got);
+    const unsigned char *p = fv_peek(s, at, &got);
     if(p == NULL)
       break;
     n = got < sc->end - at ? got : (size_t)(sc->end - at);
@@ -1172,7 +1150,7 @@ static uint64_t resync(scan_t *sc, const uint64_t skip_from, uint64_t at)
           return found;
         }
         /* Reading it moved the window. */
-        if((p = peek(s, at, &got)) == NULL)
+        if((p = fv_peek(s, at, &got)) == NULL)
           break;
         n = got < sc->end - at ? got : (size_t)(sc->end - at);
       }
@@ -1182,7 +1160,7 @@ static uint64_t resync(scan_t *sc, const uint64_t skip_from, uint64_t at)
       break;
     at += n - 3;
     sc->pr.done = at;
-    send_progress(&sc->pr, 0);
+    fv_send_progress(&sc->pr, 0);
   }
   note_skip(sc, skip_from, sc->end, NONE);
   return sc->end;
@@ -1194,11 +1172,11 @@ static void walk(scan_t *sc)
   uint64_t pos = sc->start;
   if(sc->find_first)
     pos = resync(sc, pos, pos);
-  while(pos < sc->end && !stopping() && !sc->no_memory)
+  while(pos < sc->end && !fv_stopping() && !sc->no_memory)
   {
     elem_t e;
     sc->pr.done = pos;
-    send_progress(&sc->pr, 0);
+    fv_send_progress(&sc->pr, 0);
     if(read_elem(s, pos, sc->end, &e) == 0)
     {
       if(e.id == ID_CLUSTER)
@@ -1257,15 +1235,8 @@ static void walk(scan_t *sc)
 
 /* ---- writing the copy ------------------------------------------------------------------- */
 
-typedef struct
-{
-  unsigned char *p;
-  size_t n;
-  size_t cap;
-  int failed;
-} mem_t;
 
-static void mem_put(mem_t *m, const void *data, const size_t len)
+void fv_mem_put(mem_t *m, const void *data, const size_t len)
 {
   if(m->failed)
     return;
@@ -1308,7 +1279,7 @@ static void mem_head(mem_t *m, const uint32_t id, const uint64_t size)
   put_be(b, id, il);
   put_be(b + il, size, sl);
   b[il] |= (unsigned char)(0x80 >> (sl - 1));
-  mem_put(m, b, il + sl);
+  fv_mem_put(m, b, il + sl);
 }
 
 static unsigned int uint_len(const uint64_t v)
@@ -1325,7 +1296,7 @@ static void mem_uint(mem_t *m, const uint32_t id, const uint64_t v)
   const unsigned int n = uint_len(v);
   mem_head(m, id, n);
   put_be(b, v, n);
-  mem_put(m, b, n);
+  fv_mem_put(m, b, n);
 }
 
 static uint64_t uint_element_len(const uint32_t id, const uint64_t v)
@@ -1333,16 +1304,8 @@ static uint64_t uint_element_len(const uint32_t id, const uint64_t v)
   return id_len(id) + 1 + uint_len(v);
 }
 
-typedef struct
-{
-  int fd;
-  unsigned char *buf;
-  size_t n;
-  int error;                    /* errno of a write that failed, or 0 */
-  progress_t *pr;
-} out_t;
 
-static void out_flush(out_t *o)
+void fv_out_flush(out_t *o)
 {
   const unsigned char *p = o->buf;
   size_t left = o->n;
@@ -1359,10 +1322,10 @@ static void out_flush(out_t *o)
   }
   o->pr->done += o->n;
   o->n = 0;
-  send_progress(o->pr, 0);
+  fv_send_progress(o->pr, 0);
 }
 
-static void out_put(out_t *o, const void *data, size_t len)
+void fv_out_put(out_t *o, const void *data, size_t len)
 {
   const unsigned char *p = (const unsigned char *)data;
   while(len > 0 && o->error == 0)
@@ -1373,24 +1336,24 @@ static void out_put(out_t *o, const void *data, size_t len)
     p += n;
     len -= n;
     if(o->n == OUT_BUFFER)
-      out_flush(o);
+      fv_out_flush(o);
   }
 }
 
 /* 0, or -1 when stopped or the file couldn't be read. */
-static int out_copy(out_t *o, src_t *s, uint64_t from, uint64_t len)
+int fv_out_copy(out_t *o, src_t *s, uint64_t from, uint64_t len)
 {
   while(len > 0 && o->error == 0)
   {
     size_t got;
-    const unsigned char *p = peek(s, from, &got);
+    const unsigned char *p = fv_peek(s, from, &got);
     size_t n;
-    if(p == NULL || stopping())
+    if(p == NULL || fv_stopping())
       return -1;
     n = got < len ? got : (size_t)len;
     if(n > OUT_BUFFER)
       n = OUT_BUFFER;
-    out_put(o, p, n);
+    fv_out_put(o, p, n);
     from += n;
     len -= n;
   }
@@ -1399,7 +1362,7 @@ static int out_copy(out_t *o, src_t *s, uint64_t from, uint64_t len)
 
 /* destination/name, or "name (2).ext" and so on when the name is taken; the file is
    created and opened. -1 with errno set when it couldn't be. */
-static int create_unique(const char *destination, const char *name, char *path, const size_t size)
+int fv_create_unique(const char *destination, const char *name, char *path, const size_t size)
 {
   const char *dot = strrchr(name, '.');
   const size_t stem = dot != NULL && dot != name ? (size_t)(dot - name) : strlen(name);
@@ -1421,7 +1384,7 @@ static int create_unique(const char *destination, const char *name, char *path, 
   return -1;
 }
 
-static const char *base_name(const char *path)
+const char *fv_base_name(const char *path)
 {
   const char *slash = strrchr(path, '/');
   const char *back = strrchr(path, '\\');
@@ -1435,7 +1398,7 @@ static const char *base_name(const char *path)
 static const char *pick_ext(const char *file, const head_t *use)
 {
   static const char *const known[] = { "mkv", "webm", "mka", "mk3d", NULL };
-  const char *dot = strrchr(base_name(file), '.');
+  const char *dot = strrchr(fv_base_name(file), '.');
   unsigned int i;
   if(dot != NULL && strlen(dot + 1) <= 4)
   {
@@ -1452,9 +1415,9 @@ static const char *pick_ext(const char *file, const head_t *use)
 }
 
 /* "<name> (fixed).<ext>", the name cut to fit at a whole character. */
-static void default_name(const char *file, const char *ext, char *out, const size_t size)
+void fv_default_name(const char *file, const char *ext, char *out, const size_t size)
 {
-  const char *base = base_name(file);
+  const char *base = fv_base_name(file);
   const char *dot = strrchr(base, '.');
   size_t stem = dot != NULL && dot != base ? (size_t)(dot - base) : strlen(base);
   if(stem > 200)
@@ -1467,7 +1430,7 @@ static void default_name(const char *file, const char *ext, char *out, const siz
     snprintf(out, size, "video (fixed).%s", ext);
   else
     snprintf(out, size, "%.*s (fixed).%s", (int)stem, base, ext);
-  if(!usable_name(out))
+  if(!fv_usable_name(out))
     snprintf(out, size, "video (fixed).%s", ext);
 }
 
@@ -1590,44 +1553,42 @@ static void run(const cJSON *request)
      user. */
   if(drop_to_user(error, sizeof(error)) < 0)
   {
-    finished("failed", error, NULL);
+    fv_finished("failed", error, NULL);
     return;
   }
-  if(src_open(&in, file) < 0)
+  if(fv_src_open(&in, file) < 0)
   {
-    finished("failed", "Salvor couldn't open the video file.", NULL);
+    fv_finished("failed", "Salvor couldn't open the video file.", NULL);
     return;
   }
   if(in.size == 0)
   {
-    finished("failed", "This file is empty: there's nothing in it to fix.", NULL);
+    fv_finished("failed", "This file is empty: there's nothing in it to fix.", NULL);
     goto done;
   }
   if(looks_like_mp4(&in))
   {
-    details = cJSON_CreateObject();
-    cJSON_AddStringToObject(details, "format", "mp4");
-    finished("failed", "This is an MP4 or MOV video. Salvor fixes MKV and WebM videos for now.", details);
+    fix_mp4(&in, file, destination, reference, name);
     goto done;
   }
   own_state = parse_head(&in, &own, 0);
   if(own_state == HEAD_NONE && !has_clusters(&in))
   {
-    finished("failed", "This isn't an MKV or WebM video, or no part of one is left in it.", NULL);
+    fv_finished("failed", "This isn't an MKV or WebM video, or no part of one is left in it.", NULL);
     goto done;
   }
   if(own_state == HEAD_WHOLE)
     use = &own;
   else if(reference != NULL)
   {
-    if(src_open(&ref, reference) < 0)
+    if(fv_src_open(&ref, reference) < 0)
     {
-      finished("failed", "Salvor couldn't open the working video to borrow from.", NULL);
+      fv_finished("failed", "Salvor couldn't open the working video to borrow from.", NULL);
       goto done;
     }
     if(parse_head(&ref, &lent, 1) != HEAD_WHOLE)
     {
-      finished("failed", "The working video to borrow from isn't an MKV or WebM video with a whole header.", NULL);
+      fv_finished("failed", "The working video to borrow from isn't an MKV or WebM video with a whole header.", NULL);
       goto done;
     }
     use = &lent;
@@ -1636,7 +1597,7 @@ static void run(const cJSON *request)
   {
     details = cJSON_CreateObject();
     cJSON_AddStringToObject(details, "needs", "reference");
-    finished("failed", own_state == HEAD_NONE ?
+    fv_finished("failed", own_state == HEAD_NONE ?
         "The start of this video, which says what is in it, is missing. A working video from the same "
         "camera or app can lend its start." :
         "The start of this video, which says what is in it, is damaged. A working video from the same "
@@ -1669,27 +1630,27 @@ static void run(const cJSON *request)
   sc.pr.phase = "checking";
   sc.pr.total = in.size;
   sc.pr.start = time(NULL);
-  send_progress(&sc.pr, 1);
+  fv_send_progress(&sc.pr, 1);
   walk(&sc);
-  if(stopping())
+  if(fv_stopping())
   {
-    finished("stopped", "Stopped. Nothing was written.", NULL);
+    fv_finished("stopped", "Stopped. Nothing was written.", NULL);
     goto done;
   }
   if(sc.no_memory)
   {
-    finished("failed", "Salvor ran out of memory while checking the video.", NULL);
+    fv_finished("failed", "Salvor ran out of memory while checking the video.", NULL);
     goto done;
   }
   if(in.error)
   {
-    finished("failed", "Salvor couldn't read all of the video file. The drive it's on may be failing: copy "
+    fv_finished("failed", "Salvor couldn't read all of the video file. The drive it's on may be failing: copy "
         "the file to another drive and try again.", NULL);
     goto done;
   }
   if(sc.keep_count == 0)
   {
-    finished("failed", use == &lent ?
+    fv_finished("failed", use == &lent ?
         "None of this file matches the working video's tracks. Pick a video made by the same camera or app, "
         "with the same settings." :
         "Salvor found no part of this video that can be played.", NULL);
@@ -1748,7 +1709,7 @@ static void run(const cJSON *request)
   {
     log_info("Fix a video: %s plays as it is (%.1f s, %u Clusters)\n", file, seconds(&sc, duration),
         (unsigned int)sc.keep_count);
-    finished("completed", NULL, details);
+    fv_finished("completed", NULL, details);
     goto done;
   }
 
@@ -1811,7 +1772,7 @@ static void run(const cJSON *request)
     if(points.n > 0)
     {
       mem_head(&cues, ID_CUES, points.n);
-      mem_put(&cues, points.p, points.n);
+      fv_mem_put(&cues, points.p, points.n);
     }
     if(points.failed)
       cues.failed = 1;
@@ -1830,7 +1791,7 @@ static void run(const cJSON *request)
     put_be(b + 6, seeks[i].id, 4);
     b[10] = 0x53; b[11] = 0xAC; b[12] = 0x88;
     put_be(b + 13, seeks[i].pos, 8);
-    mem_put(&front, b, sizeof(b));
+    fv_mem_put(&front, b, sizeof(b));
   }
   if(cues.n == 0)
   {
@@ -1840,21 +1801,21 @@ static void run(const cJSON *request)
     v[0] = ID_VOID;
     v[1] = 0x01;
     put_be(v + 2, 12, 7);
-    mem_put(&front, v, sizeof(v));
+    fv_mem_put(&front, v, sizeof(v));
   }
   mem_head(&front, ID_INFO, info_size);
-  mem_put(&front, use->info_kept, use->info_kept_len);
+  fv_mem_put(&front, use->info_kept, use->info_kept_len);
   bits_source = (double)duration;
   memcpy(&bits, &bits_source, 8);
   duration_bytes[0] = 0x44;
   duration_bytes[1] = 0x89;
   duration_bytes[2] = 0x88;
   put_be(duration_bytes + 3, bits, 8);
-  mem_put(&front, duration_bytes, sizeof(duration_bytes));
+  fv_mem_put(&front, duration_bytes, sizeof(duration_bytes));
   if(front.failed || cues.failed)
   {
     cJSON_Delete(details);
-    finished("failed", "Salvor ran out of memory while making the fixed copy.", NULL);
+    fv_finished("failed", "Salvor ran out of memory while making the fixed copy.", NULL);
     goto done;
   }
   put_be(segment_head, ID_SEGMENT, 4);
@@ -1863,15 +1824,15 @@ static void run(const cJSON *request)
   total = use->ebml.len + sizeof(segment_head) + segment_size;
 
   if(name == NULL)
-    default_name(file, format, out_name, sizeof(out_name));
+    fv_default_name(file, format, out_name, sizeof(out_name));
   else
     snprintf(out_name, sizeof(out_name), "%s", name);
-  fd = create_unique(destination, out_name, path, sizeof(path));
+  fd = fv_create_unique(destination, out_name, path, sizeof(path));
   if(fd < 0)
   {
     snprintf(error, sizeof(error), "Salvor couldn't make the fixed copy in that folder: %s.", strerror(errno));
     cJSON_Delete(details);
-    finished("failed", error, NULL);
+    fv_finished("failed", error, NULL);
     goto done;
   }
   if((out.buf = malloc(OUT_BUFFER)) == NULL)
@@ -1879,7 +1840,7 @@ static void run(const cJSON *request)
     close(fd);
     platform_remove_file(path);
     cJSON_Delete(details);
-    finished("failed", "Salvor ran out of memory while making the fixed copy.", NULL);
+    fv_finished("failed", "Salvor ran out of memory while making the fixed copy.", NULL);
     goto done;
   }
   out.fd = fd;
@@ -1887,19 +1848,19 @@ static void run(const cJSON *request)
   sc.pr.done = 0;
   sc.pr.total = total;
   out.pr = &sc.pr;
-  send_progress(&sc.pr, 1);
-  if(out_copy(&out, use->ebml.src, use->ebml.at, use->ebml.len) < 0)
+  fv_send_progress(&sc.pr, 1);
+  if(fv_out_copy(&out, use->ebml.src, use->ebml.at, use->ebml.len) < 0)
     stopped = 1;
-  out_put(&out, segment_head, sizeof(segment_head));
-  out_put(&out, front.p, front.n);
-  if(!stopped && out_copy(&out, use->tracks.src, use->tracks.at, use->tracks.len) < 0)
+  fv_out_put(&out, segment_head, sizeof(segment_head));
+  fv_out_put(&out, front.p, front.n);
+  if(!stopped && fv_out_copy(&out, use->tracks.src, use->tracks.at, use->tracks.len) < 0)
     stopped = 1;
-  if(!stopped && own.chapters.len > 0 && out_copy(&out, own.chapters.src, own.chapters.at, own.chapters.len) < 0)
+  if(!stopped && own.chapters.len > 0 && fv_out_copy(&out, own.chapters.src, own.chapters.at, own.chapters.len) < 0)
     stopped = 1;
   if(!stopped && own.attachments.len > 0 &&
-      out_copy(&out, own.attachments.src, own.attachments.at, own.attachments.len) < 0)
+      fv_out_copy(&out, own.attachments.src, own.attachments.at, own.attachments.len) < 0)
     stopped = 1;
-  if(!stopped && own.tags.len > 0 && out_copy(&out, own.tags.src, own.tags.at, own.tags.len) < 0)
+  if(!stopped && own.tags.len > 0 && fv_out_copy(&out, own.tags.src, own.tags.at, own.tags.len) < 0)
     stopped = 1;
   for(i = 0; i < sc.keep_count && !stopped && out.error == 0; i++)
   {
@@ -1910,43 +1871,43 @@ static void run(const cJSON *request)
       put_be(b, ID_CLUSTER, 4);
       b[4] = 0x01;
       put_be(b + 5, k->len, 7);
-      out_put(&out, b, sizeof(b));
+      fv_out_put(&out, b, sizeof(b));
     }
-    if(out_copy(&out, &in, k->from, k->len) < 0)
+    if(fv_out_copy(&out, &in, k->from, k->len) < 0)
       stopped = 1;
   }
   if(!stopped)
-    out_put(&out, cues.p, cues.n);
+    fv_out_put(&out, cues.p, cues.n);
   if(!stopped)
-    out_flush(&out);
+    fv_out_flush(&out);
   if(close(fd) != 0 && out.error == 0 && !stopped)
     out.error = errno != 0 ? errno : EIO;
   if(stopped || out.error != 0)
   {
     platform_remove_file(path);
     cJSON_Delete(details);
-    if(stopping())
-      finished("stopped", "Stopped. The fixed copy wasn't kept.", NULL);
+    if(fv_stopping())
+      fv_finished("stopped", "Stopped. The fixed copy wasn't kept.", NULL);
     else if(out.error == ENOSPC)
-      finished("failed", "The drive you're saving to is full. The fixed copy wasn't kept.", NULL);
+      fv_finished("failed", "The drive you're saving to is full. The fixed copy wasn't kept.", NULL);
     else if(out.error != 0)
     {
       snprintf(error, sizeof(error), "Salvor couldn't write the fixed copy: %s. It wasn't kept.", strerror(out.error));
-      finished("failed", error, NULL);
+      fv_finished("failed", error, NULL);
     }
     else
-      finished("failed", "Salvor couldn't read all of the video file. The drive it's on may be failing: copy "
+      fv_finished("failed", "Salvor couldn't read all of the video file. The drive it's on may be failing: copy "
           "the file to another drive and try again.", NULL);
     goto done;
   }
   cJSON_AddStringToObject(details, "path", path);
-  cJSON_AddStringToObject(details, "name", base_name(path));
+  cJSON_AddStringToObject(details, "name", fv_base_name(path));
   cJSON_AddNumberToObject(details, "size", (double)total);
   cJSON_AddNumberToObject(details, "index", (double)sc.cue_count);
   log_info("Fix a video: %s -> %s, %.1f s, %u Clusters, %u index points, %u passed over%s\n", file, path,
       seconds(&sc, duration), (unsigned int)sc.keep_count, (unsigned int)sc.cue_count,
       (unsigned int)sc.skip_count, sc.cut ? ", cut at the end" : "");
-  finished("completed", NULL, details);
+  fv_finished("completed", NULL, details);
 
 done:
   free(out.buf);
@@ -1959,8 +1920,8 @@ done:
   free(sc.blocks);
   free(own.info_kept);
   free(lent.info_kept);
-  src_close(&in);
-  src_close(&ref);
+  fv_src_close(&in);
+  fv_src_close(&ref);
 }
 
 int fix_video_worker(void)
@@ -1981,14 +1942,14 @@ int fix_video_worker(void)
   free(line);
   if(!cJSON_IsObject(request) || fix_video_check(request, &error) < 0)
   {
-    finished("failed", error != NULL ? error : "The video to fix didn't arrive.", NULL);
+    fv_finished("failed", error != NULL ? error : "The video to fix didn't arrive.", NULL);
     cJSON_Delete(request);
     return 1;
   }
   watcher = thread_start(watch_for_stop, NULL);
   if(watcher == NULL)
   {
-    finished("failed", "Salvor couldn't start fixing the video.", NULL);
+    fv_finished("failed", "Salvor couldn't start fixing the video.", NULL);
     cJSON_Delete(request);
     return 1;
   }

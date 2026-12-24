@@ -284,6 +284,136 @@ def parse(path):
     return out
 
 
+# ---- MP4 and MOV, read ----------------------------------------------------------------------
+
+VIDEOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "videos")
+
+
+def boxes(data, start, end):
+    """(type, start, body, end) of each box from start to end; a size of 0 runs to the end."""
+    out = []
+    while start + 8 <= end:
+        size, kind = struct.unpack(">I4s", data[start:start + 8])
+        head = 8
+        if size == 1:
+            size = struct.unpack(">Q", data[start + 8:start + 16])[0]
+            head = 16
+        elif size == 0:
+            size = end - start
+        out.append((kind.decode("latin-1"), start, start + head, start + size))
+        start += size
+    return out
+
+
+def box(data, start, end, *path):
+    """The body and end of the box at this path, or None."""
+    for kind, _, body, stop in boxes(data, start, end):
+        if kind == path[0]:
+            return (body, stop) if len(path) == 1 else box(data, body, stop, *path[1:])
+    return None
+
+
+def times(data, b):
+    """A mvhd's or mdhd's timescale and duration."""
+    if data[b[0]] == 1:
+        return struct.unpack(">IQ", data[b[0] + 20:b[0] + 32])
+    return struct.unpack(">II", data[b[0] + 12:b[0] + 20])
+
+
+def table(data, b, fmt, head=8):
+    """A sample table's entries: after version, flags and a count."""
+    count = struct.unpack(">I", data[b[0] + head - 4:b[0] + head])[0]
+    size = struct.calcsize(fmt)
+    return [struct.unpack(fmt, data[b[0] + head + i * size:b[0] + head + (i + 1) * size]) for i in range(count)]
+
+
+def read_mp4(path):
+    """Its top-level boxes, where its mdat's body starts, the movie's timescale and duration,
+    and each track's handler, codec, timescale, the start of its edit, and its samples:
+    offset, size, decoding time, showing time (with the edit's start taken off), key."""
+    with open(path, "rb") as f:
+        data = f.read()
+    top = boxes(data, 0, len(data))
+    out = {"top": [(k, at, end - at) for k, at, _, end in top], "tracks": []}
+    mdat = [t for t in top if t[0] == "mdat"][0]
+    moov = [t for t in top if t[0] == "moov"][0]
+    out["data"] = mdat[2]
+    out["timescale"], out["duration"] = times(data, box(data, moov[2], moov[3], "mvhd"))
+    for kind, _, body, stop in boxes(data, moov[2], moov[3]):
+        if kind != "trak":
+            continue
+        mdia = box(data, body, stop, "mdia")
+        stbl = box(data, mdia[0], mdia[1], "minf", "stbl")
+        hdlr = box(data, mdia[0], mdia[1], "hdlr")
+        stsd = box(data, stbl[0], stbl[1], "stsd")
+        track = {"handler": data[hdlr[0] + 8:hdlr[0] + 12].decode("latin-1"),
+                 "codec": data[stsd[0] + 12:stsd[0] + 16].decode("latin-1"),
+                 "timescale": times(data, box(data, mdia[0], mdia[1], "mdhd"))[0], "start": 0}
+        elst = box(data, body, stop, "edts", "elst")
+        if elst:
+            entries = table(data, elst, ">qqi" if data[elst[0]] == 1 else ">Iii")
+            track["start"] = entries[-1][1]
+        get = lambda name: box(data, stbl[0], stbl[1], name)
+        deltas = [d for c, d in table(data, get("stts"), ">II") for _ in range(c)]
+        offsets = [o for c, o in table(data, get("ctts"), ">Ii") for _ in range(c)] if get("ctts") else None
+        keys = {k for (k,) in table(data, get("stss"), ">I")} if get("stss") else None
+        stsz = get("stsz")
+        fixed, count = struct.unpack(">II", data[stsz[0] + 4:stsz[0] + 12])
+        sizes = [fixed] * count if fixed else list(struct.unpack(">%dI" % count, data[stsz[0] + 12:stsz[0] + 12 + 4 * count]))
+        chunks = [o for (o,) in table(data, get("stco"), ">I")] if get("stco") else \
+            [o for (o,) in table(data, get("co64"), ">Q")]
+        stsc = table(data, get("stsc"), ">III")
+        samples, n, dts = [], 0, 0
+        for c, at in enumerate(chunks, 1):
+            per = [e[1] for e in stsc if e[0] <= c][-1]
+            for _ in range(per):
+                pts = dts + (offsets[n] if offsets else 0) - track["start"]
+                samples.append((at, sizes[n], dts, pts, keys is None or n + 1 in keys))
+                at += sizes[n]
+                dts += deltas[n]
+                n += 1
+        assert n == count, (n, count)
+        track["samples"] = samples
+        out["tracks"].append(track)
+    return out
+
+
+def runs(samples, upto=None):
+    """Byte ranges the samples cover, those that touch joined, cut at upto."""
+    out = []
+    for at, size, *_ in samples:
+        end = at + size if upto is None else min(at + size, upto)
+        if end <= at:
+            continue
+        if out and out[-1][1] == at:
+            out[-1][1] = end
+        else:
+            out.append([at, end])
+    return out
+
+
+def moov_first(data):
+    """The video with its moov moved before its mdat (as "faststart" does), its chunk
+    offsets moved on by the moov's size."""
+    top = boxes(data, 0, len(data))
+    moov = [t for t in top if t[0] == "moov"][0]
+    m = bytearray(data[moov[1]:moov[3]])
+    shift = len(m)
+
+    def walk(start, end):
+        for kind, _, body, stop in boxes(m, start, end):
+            if kind in ("trak", "mdia", "minf", "stbl"):
+                walk(body, stop)
+            elif kind == "stco":
+                count = struct.unpack(">I", m[body + 4:body + 8])[0]
+                for i in range(count):
+                    at = body + 8 + 4 * i
+                    m[at:at + 4] = struct.pack(">I", struct.unpack(">I", m[at:at + 4])[0] + shift)
+    walk(8, len(m))
+    mdat = [t for t in top if t[0] == "mdat"][0]
+    return data[:mdat[1]] + bytes(m) + data[mdat[1]:moov[1]]
+
+
 # ---- the engine -----------------------------------------------------------------------------
 
 class Engine:
@@ -562,7 +692,8 @@ class FixVideoTests(unittest.TestCase):
             self.assertIn(words, reply["error"]["message"])
         mp4 = self.write("phone.mp4", b"\x00\x00\x00\x18ftypisom" + bytes(4096))
         done = self.fix(mp4)
-        self.assertEqual((done["result"], done["format"]), ("failed", "mp4"), done)
+        self.assertEqual(done["result"], "failed", done)
+        self.assertIn("mdat", done["message"])
         noise = self.write("noise.mkv", random.Random(11).randbytes(65536))
         done = self.fix(noise)
         self.assertEqual(done["result"], "failed", done)
@@ -613,6 +744,268 @@ class FixVideoTests(unittest.TestCase):
         self.assertEqual((run.returncode, run.stderr), (0, b""))
         got = parse(done["path"])
         self.assertEqual(len(got["cues"]), done["index"])
+
+
+class Mp4Tests(unittest.TestCase):
+    """MP4 and MOV videos keep the index of their frames (the moov box) at the end, written
+    when recording stops; one cut short has frames and no index. The copy gets a new index
+    built from a working video with the same settings: every frame where it was, shown when
+    it was shown, B-frames in order. The videos are in tests/engine/videos (make-videos.sh
+    made them), each with a shorter working video beside it."""
+
+    def setUp(self):
+        base = os.environ.get("SALVOR_TEST_DIR") or None
+        self.dir = tempfile.mkdtemp(prefix="salvor-fixmp4-", dir=base)
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.out = os.path.join(self.dir, "out")
+        os.mkdir(self.out)
+        self.engine = Engine()
+        self.addCleanup(self.engine.close)
+
+    def video(self, name):
+        with open(os.path.join(VIDEOS, name), "rb") as f:
+            return f.read()
+
+    def write(self, name, data):
+        path = os.path.join(self.dir, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        return path
+
+    def fix(self, path, **params):
+        with open(path, "rb") as f:
+            before = f.read()
+        done = self.engine.job("fix_video", file=path, destination=self.out, **params)
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), before, "the video changed")
+        if any(t.get("why") == "aac" for t in done.get("left_out", [])):
+            if os.environ.get("SALVOR_TEST_REQUIRE_TOOLS"):
+                self.fail("this salvor-engine was built without FAAD2")
+            self.skipTest("this salvor-engine was built without FAAD2, so it can't find AAC sound")
+        return done
+
+    def cut_short(self, name, keep):
+        """The video as a crash leaves it: no moov, and only keep of what came before it."""
+        data = self.video(name)
+        top = boxes(data, 0, len(data))
+        self.assertEqual([t[0] for t in top][-2:], ["mdat", "moov"])
+        data = data[:top[-1][1]]
+        return data[:int(len(data) * keep)]
+
+    def check_copy(self, done, original, upto):
+        """Every sample of the original that ends by upto is in the copy, where it was,
+        shown when it was shown; the copy's index says so, and it plays."""
+        self.assertEqual(done["result"], "completed", done)
+        self.assertFalse(done["fine"], done)
+        self.assertEqual(os.path.dirname(done["path"]), self.out)
+        self.assertEqual(os.path.getsize(done["path"]), done["size"])
+        got = read_mp4(done["path"])
+        want = read_mp4(original)
+        shift = got["data"] - want["data"]
+        kept = [t for t in want["tracks"] if t["handler"] in ("vide", "soun")]
+        self.assertEqual([(t["handler"], t["codec"]) for t in got["tracks"]],
+                         [(t["handler"], t["codec"]) for t in kept])
+        ends = []
+        for g, w in zip(got["tracks"], kept):
+            moved = [(at - shift, size, pts, key) for at, size, _, pts, key in g["samples"]]
+            if w["codec"] in ("sowt", "twos", "lpcm"):
+                # PCM: one sample a sound frame; compared as the bytes they cover
+                self.assertEqual(runs([(a, s) for a, s, *_ in moved]),
+                                 runs([x for x in w["samples"] if x[0] + x[1] <= upto]))
+                self.assertEqual([p for _, _, p, _ in moved], [p for _, _, _, p, _ in w["samples"][:len(moved)]])
+            else:
+                whole = [(at, size, pts, key) for at, size, _, pts, key in w["samples"] if at + size <= upto]
+                self.assertEqual(moved, whole, w["codec"])
+            ends.append(max(a + s for a, s, *_ in moved))
+        blocks = [len(t["samples"]) for t in got["tracks"]]
+        self.assertEqual([t["blocks"] for t in done["tracks"]], blocks)
+        self.assertAlmostEqual(done["duration"], got["duration"] / got["timescale"], places=6)
+        keys = [s for t in got["tracks"][:1] if t["handler"] == "vide" for s in t["samples"] if s[4]]
+        self.assertEqual(done["index"], len(keys))
+        # ffmpeg plays the copy through without an error (where it's installed; it must be
+        # where SALVOR_TEST_REQUIRE_TOOLS says the tools are)
+        if have_ffmpeg() or os.environ.get("SALVOR_TEST_REQUIRE_TOOLS"):
+            self.assertEqual(decodes(done["path"]), "")
+            self.assertAlmostEqual(probe_duration(done["path"]), done["duration"], delta=0.002)
+        return got, max(ends)
+
+    def check_borrowed(self, name, keep=0.6):
+        stem, ext = os.path.splitext(name)
+        path = self.write("recording" + ext, self.cut_short(name, keep))
+        # Without a working video, it says what it needs.
+        done = self.fix(path)
+        self.assertEqual((done["result"], done["needs"], done["format"]), ("failed", "reference", ext[1:]), done)
+        self.assertIn("same camera or app", done["message"])
+        self.assertEqual(os.listdir(self.out), [])
+        done = self.fix(path, reference=os.path.join(VIDEOS, stem + "-working" + ext))
+        with open(path, "rb") as f:
+            size = len(f.read())
+        _, end = self.check_copy(done, os.path.join(VIDEOS, name), size)
+        self.assertEqual(done["name"], "recording (fixed)" + ext)
+        self.assertEqual(done["format"], ext[1:])
+        self.assertEqual(done["header"], "borrowed")
+        self.assertIsNone(done["duration_before"])
+        self.assertEqual(sorted(done["changes"]), ["cut", "duration", "header", "index"])
+        self.assertEqual(done["cut"], {"after": done["duration"], "bytes": size - end})
+        self.assertEqual((done["skipped"], done["damaged"]), ([], []))
+        # A second fix of the copy finds nothing to do.
+        again = self.engine.job("fix_video", file=done["path"], destination=self.out)
+        self.assertEqual(again["result"], "completed", again)
+        self.assertTrue(again["fine"], again)
+        self.assertNotIn("path", again)
+        return done
+
+    def test_h264_and_aac(self):
+        done = self.check_borrowed("h264-aac.mp4")
+        self.assertEqual([(t["number"], t["type"], t["codec"]) for t in done["tracks"]],
+                         [(1, "video", "avc1"), (2, "audio", "mp4a")])
+        self.assertEqual(done["left_out"], [])
+
+    def test_hevc_and_aac(self):
+        done = self.check_borrowed("hevc-aac.mp4", keep=0.7)
+        self.assertEqual([t["codec"] for t in done["tracks"]], ["hvc1", "mp4a"])
+
+    def test_quicktime_with_pcm_and_timecode(self):
+        done = self.check_borrowed("h264-pcm.mov", keep=0.55)
+        self.assertEqual([t["codec"] for t in done["tracks"]], ["avc1", "sowt"])
+        self.assertEqual(done["left_out"], [{"number": 3, "type": "other", "codec": "tmcd", "why": "unknown"}])
+
+    def test_sound_alone(self):
+        done = self.check_borrowed("aac.m4a")
+        self.assertEqual([(t["type"], t["codec"]) for t in done["tracks"]], [("audio", "mp4a")])
+        self.assertEqual(done["index"], 0)
+
+    def test_a_recording_that_was_killed(self):
+        # As ffmpeg (and many cameras) leave a recording killed part-way: the mdat's size
+        # still 0, "to the end of the file", which ends at a sample's end.
+        data = bytearray(self.cut_short("h264-aac.mp4", 1.0))
+        mdat = [t for t in boxes(data, 0, len(data)) if t[0] == "mdat"][0]
+        self.assertNotEqual(data[mdat[1]:mdat[1] + 4], bytes(4))
+        want = read_mp4(os.path.join(VIDEOS, "h264-aac.mp4"))
+        ends = sorted(a + s for t in want["tracks"] for a, s, *_ in t["samples"])
+        end = ends[len(ends) // 2]
+        data[mdat[1]:mdat[1] + 4] = bytes(4)
+        path = self.write("killed.mp4", bytes(data[:end]))
+        done = self.fix(path, reference=os.path.join(VIDEOS, "h264-aac-working.mp4"))
+        self.check_copy(done, os.path.join(VIDEOS, "h264-aac.mp4"), end)
+        self.assertNotIn("cut", done["changes"])
+        self.assertNotIn("cut", done)
+
+    def test_index_first_and_cut(self):
+        # A video whose moov comes first ("faststart"), cut: its own moov says what the
+        # tracks are, so no working video is needed. The old moov becomes free space, so
+        # every frame stays where it was.
+        data = moov_first(self.video("h264-aac.mp4"))
+        whole = self.write("whole.mp4", data)
+        path = self.write("upload.mp4", data[:len(data) * 6 // 10])
+        done = self.fix(path)
+        got, end = self.check_copy(done, whole, len(data) * 6 // 10)
+        self.assertEqual(done["header"], "own")
+        self.assertAlmostEqual(done["duration_before"], 8.0, places=2)
+        self.assertEqual(sorted(done["changes"]), ["cut", "duration", "index"])
+        moov = [t for t in boxes(data, 0, len(data)) if t[0] == "moov"][0]
+        self.assertEqual([k for k, *_ in got["top"]], ["ftyp", "free", "free", "mdat", "moov"])
+        self.assertEqual(got["top"][2][1:], (moov[1], moov[3] - moov[1]))
+
+    def test_an_index_short_of_the_frames(self):
+        # Some cameras write an index as they record and bring it up to date now and then;
+        # a crash leaves it whole but short of the frames after it. Made here: the index of
+        # the first half of a recording, first in the file, then all of the recording's
+        # frames. The copy has them all, from the video's own index.
+        half = self.write("half.mp4", self.cut_short("h264-aac.mp4", 0.5))
+        first = self.fix(half, reference=os.path.join(VIDEOS, "h264-aac-working.mp4"))
+        with open(first["path"], "rb") as f:
+            early = moov_first(f.read())
+        whole = self.video("h264-aac.mp4")
+        top = boxes(whole, 0, len(whole))
+        mdat = [t for t in top if t[0] == "mdat"][0]
+        etop = boxes(early, 0, len(early))
+        emdat = [t for t in etop if t[0] == "mdat"][0]
+        data = early[:emdat[1]] + whole[mdat[1]:mdat[3]]
+        path = self.write("camera.mp4", data)
+        done = self.fix(path)
+        self.assertEqual(done["header"], "own")
+        self.assertAlmostEqual(done["duration_before"], first["duration"], places=3)
+        original = self.write("original.mp4", moov_first(whole))
+        self.check_copy(done, original, os.path.getsize(original))
+        self.assertNotIn("cut", done["changes"])
+        self.assertEqual([t["blocks"] for t in done["tracks"]],
+                         [len(t["samples"]) for t in read_mp4(original)["tracks"]])
+
+    def test_frames_salvor_cant_find(self):
+        done = self.fix(os.path.join(VIDEOS, "mpeg4.mp4"))
+        self.assertEqual((done["result"], done["fine"]), ("completed", True), done)
+        path = self.write("old.mp4", self.cut_short("mpeg4.mp4", 0.5))
+        done = self.fix(path, reference=os.path.join(VIDEOS, "mpeg4.mp4"))
+        self.assertEqual(done["result"], "failed", done)
+        self.assertIn("can't find yet (mp4v)", done["message"])
+        # its own index, first in the file and cut, says the same
+        data = moov_first(self.video("mpeg4.mp4"))
+        path = self.write("upload.mp4", data[:len(data) // 2])
+        done = self.fix(path)
+        self.assertEqual(done["result"], "failed", done)
+        self.assertIn("can't find yet (mp4v)", done["message"])
+
+    def test_a_whole_video_needs_nothing(self):
+        done = self.fix(os.path.join(VIDEOS, "hevc-aac.mp4"))
+        self.assertEqual(done["result"], "completed", done)
+        self.assertTrue(done["fine"], done)
+        self.assertNotIn("path", done)
+        self.assertEqual(done["changes"], [])
+        self.assertAlmostEqual(done["duration"], 8.0, places=2)
+        self.assertEqual([t["codec"] for t in done["tracks"]], ["hvc1", "mp4a"])
+        self.assertEqual(done["tracks"][0]["blocks"], 200)
+        self.assertEqual(os.listdir(self.out), [])
+
+    def test_damage_in_the_middle(self):
+        # 20 KB of noise over the middle of a recording that lost its moov: the frames in
+        # it are passed over, and the copy goes on from the next video frame.
+        data = bytearray(self.cut_short("h264-aac.mp4", 1.0))
+        hole = (len(data) // 2, len(data) // 2 + 20000)
+        data[hole[0]:hole[1]] = random.Random(7).randbytes(hole[1] - hole[0])
+        path = self.write("damaged.mp4", bytes(data))
+        done = self.fix(path, reference=os.path.join(VIDEOS, "h264-aac-working.mp4"))
+        want = read_mp4(os.path.join(VIDEOS, "h264-aac.mp4"))
+        video = want["tracks"][0]["samples"]
+        before = max(a + s for t in want["tracks"] for a, s, *_ in t["samples"] if a + s <= hole[0])
+        after = min(a for a, *_ in video if a >= hole[1])
+        self.assertEqual(done["result"], "completed", done)
+        got = read_mp4(done["path"])
+        for g, w in zip(got["tracks"], want["tracks"]):
+            have = [(a, s) for a, s, *_ in g["samples"]]
+            self.assertEqual(have, [(a, s) for a, s, *_ in w["samples"] if a + s <= before or a >= after])
+        self.assertEqual(len(done["skipped"]), 1)
+        self.assertEqual(done["skipped"][0]["bytes"], after - before)
+        self.assertIn("skipped", done["changes"])
+        self.assertNotIn("cut", done["changes"])
+        frame = want["tracks"][0]["samples"][1][2] / want["tracks"][0]["timescale"]
+        kept = sum(1 for a, s, *_ in video if a + s <= before)
+        self.assertAlmostEqual(done["skipped"][0]["from"], kept * frame, places=6)
+
+    def test_the_wrong_working_video(self):
+        path = self.write("recording.mp4", self.cut_short("h264-aac.mp4", 0.6))
+        done = self.fix(path, reference=os.path.join(VIDEOS, "hevc-aac-working.mp4"))
+        self.assertEqual(done["result"], "failed", done)
+        self.assertIn("same camera or app", done["message"])
+        mkv = self.write("other.mkv", bytes(Mkv(seed=20, seconds=2, finished=True).data))
+        done = self.fix(path, reference=mkv)
+        self.assertEqual(done["result"], "failed", done)
+        self.assertIn("isn't an MP4 or MOV video", done["message"])
+        self.assertEqual(os.listdir(self.out), [])
+
+    @unittest.skipIf(os.name == "nt", "needs a sparse file")
+    def test_stop(self):
+        # A recording, then 16 GiB of nothing (a sparse file): Stop comes while Salvor reads
+        # through it looking for more frames. Nothing is kept.
+        path = self.write("long.mp4", self.cut_short("h264-aac.mp4", 0.6))
+        with open(path, "r+b") as f:
+            f.truncate(16 << 30)
+        job = self.engine.start("fix_video", file=path, destination=self.out,
+                                reference=os.path.join(VIDEOS, "h264-aac-working.mp4"))
+        self.engine.call("job_stop", job=job)
+        done = self.engine.until(job, "job_finished")
+        self.assertEqual(done["result"], "stopped", done)
+        self.assertEqual(os.listdir(self.out), [])
 
 
 if __name__ == "__main__":
