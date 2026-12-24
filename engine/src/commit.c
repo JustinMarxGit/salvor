@@ -316,7 +316,7 @@ static void apply(const cJSON *params, const int undo)
     if(platform_device_read(d, buf, c->size, c->offset) < 0)
     {
       snprintf(error, sizeof(error), "Salvor couldn't read the drive at byte %llu: %s. Nothing was written.",
-          (unsigned long long)c->offset, strerror(errno));
+          (unsigned long long)c->offset, platform_device_error(d, errno));
       reply(NULL, "read_failed", error);
       goto done;
     }
@@ -362,15 +362,16 @@ static void apply(const cJSON *params, const int undo)
       continue;
     if(platform_device_write(d, c->now, c->size, c->offset) < 0)
     {
-      const int e = errno;
+      char why[300];
+      snprintf(why, sizeof(why), "%s", platform_device_error(d, errno));
       (void)platform_device_sync(d);
       if(undo)
         snprintf(error, sizeof(error), "Undo stopped at byte %llu: %s. Part of it was written: try Undo again.",
-            (unsigned long long)c->offset, strerror(e));
+            (unsigned long long)c->offset, why);
       else
         snprintf(error, sizeof(error), "Writing stopped at byte %llu: %s. Part of the changes reached the "
             "drive. Undo puts back what was there, from the backup %s.",
-            (unsigned long long)c->offset, strerror(e), backup);
+            (unsigned long long)c->offset, why, backup);
       reply(NULL, "write_failed", error);
       goto done;
     }
@@ -378,7 +379,7 @@ static void apply(const cJSON *params, const int undo)
   }
   if(platform_device_sync(d) < 0)
   {
-    snprintf(error, sizeof(error), "The drive didn't confirm the write: %s.%s%s", strerror(errno),
+    snprintf(error, sizeof(error), "The drive didn't confirm the write: %s.%s%s", platform_device_error(d, errno),
         undo ? " Try Undo again." : " Undo puts back what was there, from the backup ", undo ? "" : backup);
     reply(NULL, "write_failed", error);
     goto done;

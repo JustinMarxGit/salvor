@@ -422,6 +422,12 @@ int platform_device_sync(platform_device_t *d)
   return 0;
 }
 
+const char *platform_device_error(platform_device_t *d, int e)
+{
+  (void)d;
+  return strerror(e);
+}
+
 /* "1", "1 and 3", "1, 3 and 5" into out. */
 /* The partitions kept in their old place, named as the system names them (the drive's
    name from sysfs: sdb1), or by number if that can't be read; and "sdb1, sdb2 and sdb5"

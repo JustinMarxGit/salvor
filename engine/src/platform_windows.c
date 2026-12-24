@@ -315,7 +315,12 @@ struct platform_device
   DWORD sector;
   HANDLE locked[LOCKED_MAX];  /* the drive's volumes, locked and dismounted while it is written */
   int nlocked;
+  DWORD code;       /* Windows' error for the last read, write or sync that failed */
+  char why[300];
 };
+
+/* Windows' error for the last raw_read or raw_write that failed. */
+static DWORD last_code;
 
 /* Windows' own words for an error, in UTF-8. */
 static void windows_error(const DWORD code, char *text, const size_t size)
@@ -713,7 +718,8 @@ static int raw_read(HANDLE h, unsigned char *p, size_t size, uint64_t offset)
     at.OffsetHigh = (DWORD)(offset >> 32);
     if(!ReadFile(h, p, want, &n, &at) || n == 0)
     {
-      errno = n == 0 && GetLastError() == ERROR_SUCCESS ? EIO : windows_errno(GetLastError());
+      last_code = GetLastError();
+      errno = n == 0 && last_code == ERROR_SUCCESS ? EIO : windows_errno(last_code);
       return -1;
     }
     p += n;
@@ -735,7 +741,8 @@ static int raw_write(HANDLE h, const unsigned char *p, size_t size, uint64_t off
     at.OffsetHigh = (DWORD)(offset >> 32);
     if(!WriteFile(h, p, want, &n, &at) || n == 0)
     {
-      errno = n == 0 && GetLastError() == ERROR_SUCCESS ? ENOSPC : windows_errno(GetLastError());
+      last_code = GetLastError();
+      errno = n == 0 && last_code == ERROR_SUCCESS ? ENOSPC : windows_errno(last_code);
       return -1;
     }
     p += n;
@@ -781,26 +788,79 @@ static int drive_io(platform_device_t *d, unsigned char *buf, const size_t size,
 
 int platform_device_read(platform_device_t *d, void *buf, size_t size, uint64_t offset)
 {
-  if(d->block)
-    return drive_io(d, buf, size, offset, 0);
-  return raw_read(d->h, buf, size, offset);
+  int result;
+  last_code = ERROR_SUCCESS;
+  result = d->block ? drive_io(d, buf, size, offset, 0) : raw_read(d->h, buf, size, offset);
+  d->code = result < 0 ? last_code : ERROR_SUCCESS;
+  return result;
 }
 
 int platform_device_write(platform_device_t *d, const void *buf, size_t size, uint64_t offset)
 {
-  if(d->block)
-    return drive_io(d, (unsigned char *)buf, size, offset, 1);
-  return raw_write(d->h, buf, size, offset);
+  int result;
+  last_code = ERROR_SUCCESS;
+  result = d->block ? drive_io(d, (unsigned char *)buf, size, offset, 1) : raw_write(d->h, buf, size, offset);
+  d->code = result < 0 ? last_code : ERROR_SUCCESS;
+  return result;
+}
+
+/* Flushes every physical drive the volume open as h lies on: once a volume is
+   dismounted, its file system is gone and the volume itself may refuse a flush, while
+   what was written still waits in the drives' caches. */
+static int flush_drives_under(HANDLE h, DWORD *code)
+{
+  BYTE buffer[sizeof(VOLUME_DISK_EXTENTS) + 16 * sizeof(DISK_EXTENT)];
+  VOLUME_DISK_EXTENTS *extents = (VOLUME_DISK_EXTENTS *)buffer;
+  DWORD returned = 0;
+  DWORD i;
+  if(!DeviceIoControl(h, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, NULL, 0, buffer, sizeof(buffer), &returned, NULL)
+     || extents->NumberOfDiskExtents == 0)
+    return 0;
+  for(i = 0; i < extents->NumberOfDiskExtents && i < 17; i++)
+  {
+    wchar_t name[40];
+    HANDLE drive;
+    BOOL flushed;
+    _snwprintf(name, sizeof(name) / sizeof(name[0]), L"\\\\.\\PhysicalDrive%lu",
+        (unsigned long)extents->Extents[i].DiskNumber);
+    name[sizeof(name) / sizeof(name[0]) - 1] = L'\0';
+    drive = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+        OPEN_EXISTING, 0, NULL);
+    if(drive == INVALID_HANDLE_VALUE)
+    {
+      *code = GetLastError();
+      return 0;
+    }
+    flushed = FlushFileBuffers(drive);
+    if(!flushed)
+      *code = GetLastError();
+    CloseHandle(drive);
+    if(!flushed)
+      return 0;
+  }
+  return 1;
 }
 
 int platform_device_sync(platform_device_t *d)
 {
-  if(!FlushFileBuffers(d->h))
-  {
-    errno = windows_errno(GetLastError());
-    return -1;
-  }
-  return 0;
+  DWORD code;
+  d->code = ERROR_SUCCESS;
+  if(FlushFileBuffers(d->h))
+    return 0;
+  code = GetLastError();
+  if(d->volume && flush_drives_under(d->h, &code))
+    return 0;
+  d->code = code;
+  errno = windows_errno(code);
+  return -1;
+}
+
+const char *platform_device_error(platform_device_t *d, int e)
+{
+  if(d == NULL || d->code == ERROR_SUCCESS)
+    return strerror(e);
+  windows_error(d->code, d->why, sizeof(d->why));
+  return d->why;
 }
 
 /* Windows reads a whole drive's partition table again while its volumes are still

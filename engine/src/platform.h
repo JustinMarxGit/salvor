@@ -70,6 +70,9 @@ int platform_device_write(platform_device_t *d, const void *buf, size_t size, ui
 /* Makes what was written reach the drive, and drops what the system kept of it, so
    reads after this come from the drive itself. 0, or -1 with errno. */
 int platform_device_sync(platform_device_t *d);
+/* Why the last read, write or sync on d failed, in the system's own words where it has
+   them (Windows), else strerror(e). Valid until the next call on d. */
+const char *platform_device_error(platform_device_t *d, int e);
 /* After a write: asks the system to read the drive's partition table again. 1 when
    it did, 0 when there's nothing to re-read (an image, or a partition rather than a
    whole drive), -1 with a message when it couldn't. When something holds a partition
