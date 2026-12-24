@@ -155,6 +155,7 @@ gives the same file. `make_distro_files.py` fills in the version and checksums i
 | `arch/salvor-bin/PKGBUILD` | the AUR's `salvor-bin`: the AppImage's files in `/opt/salvor`, with a polkit policy for the engine there (only with `--appimage`) |
 | `rpm/salvor.spec` | Fedora and openSUSE |
 | `debian/` | Debian 13 and Ubuntu 25.04 or later (Qt 6.8 or newer) |
+| `obs/` | the openSUSE Build Service: the spec, the PKGBUILD, and `salvor.dsc` with `debian.tar.xz` for its Debian builds |
 
 A test version, `0.2.0-test.3`, becomes `0.2.0test.3` for pacman and `0.2.0~test.3` for rpm
 and dpkg, which each sort before `0.2.0`. The Test build builds every package in a clean

@@ -42,6 +42,53 @@ that every copy of Salvor checks. How copies then update is in [updates.md](upda
    yourself (Repository admin) to the bypass list. Nobody else can then make or move a
    version tag.
 
+### Linux distro packages (any time before the release that should reach them)
+
+Each release, not a test build, can go to the AUR and the openSUSE Build Service by
+itself. Until their secrets are set, those two jobs skip with a note and the rest of the
+release goes ahead. Both use an environment named `distros` (Settings → Environments → New
+environment), with *Deployment branches and tags* set to the tag pattern `v*` as for
+`release`. It doesn't need reviewers: nothing it does can change what a copy of Salvor
+trusts.
+
+5. **The AUR** (`yay -S salvor-bin`, or `salvor` to build from source):
+   - Make an account at https://aur.archlinux.org.
+   - Make an SSH key just for it, add the public half under *My Account → SSH Public
+     Key*, and set the private half as the secret, then shred it:
+
+     ```sh
+     ssh-keygen -t ed25519 -N '' -C 'salvor release' -f aur
+     gh secret set AUR_SSH_KEY --env distros --repo JustinMarxGit/salvor < aur
+     shred -u aur
+     ```
+
+   - Check that the AUR's own page lists `SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4`
+     as its Ed25519 host key: [`packaging/ci/publish-aur.sh`](../packaging/ci/publish-aur.sh)
+     only talks to a server with that key. It was read with `ssh-keyscan`, since the page
+     turns away scripts.
+
+   The first release makes both packages. Each later one updates them.
+6. **The openSUSE Build Service** (repositories for Fedora, openSUSE, Debian, Ubuntu and
+   Arch, which people add once and then update with the rest of their system):
+   - Make an account at https://build.opensuse.org and a project for Salvor, such as
+     `home:<you>:salvor`. Under *Repositories*, add the distros to build for: Fedora,
+     openSUSE Tumbleweed, Debian 13, Ubuntu 25.04 or newer (Qt 6.8 or newer), and Arch.
+   - Set the secrets and the project:
+
+     ```sh
+     gh secret set OBS_USER --env distros --repo JustinMarxGit/salvor
+     gh secret set OBS_PASSWORD --env distros --repo JustinMarxGit/salvor
+     gh variable set OBS_PROJECT --env distros --repo JustinMarxGit/salvor --body 'home:<you>:salvor'
+     ```
+
+   The first release makes the package in the project
+   ([`packaging/ci/publish-obs.sh`](../packaging/ci/publish-obs.sh)). This step hasn't run
+   yet: check its first builds on the project's page.
+
+Debian's files still name `salvor@packages.invalid` as the maintainer (Debian requires an
+address). Give the project an address for it in `packaging/debian/control` and
+`tools/make_distro_files.py` before packages go out.
+
 ## Each release
 
 1. In [`CHANGELOG.md`](../CHANGELOG.md), rename *Unreleased* to the version and date, for
@@ -55,14 +102,16 @@ that every copy of Salvor checks. How copies then update is in [updates.md](upda
    ```
 
 4. Actions → *Release*: the tag is checked against `VERSION`, then the AppImage, the
-   portable zip and the installer are built and tried (each starts and shows its window; the
+   portable zip, the installer and the source tarball are built, and the first three tried (each starts and shows its window; the
    installer also installs and uninstalls). When they pass, the run waits for you:
    *Review deployments* → `release` → *Approve and deploy*.
 5. The publish job signs every file (`.minisig` beside each), checks every signature against
    `packaging/update-keys.txt`, makes the release `v<version>` with the files, and only then
    replaces the channel's feed on the `feeds` release.
-6. Check the release page (three files, three `.minisig`), and that Settings → Updates →
+6. Check the release page (four files, four `.minisig`), and that Settings → Updates →
    *Check now* in an older copy offers the new version.
+7. For a release, the *AUR* and *openSUSE Build Service* jobs send the new version there
+   once the release is published (skipped, with a note, until set up as above).
 
 A run that failed part-way can be re-run from the Actions page: the publish job replaces
 the files of a release that is already there. A re-run uses the workflow files of the
@@ -104,6 +153,10 @@ tagged commit, so if the fix is in those files, move the tag instead (below).
   `MINISIGN_SECRET_KEY` that isn't the main key stops the release here.
 - Before the run waits for approval, the three files, downloaded as the publish job
   downloads them, arrive whole and under their own names (packages.yml's last job).
+- The source tarball is signed like the downloads and checked with them
+  (`make_update_feed.py sign` and `check --also`). The Test build builds every distro
+  package from it and starts each in a fresh container, and makes the AUR commits without
+  sending them (distro-packages.yml).
 - Each download starts and shows Salvor's window (packages.yml), the installer installs,
   starts Salvor from the Start menu's target and uninstalls cleanly, and the Windows
   launcher is linked without MSYS2's DLLs.

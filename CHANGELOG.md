@@ -304,6 +304,9 @@ tags ending in `-test.N` are test builds.
   software centres such as GNOME Software and KDE Discover, a man page (`man salvor`), and
   its own admin prompt ("Salvor needs admin access to read your drives") in place of
   polkit's generic one. The AppImage is unchanged: it can't install a prompt of its own.
+  Releases now also carry the full source, TestDisk included (`salvor-<version>.tar.gz`,
+  signed like the other files), which packages build from: GitHub's own source download
+  leaves TestDisk out.
 
 ## 0.1.0-test.6 (2026-12-13)
 
