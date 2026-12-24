@@ -1649,9 +1649,9 @@
   {
    "id": "repair.rebuild-expert",
    "title": "Rebuild settings (FAT and NTFS)",
-   "place": "Repair → Rebuild… → Settings",
+   "place": "Repair → Prepared repair → Settings TestDisk used",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": true,
    "platforms": [
@@ -1662,9 +1662,12 @@
     "FAT location",
     "cluster size",
     "root cluster",
+    "new root cluster",
     "MFT LCN",
     "MFTMirr LCN",
-    "sectors per cluster"
+    "sectors per cluster",
+    "mft record size",
+    "number of FATs"
    ]
   },
   {

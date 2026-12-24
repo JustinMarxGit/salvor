@@ -1372,9 +1372,10 @@ changes and `commit`, like `stage_partitions`.
 
 | Param | |
 |---|---|
-| `path`, `table`, `changes`, `partition`, `treat_as`, `expert` | As for `check_boot`. `partition` isn't needed for `mbr_code` and `delete_table`. Rebuild is always run without Expert mode (its expert fields come later). |
+| `path`, `table`, `changes`, `partition`, `treat_as`, `expert` | As for `check_boot`. `partition` isn't needed for `mbr_code` and `delete_table`. `expert` doesn't apply to `rebuild`: `numbers` turns its Expert mode on. |
 | `action` | `copy_to_backup`, `copy_from_backup`, `rebuild`, `repair_fat`, `init_root`, `repair_mft`: as in `check_boot`'s `actions`, and only when it offers them. `mbr_code`: TestDisk's MBR Code, standard boot code written around an MBR (Intel) table. `delete_table`: TestDisk's Delete, the partition table cleared. |
-| `answers` | Optional: TestDisk's questions answered by their site, e.g. `{"fat_repair.remove_invalid": false}`. Questions not named are answered yes: nothing is written before Review changes. The sites are in [testdisk-fork.md](testdisk-fork.md#repair). |
+| `answers` | Optional: TestDisk's questions answered by their site, e.g. `{"fat_repair.remove_invalid": false}`. Questions not named are answered yes: nothing is written before Review changes. The exception is a real choice rather than a confirmation: `fat.new_root_cluster` and `fat.new_root_cluster.write` (Rebuild in Expert mode: a new FAT32 root folder made from the first-level folders found) are answered no unless named. The sites are in [testdisk-fork.md](testdisk-fork.md#repair). |
+| `numbers` | Optional, `rebuild` only: runs it in TestDisk's Expert mode, where it asks for the numbers it builds the boot sector from. An object of site to whole number (0 or more), e.g. `{"fat.cluster_size": 8}`; `{}` asks for none and uses TestDisk's own. A number is used only when it is within the limits TestDisk sets for that question, else TestDisk's own is. The sites: `fat.fat1`, `fat.fat2` (where the first and second FAT start, in sectors from the partition's start), `fat.fats` (how many FATs, 1 or 2), `fat.cluster_size` (sectors per cluster), `fat.root_cluster` (FAT32: the root folder's first cluster), `ntfs_adv.sectors_per_cluster`, `ntfs_adv.mft_lcn`, `ntfs_adv.mftmirr_lcn` (the cluster the MFT and its mirror start at), `ntfs_adv.mft_record_size` (bytes). |
 
 **job_progress** about once a second while a repair searches: `phase` (the search's
 site, e.g. `fat.find_type`, `ntfs_adv.search_mft`), `done` and `total` (bytes into the
@@ -1390,6 +1391,16 @@ partition, and its size), `elapsed` (seconds).
  "messages": []}
 ```
 
+A rebuild with `numbers` also has:
+
+```json
+{"numbers": [{"site": "fat.fat1", "question": "FAT1 location (Number of reserved sector)",
+              "found": 32, "used": 32, "min": 0, "max": 1088},
+             {"site": "fat.cluster_size", "question": "cluster size", "found": 1, "used": 8, "min": 0, "max": 128},
+             {"site": "fat.root_cluster", "question": "root cluster", "found": 0, "used": 0, "min": 2, "max": 129023}],
+ "fat_locations": [{"fat": 32, "sector": 32, "score": 1}, {"fat": 32, "sector": 1041, "score": 1}]}
+```
+
 - `changes` are every change to the drive with the repair staged, the pending changes
   sent with the request included: they replace them. `bytes` is how many bytes they
   hold. `changed` is false when the repair changed nothing (both copies already the
@@ -1397,7 +1408,18 @@ partition, and its size), `elapsed` (seconds).
 - `after` is `check_boot`'s answer for the partition with the repair staged (not for
   `mbr_code`, `delete_table` and `ext`).
 - `asked` is each question TestDisk asked, in order, with the answer it got.
-- `messages` are the messages TestDisk showed.
+- `messages` are the messages TestDisk showed. A rebuild that couldn't be done
+  (`changed` false) says why here, such as "Can't get cluster size".
+- `numbers` (with `numbers` in the request) is each number TestDisk asked for, in the
+  order it asked: `question` in its words, `found` (what it worked out; 0 when it
+  couldn't, such as a root folder it didn't find), `used` (the request's number when it
+  could be used, else `found`), and `min` and `max` when TestDisk limits it. Some are
+  asked only once the ones before are set: `fat.fat2` only with `fat.fat1` above 0,
+  `fat.fats` only with `fat.fat2` past `fat.fat1`.
+- `fat_locations` (FAT, with `numbers`) is TestDisk's list of places a FAT may start,
+  as its Expert screen shows it: the FAT type (12, 16 or 32), the sector from the
+  partition's start, and how many of its checks pointed there. Left out when it found
+  none.
 
 With `stopped`, `message`: nothing was staged. With `failed`, `code` and `message`:
 `not_offered` (TestDisk doesn't offer the action for this partition now, or the table

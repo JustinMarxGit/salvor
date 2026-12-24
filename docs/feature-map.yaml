@@ -1236,16 +1236,23 @@ features:
 
 - id: repair.rebuild-expert
   title: Rebuild settings (FAT and NTFS)
-  place: Repair → Rebuild… → Settings
+  place: Repair → Prepared repair → Settings TestDisk used
   milestone: M5
-  status: planned
+  status: in-progress
   expert: true
-  terms: [FAT location, cluster size, root cluster, MFT LCN, MFTMirr LCN, sectors per cluster]
+  engine: stage_repair (numbers, answers)
+  test: tests/engine/test_repair.py, tests/app/tst_repairrules.cpp
+  terms: [FAT location, cluster size, root cluster, new root cluster, MFT LCN, MFTMirr LCN,
+          sectors per cluster, mft record size, number of FATs]
   up: [menu:fat_adv.c:menuSelectFAT:Q, manual:testdisk:rebuild:fat-fields,
        manual:testdisk:rebuild:ntfs-fields]
   note: >-
-    FAT: FAT1/FAT2 location, number of FATs, cluster size, root cluster, new root
-    cluster. NTFS: sectors per cluster, MFT and MFTMirr LCN, record size, MFT vs mirror.
+    In Expert mode a rebuild asks TestDisk for the numbers it builds the boot sector
+    from (fork: ui_number) and shows them, each in a box to change, with where it saw a
+    FAT start. FAT: FAT1/FAT2 location, number of FATs, cluster size, root cluster, and a
+    new root folder from the folders found when the root can't be found. NTFS: sectors
+    per cluster, MFT and MFTMirr LCN, record size; the MFT found first is used, and
+    another is set through the MFT LCN. "Rebuild with these settings" prepares it again.
 
 - id: repair.dump
   title: Show the boot sector and its backup

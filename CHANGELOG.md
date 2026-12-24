@@ -5,6 +5,18 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Rebuild's Expert settings.** In Expert mode, a rebuilt boot sector shows the numbers
+  TestDisk built it from: for FAT, where the two FATs start, how many there are, the
+  cluster size and the root folder's cluster; for NTFS, the cluster size, where the MFT
+  and its mirror start, and an MFT record's size. Each is in a box with TestDisk's own
+  term beside it, and "Rebuild with these settings" prepares the rebuild again with
+  what you change (a value outside TestDisk's limits, or a FAT cluster size that isn't
+  1, 2, 4… 128 sectors, is refused before it starts). Salvor also lists where TestDisk
+  saw a FAT start. When TestDisk can't find a FAT32 root folder, it can make a new one
+  from the folders it found; their names were in the lost root, so they come back as
+  DIR00001, DIR00002 and so on. A rebuild TestDisk couldn't make now says what TestDisk
+  said (such as "Can't get cluster size") instead of "Nothing needed changing", and keeps
+  the settings to try others.
 - **Command-line tools.** TestDisk's, PhotoRec's and fidentify's own command lines are
   built into the engine, for scripts and for people who know them: `salvor-engine
   testdisk /list`, `testdisk /cmd …`, `photorec /d … /cmd …`, `fidentify …`. They work as

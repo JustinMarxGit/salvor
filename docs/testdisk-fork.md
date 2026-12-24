@@ -26,6 +26,7 @@ behave exactly as before unless a front end turns the new code on.
 | Repair | Boot sector repairs, Repair FAT, Init Root, Repair MFT and the ext superblock search without the text interface: their questions through `ui_ask`, each boot sector menu's choices through `ui_menu`, progress and Stop | Not yet |
 | Fix: dumps print bytes as unsigned | `dump_log()` and `dump2_log()` printed each byte from 0x80 up as eight hex digits | Not yet |
 | need_to_stop defined elsewhere | A program that builds in both TestDisk's and PhotoRec's command lines defines their stop flag once | Not yet |
+| Rebuild's Expert settings | The numbers a rebuild asks for in Expert mode (FAT and NTFS layout), and its other Expert questions, without the text interface: `ui_number`, and where it found FATs through `ui_message` | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 and fixes found on the way.
@@ -44,6 +45,7 @@ a call that a front end can answer:
 | `ui_message(site, text)` | Nothing (`display_message` has already logged the text) |
 | `ui_partition_found(site, disk, partition)` | Nothing. The search's text line for the same find goes to `ui_message` |
 | `ui_menu(site, options)` | Nothing. `options` is the menu's letters, as TestDisk builds them (`"DOBRCL"`…), before it asks which one |
+| `ui_number(site, value, min, max, format, ...)` | Asks through ncurses when built with it (`ask_number`), otherwise returns `value`: what TestDisk worked out. A hook's number is used only within `min` to `max` (no limit when they're equal) |
 
 `site` names the place, e.g. `dimage.append`. salvor-engine installs its hooks with
 `ui_hooks_set()` (`engine/src/hooks.c`).
@@ -244,8 +246,37 @@ while (`fat.find_type`, `fat.find_cluster_size`, `fat.find_root_cluster`,
 
 salvor-engine runs these screens on a staging disk, driven by their `/cmd` words, and
 answers each question yes: nothing reaches the drive before the app's Review changes
-(`engine/src/repair.c`). The expert-only fields of a rebuild (FAT and NTFS values typed
-in, the root cluster to create, the MFT or its mirror chosen by hand) still need ncurses.
+(`engine/src/repair.c`). A rebuild's Expert mode is below.
+
+## Rebuild's Expert settings
+
+In Expert mode, Rebuild BS asks for the numbers it builds the boot sector from, each
+with the value it worked out, and shows where it found FATs. All of it was inside
+`#ifdef HAVE_NCURSES`: built without ncurses, Expert mode changed nothing. Each number is
+now a `ui_number` and each question a `ui_ask`, and the code they feed (choosing among
+the FATs found, making a new FAT32 root folder) builds without ncurses:
+
+| Site | Asks for (file) |
+|---|---|
+| `fat.fat1`, `fat.fat2` | Where the first and second FAT start, in sectors (`fat_adv.c`). FAT2 is asked only with FAT1 above 0 |
+| `fat.fats` | How many FATs, 1 or 2; asked only when FAT2 comes after FAT1 |
+| `fat.cluster_size` | Sectors per cluster, 0 to 128; anything but a power of two fails as before ("Can't get cluster size") |
+| `fat.root_cluster` | FAT32: the root folder's first cluster, 2 to the last cluster |
+| `ntfs_adv.sectors_per_cluster`, `ntfs_adv.mft_lcn`, `ntfs_adv.mftmirr_lcn`, `ntfs_adv.mft_record_size` | NTFS: the cluster size, where the MFT and its mirror start, and an MFT record's size (`ntfs_adv.c`) |
+
+| Site | Question |
+|---|---|
+| `fat.new_root_cluster`, `fat.new_root_cluster.write` | FAT32, when the root folder can't be found: make a new one in the first free cluster holding the first-level folders found, and write it. Default No |
+| `ntfs_adv.use_mft`, `ntfs_adv.use_mft_search` | Use the MFT found at a place, or look on. Default No |
+
+`select_fat_info()` hands the list of places a FAT may start, a line each as
+` FAT sector score`, to `ui_message("fat.locations", …)`, as its Expert screen shows it.
+
+salvor-engine sets these only when the request has `numbers` ([protocol](protocol.md#stage_repair)).
+It answers each number with the request's own when it's within the limits, else
+TestDisk's; it answers `fat.new_root_cluster` no unless the request says yes, and the
+Use MFT questions yes, so the first MFT found is used, as without Expert mode (a
+different one is set through `ntfs_adv.mft_lcn`).
 
 ## Fix: dumps print bytes as unsigned
 
