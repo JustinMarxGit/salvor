@@ -258,6 +258,7 @@ Popup {
                         spacing: 8
                         Heading { text: qsTr("Theme") }
                         SChoice {
+                            id: themeChoice
                             options: [
                                 { value: "system", label: qsTr("Follow the system") },
                                 { value: "light", label: qsTr("Light") },
@@ -266,12 +267,29 @@ Popup {
                             value: AppSettings.theme
                             onPicked: value => AppSettings.theme = value
                         }
-                        Heading {
+                        RowLayout {
                             Layout.topMargin: 18
-                            text: qsTr("Language")
+                            spacing: 8
+                            Heading {
+                                Layout.fillWidth: false
+                                text: qsTr("Language")
+                            }
+                            // The way back for someone who can't read the language chosen.
+                            Text {
+                                visible: Languages.current !== "en"
+                                text: "Language"
+                                font.family: Theme.sans
+                                font.pixelSize: 12
+                                color: Theme.text3
+                                Accessible.ignored: true
+                            }
                         }
                         SSelect {
-                            Layout.preferredWidth: 240
+                            Layout.preferredWidth: Math.max(themeChoice.width, 200)
+                            topPadding: 7
+                            bottomPadding: 7
+                            // Up and Down would change the whole window's language at each press.
+                            arrows: false
                             label: qsTr("Language")
                             options: Languages.options
                             value: AppSettings.language
@@ -279,19 +297,23 @@ Popup {
                                 AppSettings.language = value
                                 Languages.use(value)
                             }
+                            Accessible.description: (untranslated.visible ? untranslated.text + " " : "")
+                                                    + (testdiskWords.visible ? testdiskWords.text : "")
                         }
                         Body {
+                            id: untranslated
                             visible: AppSettings.language === "" && !Languages.systemCovered
                             text: qsTr("This computer is set to %1, which Salvor isn't translated into yet, so it's in English.").arg(Languages.systemName)
                         }
                         Body {
+                            id: testdiskWords
                             visible: Languages.current !== "en"
-                            text: qsTr("What TestDisk and PhotoRec say themselves, such as the questions they ask during a repair, stays in English.")
+                            text: qsTr("Salvor uses TestDisk and PhotoRec to do the recovery. What they say themselves, such as the questions they ask during a repair, stays in English.")
                         }
                         SButton {
                             kind: "link"
-                            text: qsTr("Help translate Salvor")
-                            Accessible.description: qsTr("Opens the guide to translating Salvor on GitHub, in your browser")
+                            text: qsTr("Help translate Salvor on GitHub")
+                            Accessible.description: qsTr("Opens the guide to translating Salvor in your browser")
                             onClicked: Qt.openUrlExternally("https://github.com/JustinMarxGit/salvor/blob/main/docs/translating.md")
                         }
                         Heading {

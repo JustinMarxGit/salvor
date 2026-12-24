@@ -81,7 +81,7 @@
     <message numerus="yes">
         <source>It found %1 files. You can still choose files from it and save them.</source>
         <translation>
-            <numerusform>It found %1 file. You can still choose files from it and save them.</numerusform>
+            <numerusform>It found %1 file, which you can still save.</numerusform>
             <numerusform>It found %1 files. You can still choose files from it and save them.</numerusform>
         </translation>
     </message>
@@ -137,7 +137,7 @@
     <message numerus="yes">
         <source>%1 joins proven by the videos&apos; checksums, %2 resting on their structure and timing.</source>
         <translation>
-            <numerusform>%1 joins proven by the videos&apos; checksums, %2 resting on their structure and timing.</numerusform>
+            <numerusform>%1 join proven by the videos&apos; checksums, %2 resting on their structure and timing.</numerusform>
             <numerusform>%1 joins proven by the videos&apos; checksums, %2 resting on their structure and timing.</numerusform>
         </translation>
     </message>
@@ -319,7 +319,7 @@
     <message numerus="yes">
         <source>%1 of %2 joins were checked against the picture&apos;s own checksums.</source>
         <translation>
-            <numerusform>%1 of %2 joins were checked against the picture&apos;s own checksums.</numerusform>
+            <numerusform>%1 of %2 join was checked against the picture&apos;s own checksums.</numerusform>
             <numerusform>%1 of %2 joins were checked against the picture&apos;s own checksums.</numerusform>
         </translation>
     </message>
@@ -361,7 +361,7 @@
     <message numerus="yes">
         <source>%1 of %2 joins were checked against the file&apos;s own checksums; the rest rest on how the frames follow each other, so listen to those files before relying on them.</source>
         <translation>
-            <numerusform>%1 of %2 joins were checked against the file&apos;s own checksums; the rest rest on how the frames follow each other, so listen to those files before relying on them.</numerusform>
+            <numerusform>%1 of %2 join was checked against the file&apos;s own checksums; it rests on how the frames follow each other, so listen to that file before relying on it.</numerusform>
             <numerusform>%1 of %2 joins were checked against the file&apos;s own checksums; the rest rest on how the frames follow each other, so listen to those files before relying on them.</numerusform>
         </translation>
     </message>
@@ -1244,14 +1244,14 @@
     <message numerus="yes">
         <source>%1 of %2 files in it check out, the parts not found left blank</source>
         <translation>
-            <numerusform>%1 of %2 files in it check out, the parts not found left blank</numerusform>
+            <numerusform>%1 of %2 file in it checks out, the parts not found left blank</numerusform>
             <numerusform>%1 of %2 files in it check out, the parts not found left blank</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%1 of %2 files in it check out</source>
         <translation>
-            <numerusform>%1 of %2 files in it check out</numerusform>
+            <numerusform>%1 of %2 file in it checks out</numerusform>
             <numerusform>%1 of %2 files in it check out</numerusform>
         </translation>
     </message>
@@ -1314,7 +1314,7 @@
     <message numerus="yes">
         <source>its first %n parts</source>
         <translation>
-            <numerusform>its first %n part</numerusform>
+            <numerusform>its first part</numerusform>
             <numerusform>its first %n parts</numerusform>
         </translation>
     </message>

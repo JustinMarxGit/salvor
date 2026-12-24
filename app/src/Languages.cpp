@@ -109,6 +109,9 @@ QString Languages::install(const QString &choice, const QString &folder)
     }
     if (code != kEnglish)
         installQt(code);
+    // Dates, and the language screen readers are told, follow a translation; with English
+    // they stay as the system has them, so en_ZA keeps its own dates.
+    QLocale::setDefault(code == kEnglish ? QLocale::system() : QLocale(code));
     inUse() = code;
     return code;
 }
@@ -129,8 +132,10 @@ QString Languages::nativeName(const QString &code)
 
 QVariantList Languages::options() const
 {
+    // As the Theme setting says it, with the language that following the system gives.
+    const QString followed = nativeName(resolve(QString(), QLocale::system().uiLanguages(), available()));
     QVariantList list{QVariantMap{{QStringLiteral("value"), QString()},
-                                  {QStringLiteral("label"), tr("The system's language")}}};
+                                  {QStringLiteral("label"), tr("Follow the system (%1)").arg(followed)}}};
     for (const QString &code : available())
         list.append(QVariantMap{{QStringLiteral("value"), code}, {QStringLiteral("label"), nativeName(code)}});
     return list;
@@ -143,13 +148,20 @@ QString Languages::current() const
 
 QString Languages::systemName() const
 {
+    // In English, as the note it's in is shown only while Salvor is in English, with the
+    // language's own name beside it: "German (Deutsch)".
     const QStringList wanted = QLocale::system().uiLanguages();
     if (wanted.isEmpty())
         return nativeName(kEnglish);
     QString code = wanted.constFirst();
     code.replace(QLatin1Char('-'), QLatin1Char('_'));
-    // The language alone: "English", not "English (South Africa)".
-    return nativeName(code.section(QLatin1Char('_'), 0, 0));
+    const QString language = code.section(QLatin1Char('_'), 0, 0);
+    const QLocale locale(language);
+    if (locale.language() == QLocale::C)
+        return language;
+    const QString english = QLocale::languageToString(locale.language());
+    const QString own = nativeName(language);
+    return own.isEmpty() || own == english ? english : QStringLiteral("%1 (%2)").arg(english, own);
 }
 
 bool Languages::systemCovered() const
