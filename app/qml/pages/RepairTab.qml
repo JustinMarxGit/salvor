@@ -35,9 +35,23 @@ ColumnLayout {
     readonly property string tableType: result && result.table ? result.table.type : ""
 
     // ---- which partition ------------------------------------------------------------------
-    readonly property var parts: result
+    // One at a place given on Disk tools (Look at an offset): not in the table, sent with
+    // TestDisk's record (td), as TestDisk's addpart adds it for its Advanced menu.
+    property var found: null
+    onPathChanged: found = null
+    readonly property var parts: (result
         ? result.partitions.filter(p => p.status !== "extended" && p.status !== "extended_in_extended" && p.status !== "deleted")
-        : []
+        : []).concat(found !== null ? [found] : [])
+    // The partition as the engine takes it: its place, or TestDisk's record for one not in
+    // the table.
+    function where(p) {
+        const at = { start: p.start, size: p.size }
+        if (p.td !== undefined) {
+            at.td = p.td
+            at.status = p.status
+        }
+        return at
+    }
     readonly property var part: {
         for (const p of parts) {
             if (p.index === selectedIndex)
@@ -65,9 +79,12 @@ ColumnLayout {
         const type = types[keyOf(p)]
         const fs = p.fs_name || p.fs || qsTr("unknown filesystem")
         const bits = [type ? qsTr("%1, read as %2").arg(fs).arg(typeName(type)) : fs]
-        if (p.label)
+        // Not twice when the label is already its name (a partition not in the table).
+        if (p.label && p.label !== partName(p))
             bits.push(p.label)
         bits.push(Theme.bytes(p.size))
+        if (p.atOffset === true)
+            bits.push(qsTr("at sector %1, not in the table").arg(Theme.grouped(p.start)))
         return bits.join(" · ")
     }
     // The command line's name for it: /dev/sdb1 on Linux; on an image there is none until
@@ -145,7 +162,7 @@ ColumnLayout {
         return next
     }
     function partitionParams(p) {
-        const params = { path: path, partition: { start: p.start, size: p.size }, expert: AppSettings.expertMode }
+        const params = { path: path, partition: where(p), expert: AppSettings.expertMode }
         const type = types[keyOf(p)]
         if (type)
             params.treat_as = type
@@ -242,7 +259,7 @@ ColumnLayout {
     function prepare(action) {
         if (busy !== null || ready !== null)
             return
-        const drive = action === "mbr_code"
+        const drive = action === "mbr_code" || action === "delete_table"
         const p = part
         const key = drive ? path + "|drive" : partKey
         const params = drive ? { path: path, action: action } : Object.assign(partitionParams(p), { action: action })
@@ -290,7 +307,7 @@ ColumnLayout {
             return
         }
         previews = put(previews, at, { reading: true })
-        const params = { path: at, partition: { start: r.part.start, size: r.part.size }, changes: r.finished.changes }
+        const params = { path: at, partition: where(r.part), changes: r.finished.changes }
         if (r.treatAs)
             params.treat_as = r.treatAs
         Engine.call("list_dir", params, (reply, error) => {
@@ -316,6 +333,21 @@ ColumnLayout {
         case "repair_mft": return qsTr("The MFT of %1 or its mirror changes: the one TestDisk could read the files with is copied over the other.").arg(name)
         case "init_root": return qsTr("The root folder of %1 is emptied. What was in it is no longer listed there; copy what you can off the partition first.").arg(name)
         case "mbr_code": return qsTr("Only the start-up code in the first sector of %1 changes. The partition table in the same sector stays as it is.").arg(name)
+        case "delete_table": {
+            const lost = (tab.result ? tab.result.partitions : [])
+                .filter(p => p.status !== "extended" && p.status !== "extended_in_extended" && p.status !== "deleted")
+                .map(p => {
+                    const id = partName(p)
+                    const label = p.label && p.label !== id ? " " + p.label : ""
+                    return qsTr("%1 (%2, %3)").arg(id + label).arg(p.fs_name || p.fs).arg(Theme.bytes(p.size))
+                })
+            return (lost.length > 1
+                ? qsTr("The partition table of %1 is emptied, so these disappear from the drive's map: %2.").arg(name).arg(lost.join("; "))
+                : lost.length === 1
+                ? qsTr("The partition table of %1 is emptied, so %2 disappears from the drive's map.").arg(name).arg(lost[0])
+                : qsTr("The partition table of %1 is emptied.").arg(name))
+                + " " + qsTr("Their files stay where they are, but the computer won't find them until the partitions are put back (Partitions, Quick Search). To keep a record of where they were first, use Disk tools → Save each partition's header.")
+        }
         default: return ""
         }
     }
@@ -326,6 +358,7 @@ ColumnLayout {
         case "repair_mft": return qsTr("the MFT of %1").arg(name)
         case "init_root": return qsTr("the root folder of %1").arg(name)
         case "mbr_code": return qsTr("the start-up code of %1").arg(name)
+        case "delete_table": return qsTr("the partition table of %1").arg(name)
         case "copy_to_backup": return qsTr("the backup boot sector of %1").arg(name)
         default: return qsTr("the boot sector of %1").arg(name)
         }
@@ -352,7 +385,8 @@ ColumnLayout {
         const after = r.finished.after || null
         reviewDialog.showStaged(path, source, { changes: r.finished.changes, lines: after ? after.lines : [] }, {
             lead: reviewWords(r) + gains(r),
-            writeText: r.action === "mbr_code" ? qsTr("Write start-up code") : qsTr("Write the repair"),
+            writeText: r.action === "mbr_code" ? qsTr("Write start-up code")
+                : r.action === "delete_table" ? qsTr("Delete the partition table") : qsTr("Write the repair"),
             what: writtenWhat(r),
             pending: path + "#repair",
             tool: Theme.repairTool(r.action)
@@ -401,6 +435,9 @@ ColumnLayout {
     onMarkedChanged: {
         if (marked.length === 0)
             focusedFor = ""
+        // Opened again even after it was closed by hand (which ends its binding).
+        if (marked === "drive")
+            wholeDrive.open = true
         focusMarked()
     }
     readonly property string marked: {
@@ -411,7 +448,7 @@ ColumnLayout {
         case "repair.dump": return "sectors"
         case "repair.rebuild-preview": return "prepared"
         case "repair.ext-superblocks": return "superblocks"
-        case "repair.mbr-code": return "drive"
+        case "repair.mbr-code": case "repair.delete-table": return "drive"
         default: return ""
         }
     }
@@ -423,6 +460,64 @@ ColumnLayout {
         font.pixelSize: 13
         color: Theme.text2
         wrapMode: Text.Wrap
+    }
+    // A change to the whole drive (TestDisk's MBR Code or Delete): what it does, and Prepare.
+    // Both are for MBR (Intel) tables only, as in TestDisk.
+    component DriveAction: Rectangle {
+        id: act
+        property string action: ""
+        property string note: ""
+        property bool expert: false
+        Layout.fillWidth: true
+        implicitHeight: actLine.implicitHeight + 20
+        radius: 4
+        color: Theme.field
+        border.width: 1
+        border.color: Theme.line
+        RowLayout {
+            id: actLine
+            x: 14
+            y: 10
+            width: parent.width - 28
+            spacing: 14
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 3
+                RowLayout {
+                    spacing: 8
+                    Text {
+                        text: Theme.repairName(act.action)
+                        font.family: Theme.sans
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                        color: Theme.text
+                    }
+                    Text {
+                        text: Theme.repairTool(act.action)
+                        font.family: Theme.mono
+                        font.pixelSize: 11
+                        color: Theme.text3
+                    }
+                    Tag {
+                        visible: act.expert
+                        text: qsTr("Expert")
+                    }
+                }
+                Note {
+                    text: tab.tableType === "intel" ? act.note
+                        : qsTr("Only for drives with an MBR partition table: this one has %1.").arg(tab.result && tab.result.table ? tab.result.table.name : "")
+                }
+            }
+            SButton {
+                Layout.alignment: Qt.AlignVCenter
+                visible: tab.tableType === "intel"
+                text: qsTr("Prepare…")
+                enabled: tab.busy === null && tab.ready === null && Engine.state === Engine.Ready
+                Accessible.name: qsTr("Prepare: %1").arg(Theme.repairName(act.action))
+                Accessible.description: qsTr("Nothing is written until you review it and press Write")
+                onClicked: tab.prepare(act.action)
+            }
+        }
     }
     component Mark: Rectangle {
         property string name: ""
@@ -1132,59 +1227,25 @@ ColumnLayout {
         visible: tab.result !== null
         spacing: 8
         Disclosure {
+            id: wholeDrive
             Layout.fillWidth: true
             title: qsTr("The whole drive")
-            note: qsTr("its start-up code (TestDisk's MBR Code)")
+            note: AppSettings.expertMode || tab.highlight === "repair.delete-table"
+                ? qsTr("its start-up code and its partition table (TestDisk's MBR Code and Delete)")
+                : qsTr("its start-up code (TestDisk's MBR Code)")
             open: tab.marked === "drive"
             Mark { name: "drive" }
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: mbrLine.implicitHeight + 20
-            radius: 4
-            color: Theme.field
-            border.width: 1
-            border.color: Theme.line
-            RowLayout {
-                id: mbrLine
-                x: 14
-                y: 10
-                width: parent.width - 28
-                spacing: 14
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 3
-                    RowLayout {
-                        spacing: 8
-                        Text {
-                            text: Theme.repairName("mbr_code")
-                            font.family: Theme.sans
-                            font.pixelSize: 14
-                            font.weight: Font.Medium
-                            color: Theme.text
-                        }
-                        Text {
-                            text: Theme.repairTool("mbr_code")
-                            font.family: Theme.mono
-                            font.pixelSize: 11
-                            color: Theme.text3
-                        }
-                    }
-                    Note {
-                        text: tab.tableType === "intel"
-                            ? qsTr("Replaces the start-up code in the drive's first sector with TestDisk's standard code, and keeps the partition table. For a drive that started the computer before and no longer does, once its partitions are back.")
-                            : qsTr("Only for drives with an MBR partition table: this one has %1. Its start-up code lives elsewhere.").arg(tab.result && tab.result.table ? tab.result.table.name : "")
-                    }
-                }
-                SButton {
-                    Layout.alignment: Qt.AlignVCenter
-                    visible: tab.tableType === "intel"
-                    text: qsTr("Prepare…")
-                    enabled: tab.busy === null && tab.ready === null && Engine.state === Engine.Ready
-                    Accessible.name: qsTr("Prepare: %1").arg(Theme.repairName("mbr_code"))
-                    onClicked: tab.prepare("mbr_code")
-                }
+            DriveAction {
+                action: "mbr_code"
+                note: qsTr("Replaces the start-up code in the drive's first sector with TestDisk's standard code, and keeps the partition table. For a drive that started the computer before and no longer does, once its partitions are back.")
             }
-        }
+            // Rarely what recovery needs, so in Expert mode (or when search asks for it).
+            DriveAction {
+                action: "delete_table"
+                expert: true
+                visible: AppSettings.expertMode || tab.highlight === "repair.delete-table"
+                note: qsTr("Empties the partition table, so every partition disappears from the drive's map; their files stay where they are. For a table so damaged that Partitions should start from nothing: Quick Search then puts back what it finds. To keep a record of where they were first, use Disk tools → Save each partition's header.")
+            }
         }
         Rectangle {
             Layout.fillWidth: true
@@ -1197,7 +1258,7 @@ ColumnLayout {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 x: 14
-                text: qsTr("Making standard start-up code…")
+                text: tab.busy !== null ? Theme.repairDoing(tab.busy.action) + "…" : ""
                 font.family: Theme.sans
                 font.pixelSize: 13
                 color: Theme.text2

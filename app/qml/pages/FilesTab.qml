@@ -30,7 +30,8 @@ ColumnLayout {
 
     // ---- which partition ------------------------------------------------------------------
     // A partition the Partitions tab found that the table doesn't have yet (with TestDisk's
-    // record, td), browsed before anything is written: TestDisk's P on its list.
+    // record, td), browsed before anything is written: TestDisk's P on its list. Or one at
+    // a place given on Disk tools (Look at an offset, atOffset).
     property var found: null
     readonly property var parts: (result
         ? result.partitions.filter(p => p.status !== "extended" && p.status !== "extended_in_extended" && p.status !== "deleted")
@@ -53,10 +54,12 @@ ColumnLayout {
     }
     function partText(p) {
         const bits = [p.fs_name || p.fs || qsTr("unknown filesystem")]
-        if (p.label)
+        if (p.label && p.label !== partName(p))
             bits.push(p.label)
         bits.push(Theme.bytes(p.size))
-        if (p.found === true)
+        if (p.atOffset === true)
+            bits.push(qsTr("at sector %1, not in the table").arg(Theme.grouped(p.start)))
+        else if (p.found === true)
             bits.push(qsTr("found by a search, not in the table yet"))
         return bits.join(" · ")
     }
@@ -188,6 +191,7 @@ ColumnLayout {
         }
     }
     onPathChanged: {
+        found = null
         copyRefusal = ""
         lastCopy = null
         lastList = null
@@ -766,6 +770,16 @@ ColumnLayout {
                     font.family: Theme.sans
                     font.pixelSize: 13
                     color: Theme.text2
+                }
+                // Not in the table: said here too, as Repair says it.
+                Text {
+                    visible: filesTab.part !== null && (filesTab.part.atOffset === true || filesTab.part.found === true)
+                    text: filesTab.part === null ? ""
+                        : filesTab.part.atOffset === true ? qsTr("At sector %1, not in the table").arg(Theme.grouped(filesTab.part.start))
+                        : qsTr("Found by a search, not in the table yet")
+                    font.family: Theme.sans
+                    font.pixelSize: 13
+                    color: Theme.text3
                 }
                 SButton {
                     kind: "link"

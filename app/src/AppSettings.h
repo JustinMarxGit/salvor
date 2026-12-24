@@ -120,6 +120,9 @@ public:
     Q_INVOKABLE static bool goodLogName(const QString &name);
     QString diskTables() const;
     void setDiskTables(const QString &json);
+    // Disk tools' choices per drive, as JSON keyed like diskTables (EngineClient::chooseDisk).
+    QString diskOptions() const;
+    void setDiskOptions(const QString &json);
     Q_INVOKABLE void addRecentImage(const QString &path);
     Q_INVOKABLE void forgetRecentImage(const QString &path);
     bool portable() const { return portableMode(); }

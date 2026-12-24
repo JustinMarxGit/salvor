@@ -253,10 +253,7 @@ void EngineClient::openSource(const QString &path)
         emit sourceFailed(path, m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem);
         return;
     }
-    QJsonObject params{{"path", path}};
-    const QString table = chosenTable(listedSource(path));
-    if (!table.isEmpty())
-        params.insert(QStringLiteral("table"), table);
+    const QJsonObject params = QJsonObject::fromVariantMap(withDrive({{QStringLiteral("path"), path}}));
     m_engine->request(QStringLiteral("open_source"), params, [this, path](const QJsonObject &reply) {
         const QJsonObject error = reply.value(QStringLiteral("error")).toObject();
         if (!error.isEmpty())
@@ -314,21 +311,67 @@ void EngineClient::chooseTable(const QVariantMap &source, const QString &table)
                                        .arg(table, source.value(QStringLiteral("path")).toString()));
 }
 
-QVariantMap EngineClient::withTable(const QVariantMap &params) const
+QVariantMap EngineClient::chosenDisk(const QVariantMap &source) const
 {
-    if (params.contains(QStringLiteral("table")))
-        return params;
-    const QString table = chosenTable(listedSource(params.value(QStringLiteral("path")).toString()));
-    if (table.isEmpty())
-        return params;
+    const QJsonObject all = QJsonDocument::fromJson(AppSettings().diskOptions().toUtf8()).object();
+    return all.value(tableKey(source)).toObject().toVariantMap();
+}
+
+void EngineClient::chooseDisk(const QVariantMap &source, const QVariantMap &options)
+{
+    // Only what differs from TestDisk's: a geometry with nothing in it, a sector size of
+    // 0 and false flags are left out.
+    QJsonObject kept;
+    QJsonObject geometry;
+    const QVariantMap given = options.value(QStringLiteral("geometry")).toMap();
+    for (const QString &name : {QStringLiteral("cylinders"), QStringLiteral("heads"), QStringLiteral("sectors")}) {
+        const qint64 n = given.value(name).toLongLong();
+        if (n > 0)
+            geometry.insert(name, n);
+    }
+    if (!geometry.isEmpty())
+        kept.insert(QStringLiteral("geometry"), geometry);
+    const qint64 sectorSize = options.value(QStringLiteral("sector_size")).toLongLong();
+    if (sectorSize > 0)
+        kept.insert(QStringLiteral("sector_size"), sectorSize);
+    for (const QString &flag : {QStringLiteral("safe"), QStringLiteral("direct")}) {
+        if (options.value(flag).toBool())
+            kept.insert(flag, true);
+    }
+    AppSettings settings;
+    QJsonObject all = QJsonDocument::fromJson(settings.diskOptions().toUtf8()).object();
+    if (kept.isEmpty())
+        all.remove(tableKey(source));
+    else
+        all.insert(tableKey(source), kept);
+    settings.setDiskOptions(QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact)));
+    AppLog::write(kept.isEmpty() ? QStringLiteral("Disk options: back to TestDisk's for %1")
+                                     .arg(source.value(QStringLiteral("path")).toString())
+                                 : QStringLiteral("Disk options for %1: %2")
+                                     .arg(source.value(QStringLiteral("path")).toString(),
+                                          QString::fromUtf8(QJsonDocument(kept).toJson(QJsonDocument::Compact))));
+}
+
+QVariantMap EngineClient::withDrive(const QVariantMap &params) const
+{
+    const QVariantMap source = listedSource(params.value(QStringLiteral("path")).toString());
     QVariantMap with = params;
-    with.insert(QStringLiteral("table"), table);
+    if (!with.contains(QStringLiteral("table"))) {
+        const QString table = chosenTable(source);
+        if (!table.isEmpty())
+            with.insert(QStringLiteral("table"), table);
+    }
+    if (!with.contains(QStringLiteral("disk"))) {
+        const QVariantMap disk = chosenDisk(source);
+        if (!disk.isEmpty())
+            with.insert(QStringLiteral("disk"), disk);
+    }
     return with;
 }
 
 QVariantMap EngineClient::scanDefaults(const QVariantMap &params) const
 {
-    QVariantMap with = withTable(params);
+    QVariantMap with = withDrive(params);
     const AppSettings settings;
     if (!with.contains(QStringLiteral("log")))
         with.insert(QStringLiteral("log"), settings.toolLog());
@@ -351,8 +394,11 @@ void EngineClient::call(const QString &method, const QVariantMap &params, const 
                               {QStringLiteral("message"), m_problem.isEmpty() ? tr("Salvor's engine is still starting.") : m_problem}});
         return;
     }
-    const QVariantMap sent = method == QLatin1String("trim_check") || method == QLatin1String("list_dir")
-        ? withTable(params) : params;
+    // Every request that opens the drive reads it the way chosen for it (its table type
+    // and Disk tools options); writing and putting back work on the drive as it is.
+    const bool readsDrive = params.contains(QStringLiteral("path")) && method != QLatin1String("commit")
+        && method != QLatin1String("undo");
+    const QVariantMap sent = readsDrive ? withDrive(params) : params;
     m_engine->request(method, QJsonObject::fromVariantMap(sent), [this, callback](const QJsonObject &reply) {
         answer(callback, reply.value(QStringLiteral("result")).toObject().toVariantMap(),
                reply.value(QStringLiteral("error")).toObject().toVariantMap());
@@ -701,32 +747,32 @@ int EngineClient::saveFound(const QVariantMap &params, bool preview)
 
 int EngineClient::copyFiles(const QVariantMap &params)
 {
-    return startJob(QStringLiteral("copy_files"), QStringLiteral("copy"), withTable(params));
+    return startJob(QStringLiteral("copy_files"), QStringLiteral("copy"), withDrive(params));
 }
 
 int EngineClient::findNtfsDeleted(const QVariantMap &params)
 {
-    return startJob(QStringLiteral("ntfs_deleted"), QStringLiteral("ntfs-deleted"), withTable(params));
+    return startJob(QStringLiteral("ntfs_deleted"), QStringLiteral("ntfs-deleted"), withDrive(params));
 }
 
 int EngineClient::saveFileList(const QVariantMap &params)
 {
-    return startJob(QStringLiteral("save_file_list"), QStringLiteral("file-list"), withTable(params));
+    return startJob(QStringLiteral("save_file_list"), QStringLiteral("file-list"), withDrive(params));
 }
 
 int EngineClient::searchPartitions(const QVariantMap &params)
 {
-    return startJob(QStringLiteral("search_partitions"), QStringLiteral("partition-search"), withTable(params));
+    return startJob(QStringLiteral("search_partitions"), QStringLiteral("partition-search"), withDrive(params));
 }
 
 int EngineClient::stageRepair(const QVariantMap &params)
 {
-    return startJob(QStringLiteral("stage_repair"), QStringLiteral("repair"), withTable(params));
+    return startJob(QStringLiteral("stage_repair"), QStringLiteral("repair"), withDrive(params));
 }
 
 int EngineClient::createImage(const QVariantMap &params)
 {
-    return startJob(QStringLiteral("create_image"), QStringLiteral("image"), withTable(params));
+    return startJob(QStringLiteral("create_image"), QStringLiteral("image"), withDrive(params));
 }
 
 void EngineClient::controlJob(int id, const QString &action)

@@ -43,8 +43,10 @@ Rectangle {
     // Screenshot aid: SALVOR_DEV_PARTITION picks a partition by its number once open.
     property bool devPicked: false
     onResultChanged: {
-        // Read again (after a write, say): a found partition is in the table now, or gone.
+        // Read again (after a write, say): a found partition is in the table now, or gone;
+        // one at an offset may be somewhere else when the drive is read another way.
         filesTab.found = null
+        repairTab.found = null
         const dev = Desktop.devOption("partition")
         if (result && dev.length > 0 && !devPicked) {
             devPicked = true
@@ -184,10 +186,14 @@ Rectangle {
                     Layout.alignment: Qt.AlignBaseline
                     visible: page.result !== null
                     textFormat: Text.StyledText
+                    // Read another way than TestDisk's (Disk tools), every tab is: said here,
+                    // where the line isn't cut short.
                     text: page.result
                         ? qsTr("Partition table <b>%1</b>, %2").arg(Theme.tableText(page.result.table))
                               .arg(page.result.table.chosen ? qsTr("your choice")
                                    : (page.result.table.detected ? qsTr("detected") : qsTr("guessed")))
+                          + (page.source && Object.keys(Engine.chosenDisk(page.source)).length > 0
+                             ? " · " + qsTr("read as set in Disk tools") : "")
                         : ""
                     font.family: Theme.sans
                     font.pixelSize: 13
@@ -340,6 +346,7 @@ Rectangle {
             }
 
             RepairTab {
+                id: repairTab
                 Layout.fillWidth: true
                 visible: page.tab === "repair" && page.result !== null
                 path: page.path
@@ -372,8 +379,25 @@ Rectangle {
             DiskToolsTab {
                 Layout.fillWidth: true
                 visible: page.tab === "disk-tools"
+                path: page.path
+                result: page.result
                 highlight: page.highlight
                 onIdentify: paths => page.identify(paths)
+                onReopen: page.retry()
+                // A partition at a place given by hand: Files and Repair take it as they
+                // take one a search found.
+                onBrowse: part => {
+                    filesTab.found = part
+                    page.selectedIndex = part.index
+                    page.tabChosen("files")
+                }
+                onRepair: part => {
+                    repairTab.found = part
+                    page.selectedIndex = part.index
+                    page.tabChosen("repair")
+                }
+                onNoted: (text, toast) => page.noted(text, toast)
+                onRevealWanted: (top, bottom) => page.reveal(top, bottom)
             }
 
             ComingTab {

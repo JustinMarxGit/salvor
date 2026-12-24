@@ -318,17 +318,18 @@ QtObject {
             v /= 1000
             i++
         }
-        return i === 0 ? Math.round(v) + " B" : v.toFixed(1) + " " + units[i]
+        // A no-break space, so "21.0 MB" never splits across lines.
+        return i === 0 ? Math.round(v) + "\u00a0B" : v.toFixed(1) + "\u00a0" + units[i]
     }
 
     // Ruler labels: 250 GB rather than 250.0 GB.
     function roundBytes(n) {
-        return bytes(n).replace(".0 ", " ")
+        return bytes(n).replace(".0\u00a0", "\u00a0")
     }
 
     // Sector numbers in thousands groups: 1 000 002 047.
     function grouped(n) {
-        return String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, " ")
+        return String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")
     }
 
     function busLabel(bus) {
@@ -533,6 +534,7 @@ QtObject {
         case "repair_mft": return qsTr("Repairing the MFT")
         case "init_root": return qsTr("Clearing the root folder")
         case "mbr_code": return qsTr("Making standard start-up code")
+        case "delete_table": return qsTr("Emptying the partition table")
         default: return qsTr("Preparing a repair")
         }
     }

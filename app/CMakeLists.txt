@@ -152,6 +152,7 @@ qt_add_qml_module(salvor
     qml/pages/repair.mjs
     qml/pages/RepairTab.qml
     qml/pages/image.mjs
+    qml/pages/disktools.mjs
     qml/pages/CreateImageTab.qml
     qml/pages/SourcePage.qml
   RESOURCES
@@ -292,6 +293,12 @@ target_compile_definitions(tst_imagerules PRIVATE
   "SALVOR_IMAGE_MODULE=\"${CMAKE_CURRENT_SOURCE_DIR}/qml/pages/image.mjs\"")
 target_link_libraries(tst_imagerules PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
 add_test(NAME app-imagerules COMMAND tst_imagerules)
+# The Disk tools tab's rules (qml/pages/disktools.mjs).
+qt_add_executable(tst_disktools "${PROJECT_SOURCE_DIR}/tests/app/tst_disktools.cpp")
+target_compile_definitions(tst_disktools PRIVATE
+  "SALVOR_DISKTOOLS_MODULE=\"${CMAKE_CURRENT_SOURCE_DIR}/qml/pages/disktools.mjs\"")
+target_link_libraries(tst_disktools PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
+add_test(NAME app-disktools COMMAND tst_disktools)
 
 # Where recovered files may go, and the folders the guide makes.
 qt_add_executable(tst_desktop "${PROJECT_SOURCE_DIR}/tests/app/tst_desktop.cpp"

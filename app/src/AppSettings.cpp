@@ -224,6 +224,16 @@ void AppSettings::setDiskTables(const QString &json)
     set(QStringLiteral("Disks/tables"), json);
 }
 
+QString AppSettings::diskOptions() const
+{
+    return m_settings->value(QStringLiteral("Disks/options")).toString();
+}
+
+void AppSettings::setDiskOptions(const QString &json)
+{
+    set(QStringLiteral("Disks/options"), json);
+}
+
 void AppSettings::setTheme(const QString &theme)
 {
     if (kThemes.contains(theme))

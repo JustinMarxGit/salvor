@@ -101,6 +101,14 @@ public:
     Q_INVOKABLE QString chosenTable(const QVariantMap &source) const;
     // Chooses one; "" goes back to TestDisk's. Open the drive again to see it.
     Q_INVOKABLE void chooseTable(const QVariantMap &source, const QString &table);
+    // How Salvor reads a drive, chosen on its Disk tools tab and kept like its table
+    // type: {geometry: {cylinders, heads, sectors}, sector_size, safe, direct}, each
+    // left out for what TestDisk works out (the protocol's "disk" param). Every request
+    // for the drive carries it, opening the drive included. An empty map when none.
+    Q_INVOKABLE QVariantMap chosenDisk(const QVariantMap &source) const;
+    // Keeps options (only what differs from TestDisk's); an empty map forgets them.
+    // Open the drive again to see it.
+    Q_INVOKABLE void chooseDisk(const QVariantMap &source, const QVariantMap &options);
     // What a choice is remembered by: the drive's model, serial number and size (its
     // path and size when it has no serial number), or an image's path.
     static QString tableKey(const QVariantMap &source);
@@ -160,8 +168,9 @@ public:
     void saveWrites() const;
     void addWrite(const QString &path, const QString &what, const QString &backup, const QVariantMap &result,
                   const QString &failed);
-    // params with the drive's chosen table type, unless they say one (even null).
-    QVariantMap withTable(const QVariantMap &params) const;
+    // params with the drive's chosen table type and disk options, unless they say their
+    // own (even null).
+    QVariantMap withDrive(const QVariantMap &params) const;
     // A deep scan's params with the drive's table type and the log settings (Settings
     // → Logging), where they don't say otherwise.
     QVariantMap scanDefaults(const QVariantMap &params) const;
