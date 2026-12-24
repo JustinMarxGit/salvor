@@ -14,7 +14,7 @@ depends=(
   'e2fsprogs' 'faad2' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libjpeg-turbo' 'libsodium'
   'ntfs-3g' 'polkit' 'qt6-base' 'qt6-declarative' 'util-linux-libs' 'zlib'
 )
-makedepends=('cmake' 'ninja')
+makedepends=('cmake' 'ninja' 'qt6-tools')
 provides=('bundled-testdisk')
 conflicts=('salvor-bin')
 source=("https://github.com/JustinMarxGit/salvor/releases/download/v${_version}/salvor-${_version}.tar.gz")
