@@ -355,6 +355,61 @@ class RepairTests(unittest.TestCase):
         apply(image, done["changes"])
         self.assertEqual(fat32_fields(read(image, self.part_offset, SECTOR)), good)
 
+    @needs("sfdisk", "mkfs.vfat", "mmd", "mcopy")
+    def test_fat32_rebuild_settings_in_expert_mode(self):
+        # numbers (here empty) runs Rebuild in Expert mode: TestDisk's questions for its
+        # settings come back with what it found, and where it found FATs.
+        image = self.image("c", "mkfs.vfat", "-F", "32", "-n", "SALVOR", files=True)
+        part = self.partition(image)
+        good = fat32_fields(read(image, self.part_offset, SECTOR))
+        write(image, self.part_offset, bytes(SECTOR))
+        write(image, self.part_offset + 6 * SECTOR, bytes(SECTOR))
+        done = self.stage(image, part, "rebuild", numbers={})
+        self.assertEqual(done["result"], "completed", done)
+        found = {n["site"]: n for n in done["numbers"]}
+        self.assertEqual(list(found)[:2], ["fat.fat1", "fat.fat2"], done["numbers"])
+        self.assertEqual(found["fat.fat1"]["found"], good["reserved"])
+        self.assertEqual(found["fat.fat2"]["found"], good["reserved"] + good["fat_length"])
+        self.assertEqual(found["fat.cluster_size"]["found"], good["sectors_per_cluster"])
+        self.assertEqual((found["fat.cluster_size"]["min"], found["fat.cluster_size"]["max"]), (0, 128))
+        self.assertEqual(found["fat.root_cluster"]["found"], good["root_cluster"])
+        for n in done["numbers"]:
+            self.assertEqual(n["used"], n["found"], n)
+            self.assertTrue(n["question"], n)
+        self.assertIn({"fat": 32, "sector": good["reserved"]},
+                      [{"fat": f["fat"], "sector": f["sector"]} for f in done["fat_locations"]])
+        apply(image, done["changes"])
+        self.assertEqual(fat32_fields(read(image, self.part_offset, SECTOR)), good)
+
+    @needs("sfdisk", "mkfs.vfat", "mmd", "mcopy")
+    def test_fat32_rebuilt_with_a_chosen_cluster_size(self):
+        image = self.image("c", "mkfs.vfat", "-F", "32", "-n", "SALVOR", files=True)
+        part = self.partition(image)
+        good = fat32_fields(read(image, self.part_offset, SECTOR))
+        write(image, self.part_offset, bytes(SECTOR))
+        write(image, self.part_offset + 6 * SECTOR, bytes(SECTOR))
+        chosen = good["sectors_per_cluster"] * 2
+        done = self.stage(image, part, "rebuild", numbers={"fat.cluster_size": chosen})
+        self.assertEqual(done["result"], "completed", done)
+        size = next(n for n in done["numbers"] if n["site"] == "fat.cluster_size")
+        self.assertEqual((size["found"], size["used"]), (good["sectors_per_cluster"], chosen))
+        staged = {c["offset"]: base64.b64decode(c["new"]) for c in done["changes"]}
+        self.assertEqual(staged[self.part_offset][0x0D], chosen)
+        # A number past TestDisk's limits is not used: TestDisk's own is.
+        done = self.stage(image, part, "rebuild", numbers={"fat.cluster_size": 300})
+        size = next(n for n in done["numbers"] if n["site"] == "fat.cluster_size")
+        self.assertEqual(size["used"], good["sectors_per_cluster"])
+
+    def test_numbers_are_for_rebuild_only(self):
+        image = os.path.join(self.dir, "plain.img")
+        with open(image, "wb") as f:
+            f.truncate(4 * MIB)
+        for action, numbers in (("copy_from_backup", {}), ("rebuild", {"fat.cluster_size": "8"}),
+                                ("rebuild", {"fat.cluster_size": -1}), ("rebuild", [8])):
+            reply = self.engine.call("stage_repair", path=image, partition={"start": 0, "size": 4 * MIB},
+                                     action=action, numbers=numbers)
+            self.assertEqual(reply.get("error", {}).get("code"), "bad_params", (action, numbers, reply))
+
     @needs("sfdisk", "mkfs.vfat")
     def test_fat_tables_put_back_in_agreement(self):
         image = self.image("c", "mkfs.vfat", "-F", "32", "-n", "SALVOR")
@@ -448,6 +503,30 @@ class RepairTests(unittest.TestCase):
         done = self.stage(image, part, "rebuild")
         self.assertEqual(done["result"], "completed", done)
         self.assertTrue(done["changed"], done)
+        apply(image, done["changes"])
+        self.assertEqual(ntfs_fields(read(image, self.part_offset, SECTOR)), good)
+        self.assertEqual(self.check(image, part)["boot"], "ok")
+
+    @needs("sfdisk", "mkntfs", "ntfscp")
+    def test_ntfs_rebuild_settings_in_expert_mode(self):
+        image = self.image("7", "mkntfs", "-q", "-F", "-L", "SALVOR", files=True)
+        part = self.partition(image)
+        good = ntfs_fields(read(image, self.part_offset, SECTOR))
+        end = self.part_offset + FS_MIB * MIB - SECTOR
+        write(image, self.part_offset, bytes(SECTOR))
+        write(image, end, bytes(SECTOR))
+        done = self.stage(image, part, "rebuild", numbers={})
+        self.assertEqual(done["result"], "completed", done)
+        found = {n["site"]: n["found"] for n in done["numbers"]}
+        self.assertEqual(list(found), ["ntfs_adv.sectors_per_cluster", "ntfs_adv.mft_lcn",
+                                       "ntfs_adv.mftmirr_lcn", "ntfs_adv.mft_record_size"], done["numbers"])
+        self.assertEqual(found["ntfs_adv.sectors_per_cluster"], good["sectors_per_cluster"])
+        self.assertEqual(found["ntfs_adv.mft_lcn"], good["mft_lcn"])
+        self.assertEqual(found["ntfs_adv.mftmirr_lcn"], good["mftmirr_lcn"])
+        self.assertEqual(found["ntfs_adv.mft_record_size"], 1024)
+        # The MFT TestDisk finds first is taken, as without Expert mode.
+        self.assertTrue(any(a["site"].startswith("ntfs_adv.use_mft") and a["answer"] for a in done["asked"]), done["asked"])
+        self.assertNotIn("fat_locations", done)
         apply(image, done["changes"])
         self.assertEqual(ntfs_fields(read(image, self.part_offset, SECTOR)), good)
         self.assertEqual(self.check(image, part)["boot"], "ok")

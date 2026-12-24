@@ -476,6 +476,23 @@ int repair_stage_check(const cJSON *params, const char **error)
     *error = "answers must be an object: a question's site, then true or false.";
     return -1;
   }
+  {
+    const cJSON *nums = cJSON_GetObjectItemCaseSensitive(params, "numbers");
+    const cJSON *n;
+    if(nums != NULL && (!cJSON_IsObject(nums) || strcmp(action, "rebuild") != 0))
+    {
+      *error = "numbers is for rebuild only: an object, a setting's site, then a number.";
+      return -1;
+    }
+    cJSON_ArrayForEach(n, nums)
+    {
+      if(!cJSON_IsNumber(n) || n->valuedouble < 0)
+      {
+        *error = "numbers must each be a whole number, 0 or more.";
+        return -1;
+      }
+    }
+  }
   return common_check(params, !disk_action(action), error);
 }
 
@@ -599,6 +616,11 @@ static time_t started;
 static const cJSON *answers = NULL;
 static cJSON *asked = NULL;
 static cJSON *messages = NULL;
+/* Rebuild's Expert settings: the numbers asked for ({site: number}), what TestDisk
+   asked and used, and where it found FATs. */
+static const cJSON *numbers = NULL;
+static cJSON *numbers_asked = NULL;
+static cJSON *fat_locations = NULL;
 
 static void watch_control(void *arg)
 {
@@ -642,11 +664,18 @@ static void on_progress(const char *site, uint64_t done, uint64_t total)
 }
 
 /* What was staged is only written after Review, so TestDisk's confirmations are
-   answered yes unless the request says otherwise; each goes back to the app. */
+   answered yes unless the request says otherwise; each goes back to the app. The
+   ones that are a real choice rather than a confirmation are answered no unless the
+   request says yes: a new FAT32 root folder made from the folders found. */
+static int no_unless_asked(const char *site)
+{
+  return strcmp(site, "fat.new_root_cluster") == 0 || strcmp(site, "fat.new_root_cluster.write") == 0;
+}
+
 static int on_ask(const char *site, const char *question)
 {
   const cJSON *given = answers != NULL ? cJSON_GetObjectItemCaseSensitive(answers, site) : NULL;
-  const int answer = cJSON_IsBool(given) ? cJSON_IsTrue(given) : 1;
+  const int answer = cJSON_IsBool(given) ? cJSON_IsTrue(given) : !no_unless_asked(site);
   cJSON *o = cJSON_CreateObject();
   cJSON_AddStringToObject(o, "site", site);
   cJSON_AddItemToObject(o, "question", proto_text(question));
@@ -656,10 +685,70 @@ static int on_ask(const char *site, const char *question)
   return answer;
 }
 
+/* Rebuild in Expert mode: each number TestDisk would ask for is the request's, when it
+   names that site and the number is within TestDisk's limits, else TestDisk's own. */
+static uint64_t on_number(const char *site, const char *question, uint64_t value, uint64_t min, uint64_t max)
+{
+  const cJSON *given = numbers != NULL ? cJSON_GetObjectItemCaseSensitive(numbers, site) : NULL;
+  uint64_t used = value;
+  char text[256];
+  size_t len;
+  cJSON *o;
+  if(cJSON_IsNumber(given) && given->valuedouble >= 0 && given->valuedouble < 9007199254740992.0)
+  {
+    const uint64_t n = (uint64_t)given->valuedouble;
+    if(min == max || (n >= min && n <= max))
+      used = n;
+  }
+  snprintf(text, sizeof(text), "%s", question);
+  len = strlen(text);
+  while(len > 0 && text[len - 1] == ' ')
+    text[--len] = '\0';
+  o = cJSON_CreateObject();
+  cJSON_AddStringToObject(o, "site", site);
+  cJSON_AddItemToObject(o, "question", proto_text(text[0] == ' ' ? text + 1 : text));
+  cJSON_AddNumberToObject(o, "found", (double)value);
+  cJSON_AddNumberToObject(o, "used", (double)used);
+  if(min != max)
+  {
+    cJSON_AddNumberToObject(o, "min", (double)min);
+    cJSON_AddNumberToObject(o, "max", (double)max);
+  }
+  cJSON_AddItemToArray(numbers_asked, o);
+  log_info("%s: %s %llu%s\n", site, text, (unsigned long long)used, used != value ? " (as asked)" : "");
+  return used;
+}
+
+/* fat.locations: TestDisk's list of places a FAT may start, a line each,
+   " FAT sector score", as its Expert screen shows them. */
+static void read_fat_locations(const char *text)
+{
+  const char *line = text;
+  while(*line != '\0')
+  {
+    unsigned int fat, score;
+    unsigned long sector;
+    if(sscanf(line, " %u %lu %u", &fat, &sector, &score) == 3)
+    {
+      cJSON *o = cJSON_CreateObject();
+      cJSON_AddNumberToObject(o, "fat", fat);
+      cJSON_AddNumberToObject(o, "sector", (double)sector);
+      cJSON_AddNumberToObject(o, "score", score);
+      cJSON_AddItemToArray(fat_locations, o);
+    }
+    line = strchr(line, '\n');
+    if(line == NULL)
+      break;
+    line++;
+  }
+}
+
 static int on_message(const char *site, const char *text)
 {
-  (void)site;
-  cJSON_AddItemToArray(messages, proto_text(text));
+  if(strcmp(site, "fat.locations") == 0)
+    read_fat_locations(text);
+  else
+    cJSON_AddItemToArray(messages, proto_text(text));
   return 1;
 }
 
@@ -701,6 +790,13 @@ static void stage(const cJSON *params)
   asked = cJSON_CreateArray();
   messages = cJSON_CreateArray();
   answers = cJSON_GetObjectItemCaseSensitive(params, "answers");
+  /* numbers (even {}) runs Rebuild in Expert mode, with TestDisk's questions for its
+     settings answered from it. */
+  numbers = cJSON_GetObjectItemCaseSensitive(params, "numbers");
+  numbers_asked = cJSON_CreateArray();
+  fat_locations = cJSON_CreateArray();
+  if(numbers != NULL)
+    hooks_set_number(on_number);
   hooks_set_ask(on_ask);
   hooks_set_messages(on_message);
   hooks_set_progress(on_progress);
@@ -739,7 +835,7 @@ static void stage(const cJSON *params)
     }
     else
     {
-      run_screen(disk, p, kind, command, strcmp(action, "rebuild") == 0 ? 0 : expert);
+      run_screen(disk, p, kind, command, strcmp(action, "rebuild") == 0 ? (numbers != NULL ? 1 : 0) : expert);
       if(strchr(options_before, letter) == NULL)
       {
         cJSON_Delete(msg);
@@ -753,6 +849,7 @@ static void stage(const cJSON *params)
   hooks_set_messages(NULL);
   hooks_set_progress(NULL);
   hooks_set_stop(NULL);
+  hooks_set_number(NULL);
   if(msg != NULL && stop_seen)
   {
     cJSON_AddStringToObject(msg, "result", "stopped");
@@ -793,10 +890,25 @@ static void stage(const cJSON *params)
     cJSON_AddItemToObject(msg, "messages", messages);
     asked = NULL;
     messages = NULL;
+    if(numbers != NULL)
+    {
+      cJSON_AddItemToObject(msg, "numbers", numbers_asked);
+      numbers_asked = NULL;
+      if(cJSON_GetArraySize(fat_locations) > 0)
+      {
+        cJSON_AddItemToObject(msg, "fat_locations", fat_locations);
+        fat_locations = NULL;
+      }
+    }
     finish_job(msg);
   }
   cJSON_Delete(asked);
   cJSON_Delete(messages);
+  cJSON_Delete(numbers_asked);
+  cJSON_Delete(fat_locations);
+  numbers_asked = NULL;
+  fat_locations = NULL;
+  numbers = NULL;
   cJSON_Delete(before);
   asked = NULL;
   messages = NULL;

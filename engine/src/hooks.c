@@ -179,12 +179,20 @@ static struct ui_hooks engine_hooks = {
   NULL,     /* stop_requested: PhotoRec stops through need_to_stop; others set it (hooks_set_stop) */
   on_message,
   NULL,     /* partition_found: set by the partition search (hooks_set_found) */
-  NULL      /* menu: set by Repair (hooks_set_menu) */
+  NULL,     /* menu: set by Repair (hooks_set_menu) */
+  NULL      /* number: set by Repair's rebuild settings (hooks_set_number); without it,
+               TestDisk's own value */
 };
 
 void hooks_set_menu(void (*menu)(const char *site, const char *options))
 {
   engine_hooks.menu = menu;
+}
+
+void hooks_set_number(uint64_t (*number)(const char *site, const char *question, uint64_t value,
+    uint64_t min, uint64_t max))
+{
+  engine_hooks.number = number;
 }
 
 void hooks_install(proto_t *p)

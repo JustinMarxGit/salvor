@@ -32,6 +32,11 @@ void hooks_set_ask(int (*ask)(const char *site, const char *question));
 void hooks_set_menu(void (*menu)(const char *site, const char *options));
 
 void hooks_set_progress(void (*progress)(const char *site, uint64_t done, uint64_t total));
+/* The numbers TestDisk would ask for in Expert mode (ui_number: a rebuilt boot
+   sector's cluster size, FAT or MFT location...): return the one to use. NULL:
+   TestDisk's own value. */
+void hooks_set_number(uint64_t (*number)(const char *site, const char *question, uint64_t value,
+    uint64_t min, uint64_t max));
 /* Set by a job whose TestDisk code checks ui_stop_requested; NULL: never stop. */
 void hooks_set_stop(int (*stop_requested)(const char *site));
 

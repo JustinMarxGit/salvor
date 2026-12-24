@@ -11,7 +11,8 @@
 sites:
   adv.c:adv_menu_image_selected:ask_location#1:
     status: waived
-    reason: Salvor's Create image tab picks the file with the desktop's own picker; create_image takes it as destination.
+    reason: Salvor's Create image tab picks the file with the desktop's own picker; create_image takes
+      it as destination.
   adv.c:interface_adv:wmenuSelect_ext#1:
     status: todo
   chgarchn.c:change_arch_type_ncurses:wmenuSelect_ext#1:
@@ -78,10 +79,6 @@ sites:
       as a /cmd word.
   fat_adv.c:ask_root_directory:wgetch#1:
     status: todo
-  fat_adv.c:fat32_find_root_cluster:ask_confirmation#1:
-    status: todo
-  fat_adv.c:fat32_find_root_cluster:ask_confirmation#2:
-    status: todo
   fat_adv.c:fat32_find_root_cluster:check_enter_key_or_s#1:
     status: hooked
   fat_adv.c:fat_find_type:check_enter_key_or_s#1:
@@ -90,18 +87,8 @@ sites:
     status: waived
     reason: The Dump/List/Write menu after a rebuild. salvor-engine always drives it with /cmd words (rebuildbs,noconfirm,write);
       the app shows the rebuilt sector and its files, and Review changes asks before anything is written.
-  fat_adv.c:rebuild_FAT_BS:ask_number#1:
-    status: todo
-  fat_adv.c:rebuild_FAT_BS:ask_number#2:
-    status: todo
-  fat_adv.c:select_fat_info:ask_number#1:
-    status: todo
-  fat_adv.c:select_fat_info:ask_number#2:
-    status: todo
-  fat_adv.c:select_fat_info:ask_number#3:
-    status: todo
   fat_adv.c:select_fat_info:screen_buffer_display#1:
-    status: todo
+    status: hooked
   fat_cluster.c:find_sectors_per_cluster:check_enter_key_or_s#1:
     status: hooked
   fat_unformat.c:fat_unformat_aux:check_enter_key_or_s#1:
@@ -148,18 +135,6 @@ sites:
     status: waived
     reason: The ncurses Dump/List/Write menu after a rebuild; salvor-engine goes through menu_write_ntfs_boot_sector_cli
       with /cmd words, and Review changes asks before writing.
-  ntfs_adv.c:rebuild_NTFS_BS:ask_confirmation#1:
-    status: todo
-  ntfs_adv.c:rebuild_NTFS_BS:ask_confirmation#2:
-    status: todo
-  ntfs_adv.c:rebuild_NTFS_BS:ask_number#1:
-    status: todo
-  ntfs_adv.c:rebuild_NTFS_BS:ask_number#2:
-    status: todo
-  ntfs_adv.c:rebuild_NTFS_BS:ask_number#3:
-    status: todo
-  ntfs_adv.c:rebuild_NTFS_BS:ask_number#4:
-    status: todo
   ntfs_adv.c:rebuild_NTFS_BS:check_enter_key_or_s#1:
     status: hooked
   ntfs_fix.c:repair_MFT:wmenuSelect_ext#1:
@@ -328,6 +303,14 @@ hooks:
   ext2.search_superblock:
     progress: ext2_sbn.c:search_superblock
     stop_requested: ext2_sbn.c:search_superblock
+  fat.cluster_size:
+    number: fat_adv.c:rebuild_FAT_BS
+  fat.fat1:
+    number: fat_adv.c:select_fat_info
+  fat.fat2:
+    number: fat_adv.c:select_fat_info
+  fat.fats:
+    number: fat_adv.c:select_fat_info
   fat.find_cluster_size:
     progress: fat_cluster.c:find_sectors_per_cluster
     stop_requested: fat_cluster.c:find_sectors_per_cluster
@@ -339,8 +322,16 @@ hooks:
     stop_requested: fat_adv.c:fat_find_type
   fat.init_root:
     ask: fat_adv.c:FAT_init_rootdir
+  fat.locations:
+    message: fat_adv.c:select_fat_info
+  fat.new_root_cluster:
+    ask: fat_adv.c:fat32_find_root_cluster
+  fat.new_root_cluster.write:
+    ask: fat_adv.c:fat32_find_root_cluster
   fat.rebuild.write:
     ask: fat_adv.c:menu_write_fat_boot_sector
+  fat.root_cluster:
+    number: fat_adv.c:rebuild_FAT_BS
   fat1x.boot:
     menu: fat1x.c:fat1x_boot_sector
   fat32.boot:
@@ -381,9 +372,21 @@ hooks:
     ask: tntfs.c:ntfs_boot_sector
   ntfs.copy_to_backup:
     ask: tntfs.c:ntfs_boot_sector
+  ntfs_adv.mft_lcn:
+    number: ntfs_adv.c:rebuild_NTFS_BS
+  ntfs_adv.mft_record_size:
+    number: ntfs_adv.c:rebuild_NTFS_BS
+  ntfs_adv.mftmirr_lcn:
+    number: ntfs_adv.c:rebuild_NTFS_BS
   ntfs_adv.search_mft:
     progress: ntfs_adv.c:rebuild_NTFS_BS
     stop_requested: ntfs_adv.c:rebuild_NTFS_BS
+  ntfs_adv.sectors_per_cluster:
+    number: ntfs_adv.c:rebuild_NTFS_BS
+  ntfs_adv.use_mft:
+    ask: ntfs_adv.c:rebuild_NTFS_BS
+  ntfs_adv.use_mft_search:
+    ask: ntfs_adv.c:rebuild_NTFS_BS
   ntfs_adv.write:
     ask: ntfs_adv.c:menu_write_ntfs_boot_sector_cli
   ntfs_fix.mft_from_mirror:
