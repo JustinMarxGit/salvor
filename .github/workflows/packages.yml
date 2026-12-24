@@ -120,6 +120,9 @@ jobs:
           # its libraries on the user's system and fail where they are missing.
           mv AppDir/usr/libexec/salvor/salvor-engine AppDir/usr/bin/salvor-engine
           rmdir AppDir/usr/libexec/salvor AppDir/usr/libexec
+          # For distro packages: the polkit policy and the man page name the engine in
+          # /usr/libexec, which an AppImage doesn't have (it gets polkit's generic prompt).
+          rm -r AppDir/usr/share/polkit-1 AppDir/usr/share/man
           linuxdeploy-x86_64.AppImage --appdir AppDir \
             --executable AppDir/usr/bin/salvor \
             --executable AppDir/usr/bin/salvor-engine \
