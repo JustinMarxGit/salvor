@@ -91,6 +91,9 @@ ApplicationWindow {
                 settingsDialog.pickSaveFolder()
         } else if (panel === "commandline") {
             commandLineDialog.show()
+        } else if (panel.startsWith("userguide")) {
+            // userguide[:<page>]: the user guide, at that page (README.md when not given).
+            userGuideDialog.show(panel.split(":")[1] || "")
         } else if (panel.startsWith("fixvideo")) {
             // fixvideo[:<video>[|<working video>]]: Fix a video file, on that video, run
             // at once; fixvideo alone opens it empty; fixvideo-chosen:<video> chooses it
@@ -185,6 +188,17 @@ ApplicationWindow {
             sourcePage.applyGuide(guide.carried())
     }
 
+    // The user guide at the page for where you are: an open window's own page, or the
+    // tab on show, or the guided recovery.
+    function showUserGuide(from, keyboard) {
+        if (userGuideDialog.opened)
+            return
+        const page = settingsDialog.opened ? "settings.md"
+                   : fixVideoDialog.opened ? "fix-a-video.md"
+                   : commandLineDialog.opened || identifyDialog.opened ? "disk-tools.md"
+                   : UserGuide.pageFor(view, tab)
+        userGuideDialog.show(page, from, keyboard)
+    }
     function goToFeature(feature) {
         const place = feature.place
         const tabId = Theme.tabForPlace(place)
@@ -196,6 +210,11 @@ ApplicationWindow {
         // So does Fix a video file.
         if (feature.id === "rebuild.fix-video") {
             fixVideoDialog.show("", window.currentPath, null, true)
+            return
+        }
+        // And the user guide, at the page for where you are.
+        if (feature.id === "app.user-guide") {
+            window.showUserGuide(null, true)
             return
         }
         // So do the command lines' instructions.
@@ -664,8 +683,16 @@ ApplicationWindow {
         onFixVideo: keyboard => fixVideoDialog.show("", window.currentPath, helpMenu.parent, keyboard)
         // Focus goes back to the Help button when it closes.
         onCommandLine: keyboard => commandLineDialog.show(helpMenu.parent, keyboard)
+        onUserGuide: keyboard => window.showUserGuide(helpMenu.parent, keyboard)
     }
     CommandLineDialog { id: commandLineDialog }
+    UserGuideDialog { id: userGuideDialog }
+    Shortcut {
+        sequence: "F1"
+        // Also over Settings and the other windows, so it opens at their page.
+        context: Qt.ApplicationShortcut
+        onActivated: window.showUserGuide(null, true)
+    }
 
     Shortcut {
         sequence: "Ctrl+K"

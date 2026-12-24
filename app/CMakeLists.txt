@@ -65,6 +65,7 @@ qt_add_executable(salvor WIN32
   src/Identifier.cpp src/Identifier.h
   src/SearchFolders.cpp src/SearchFolders.h
   src/Languages.cpp src/Languages.h
+  src/UserGuide.cpp src/UserGuide.h
   src/SearchIndex.cpp src/SearchIndex.h
   src/updater/SameDrive.cpp src/updater/SameDrive.h
   src/updater/UpdateHealth.cpp src/updater/UpdateHealth.h
@@ -130,6 +131,7 @@ qt_add_qml_module(salvor
     qml/dialogs/TableTypeDialog.qml
     qml/dialogs/TreatAsDialog.qml
     qml/dialogs/SettingsDialog.qml
+    qml/dialogs/UserGuideDialog.qml
     qml/found/FoundFileRow.qml
     qml/found/FoundFilesView.qml
     qml/found/SaveFoundDialog.qml
@@ -184,6 +186,16 @@ qt_add_translations(salvor
   TS_FILE_DIR i18n
   TS_FILE_BASE salvor
   LUPDATE_OPTIONS -locations none)
+
+# The user guide (docs/guide), one source for GitHub and Help → User guide, built in
+# under :/guide (src/UserGuide.cpp).
+set(SALVOR_GUIDE_PAGES README.md guided-recovery.md overview.md partitions.md files.md
+  deep-scan.md repair.md create-image.md disk-tools.md fix-a-video.md settings.md)
+list(TRANSFORM SALVOR_GUIDE_PAGES PREPEND "${PROJECT_SOURCE_DIR}/docs/guide/")
+qt_add_resources(salvor user_guide
+  PREFIX /guide
+  BASE "${PROJECT_SOURCE_DIR}/docs/guide"
+  FILES ${SALVOR_GUIDE_PAGES})
 
 # The generated QML type registrations include the headers by name.
 target_include_directories(salvor PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -244,6 +256,18 @@ qt_add_executable(tst_settings "${PROJECT_SOURCE_DIR}/tests/app/tst_settings.cpp
 target_include_directories(tst_settings PRIVATE src)
 target_link_libraries(tst_settings PRIVATE Qt6::Qml Qt6::Test)
 add_test(NAME app-settings COMMAND tst_settings)
+
+# The user guide: every page is there, in the part of Markdown its window shows, and
+# every link leads to a page.
+qt_add_executable(tst_userguide "${PROJECT_SOURCE_DIR}/tests/app/tst_userguide.cpp" src/UserGuide.cpp src/UserGuide.h)
+target_include_directories(tst_userguide PRIVATE src)
+target_link_libraries(tst_userguide PRIVATE Qt6::Qml Qt6::Test)
+qt_add_resources(tst_userguide tst_user_guide
+  PREFIX /guide
+  BASE "${PROJECT_SOURCE_DIR}/docs/guide"
+  FILES ${SALVOR_GUIDE_PAGES})
+target_compile_definitions(tst_userguide PRIVATE "SALVOR_GUIDE_DIR=\"${PROJECT_SOURCE_DIR}/docs/guide\"")
+add_test(NAME app-userguide COMMAND tst_userguide)
 
 # Enter presses the focused button, as Space does.
 # Translations: which one is used, and English's plural file under a translation that
