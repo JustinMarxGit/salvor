@@ -35,7 +35,11 @@ BuildRequires:  faad2-devel
 BuildRequires:  desktop-file-utils
 
 Requires:       hicolor-icon-theme
+# pkexec asks for the admin password; openSUSE packages it on its own.
 Requires:       polkit
+%if 0%{?suse_version}
+Requires:       pkexec
+%endif
 # The QML modules the window uses; the libraries come in by themselves.
 %if 0%{?suse_version}
 Requires:       qt6-declarative-imports

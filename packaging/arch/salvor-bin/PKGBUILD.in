@@ -32,9 +32,11 @@ prepare() {
 package() {
   install -d "$pkgdir/opt/salvor" "$pkgdir/usr/bin"
   cp -a squashfs-root/. "$pkgdir/opt/salvor/"
-  # The AppImage's own start script: it sets up the display and folder pickers as
-  # inside the AppImage, and runs usr/bin/salvor.
-  ln -s /opt/salvor/AppRun "$pkgdir/usr/bin/salvor"
+  # The AppImage's own start script, which sets up Qt, the display and the folder
+  # pickers as inside the AppImage. Started by its path, not through a link: it finds
+  # its files from the folder it's started from.
+  printf '#!/bin/sh\nexec /opt/salvor/AppRun "$@"\n' > "$pkgdir/usr/bin/salvor"
+  chmod 755 "$pkgdir/usr/bin/salvor"
   # Tells Salvor that pacman updates it, so it doesn't offer to update itself.
   install -Dm644 /dev/null "$pkgdir/opt/salvor/usr/share/salvor/updated-by-package-manager"
   # The admin prompt for /opt/salvor/usr/bin/salvor-engine, the engine this app starts.
