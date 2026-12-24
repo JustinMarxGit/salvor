@@ -2,8 +2,11 @@
 # upstream adds is built here too without anyone remembering to add it.
 #
 # The engine is the union of the testdisk and photorec programs, built without
-# ncurses, minus the files that can't share one executable:
-#   testdisk.c, phmain.c  both define main() and need_to_stop (engine/src/main.c does)
+# ncurses, minus the files that can't share one executable as they are:
+#   testdisk.c, phmain.c  both define main() and need_to_stop; engine/CMakeLists.txt
+#                         builds them on their own with main() renamed, for
+#                         salvor-engine testdisk and photorec (engine/src/main.c
+#                         defines need_to_stop)
 #   partgptro.c           PhotoRec's read-only GPT writer; we keep testdisk's partgptw.c
 # fidentify.c is not in either list: engine/CMakeLists.txt builds it on its own, with
 # its main() renamed, for salvor-engine fidentify.

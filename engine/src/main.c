@@ -60,8 +60,9 @@
 #include "image.h"
 #include "serve.h"
 
-/* PhotoRec's stop flag. Upstream defines it beside main() in phmain.c and
-   testdisk.c, which the engine doesn't build. */
+/* PhotoRec's and TestDisk's stop flag. Upstream defines it beside main() in phmain.c
+   and testdisk.c; the engine builds those with NEED_TO_STOP_DEFINED_ELSEWHERE, for
+   salvor-engine testdisk and photorec, and defines it here once. */
 int need_to_stop = 0;
 
 static void json_string(FILE *out, const char *s)
@@ -134,7 +135,9 @@ static int usage(const char *argv0)
       "usage: %s serve [--log FILE]\n"
       "       %s serve --pipe NAME --gui-pid PID --token TOKEN [--log FILE]   (Windows)\n"
       "       %s fidentify [--check] [--time] [--json] [+ext] [folder|file]...\n"
-      "       %s --version | --list-disks\n", argv0, argv0, argv0, argv0);
+      "       %s testdisk [TestDisk's options: /list, /log, /cmd DEVICE COMMANDS, ...]\n"
+      "       %s photorec [PhotoRec's options: /log, /d FOLDER, /cmd DEVICE COMMANDS, ...]\n"
+      "       %s --version | --list-disks\n", argv0, argv0, argv0, argv0, argv0, argv0);
   return 2;
 }
 
@@ -174,8 +177,11 @@ static int run_serve(int argc, char **argv)
   return serve(&p);
 }
 
-/* Upstream's fidentify.c, built with its main() renamed (engine/CMakeLists.txt). */
+/* Upstream's fidentify.c, testdisk.c and phmain.c, built with their main() renamed
+   (engine/CMakeLists.txt): TestDisk's, PhotoRec's and fidentify's own command lines. */
 int fidentify_main(int argc, char **argv);
+int testdisk_main(int argc, char **argv);
+int photorec_main(int argc, char **argv);
 
 int main(int argc, char **argv)
 {
@@ -229,6 +235,13 @@ int main(int argc, char **argv)
 #endif
     return fidentify_main(argc - 1, argv + 1);
   }
+  /* TestDisk's and PhotoRec's command lines, as built without a terminal interface:
+     /list, /cmd <device> <commands>, /log, ... Questions are answered as TestDisk does
+     without one (noconfirm where its commands take it); no hooks are set. */
+  if(argc >= 2 && strcmp(argv[1], "testdisk") == 0)
+    return testdisk_main(argc - 1, argv + 1);
+  if(argc >= 2 && strcmp(argv[1], "photorec") == 0)
+    return photorec_main(argc - 1, argv + 1);
   if(argc == 2 && strcmp(argv[1], "--version") == 0)
     return print_version();
   if(argc == 2 && strcmp(argv[1], "--list-disks") == 0)

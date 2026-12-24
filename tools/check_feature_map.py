@@ -37,8 +37,10 @@ FEATURE_MAP = ROOT / "docs" / "feature-map.yaml"
 FORMAT_CATEGORIES = ROOT / "docs" / "format-categories.yaml"
 UI_SITES = ROOT / "docs" / "ui-sites.yaml"
 
-# Files left out of salvor-engine (see engine/cmake/TestDiskSources.cmake). Their
-# menus and flags still count: they are features Salvor must offer another way.
+# Files left out of salvor-engine's shared core (see engine/cmake/TestDiskSources.cmake).
+# testdisk.c and phmain.c are built in only for salvor-engine testdisk and photorec,
+# TestDisk's own command lines, which run without hooks; so the hook audit skips them.
+# Their menus and flags still count: they are features Salvor must offer another way.
 ENGINE_EXCLUDED = {"testdisk.c", "phmain.c", "partgptro.c"}
 FLAG_FILES = {"testdisk": "testdisk.c", "photorec": "phmain.c", "fidentify": "fidentify.c"}
 

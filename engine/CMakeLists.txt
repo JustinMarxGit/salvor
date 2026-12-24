@@ -38,6 +38,16 @@ target_link_libraries(testdisk_fidentify PRIVATE testdisk_core)
 target_compile_definitions(testdisk_fidentify PRIVATE main=fidentify_main)
 target_compile_options(testdisk_fidentify PRIVATE -w)
 
+# TestDisk's and PhotoRec's own command lines (salvor-engine testdisk ..., photorec ...),
+# upstream's mains renamed the same way. The engine defines need_to_stop once for both
+# (main.c), so their Ctrl+C still stops the core (fork: NEED_TO_STOP_DEFINED_ELSEWHERE).
+add_library(testdisk_cli OBJECT "${TD_SRC}/testdisk.c" "${TD_SRC}/phmain.c")
+target_link_libraries(testdisk_cli PRIVATE testdisk_core)
+target_compile_definitions(testdisk_cli PRIVATE NEED_TO_STOP_DEFINED_ELSEWHERE)
+set_source_files_properties("${TD_SRC}/testdisk.c" PROPERTIES COMPILE_DEFINITIONS main=testdisk_main)
+set_source_files_properties("${TD_SRC}/phmain.c" PROPERTIES COMPILE_DEFINITIONS main=photorec_main)
+target_compile_options(testdisk_cli PRIVATE -w)
+
 # cJSON (MIT), vendored in third_party/cjson.
 add_library(cjson STATIC "${PROJECT_SOURCE_DIR}/third_party/cjson/cJSON.c")
 target_include_directories(cjson PUBLIC "${PROJECT_SOURCE_DIR}/third_party/cjson")
@@ -57,7 +67,7 @@ add_executable(salvor-engine
   ${_engine_platform})
 # zlib unpacks and checks ZIP-based files when they are rebuilt from pieces.
 find_package(ZLIB REQUIRED)
-target_link_libraries(salvor-engine PRIVATE testdisk_core testdisk_fidentify cjson ${TD_LIBRARIES} ZLIB::ZLIB ${_engine_threads})
+target_link_libraries(salvor-engine PRIVATE testdisk_core testdisk_fidentify testdisk_cli cjson ${TD_LIBRARIES} ZLIB::ZLIB ${_engine_threads})
 target_compile_definitions(salvor-engine PRIVATE
   "SALVOR_VERSION=\"${SALVOR_VERSION}\"" "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\"")
 target_compile_options(salvor-engine PRIVATE -Wall -Wextra)
@@ -76,6 +86,10 @@ if(Python3_FOUND)
   # salvor-engine fidentify, as upstream's and with --json.
   add_test(NAME engine-identify
     COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_identify.py"
+            "$<TARGET_FILE:salvor-engine>")
+  # salvor-engine testdisk / photorec: TestDisk's and PhotoRec's own command lines.
+  add_test(NAME engine-cli
+    COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_cli.py"
             "$<TARGET_FILE:salvor-engine>")
   # Deep scans of images made in the test, in worker processes, with Stop.
   add_test(NAME engine-deepscan
