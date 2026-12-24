@@ -20,6 +20,7 @@ Not translated yet:
   they come.
 - **The names of file types** in Deep scan, which come from PhotoRec.
 - **The search (Ctrl K).** Its titles and terms come from `docs/feature-map.yaml`, in English.
+- **The user guide** (Help → User guide), which is `docs/guide`, in English.
 - **What a package installs:** the man page, the AppStream description and the desktop file.
 
 ## Adding a language

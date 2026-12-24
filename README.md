@@ -45,6 +45,9 @@ Salvor starts by asking what happened and takes you to the right tool, or you ca
 your drives. Every setting has one place, and a search box (Ctrl K) finds any of them, including
 by its TestDisk or PhotoRec name.
 
+The [user guide](docs/guide/README.md) explains each tab in plain English. It's also built in:
+Help → User guide, or F1, opens it at the page for where you are.
+
 ## Safety first
 
 - Recovered files can't be saved onto the drive you are recovering from.
