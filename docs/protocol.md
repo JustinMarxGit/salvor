@@ -1262,6 +1262,117 @@ Errors: `bad_params` (no `file`, `choose` isn't a save in the file); `read_faile
 file can't be read, or is over 1 MiB); `open_failed`, `drive_changed`, `read_failed`
 and `worker_failed` as for `check_partitions`.
 
+### check_boot
+
+TestDisk's boot sector screen for one partition (Advanced → Boot): the state of the
+boot sector and its backup, TestDisk's own text, and what it offers to do. Only reads.
+Runs in a worker process, like `list_dir`.
+
+| Param | |
+|---|---|
+| `path`, `table`, `changes` | As for `check_partitions`. The pending changes are seen, so a partition can be checked again after a staged repair. |
+| `partition` | The partition, as `check_partitions` or a search gave it (with `td`). |
+| `expert` | Optional, default `false`: TestDisk's Expert mode, which adds Init Root to FAT12/16. |
+
+```json
+{"kind": "fat32", "boot": "bad", "backup": "ok", "identical": false,
+ "actions": ["dump", "copy_from_backup", "rebuild", "list"], "options": "DBRL",
+ "lines": ["Boot sector", "Bad", "", "Backup boot sector", "OK", "",
+           "First sectors (boot code and partition information) are not identical.", "…"],
+ "sectors": [{"name": "boot", "offset": 1048576, "bytes": "…"},
+             {"name": "backup", "offset": 1051648, "bytes": "…"}]}
+```
+
+- `kind` is the screen TestDisk gives the partition: `fat32`, `fat12_16`, `ntfs`,
+  `exfat`, `hfs` (HFS or HFS+ volume header), `ext` (a Linux partition: TestDisk offers
+  its superblock search there, see `ext_superblocks`), or `null` when it has none. For
+  `ext` and `null` the other fields are left out.
+- `boot` and `backup` are `ok` or `bad`, as TestDisk reads them; `backup` is `null`
+  where the filesystem keeps no backup (FAT12/16).
+- `identical` is true when TestDisk says the two copies are identical, false when it says
+  they aren't, `null` when it says neither.
+- `actions` are what TestDisk offers for the partition now, by Salvor's names: `dump`,
+  `copy_to_backup` (TestDisk's Org. BS: the boot sector over its backup),
+  `copy_from_backup` (Backup BS), `rebuild` (Rebuild BS), `repair_fat`, `init_root`,
+  `repair_mft`, `list`. `options` is TestDisk's own menu letters for them.
+- `lines` is TestDisk's screen, as it shows it.
+- `sectors` are the bytes of each copy (base64), with their offsets on the drive: 3
+  sectors for FAT32 (the backup 6 sectors in), 512 bytes for FAT12/16 and NTFS (the
+  backup in the last sector), the 12-sector boot region for exFAT (the backup right
+  after it), and the 512-byte volume header for HFS (1 KiB in; the backup 1 KiB from the
+  end). `bytes` is `null` for a copy that couldn't be read.
+
+Errors: `bad_params`; `open_failed`, `drive_changed`, `read_failed` and `worker_failed` as
+for `check_partitions`.
+
+### stage_repair
+
+A repair from the boot sector screen, or one of TestDisk's disk-wide writes, on the
+staging disk, as a job. Nothing reaches the drive: the changes come back for Review
+changes and `commit`, like `stage_partitions`.
+
+| Param | |
+|---|---|
+| `path`, `table`, `changes`, `partition`, `expert` | As for `check_boot`. `partition` isn't needed for `mbr_code` and `delete_table`. Rebuild is always run without Expert mode (its expert fields come later). |
+| `action` | `copy_to_backup`, `copy_from_backup`, `rebuild`, `repair_fat`, `init_root`, `repair_mft`: as in `check_boot`'s `actions`, and only when it offers them. `mbr_code`: TestDisk's MBR Code, standard boot code written around an MBR (Intel) table. `delete_table`: TestDisk's Delete, the partition table cleared. |
+| `answers` | Optional: TestDisk's questions answered by their site, e.g. `{"fat_repair.remove_invalid": false}`. Questions not named are answered yes: nothing is written before Review changes. The sites are in [testdisk-fork.md](testdisk-fork.md#repair). |
+
+**job_progress** about once a second while a repair searches: `phase` (the search's
+site, e.g. `fat.find_type`, `ntfs_adv.search_mft`), `done` and `total` (bytes into the
+partition, and its size), `elapsed` (seconds).
+
+**job_finished**: `result` (`completed`, `stopped` or `failed`). With `completed`:
+
+```json
+{"result": "completed", "changed": true,
+ "changes": [{"offset": 1048576, "old": "…", "new": "…"}], "bytes": 1024,
+ "after": {"kind": "fat32", "boot": "ok", "backup": "ok", "identical": true, "…": "…"},
+ "asked": [{"site": "fat32.copy_from_backup", "question": "Copy backup FAT32 boot sector over boot sector, confirm ? (Y/N)", "answer": true}],
+ "messages": []}
+```
+
+- `changes` are every change to the drive with the repair staged, the pending changes
+  sent with the request included: they replace them. `bytes` is how many bytes they
+  hold. `changed` is false when the repair changed nothing (both copies already the
+  same, nothing to fix).
+- `after` is `check_boot`'s answer for the partition with the repair staged (not for
+  `mbr_code`, `delete_table` and `ext`).
+- `asked` is each question TestDisk asked, in order, with the answer it got.
+- `messages` are the messages TestDisk showed.
+
+With `stopped`, `message`: nothing was staged. With `failed`, `code` and `message`:
+`not_offered` (TestDisk doesn't offer the action for this partition now, or the table
+type has no such write), `write_failed` (TestDisk couldn't make the new boot code or
+clear the table), `too_large` (the changes are over 5 MiB), `bad_params`, and the open
+errors of `check_partitions`. Stop it with `job_stop`.
+
+### ext_superblocks
+
+TestDisk's Superblock, for a Linux partition: finds the ext2/3/4 superblock and its
+backups (up to 10) and gives the command that repairs the filesystem from a backup.
+Only reads. Runs in a worker process, like `list_dir`.
+
+| Param | |
+|---|---|
+| `path`, `table`, `changes`, `partition` | As for `check_boot`. |
+
+```json
+{"superblocks": [{"superblock": 0, "blocksize": 1024, "offset": 0, "label": "home"},
+                 {"superblock": 8193, "blocksize": 1024, "offset": 8389632, "label": "home"}],
+ "fsck": "fsck.ext4",
+ "lines": ["  Linux                    0  32 33     8  73  1     131072 [home]",
+           "superblock 0, blocksize=1024 [home]", "superblock 8193, blocksize=1024 [home]", "",
+           "To repair the filesystem using alternate superblock, run",
+           "fsck.ext4 -p -b superblock -B blocksize device"]}
+```
+
+`superblock` is in blocks, as `fsck -b` takes it; `offset` is `superblock` × `blocksize`,
+in bytes from the start of the partition. `fsck` is `null` and the lists empty when none was found. `lines` is
+TestDisk's screen, with its advice.
+
+Errors: `not_offered` (not a Linux partition), `bad_params`, and the open errors of
+`check_partitions`.
+
 ### job_stop
 
 | Param | |

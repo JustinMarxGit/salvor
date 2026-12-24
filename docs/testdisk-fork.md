@@ -23,6 +23,7 @@ behave exactly as before unless a front end turns the new code on.
 | Fix: a partition's line overruns | `aff_part_aux()` could write past its 200-byte line when a partition's names were long | Not yet |
 | Fix: Linux GPT partitions unknown | Analyse named no filesystem in a GPT partition of Linux's own types (filesystem data, /home, /srv), so its files couldn't be listed | Not yet |
 | Fix: Load backup on Humax | Load backup called a check Humax tables don't have, and crashed | Not yet |
+| Repair | Boot sector repairs, Repair FAT, Init Root, Repair MFT and the ext superblock search without the text interface: their questions through `ui_ask`, each boot sector menu's choices through `ui_menu`, progress and Stop | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 and fixes found on the way.
@@ -40,6 +41,7 @@ a call that a front end can answer:
 | `ui_stop_requested(site)` | 0 |
 | `ui_message(site, text)` | Nothing (`display_message` has already logged the text) |
 | `ui_partition_found(site, disk, partition)` | Nothing. The search's text line for the same find goes to `ui_message` |
+| `ui_menu(site, options)` | Nothing. `options` is the menu's letters, as TestDisk builds them (`"DOBRCL"`…), before it asks which one |
 
 `site` names the place, e.g. `dimage.append`. salvor-engine installs its hooks with
 `ui_hooks_set()` (`engine/src/hooks.c`).
@@ -209,6 +211,39 @@ unknown, and their files couldn't be listed. They now get the same Linux check
 `arch->check_part`, which Humax tables don't have: Load backup on a Humax drive called a
 null pointer. It now checks only where the table type has a check. (salvor-engine's
 own `load_partitions` doesn't use `interface_load()`, which needs ncurses to choose.)
+
+## Repair
+
+Built without ncurses, the boot sector screens skip several writes and do others without
+asking: FAT32's copies between the boot sector and its backup were inside
+`#ifdef HAVE_NCURSES`, so they never happened, while NTFS's copies went ahead without a
+question. Each of those questions is now a `ui_ask`, and the ones that were skipped are
+asked (default No, as before, so a front end without hooks still skips them):
+
+| Site | Question |
+|---|---|
+| `fat32.copy_to_backup`, `fat32.copy_from_backup` | Copy the FAT32 boot sector over its backup, or the backup over it (`fat32.c`) |
+| `ntfs.copy_to_backup`, `ntfs.copy_from_backup` | The same for NTFS (`tntfs.c`); `noconfirm` still skips it |
+| `exfat.copy_to_backup`, `exfat.copy_from_backup` | The same for exFAT's boot region (`texfat.c`) |
+| `hfs.copy_to_backup`, `hfs.copy_from_backup` | The same for an HFS/HFS+ volume header (`thfs.c`) |
+| `fat.rebuild.write`, `ntfs_adv.write` | Write the rebuilt boot sector (`fat_adv.c`, `ntfs_adv.c`); `noconfirm` skips it |
+| `fat_repair.copy_fat`, `fat_repair.remove_invalid`, `fat_repair.remove_invalid_2` and the same three under `fat_repair.end.` | Repair FAT's fixes, before and after it rebuilds the tables (`fat_adv.c`) |
+| `fat.init_root` | Clear a FAT12/16 root folder that holds broken entries (`fat_adv.c`) |
+| `ntfs_fix.mirror_from_mft`, `ntfs_fix.mft_from_mirror` | Repair MFT: copy the MFT over its mirror, or the mirror over the MFT (`ntfs_fix.c`) |
+
+Each boot sector screen (`fat32.boot`, `fat1x.boot`, `ntfs.boot`, `exfat.boot`,
+`hfs.boot`) calls `ui_menu(site, options)` with the letters it offers, after it has
+checked both copies: D Dump, O copy the boot sector to the backup, B copy the backup to
+the boot sector, R Rebuild, C Repair FAT, I Init Root, M Repair MFT, L List. A front end
+learns what TestDisk would offer without copying its rules. The searches that take a
+while (`fat.find_type`, `fat.find_cluster_size`, `fat.find_root_cluster`,
+`ntfs_adv.search_mft`, `ext2.search_superblock`) report `ui_progress` and stop when
+`ui_stop_requested` says so.
+
+salvor-engine runs these screens on a staging disk, driven by their `/cmd` words, and
+answers each question yes: nothing reaches the drive before the app's Review changes
+(`engine/src/repair.c`). The expert-only fields of a rebuild (FAT and NTFS values typed
+in, the root cluster to create, the MFT or its mirror chosen by hand) still need ncurses.
 
 ## log_set_handler
 

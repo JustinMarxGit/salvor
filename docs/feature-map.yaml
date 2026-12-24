@@ -1170,6 +1170,8 @@ features:
   place: Repair → boot sector card per partition
   milestone: M5
   status: planned
+  engine: check_boot
+  test: tests/engine/test_repair.py
   terms: [Boot, boot sector, backup boot sector, superblock, volume header]
   up: [menu:adv.c:menuAdv:b, cmd:boot, menu:adv.c:menuAdv:s]
   note: >-
@@ -1182,6 +1184,8 @@ features:
   milestone: M5
   status: planned
   writes: true
+  engine: stage_repair (copy_to_backup), commit
+  test: tests/engine/test_repair.py
   terms: [Org. BS, original boot sector]
   up: [menu:fat32.c:menu_fat32:O, menu:tntfs.c:menu_ntfs:O, menu:texfat.c:menu_exFAT:O,
        menu:thfs.c:menu_hfsp:O, cmd:originalfat, cmd:originalntfs, cmd:originalexFAT,
@@ -1193,6 +1197,8 @@ features:
   milestone: M5
   status: planned
   writes: true
+  engine: stage_repair (copy_from_backup), commit
+  test: tests/engine/test_repair.py
   terms: [Backup BS, backup boot sector]
   up: [menu:fat32.c:menu_fat32:B, menu:tntfs.c:menu_ntfs:B, menu:texfat.c:menu_exFAT:B,
        menu:thfs.c:menu_hfsp:B, cmd:backupfat, cmd:backupntfs, cmd:backupexFAT,
@@ -1204,6 +1210,8 @@ features:
   milestone: M5
   status: planned
   writes: true
+  engine: stage_repair (rebuild), commit
+  test: tests/engine/test_repair.py
   terms: [Rebuild BS, rebuildbs]
   up: [menu:fat1x.c:menu_fat1x:R, menu:fat32.c:menu_fat32:R, menu:tntfs.c:menu_ntfs:R,
        cmd:rebuildbs, menu:fat_adv.c:menuSaveBoot:W, menu:ntfs_adv.c:menuSaveBoot:W,
@@ -1240,6 +1248,8 @@ features:
   place: Repair → boot sector card → Show sectors
   milestone: M5
   status: planned
+  engine: check_boot (sectors)
+  test: tests/engine/test_repair.py
   terms: [Dump, hex]
   up: [menu:fat1x.c:menu_fat1x:D, menu:fat32.c:menu_fat32:D, menu:tntfs.c:menu_ntfs:D,
        menu:texfat.c:menu_exFAT:D, menu:thfs.c:menu_hfsp:D, cmd:dump]
@@ -1251,6 +1261,8 @@ features:
   milestone: M5
   status: planned
   writes: true
+  engine: stage_repair (repair_fat), commit
+  test: tests/engine/test_repair.py
   terms: [Repair FAT, repairfat, file allocation table]
   up: [menu:fat1x.c:menu_fat1x:C, menu:fat32.c:menu_fat32:C, cmd:repairfat]
   note: Upstream labels it "Very Dangerous! Expert only" but offers it in every mode.
@@ -1262,6 +1274,8 @@ features:
   status: planned
   writes: true
   expert: true
+  engine: stage_repair (init_root), commit
+  test: tests/engine/test_repair.py
   terms: [Init Root, initroot, root directory]
   up: [menu:fat1x.c:menu_fat1x:I, cmd:initroot]
   note: Offered only with a valid FAT boot sector and Expert mode on (fat1x.c).
@@ -1272,6 +1286,8 @@ features:
   milestone: M5
   status: planned
   writes: true
+  engine: stage_repair (repair_mft), commit
+  test: tests/engine/test_repair.py
   terms: [Repair MFT, repairmft, MFT mirror, $MFTMirr]
   up: [menu:tntfs.c:menu_ntfs:M, menu:ntfs_fix.c:menuMFT:B, menu:ntfs_fix.c:menuMFT:M,
        cmd:repairmft]
@@ -1285,6 +1301,8 @@ features:
   place: Repair → superblock card (ext2/3/4)
   milestone: M5
   status: planned
+  engine: ext_superblocks
+  test: tests/engine/test_repair.py
   terms: [Superblock, fsck, backup superblock, e2fsck -b]
   up: [menu:adv.c:menuAdv:s, cmd:superblock, manual:testdisk:superblock:fsck-command]
   note: Lists up to 10 backups with the exact fsck.extN -p -b … -B … command and a copy button.
@@ -1295,6 +1313,8 @@ features:
   milestone: M5
   status: planned
   writes: true
+  engine: stage_repair (mbr_code), commit
+  test: tests/engine/test_repair.py
   terms: [MBR Code, mbr_code, boot code]
   up: [menu:tdiskop.c:menuMain:C, cmd:mbr_code]
   note: Intel tables only (arch->write_MBR_code).
@@ -1334,6 +1354,8 @@ features:
   milestone: M5
   status: planned
   writes: true
+  engine: stage_repair (delete_table), commit
+  test: tests/engine/test_repair.py
   terms: [Delete, erase partition table]
   up: [menu:tdiskop.c:menuMain:D, cmd:delete]
   note: Intel only (arch->erase_list_part). Two confirmations.
