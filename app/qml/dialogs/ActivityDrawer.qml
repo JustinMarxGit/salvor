@@ -8,8 +8,10 @@ import Salvor
 
 Drawer {
     id: drawer
-    // A job's Show was pressed: go to its drive's tab (Deep scan, or Files).
+    // A job's Show was pressed: go to its drive's tab (Deep scan, Partitions or Files).
     signal showJob(string path, string tab)
+    // A write was put back from its backup (or not): a line for the window to show.
+    signal undone(string path, string text, bool ok)
     readonly property var running: Engine.jobs.filter(job => job.state !== "finished" && job.kind !== "preview")
     function note(text) {
         const now = new Date()
@@ -101,7 +103,7 @@ Drawer {
             }
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Deep scans and the saving of found files run here while you look at other drives; copies and images will too. When one ends it's noted below. A write to a drive will get its Undo button here.")
+                text: qsTr("Deep scans, partition searches, copies and the saving of found files run here while you look at other drives. When one ends it's noted below. Each write to a drive gets its Undo button here.")
                 font.family: Theme.sans
                 font.pixelSize: 13
                 color: Theme.text2
@@ -142,6 +144,7 @@ Drawer {
                         }
                         Text {
                             text: Theme.isFilesJob(job.modelData) ? Theme.filesJobTitle(job.modelData)
+                                : job.modelData.kind === "partition-search" ? Theme.searchJobTitle(job.modelData)
                                 : job.modelData.kind === "deep-scan"
                                 ? qsTr("Deep scan · %1").arg(Desktop.fileName(job.modelData.path) || job.modelData.path)
                                 : qsTr("Saving %1 files · %2").arg((job.modelData.params.files || []).length)
@@ -158,6 +161,8 @@ Drawer {
                             const p = job.progress
                             if (Theme.isFilesJob(job.modelData))
                                 return Theme.filesJobProgress(job.modelData)
+                            if (job.modelData.kind === "partition-search")
+                                return Theme.searchJobProgress(job.modelData)
                             if (job.modelData.state === "stopping")
                                 return qsTr("Stopping…")
                             if (!(p.total > 0))
@@ -211,10 +216,11 @@ Drawer {
                         Layout.topMargin: 4
                         spacing: 8
                         SButton {
-                            text: job.modelData.kind === "deep-scan" || Theme.isFilesJob(job.modelData) ? qsTr("Show") : qsTr("Open folder")
+                            text: Theme.jobTab(job.modelData).length > 0 ? qsTr("Show") : qsTr("Open folder")
                             onClicked: {
-                                if (job.modelData.kind === "deep-scan" || Theme.isFilesJob(job.modelData)) {
-                                    drawer.showJob(job.modelData.path, job.modelData.kind === "deep-scan" ? "deep-scan" : "files")
+                                const tab = Theme.jobTab(job.modelData)
+                                if (tab.length > 0) {
+                                    drawer.showJob(job.modelData.path, tab)
                                     drawer.close()
                                 } else {
                                     Desktop.openFolder(job.modelData.params.destination)
@@ -226,6 +232,77 @@ Drawer {
                             text: qsTr("Stop")
                             enabled: job.modelData.state === "running" || job.modelData.state === "starting"
                             onClicked: Engine.stopJob(job.modelData.id)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Writes to drives this session, newest first, each with its Undo.
+        SectionLabel {
+            Layout.leftMargin: 24
+            Layout.topMargin: 22
+            Layout.bottomMargin: 2
+            visible: Engine.writes.length > 0
+            text: qsTr("Written to drives")
+        }
+        Repeater {
+            model: Engine.writes.slice().reverse()
+            delegate: Rectangle {
+                id: write
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.leftMargin: 24
+                Layout.rightMargin: 24
+                Layout.topMargin: 6
+                implicitHeight: writeBody.implicitHeight + 20
+                radius: 4
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.line
+                ColumnLayout {
+                    id: writeBody
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 10
+                    anchors.leftMargin: 12
+                    spacing: 4
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("%1 · %2").arg(write.modelData.what.charAt(0).toUpperCase() + write.modelData.what.slice(1))
+                                             .arg(write.modelData.name)
+                        font.family: Theme.sans
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                        color: Theme.text
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: (write.modelData.undone ? qsTr("Written at %1, undone") : qsTr("Written at %1"))
+                                  .arg(new Date(write.modelData.made).toLocaleTimeString(Qt.locale(), "HH:mm:ss"))
+                              + " · " + qsTr("%n bytes", "", write.modelData.result.written || 0)
+                        font.family: Theme.mono
+                        font.pixelSize: 12
+                        color: Theme.text2
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: qsTr("Backup: %1").arg(write.modelData.backup)
+                        font.family: Theme.mono
+                        font.pixelSize: 11
+                        color: Theme.text3
+                        elide: Text.ElideMiddle
+                    }
+                    Row {
+                        Layout.topMargin: 4
+                        spacing: 8
+                        visible: !write.modelData.undone
+                        SButton {
+                            text: qsTr("Undo…")
+                            Accessible.description: qsTr("Puts back the sectors this write replaced")
+                            onClicked: undoConfirm.ask(write.modelData)
                         }
                     }
                 }
@@ -283,6 +360,95 @@ Drawer {
             kind: "link"
             text: qsTr("Open the full log")
             onClicked: Desktop.openLog()
+        }
+    }
+
+    // Undo writes to the drive too: asked first, with the red button.
+    Popup {
+        id: undoConfirm
+        property var write: null
+        property bool working: false
+        property string problem: ""
+        function ask(w) {
+            write = w
+            working = false
+            problem = ""
+            open()
+        }
+        parent: Overlay.overlay
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        width: Math.min(480, (parent ? parent.width : 520) - 60)
+        padding: 22
+        closePolicy: working ? Popup.NoAutoClose : Popup.CloseOnEscape
+        Overlay.modal: Rectangle { color: Theme.dark ? "#A0000000" : "#591F1E1B" }
+        background: Rectangle {
+            radius: 6
+            color: Theme.surface
+            border.width: 1
+            border.color: Theme.frameLine
+        }
+        contentItem: ColumnLayout {
+            spacing: 12
+            Text {
+                text: qsTr("Undo this write?")
+                font.family: Theme.sans
+                font.pixelSize: 18
+                font.weight: Font.DemiBold
+                color: Theme.text
+                Accessible.role: Accessible.Heading
+            }
+            Text {
+                Layout.fillWidth: true
+                text: undoConfirm.write === null ? ""
+                    : qsTr("Salvor puts back what %1 held before %2 was written, from the backup. It checks first that nothing else has written there since.")
+                          .arg(undoConfirm.write.name).arg(undoConfirm.write.what)
+                font.family: Theme.sans
+                font.pixelSize: 13
+                color: Theme.text2
+                wrapMode: Text.Wrap
+            }
+            Callout {
+                Layout.fillWidth: true
+                visible: undoConfirm.problem.length > 0
+                tone: "warn"
+                title: qsTr("Nothing was put back")
+                text: undoConfirm.problem
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                spacing: 10
+                Item { Layout.fillWidth: true }
+                SButton {
+                    text: qsTr("Cancel")
+                    enabled: !undoConfirm.working
+                    onClicked: undoConfirm.close()
+                }
+                SButton {
+                    kind: "danger"
+                    text: qsTr("Undo the write")
+                    busy: undoConfirm.working
+                    enabled: !undoConfirm.working
+                    onClicked: {
+                        undoConfirm.working = true
+                        const w = undoConfirm.write
+                        Engine.undoWrite(w.id, (result, error) => {
+                            undoConfirm.working = false
+                            if (error.code) {
+                                undoConfirm.problem = error.code === "drive_changed"
+                                    ? qsTr("Something has written to those sectors since, and undoing would overwrite it. %1").arg(error.message)
+                                    : error.message
+                                drawer.undone(w.path, qsTr("Couldn't undo the write to %1: %2").arg(w.name).arg(error.message), false)
+                                return
+                            }
+                            undoConfirm.close()
+                            drawer.undone(w.path, qsTr("Undid the write to %1: %2 put back as it was").arg(w.name).arg(w.what), true)
+                        })
+                    }
+                }
+            }
         }
     }
 }

@@ -26,14 +26,21 @@ Rectangle {
     signal identify(var paths)
     // Overview → Partition table → Change…
     signal changeTable()
+    // A line for Activity from a tab, and whether it's worth a toast too.
+    signal noted(string text, bool toast)
     color: Theme.surface
 
     readonly property var source: result ? result.source : listed
 
-    onPathChanged: selectedIndex = -1
+    onPathChanged: {
+        selectedIndex = -1
+        filesTab.found = null
+    }
     // Screenshot aid: SALVOR_DEV_PARTITION picks a partition by its number once open.
     property bool devPicked: false
     onResultChanged: {
+        // Read again (after a write, say): a found partition is in the table now, or gone.
+        filesTab.found = null
         const dev = Desktop.devOption("partition")
         if (result && dev.length > 0 && !devPicked) {
             devPicked = true
@@ -164,11 +171,12 @@ Rectangle {
             }
 
             // ---- the map ------------------------------------------------------------
+            // On the Partitions tab, the list there: found partitions drawn as found.
             PartitionMap {
                 Layout.fillWidth: true
                 Layout.topMargin: 14
                 visible: page.result !== null
-                result: page.result
+                result: page.tab === "partitions" && partitionsTab.mapResult !== null ? partitionsTab.mapResult : page.result
                 selectedIndex: page.selectedIndex
                 onPartitionClicked: index => page.selectedIndex = page.selectedIndex === index ? -1 : index
             }
@@ -252,6 +260,25 @@ Rectangle {
                 onChangeTable: page.changeTable()
             }
 
+            PartitionsTab {
+                id: partitionsTab
+                Layout.fillWidth: true
+                visible: page.tab === "partitions" && page.result !== null
+                path: page.path
+                result: page.result
+                selectedIndex: page.selectedIndex
+                highlight: page.highlight
+                onSelect: index => page.selectedIndex = page.selectedIndex === index ? -1 : index
+                onBrowse: part => {
+                    // One the table has is browsed as it is; a found one as the search gave it.
+                    filesTab.found = part.found ? part : null
+                    page.selectedIndex = part.index
+                    page.tabChosen("files")
+                }
+                onNoted: (text, toast) => page.noted(text, toast)
+                onReopen: page.retry()
+            }
+
             DeepScanTab {
                 id: deepScanTab
                 Layout.fillWidth: true
@@ -265,6 +292,7 @@ Rectangle {
             }
 
             FilesTab {
+                id: filesTab
                 Layout.fillWidth: true
                 visible: page.tab === "files" && page.result !== null
                 path: page.path
@@ -285,7 +313,7 @@ Rectangle {
 
             ComingTab {
                 Layout.fillWidth: true
-                visible: ["overview", "files", "deep-scan", "disk-tools"].indexOf(page.tab) < 0
+                visible: ["overview", "partitions", "files", "deep-scan", "disk-tools"].indexOf(page.tab) < 0
                 tab: Theme.tab(page.tab)
                 highlight: page.highlight
             }

@@ -269,6 +269,12 @@ ApplicationWindow {
                     activityDrawer.note(qsTr("Couldn't read a found file from %1: %2").arg(name).arg(f.message || f.result || ""))
                 return
             }
+            if (job.kind === "partition-search") {
+                text = Theme.searchJobEnded(job)
+                activityDrawer.note(text)
+                toast.show(text)
+                return
+            }
             if (Theme.isFilesJob(job)) {
                 text = Theme.filesJobEnded(job)
                 activityDrawer.note(text)
@@ -316,6 +322,7 @@ ApplicationWindow {
                                 : kind === "copy" ? qsTr("Files from %1 weren't copied: %2").arg(name).arg(message)
                                 : kind === "ntfs-deleted" ? qsTr("Finding deleted files on %1 didn't start: %2").arg(name).arg(message)
                                 : kind === "file-list" ? qsTr("The list of files on %1 wasn't saved: %2").arg(name).arg(message)
+                                : kind === "partition-search" ? qsTr("The partition search of %1 didn't start: %2").arg(name).arg(message)
                                 : qsTr("Files from %1 weren't saved: %2").arg(name).arg(message))
         }
         function onAdminFailed(message) {
@@ -421,9 +428,11 @@ ApplicationWindow {
         readonly property var kinds: Engine.jobs.filter(j => j.state !== "finished" && j.kind !== "preview").map(j => j.kind)
         readonly property bool scanning: kinds.indexOf("deep-scan") >= 0
         readonly property string doing: scanning ? "scan" : kinds.indexOf("save") >= 0 ? "save"
-                                      : kinds.indexOf("copy") >= 0 ? "copy" : "read"
+                                      : kinds.indexOf("copy") >= 0 ? "copy"
+                                      : kinds.indexOf("partition-search") >= 0 ? "search" : "read"
         title: doing === "scan" ? qsTr("A deep scan is running") : doing === "save" ? qsTr("Salvor is saving files")
-             : doing === "copy" ? qsTr("Salvor is copying files") : qsTr("Salvor is reading a partition")
+             : doing === "copy" ? qsTr("Salvor is copying files") : doing === "search" ? qsTr("A partition search is running")
+             : qsTr("Salvor is reading a partition")
         padding: 20
         width: Math.min(460, window.width - 40)
         // Kept going (or Escape): a "Restart Salvor" that led here waits for another go.
@@ -450,6 +459,7 @@ ApplicationWindow {
             text: quitDialog.doing === "scan" ? qsTr("Closing Salvor stops it. The files it found so far are kept.")
                 : quitDialog.doing === "save" ? qsTr("Closing Salvor stops it. The files saved so far are kept.")
                 : quitDialog.doing === "copy" ? qsTr("Closing Salvor stops it. The files copied so far are kept.")
+                : quitDialog.doing === "search" ? qsTr("Closing Salvor stops it, and what it found so far is lost. Nothing has been written.")
                 : qsTr("Closing Salvor stops it.")
             font.family: Theme.sans
             font.pixelSize: 14
@@ -464,7 +474,8 @@ ApplicationWindow {
             layoutDirection: Qt.RightToLeft
             SButton {
                 text: quitDialog.doing === "scan" ? qsTr("Stop the scan and close") : quitDialog.doing === "save" ? qsTr("Stop saving and close")
-                    : quitDialog.doing === "copy" ? qsTr("Stop copying and close") : qsTr("Stop and close")
+                    : quitDialog.doing === "copy" ? qsTr("Stop copying and close") : quitDialog.doing === "search" ? qsTr("Stop the search and close")
+                    : qsTr("Stop and close")
                 onClicked: {
                     window.closeAnyway = true
                     quitDialog.close()
@@ -474,7 +485,8 @@ ApplicationWindow {
             SButton {
                 kind: "quiet"
                 text: quitDialog.doing === "scan" ? qsTr("Keep scanning") : quitDialog.doing === "save" ? qsTr("Keep saving")
-                    : quitDialog.doing === "copy" ? qsTr("Keep copying") : qsTr("Keep going")
+                    : quitDialog.doing === "copy" ? qsTr("Keep copying") : quitDialog.doing === "search" ? qsTr("Keep searching")
+                    : qsTr("Keep going")
                 onClicked: quitDialog.close()
             }
         }
@@ -533,6 +545,11 @@ ApplicationWindow {
                 onRetry: window.openSource(window.currentPath)
                 onIdentify: paths => identifyDialog.show(paths)
                 onChangeTable: if (window.result !== null) tableDialog.show(window.result)
+                onNoted: (text, toastToo) => {
+                    activityDrawer.note(text)
+                    if (toastToo)
+                        toast.show(text)
+                }
             }
         }
     }
@@ -562,6 +579,13 @@ ApplicationWindow {
     ActivityDrawer {
         id: activityDrawer
         onShowJob: (path, tab) => window.showJob(path, tab)
+        // Put back: the drive is read again if it's the one on show.
+        onUndone: (path, text, ok) => {
+            activityDrawer.note(text)
+            toast.show(text)
+            if (ok && path === window.currentPath && window.view === "source")
+                window.openSource(path)
+        }
         y: window.header.height
         height: window.height - window.header.height - window.footer.height
     }

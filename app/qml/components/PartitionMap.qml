@@ -1,9 +1,12 @@
 pragma ComponentBehavior: Bound
 // The drive drawn to scale: one block per partition in its filesystem's colour,
-// hatched where nothing is allocated, with a ruler and a legend underneath.
+// hatched where nothing is allocated, with a ruler and a legend underneath. On the
+// Partitions tab, partitions a search found that the table doesn't have (found: true)
+// are a lighter tint with a dashed outline.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Salvor
 
 ColumnLayout {
@@ -18,6 +21,12 @@ ColumnLayout {
     readonly property real driveSize: result ? result.source.size : 0
     readonly property var segments: Theme.mapSegments(result)
     readonly property real freeBytes: segments.reduce((sum, s) => sum + (s.kind === "free" ? s.size : 0), 0)
+    readonly property bool anyFound: segments.some(s => s.kind === "part" && s.part.found === true)
+    // A filesystem's colour, washed toward the surface: a partition not in the table yet.
+    function tint(c) {
+        const base = Theme.surface
+        return Qt.tint(c, Qt.rgba(base.r, base.g, base.b, Theme.dark ? 0.55 : 0.68))
+    }
     // Small partitions keep a few pixels so they can still be seen and clicked.
     function widths(total) {
         return Theme.mapWidths(segments, total, 6)
@@ -50,6 +59,7 @@ ColumnLayout {
                     readonly property bool free: modelData.kind === "free"
                     readonly property var part: modelData.part
                     readonly property bool chosen: !free && part.index === map.selectedIndex
+                    readonly property bool found: !free && part.found === true
                     width: blocks.sizes[index] || 0
                     height: blocks.height
 
@@ -80,7 +90,7 @@ ColumnLayout {
                     Rectangle {
                         anchors.fill: parent
                         visible: !block.free
-                        color: block.free ? "transparent" : Theme.fsColor(block.part.fs)
+                        color: block.free ? "transparent" : block.found ? map.tint(Theme.fsColor(block.part.fs)) : Theme.fsColor(block.part.fs)
                         Rectangle {
                             anchors.fill: parent
                             color: "#FFFFFF"
@@ -92,7 +102,25 @@ ColumnLayout {
                             color: "transparent"
                             border.width: 2
                             border.color: Theme.accent
-                            visible: block.chosen
+                            visible: block.chosen && !block.found
+                        }
+                        // Found, not in the table: a dashed outline (solid once chosen).
+                        Shape {
+                            anchors.fill: parent
+                            anchors.margins: 4
+                            visible: block.found && block.width > 10
+                            ShapePath {
+                                strokeColor: Theme.accent
+                                strokeWidth: block.chosen ? 3 : 2
+                                strokeStyle: block.chosen ? ShapePath.SolidLine : ShapePath.DashLine
+                                dashPattern: [2.5, 1.5]
+                                fillColor: "transparent"
+                                startX: 0; startY: 0
+                                PathLine { x: block.width - 8; y: 0 }
+                                PathLine { x: block.width - 8; y: block.height - 8 }
+                                PathLine { x: 0; y: block.height - 8 }
+                                PathLine { x: 0; y: 0 }
+                            }
                         }
                         Column {
                             anchors.fill: parent
@@ -109,12 +137,13 @@ ColumnLayout {
                                         return ""
                                     const name = Theme.partitionName(map.result.source.path, block.part.index)
                                     const label = block.part.label || block.part.name || ""
-                                    return [name, label].filter(s => s.length > 0).join(" · ") || block.part.fs_name || qsTr("Partition")
+                                    const text = [name, label].filter(s => s.length > 0).join(" · ") || block.part.fs_name || qsTr("Partition")
+                                    return block.found ? qsTr("%1 · found").arg(text) : text
                                 }
                                 font.family: Theme.sans
                                 font.pixelSize: 12
                                 font.weight: Font.DemiBold
-                                color: "#FFFFFF"
+                                color: block.found ? Theme.text : "#FFFFFF"
                                 elide: Text.ElideRight
                             }
                             Text {
@@ -122,7 +151,7 @@ ColumnLayout {
                                 text: block.free ? "" : (block.part.fs_name || qsTr("Unknown")) + " · " + Theme.bytes(block.part.size)
                                 font.family: Theme.mono
                                 font.pixelSize: 11
-                                color: "#FFFFFF"
+                                color: block.found ? Theme.text : "#FFFFFF"
                                 elide: Text.ElideRight
                             }
                         }
@@ -150,6 +179,7 @@ ColumnLayout {
                             .arg(Theme.bytes(block.part.size))
                             .arg(Theme.grouped(block.part.start))
                             .arg(Theme.grouped(block.part.end))
+                            + (block.found ? "\n" + qsTr("Found by a search, not in the table yet") : "")
                     }
                 }
             }
@@ -225,6 +255,24 @@ ColumnLayout {
                     font.pixelSize: 12
                     color: Theme.text2
                 }
+            }
+        }
+        Row {
+            visible: map.anyFound
+            spacing: 6
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 10
+                height: 10
+                color: "transparent"
+                border.width: 2
+                border.color: Theme.accent
+            }
+            Text {
+                text: qsTr("Found by search, not in the table yet")
+                font.family: Theme.sans
+                font.pixelSize: 12
+                color: Theme.text2
             }
         }
         Row {

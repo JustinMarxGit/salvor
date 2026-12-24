@@ -100,6 +100,7 @@ qt_add_qml_module(salvor
     qml/components/SButton.qml
     qml/components/SCheck.qml
     qml/components/SChoice.qml
+    qml/components/SSelect.qml
     qml/components/SectionLabel.qml
     qml/components/SField.qml
     qml/components/SourceRow.qml
@@ -110,7 +111,12 @@ qt_add_qml_module(salvor
     qml/components/TopBar.qml
     qml/components/UpdateBanner.qml
     qml/dialogs/ActivityDrawer.qml
+    qml/dialogs/AddPartitionDialog.qml
     qml/dialogs/IdentifyDialog.qml
+    qml/dialogs/LoadBackupDialog.qml
+    qml/dialogs/PartitionTypeDialog.qml
+    qml/dialogs/PartitionTypeList.qml
+    qml/dialogs/ReviewChangesDialog.qml
     qml/dialogs/TableTypeDialog.qml
     qml/dialogs/TreatAsDialog.qml
     qml/dialogs/SettingsDialog.qml
@@ -138,6 +144,8 @@ qt_add_qml_module(salvor
     qml/pages/FilesTab.qml
     qml/pages/photorec.mjs
     qml/pages/OverviewTab.qml
+    qml/pages/partitions.mjs
+    qml/pages/PartitionsTab.qml
     qml/pages/PickSourcePage.qml
     qml/pages/SourcePage.qml
   RESOURCES
@@ -258,6 +266,13 @@ if(TARGET salvor-engine)
 endif()
 target_link_libraries(tst_photorecfiles PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
 add_test(NAME app-photorecfiles COMMAND tst_photorecfiles)
+
+# The Partitions tab's rules (qml/pages/partitions.mjs).
+qt_add_executable(tst_partitionlist "${PROJECT_SOURCE_DIR}/tests/app/tst_partitionlist.cpp")
+target_compile_definitions(tst_partitionlist PRIVATE
+  "SALVOR_PARTITIONS_MODULE=\"${CMAKE_CURRENT_SOURCE_DIR}/qml/pages/partitions.mjs\"")
+target_link_libraries(tst_partitionlist PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
+add_test(NAME app-partitionlist COMMAND tst_partitionlist)
 
 # Where recovered files may go, and the folders the guide makes.
 qt_add_executable(tst_desktop "${PROJECT_SOURCE_DIR}/tests/app/tst_desktop.cpp"

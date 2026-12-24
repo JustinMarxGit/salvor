@@ -29,9 +29,12 @@ ColumnLayout {
     readonly property string sourceName: source ? Theme.sourceName(source) : ""
 
     // ---- which partition ------------------------------------------------------------------
-    readonly property var parts: result
+    // A partition the Partitions tab found that the table doesn't have yet (with TestDisk's
+    // record, td), browsed before anything is written: TestDisk's P on its list.
+    property var found: null
+    readonly property var parts: (result
         ? result.partitions.filter(p => p.status !== "extended" && p.status !== "extended_in_extended" && p.status !== "deleted")
-        : []
+        : []).concat(found !== null ? [found] : [])
     readonly property var part: {
         for (const p of parts) {
             if (p.index === selectedIndex)
@@ -53,6 +56,8 @@ ColumnLayout {
         if (p.label)
             bits.push(p.label)
         bits.push(Theme.bytes(p.size))
+        if (p.found === true)
+            bits.push(qsTr("found by a search, not in the table yet"))
         return bits.join(" · ")
     }
 
@@ -77,7 +82,17 @@ ColumnLayout {
     property bool deletedView: false
 
     function partitionParams() {
-        const params = { path: path, partition: { start: part.start, size: part.size } }
+        const where = { start: part.start, size: part.size }
+        if (part.td !== undefined) {
+            // As the search gave it, with any status, type or filesystem chosen since.
+            where.td = part.td
+            where.status = part.status
+            if (part.set_type !== undefined)
+                where.set_type = part.set_type
+            if (part.set_fs !== undefined)
+                where.set_fs = part.set_fs
+        }
+        const params = { path: path, partition: where }
         if (treatAs.length > 0)
             params.treat_as = treatAs
         return params

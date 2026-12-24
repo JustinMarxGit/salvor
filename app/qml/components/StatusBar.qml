@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // Bottom line: what Salvor may do to drives right now, admin access, the log, versions.
 import QtQuick
 import QtQuick.Controls
@@ -7,8 +8,8 @@ import Salvor
 Rectangle {
     id: status
     signal grantAdmin()
-    // A running job was clicked: show its drive's tab (a scan, or the Files tab's jobs) or
-    // its folder (saving).
+    // A running job was clicked: show its drive's tab (a scan, a partition search, or the
+    // Files tab's jobs) or its folder (saving). Pending changes go to the Partitions tab.
     signal showJob(string path, string tab)
     // In the guide: only what a beginner needs (a search running, read-only, the
     // permission); pending changes, the log, Expert and versions wait for the tools.
@@ -58,8 +59,9 @@ Rectangle {
             Accessible.role: Accessible.Button
             Accessible.name: scanText.text
             onClicked: {
-                if (status.runningJob.kind === "deep-scan" || Theme.isFilesJob(status.runningJob))
-                    status.showJob(status.runningJob.path, status.runningJob.kind === "deep-scan" ? "deep-scan" : "files")
+                const tab = Theme.jobTab(status.runningJob)
+                if (tab.length > 0)
+                    status.showJob(status.runningJob.path, tab)
                 else
                     Desktop.openFolder(status.runningJob.params.destination)
             }
@@ -84,6 +86,8 @@ Rectangle {
                         const name = Desktop.fileName(job.path) || job.path
                         if (Theme.isFilesJob(job))
                             return Theme.filesJobTitle(job) + " · " + Theme.filesJobProgress(job)
+                        if (job.kind === "partition-search")
+                            return Theme.searchJobTitle(job) + " · " + Theme.searchJobProgress(job)
                         if (job.kind !== "deep-scan")
                             return job.state === "stopping" ? qsTr("Stopping saving")
                                 : qsTr("Saving %1 files · %2").arg((job.params.files || []).length).arg(percent)
@@ -112,8 +116,47 @@ Rectangle {
             StatusText { text: status.simple ? qsTr("Read-only: Salvor never changes the drive it reads") : qsTr("Read-only until you press Write") }
         }
         StatusText {
-            visible: !status.simple
+            visible: !status.simple && Object.keys(Engine.pending).length === 0
             text: qsTr("No pending changes")
+        }
+        // What would be written to each drive: its Partitions tab.
+        Repeater {
+            model: status.simple ? [] : Object.keys(Engine.pending).map(path => Engine.pending[path])
+            delegate: AbstractButton {
+                id: pendingLine
+                HandCursor {}
+                required property var modelData
+                hoverEnabled: true
+                Accessible.role: Accessible.Button
+                Accessible.name: pendingText.text
+                onClicked: status.showJob(pendingLine.modelData.path, "partitions")
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: qsTr("Review and write it on the Partitions tab")
+                contentItem: Row {
+                    spacing: 6
+                    Led {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 7
+                        height: 7
+                        glow: false
+                        color: Theme.warn
+                    }
+                    StatusText {
+                        id: pendingText
+                        font.underline: pendingLine.hovered
+                        text: pendingLine.modelData.changes === 1
+                            ? qsTr("Pending: partition table on %1, 1 change").arg(pendingLine.modelData.name)
+                            : qsTr("Pending: partition table on %1, %2 changes").arg(pendingLine.modelData.name).arg(pendingLine.modelData.changes)
+                    }
+                }
+                background: Rectangle {
+                    color: "transparent"
+                    border.width: pendingLine.visualFocus ? 2 : 0
+                    border.color: Theme.focus
+                    radius: 3
+                }
+            }
         }
         StatusText {
             visible: Engine.state === Engine.Ready && Engine.admin

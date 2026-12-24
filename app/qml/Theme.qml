@@ -455,6 +455,45 @@ QtObject {
         }
     }
 
+    // ---- the Partitions tab's search -----------------------------------------------------
+    function searchJobTitle(job) {
+        const name = Desktop.fileName(job.path) || job.path
+        return (job.params.depth > 0 ? qsTr("Deeper Search · %1") : qsTr("Quick Search · %1")).arg(name)
+    }
+    function searchJobProgress(job) {
+        const p = job.progress || {}
+        if (job.state === "stopping")
+            return qsTr("Stopping…")
+        if (!(p.total > 0))
+            return qsTr("Starting…")
+        const found = (job.found || []).length
+        return Math.floor(p.done / p.total * 100) + "% · "
+            + (found === 1 ? qsTr("1 partition found") : qsTr("%1 partitions found").arg(found))
+    }
+    function searchJobEnded(job) {
+        const f = job.finished || {}
+        const name = Desktop.fileName(job.path) || job.path
+        const what = job.params.depth > 0 ? qsTr("Deeper Search") : qsTr("Quick Search")
+        const count = (f.partitions || []).length
+        if (f.result === "completed")
+            return count === 1 ? qsTr("%1 of %2 finished: 1 partition").arg(what).arg(name)
+                               : qsTr("%1 of %2 finished: %3 partitions").arg(what).arg(name).arg(count)
+        if (f.result === "stopped")
+            return count === 1 ? qsTr("%1 of %2 stopped: 1 partition").arg(what).arg(name)
+                               : qsTr("%1 of %2 stopped: %3 partitions").arg(what).arg(name).arg(count)
+        return qsTr("%1 of %2 ended: %3").arg(what).arg(name).arg(f.message || f.result || "")
+    }
+    // The tab a running job belongs on ("" for saving found files, which has a folder).
+    function jobTab(job) {
+        if (job.kind === "deep-scan")
+            return "deep-scan"
+        if (isFilesJob(job))
+            return "files"
+        if (job.kind === "partition-search")
+            return "partitions"
+        return ""
+    }
+
     // The tabs on a drive's page, in order. "place" is how docs/feature-map.yaml
     // names the tab; "tool" is the TestDisk or PhotoRec name shown beside it.
     readonly property var tabs: [
