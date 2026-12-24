@@ -23,8 +23,12 @@ Install the tools and libraries. These are the packages CI uses.
 
 ```sh
 sudo pacman -S --needed base-devel git cmake ninja python python-yaml \
-  e2fsprogs ntfs-3g libjpeg-turbo zlib util-linux-libs qt6-base qt6-declarative libsodium faad2
+  e2fsprogs ntfs-3g libjpeg-turbo zlib util-linux-libs qt6-base qt6-declarative qt6-tools \
+  libsodium faad2
 ```
+
+`qt6-tools` has Qt's `lrelease` and `lupdate`, which build Salvor's translations into the
+program and keep them up to date with the code ([translating.md](translating.md)).
 
 libsodium checks the signatures on update feeds ([updates.md](updates.md)). With `minisign`
 installed as well, the updater tests also check signatures made by the real tool.
@@ -43,7 +47,7 @@ GPT. Tests whose tools are missing are skipped.
 ```sh
 sudo apt install build-essential git cmake ninja-build python3-yaml \
   libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev \
-  qt6-base-dev qt6-declarative-dev libsodium-dev libfaad-dev
+  qt6-base-dev qt6-declarative-dev qt6-tools-dev qt6-l10n-tools libsodium-dev libfaad-dev
 ```
 
 CMake must be 3.25 or newer, and Qt 6.8 or newer: Debian 13 and Ubuntu 25.04 have both. On
@@ -85,7 +89,7 @@ user, `--list-disks` lists nothing.
 Build natively with [MSYS2](https://www.msys2.org/). In the **MSYS2 UCRT64** shell:
 
 ```sh
-pacman -S --needed git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,zlib,libjpeg-turbo,libiconv,libsodium,faad2,qt6-base,qt6-declarative}
+pacman -S --needed git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,zlib,libjpeg-turbo,libiconv,libsodium,faad2,qt6-base,qt6-declarative,qt6-tools}
 cmake --preset ci
 cmake --build --preset ci
 ctest --preset ci

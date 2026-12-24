@@ -5,6 +5,13 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Ready for translations.** Settings → General → Language picks the language Salvor's
+  window speaks: the system's, or one there's a translation for, and the change shows at
+  once. There are no translations yet; how to add one is in `docs/translating.md`. Every
+  message with a number now changes with it in each language's own way, as a language
+  with three plural forms needs. Two messages that said "2 part(s)" (the guide's drive
+  strip, for screen readers) and "3 signature(s)" (Deep scan's own signatures) now say
+  "2 parts" and "3 signatures".
 - **Fix a video file** (MKV, WebM, MP4 and MOV). For a video that won't play, doesn't show how long
   it is, or can't be skipped through: a recording cut short by a crash, a flat battery or
   a full card, a recording made in a browser, or a video Salvor recovered. Help → "Fix a

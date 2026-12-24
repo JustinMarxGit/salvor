@@ -2117,6 +2117,25 @@
    ]
   },
   {
+   "id": "settings.language",
+   "title": "Language",
+   "place": "Settings → General",
+   "milestone": "M6",
+   "status": "in-progress",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "translation",
+    "translate",
+    "locale",
+    "i18n"
+   ]
+  },
+  {
    "id": "settings.start-screen",
    "title": "Start screen",
    "place": "Settings → General",

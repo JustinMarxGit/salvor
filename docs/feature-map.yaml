@@ -1585,6 +1585,17 @@ features:
   terms: [dark mode, appearance]
   note: Salvor's own. Follows the system by default.
 
+- id: settings.language
+  title: Language
+  place: Settings → General
+  milestone: M6
+  status: in-progress
+  terms: [translation, translate, locale, i18n]
+  note: >-
+    Salvor's own. The system's language by default, or one Salvor has a
+    translation for; English until there are others. What TestDisk and PhotoRec
+    say themselves stays in English. Adding a language: docs/translating.md.
+
 - id: settings.start-screen
   title: Start screen
   place: Settings → General
