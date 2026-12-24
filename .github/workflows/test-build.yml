@@ -1,5 +1,6 @@
 # Downloadable test builds, kept as workflow artifacts for 14 days (packages.yml says
 # what each file is). Their names carry the commit: Salvor-0.1.0-abc1234-x86_64.AppImage.
+# With a Linux build, the distro packages are built and tried too (distro-packages.yml).
 #
 # Start it from the Actions tab: Test build → Run workflow, and choose which builds
 # (Windows minutes cost double on a private repo). Test builds don't update themselves:
@@ -25,3 +26,9 @@ jobs:
     with:
       platforms: ${{ inputs.platforms }}
       commit-in-names: true
+
+  distros:
+    name: Distro packages
+    needs: packages
+    if: inputs.platforms != 'windows'
+    uses: ./.github/workflows/distro-packages.yml

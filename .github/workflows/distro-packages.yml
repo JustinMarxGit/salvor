@@ -1,0 +1,119 @@
+# Salvor's distro packages, each built in a clean container and then installed in a
+# fresh one, where its engine, the polkit policy and the window are tried
+# (packaging/ci/packages.sh):
+#
+#   Arch            from the source tarball (the AUR's salvor)
+#   Arch, release   the AppImage's files (the AUR's salvor-bin), from this run's AppImage
+#   Fedora          from the source tarball, with packaging/rpm's spec
+#   openSUSE        the same spec on Tumbleweed (the openSUSE Build Service builds it too)
+#   Debian 13       Qt 6.8, the oldest Qt the app supports
+#
+# Called by test-build.yml. The packages are kept for a few days to try by hand; releases
+# don't publish them (people install from their distro, the AUR or the Build Service).
+#
+# Third-party Actions are pinned by commit SHA; the comment gives the release.
+name: Distro packages
+
+on:
+  workflow_call:
+    inputs:
+      appimage:
+        description: Also build salvor-bin, from this run's AppImage
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: Source tarball and packaging files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Source tarball, TestDisk included
+        run: tools/make_source_tarball.sh dist
+
+      - name: This run's AppImage, for salvor-bin
+        if: inputs.appimage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Salvor-*-x86_64.AppImage
+          merge-multiple: true
+          skip-decompress: true
+          path: dist
+
+      - name: The packaging files for this version
+        run: |
+          args=(--source dist/salvor-*.tar.gz --out dist/packaging)
+          if [ -n "$(ls dist/Salvor-*-x86_64.AppImage 2>/dev/null)" ]; then
+            # The release's name, which salvor-bin downloads, without the test build's commit.
+            version=$(cat VERSION)
+            mv dist/Salvor-*-x86_64.AppImage "dist/Salvor-$version-x86_64.AppImage"
+            args+=(--appimage "dist/Salvor-$version-x86_64.AppImage")
+          fi
+          python3 -I tools/make_distro_files.py "${args[@]}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: distro-sources
+          path: dist/
+          retention-days: 3
+          if-no-files-found: error
+
+  packages:
+    name: ${{ matrix.name }}
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Arch, distro: arch, image: "archlinux:base-devel", fresh: "archlinux:base" }
+          - { name: "Arch, release build (salvor-bin)", distro: arch-bin, image: "archlinux:base-devel", fresh: "archlinux:base" }
+          - { name: Fedora, distro: fedora, image: "fedora:latest", fresh: "fedora:latest" }
+          - { name: openSUSE Tumbleweed, distro: opensuse, image: "opensuse/tumbleweed", fresh: "opensuse/tumbleweed" }
+          - { name: Debian 13, distro: debian, image: "debian:trixie", fresh: "debian:trixie" }
+    env:
+      DISTRO: ${{ matrix.distro }}
+      IMAGE: ${{ matrix.image }}
+      FRESH: ${{ matrix.fresh }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distro-sources
+          path: dist
+
+      - name: Skip salvor-bin without an AppImage
+        id: skip
+        run: |
+          if [ "$DISTRO" = arch-bin ] && [ ! -f dist/packaging/arch/salvor-bin/PKGBUILD ]; then
+            echo "This run made no AppImage, so there's no salvor-bin to build."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the package in a clean container
+        if: steps.skip.outputs.skip != 'true'
+        run: docker run --rm -v "$PWD:/work" -w /work "$IMAGE" bash packaging/ci/packages.sh build "$DISTRO"
+
+      - name: Install it in a fresh container and start it
+        if: steps.skip.outputs.skip != 'true'
+        run: docker run --rm -v "$PWD:/work" -w /work "$FRESH" bash packaging/ci/packages.sh install "$DISTRO"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.skip.outputs.skip != 'true'
+        with:
+          name: package-${{ matrix.distro }}
+          path: dist/out/${{ matrix.distro }}/
+          retention-days: 5
+          if-no-files-found: ignore
