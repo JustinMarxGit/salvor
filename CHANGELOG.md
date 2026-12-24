@@ -5,6 +5,21 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Disk tools tab.** How Salvor reads a drive can be set by hand when TestDisk gets it
+  wrong: its geometry (cylinders, heads and sectors per track), its sector size (for an
+  image of a 4096-byte-sector drive, say), TestDisk's /safe (no geometry guessed from
+  the partition table) and, on Linux, /direct (reads past the system's cache). Every
+  tab, Deep scan included, then reads the drive that way, the drive's header says so,
+  and Salvor remembers it for that drive until "Use TestDisk's settings again". The
+  sector viewer (TestDisk's hidden Editor) shows any sector as bytes, chosen by number
+  (or, in Expert mode, by cylinder, head and sector), with Previous and Next (or Page
+  Up and Page Down), and can add it to the log. "Open a partition at a sector" (Expert, TestDisk's
+  addpart) looks for a filesystem where you say and opens it in Files or Repair
+  without touching the drive's table. "Save each partition's header" keeps TestDisk's
+  header.log in a folder on another drive. Nothing in the tab changes the drive.
+- **Delete the partition table** (TestDisk's Delete), in Expert mode, in Repair → The
+  whole drive beside the start-up code: prepared, reviewed and written like every
+  repair, with Undo. Review lists the partitions that disappear from the drive's map.
 - **The guide leads to Partitions, Repair and Create image.** Once the drive is chosen,
   the drive step asks how to get the files back when another tab usually does better
   than copying them out without their names, and recommends it: Partitions to look for a

@@ -1323,6 +1323,23 @@ features:
   up: [menu:tdiskop.c:menuMain:C, cmd:mbr_code]
   note: Intel tables only (arch->write_MBR_code).
 
+- id: repair.delete-table
+  title: Delete the partition table
+  place: Repair → The whole drive
+  milestone: M5
+  status: in-progress
+  expert: true
+  writes: true
+  engine: stage_repair (delete_table), commit
+  test: tests/engine/test_repair.py
+  terms: [Delete, erase partition table, empty the partition table]
+  up: [menu:tdiskop.c:menuMain:D, cmd:delete]
+  note: >-
+    Intel only (arch->erase_list_part). Beside the start-up code, as TestDisk keeps
+    Delete beside MBR Code on its disk menu; prepared, reviewed and written like every
+    repair, so TestDisk's two confirmations become Review and the red Write, with Undo.
+    Shown in Expert mode: recovery rarely needs it. Review lists the partitions that go.
+
 # ---- Create image tab ---------------------------------------------------------------
 - id: image.create
   title: Create an image
@@ -1346,52 +1363,53 @@ features:
 # ---- Disk tools tab -----------------------------------------------------------------
 - id: disk-tools.geometry
   title: Geometry and sector size
-  place: Disk tools → Geometry
+  place: Disk tools → How Salvor reads this drive → Change how it's read
   milestone: M5
-  status: planned
+  status: in-progress
+  engine: every request's disk param (geometry, sector_size)
+  test: tests/engine/test_disk_tools.py
   terms: [Geometry, cylinders, heads, sectors, sector size, CHS, 4Kn]
   up: [menu:tdiskop.c:menuMain:G, menu:ppartseln.c:menuMain:G,
        menu:geometryn.c:menuGeometry:c, menu:geometryn.c:menuGeometry:h,
        menu:geometryn.c:menuGeometry:s, menu:geometryn.c:menuGeometry:n,
        "cmd:geometry,", "cmd:C,", "cmd:H,", "cmd:S,", "cmd:N,"]
   note: >-
-    Per disk, used by Partitions and Deep scan. Heads 1–255. Changing the sector size
-    is marked dangerous, as upstream does.
-
-- id: disk-tools.delete-table
-  title: Delete the partition table
-  place: Disk tools → Delete partition table…
-  milestone: M5
-  status: planned
-  writes: true
-  engine: stage_repair (delete_table), commit
-  test: tests/engine/test_repair.py
-  terms: [Delete, erase partition table]
-  up: [menu:tdiskop.c:menuMain:D, cmd:delete]
-  note: Intel only (arch->erase_list_part). Two confirmations.
+    Per drive, kept between sessions, and sent with every request for that drive
+    (Partitions, Files, Deep scan, Repair, Create image), as the table type is. Set
+    through TestDisk's own change_geometry_cli, so with any change the drive is sized
+    in whole cylinders (C × H × S × sector size, rounded up), as in TestDisk. Heads
+    1–255. A changed sector size gets a warning, as upstream marks it.
 
 - id: disk-tools.sector-viewer
   title: Sector viewer
   place: Disk tools → Sector viewer
   milestone: M5
-  status: planned
+  status: in-progress
+  engine: read_sectors
+  test: tests/engine/test_disk_tools.py
   terms: [Editor, hex, dump sector, go to sector, LBA]
   up: [menu:tdiskop.c:menuMain:E, menu:edit.c:menuEditor:C, menu:edit.c:menuEditor:D,
        menu:edit.c:menuGeometry:c, menu:edit.c:menuGeometry:h, menu:edit.c:menuGeometry:s,
        menu:edit.c:menuGeometry:l, menu:edit.c:menuDump:P, menu:edit.c:menuDump:N]
   note: >-
-    TestDisk's hidden Editor (E on the disk menu): go to a CHS or LBA location,
-    previous/next sector, dump to the log. Read-only.
+    TestDisk's hidden Editor (E on the disk menu): go to an LBA, or a CHS location in
+    Expert mode, previous/next sector (also Page Up and Page Down), dump to the log. Read-only; it
+    shows the drive as it is, without changes waiting to be written.
 
 - id: disk-tools.look-at-offset
-  title: Look at an offset
-  place: Disk tools → Look at an offset…
+  title: Open a partition at a sector
+  place: Disk tools → Open a partition at a sector
   milestone: M5
-  status: planned
+  status: in-progress
   expert: true
-  terms: [addpart, temporary partition]
+  engine: look_at_offset
+  test: tests/engine/test_disk_tools.py
+  terms: [addpart, temporary partition, offset, look at an offset]
   up: [cmd:addpart]
-  note: A temporary partition at a chosen offset, for Files and Repair. /cmd only upstream.
+  note: >-
+    A partition at a chosen sector, its filesystem found with read_part_none's tests,
+    opened in Files and Repair as a found partition is (with TestDisk's record). Nothing
+    is added to the drive's table. /cmd only upstream.
 
 - id: disk-tools.align
   title: Align partitions
@@ -1424,32 +1442,45 @@ features:
     ("ffffffeb" for eb).
 
 - id: disk-tools.os-geometry
-  title: Don't ask the system for geometry
-  place: Disk tools → Options
+  title: Don't work out the geometry from the partition table
+  place: Disk tools → How Salvor reads this drive → Change how it's read
   milestone: M5
-  status: planned
-  terms: [/safe, safe]
+  status: in-progress
+  engine: every request's disk param (safe)
+  test: tests/engine/test_disk_tools.py
+  terms: [/safe, safe, don't ask the system for geometry]
   up: [flag:testdisk:safe]
-  note: Skips hd_update_all_geometry (testdisk.c).
+  note: >-
+    TestDisk's /safe skips hd_update_all_geometry, which guesses the geometry from the
+    partition table (autoset_geometry); the geometry still comes from the system.
 
 - id: disk-tools.direct-io
-  title: Read without the system cache
-  place: Disk tools → Options
+  title: Read past the system's cache
+  place: Disk tools → How Salvor reads this drive → Change how it's read
   milestone: M5
-  status: planned
+  status: in-progress
+  engine: every request's disk param (direct)
+  test: tests/engine/test_disk_tools.py
   platforms: [linux]
-  terms: [/direct, O_DIRECT, direct I/O]
+  terms: [/direct, O_DIRECT, direct I/O, read without the system cache]
   up: [flag:testdisk:direct, flag:photorec:direct]
-  note: O_DIRECT only exists on Linux builds (hdaccess.c, #ifdef O_DIRECT).
+  note: >-
+    O_DIRECT only exists on Linux builds (hdaccess.c, #ifdef O_DIRECT). Deep scan gets
+    it too (PhotoRec's /direct), as every request for the drive does.
 
 - id: disk-tools.save-headers
   title: Save partition headers (header.log)
-  place: Disk tools → Options
+  place: Disk tools → Save each partition's header
   milestone: M5
-  status: planned
+  status: in-progress
+  engine: check_partitions (headers)
+  test: tests/engine/test_disk_tools.py
   terms: [/saveheader, header.log]
   up: [flag:testdisk:saveheader]
-  note: Saved to the destination folder, never the source disk.
+  note: >-
+    TestDisk's save_header for each partition in the table: a line saying where it is
+    and its first 256 sectors, appended to header.log in a folder the user chooses on
+    another drive, written as the user.
 
 # ---- Command line (salvor-engine) ---------------------------------------------------
 - id: cli.testdisk

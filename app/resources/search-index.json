@@ -1777,6 +1777,24 @@
    ]
   },
   {
+   "id": "repair.delete-table",
+   "title": "Delete the partition table",
+   "place": "Repair → The whole drive",
+   "milestone": "M5",
+   "status": "in-progress",
+   "writes": true,
+   "expert": true,
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "terms": [
+    "Delete",
+    "erase partition table",
+    "empty the partition table"
+   ]
+  },
+  {
    "id": "image.create",
    "title": "Create an image",
    "place": "Create image",
@@ -1802,9 +1820,9 @@
   {
    "id": "disk-tools.geometry",
    "title": "Geometry and sector size",
-   "place": "Disk tools → Geometry",
+   "place": "Disk tools → How Salvor reads this drive → Change how it's read",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1822,28 +1840,11 @@
    ]
   },
   {
-   "id": "disk-tools.delete-table",
-   "title": "Delete the partition table",
-   "place": "Disk tools → Delete partition table…",
-   "milestone": "M5",
-   "status": "planned",
-   "writes": true,
-   "expert": false,
-   "platforms": [
-    "linux",
-    "windows"
-   ],
-   "terms": [
-    "Delete",
-    "erase partition table"
-   ]
-  },
-  {
    "id": "disk-tools.sector-viewer",
    "title": "Sector viewer",
    "place": "Disk tools → Sector viewer",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1860,10 +1861,10 @@
   },
   {
    "id": "disk-tools.look-at-offset",
-   "title": "Look at an offset",
-   "place": "Disk tools → Look at an offset…",
+   "title": "Open a partition at a sector",
+   "place": "Disk tools → Open a partition at a sector",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": true,
    "platforms": [
@@ -1872,7 +1873,9 @@
    ],
    "terms": [
     "addpart",
-    "temporary partition"
+    "temporary partition",
+    "offset",
+    "look at an offset"
    ]
   },
   {
@@ -1914,10 +1917,10 @@
   },
   {
    "id": "disk-tools.os-geometry",
-   "title": "Don't ask the system for geometry",
-   "place": "Disk tools → Options",
+   "title": "Don't work out the geometry from the partition table",
+   "place": "Disk tools → How Salvor reads this drive → Change how it's read",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1926,15 +1929,16 @@
    ],
    "terms": [
     "/safe",
-    "safe"
+    "safe",
+    "don't ask the system for geometry"
    ]
   },
   {
    "id": "disk-tools.direct-io",
-   "title": "Read without the system cache",
-   "place": "Disk tools → Options",
+   "title": "Read past the system's cache",
+   "place": "Disk tools → How Salvor reads this drive → Change how it's read",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1943,15 +1947,16 @@
    "terms": [
     "/direct",
     "O_DIRECT",
-    "direct I/O"
+    "direct I/O",
+    "read without the system cache"
    ]
   },
   {
    "id": "disk-tools.save-headers",
    "title": "Save partition headers (header.log)",
-   "place": "Disk tools → Options",
+   "place": "Disk tools → Save each partition's header",
    "milestone": "M5",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [

@@ -225,6 +225,7 @@ without admin rights usually finds no drives.
 |---|---|
 | `path` | A drive (`/dev/sdb`, `\\.\PhysicalDrive1`), a volume (`\\.\D:`) or an image file. |
 | `table` | Optional: a table type to read it as instead of the one TestDisk works out (`intel`, `gpt`, `humax`, `mac`, `none`, `sun`, `xbox`; TestDisk's own list). Left out or `null`, TestDisk's. |
+| `disk` | Optional: how to read the drive (**Disk options**, below). Left out, as TestDisk works it out. |
 
 Opens the source read-only, works out its partition table type the way TestDisk
 does (or uses `table`), reads the table and closes it again. Result:
@@ -250,6 +251,32 @@ does (or uses `table`), reads the table and closes it again. Result:
 - `report` is what `testdisk /list` prints for the drive, for "Copy drive report".
 - Warning codes: `system_disk`, `lba28_limit`, `hidden_sectors`, `bitlocker`,
   `read_only`, `trim`. Titles and texts are written for the user.
+- `geometry` is the one in use: TestDisk's, or the one `disk` gave.
+
+Errors: `bad_params` (a `table` or `disk` that isn't as below); `open_failed`.
+
+**Disk options.** `table` and `disk` are taken by every request that opens the drive
+(all but `commit`, `undo` and `recover_found`), and the app sends the same ones with
+each request for that drive, so every tab reads it the same way:
+
+```json
+{"geometry": {"cylinders": 1024, "heads": 16, "sectors": 63}, "sector_size": 4096,
+ "safe": true, "direct": true}
+```
+
+- `geometry`: any of `cylinders` (above 0), `heads` (1 to 255) and `sectors` (sectors a
+  track, above 0), each a whole number; those left out stay TestDisk's. They go through
+  TestDisk's own geometry command (`change_geometry_cli`), so with any of them, or
+  `sector_size`, chosen the drive's size is cylinders × heads × sectors × sector size,
+  the cylinders rounded up, as in TestDisk: it can come to more than the drive holds,
+  and reads past its real end fail (`read_failed`).
+- `sector_size`: 256, 512, 1024, 1536, 2048, 4096 or 8192 bytes, for an image of a
+  drive whose sectors aren't 512 bytes (4Kn drives, some USB cases).
+- `safe`: TestDisk's `/safe`: no geometry guessed from the partition table (what the
+  system reports still counts).
+- `direct`: TestDisk's and PhotoRec's `/direct`, reads past the system's cache
+  (O_DIRECT, Linux builds only). Where the drive or its filesystem doesn't allow it,
+  the open fails with `open_failed`, saying so.
 
 ### list_formats
 
@@ -1050,11 +1077,14 @@ list the app has changed. Runs in a worker process, like `list_dir`, and only re
 | `table` | As for `open_source`. |
 | `partitions` | Optional: a list `search_partitions` or an earlier check gave, with statuses or types changed (at most 1024). Left out, the table on the drive. |
 | `changes` | Optional: the drive's pending changes (**Changes**): the drive is read as if they were written. |
+| `headers` | Optional, not with `partitions`: a folder for TestDisk's `header.log` (`/saveheader`). For each partition in the table, a 512-byte line saying where it is, then its first 256 sectors, are added to the end of the file, written as the user. |
 
 ```json
 {"partitions": [Partition, ...], "valid": true, "can_write": true,
  "messages": ["Partition sector doesn't have the endmark 0xAA55"]}
 ```
+
+With `headers`, also `"headers": "<folder>/header.log"`.
 
 - `partitions` each carry `statuses` and `td` (**Partition**, below).
 - `valid` is TestDisk's structure check: true when the list can be one table (no two
@@ -1073,7 +1103,8 @@ Errors: `bad_params` (a partition's `td` isn't as a search or check gave it, its
 is `extended`, `extended_in_extended` or `unknown`, or it lies outside the drive and
 isn't deleted); `open_failed`; `drive_changed` (the drive no longer holds
 a pending change's `old` bytes: make the changes again); `read_failed` (the drive can't be
-read where a pending change is); `worker_failed`.
+read where a pending change is); `cannot_write` (`header.log` can't be written in the
+`headers` folder); `worker_failed`.
 
 ### search_partitions
 
@@ -1421,6 +1452,58 @@ as large as the image would be); `not_this_image` (carrying on a file whose firs
 aren't the partition's); `same_file` (the destination is the source image);
 `cannot_write`; `no_space` (the destination's drive filled up: what was copied is kept).
 The app checks that the destination isn't on the drive being imaged (safety rule 3).
+
+### read_sectors
+
+TestDisk's hidden Editor (E on its disk menu): sectors as bytes. Only reads; answered
+directly, not in a worker.
+
+| Param | |
+|---|---|
+| `path`, `table`, `disk`, `changes` | As for `check_partitions`. With `changes`, the sectors as they'd be once written. |
+| `lba` | The first sector's number, from 0. |
+| `chs` | Instead of `lba`: `{"cylinder", "head", "sector"}` in the drive's geometry, the sector from 1. |
+| `count` | Optional, default 1: how many sectors, 1 to 64. |
+| `log` | Optional, default false: also put them in Salvor's log in hex, as TestDisk's Dump does. |
+
+```json
+{"lba": 2048, "count": 1, "sector_size": 512, "sectors": 131072, "real_sectors": 131072,
+ "chs": {"cylinder": 0, "head": 32, "sector": 33}, "data": "<base64>"}
+```
+
+`sectors` is the drive's size in sectors as TestDisk counts it, `real_sectors` what it
+really holds (fewer when a chosen geometry or sector size rounds the drive up to whole
+cylinders), and `chs` the first sector's place. `count` is cut short at TestDisk's end
+of the drive.
+
+Errors: `bad_params`; `out_of_range` (past the drive's end, or a place outside its
+geometry); `open_failed`; `drive_changed` and `read_failed` as for `check_partitions`
+(`read_failed` also for a sector the drive doesn't return).
+
+### look_at_offset
+
+TestDisk's `addpart` (`/cmd` only upstream): a partition at a chosen sector, its
+filesystem found with the tests TestDisk uses on a drive with no table
+(`read_part_none`). Runs in a worker and only reads; nothing is added to the table.
+
+| Param | |
+|---|---|
+| `path`, `table`, `disk`, `changes` | As for `check_partitions`. |
+| `start` | The partition's first sector. |
+| `size` | Optional: its size in bytes. Left out, the filesystem's own size, or to the drive's end when none is found. |
+
+```json
+{"found": true, "partition": Partition}
+```
+
+`partition` carries `td` and the status `deleted`, as a search's finds do, so
+`list_dir`, `check_boot`, `stage_repair` and the rest take it. When `found` is false,
+its filesystem is `unknown` and it covers the place as given (TestDisk's Type, or
+`treat_as`, can still read it).
+
+Errors: `bad_params` (also a partition that doesn't start and end on the drive);
+`open_failed`; `drive_changed`, `read_failed` and `worker_failed` as for
+`check_partitions`.
 
 ### job_stop
 
