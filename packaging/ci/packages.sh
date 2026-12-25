@@ -114,7 +114,7 @@ smoke_test() {
     engine=$("${run[@]}" salvor --engine-path)
     echo "The app starts $engine"
     "$engine" --version | tee "$tmp/version"
-    if grep -E '(ext2fs|ntfs|jpeg|zlib) none' "$tmp/version"; then
+    if grep -E '(ext2fs|ntfs|jpeg|zlib|archive) none' "$tmp/version"; then
         echo "The engine was built without a library it needs" >&2
         exit 1
     fi

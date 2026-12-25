@@ -59,7 +59,7 @@ jobs:
             ca-certificates git build-essential ninja-build python3-pip curl file \
             libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev \
             libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
-            libfontconfig1-dev libfreetype6-dev libvulkan-dev libdbus-1-3 libsodium-dev libfaad-dev libewf-dev \
+            libfontconfig1-dev libfreetype6-dev libvulkan-dev libdbus-1-3 libsodium-dev libfaad-dev libewf-dev libarchive-dev \
             libx11-xcb1 libxcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
             libxcb-xinerama0 libxcb-xkb1 libxcb-sync1 libxcb-xfixes0 libxcb-shm0 \
@@ -148,6 +148,9 @@ jobs:
           # E01 images: the engine has libewf, and it travels in the AppImage.
           ./"$APPIMAGE_FILE" --engine --version | grep -E 'ewf [0-9]'
           ls AppDir/usr/lib | grep '^libewf\.so'
+          # RAR archives in pieces: the engine unpacks them with libarchive, which travels too.
+          ./"$APPIMAGE_FILE" --engine --version | grep -E 'archive [0-9]'
+          ls AppDir/usr/lib | grep '^libarchive\.so'
           mkdir -p screenshots
           # Fails if a QML module is missing: the window then never appears.
           QT_QUICK_BACKEND=software SALVOR_SCREENSHOT="$PWD/screenshots/linux.png" \
@@ -193,7 +196,7 @@ jobs:
           update: false
           install: git
           pacboy: >-
-            gcc:p cmake:p ninja:p zlib:p libjpeg-turbo:p libiconv:p libsodium:p faad2:p
+            gcc:p cmake:p ninja:p zlib:p libjpeg-turbo:p libiconv:p libsodium:p faad2:p libarchive:p
             qt6-base:p qt6-declarative:p qt6-tools:p
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -262,6 +265,9 @@ jobs:
       - name: Check the engine and the window start, through the launcher
         run: |
           "$APP/salvor-engine.exe" --version
+          # libarchive (RAR archives in pieces) is in the folder, not only in MSYS2's.
+          "$APP/salvor-engine.exe" --version | grep -E 'archive [0-9]'
+          ls "$APP" | grep -i '^libarchive.*\.dll$'
           mkdir -p screenshots
           # Fails if a DLL or QML module is missing: the window then never appears.
           # A Windows program sends Qt's messages to the debugger, not to the console;

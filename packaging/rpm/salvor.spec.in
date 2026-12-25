@@ -34,6 +34,7 @@ BuildRequires:  pkgconfig(uuid)
 BuildRequires:  pkgconfig(zlib)
 BuildRequires:  faad2-devel
 BuildRequires:  pkgconfig(libewf)
+BuildRequires:  pkgconfig(libarchive)
 BuildRequires:  desktop-file-utils
 
 Requires:       hicolor-icon-theme
