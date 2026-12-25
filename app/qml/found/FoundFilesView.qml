@@ -88,7 +88,10 @@ ColumnLayout {
 
     // one: the file keeps a single checksum for all of it (gzip), not one per part.
     function chainJoins(how, one) {
-        return how.likely === 0
+        return how.likely === 0 && how.pieces === 2
+            ? (one ? qsTr("From %n pieces scattered over the drive. The join between them is proven by the checksum at the file's end.", "", how.pieces)
+                   : qsTr("From %n pieces scattered over the drive. The join between them is proven by the file's own checksums.", "", how.pieces))
+            : how.likely === 0
             ? (one ? qsTr("From %n pieces scattered over the drive. Every join is proven by the checksum at the file's end.", "", how.pieces)
                    : qsTr("From %n pieces scattered over the drive. Every join is proven by the file's own checksums.", "", how.pieces))
             : how.proven === 0
@@ -489,8 +492,10 @@ ColumnLayout {
             visible: view.current !== null
             spacing: 10
 
+            // The picture: only for a file that has one, or can be shown (Show it).
             Rectangle {
                 Layout.fillWidth: true
+                visible: copyShown || (view.current !== null && String(view.current.preview).length > 0) || showIt.visible
                 implicitHeight: view.wide ? 210 : 180
                 radius: 4
                 color: Theme.panel
@@ -589,23 +594,25 @@ ColumnLayout {
                                 ? qsTr("In one piece, but missing from PhotoRec's own list: PhotoRec passes over every part but the last of an archive split into several files.")
                                 : how.pieces <= 1
                                 ? qsTr("Only its start was found. Salvor gave it an ending so it opens.")
+                                : how.pieces === 2
+                                ? qsTr("From %n pieces scattered over the drive. The join between them is proven by a file in it matching its checksum.", "", how.pieces)
                                 : qsTr("From %n pieces scattered over the drive. Every join is proven by a file in it matching its checksum.", "", how.pieces)])
                             rows.push([qsTr("Covers"), how.to_end ? view.allFiles(how.entries)
                                 : qsTr("Its first %n files. The file after them is missing or doesn't check out, so it stops there and opens with those.", "", how.entries),
                                 !how.to_end])
                             // only the fact in the warning tone; why, in plain text below it
                             rows.push([qsTr("Checked"), how.unchecked === 0
-                                ? (how.entries === 1 ? qsTr("Its one file, against its checksum")
+                                ? (how.entries === 1 ? (how.to_end ? qsTr("Its one file, against its checksum") : qsTr("That one file, against its checksum"))
                                    : how.entries === 2 ? qsTr("Both files, against their checksums")
                                    : qsTr("Every file, against its checksum"))
                                 : checked <= 0 ? qsTr("No file in it")
-                                : qsTr("%1 of its %n files, against their checksums", "", how.entries).arg(checked),
+                                : qsTr("%n of its %1 files, against their checksums", "", checked).arg(how.entries),
                                 how.unchecked > 0])
                             if (how.unchecked > 0) {
                                 rows.push([qsTr("Why"), qsTr("A file that began in an earlier part of a set, or one locked with a password, has nothing to check it against, so it's kept as it was found.")])
-                                rows.push([qsTr("Next"), qsTr("Open a copy. If the files inside open, it's fine. If your archive app asks for another part, this archive is one part of a set: the others may be in this list, but Salvor can't yet tell which.")])
+                                rows.push([qsTr("Next"), qsTr("Open a copy. If the files inside open, it's fine. If your archive app asks for another part, this archive is one part of a set: the others may be in this list, but Salvor can't yet tell which. If it asks for a password, only that password opens it.")])
                             } else if (!how.to_end) {
-                                rows.push([qsTr("Next"), qsTr("Open a copy to see the files it holds. The rest of the archive was overwritten, or is in pieces that couldn't be proven to follow.")])
+                                rows.push([qsTr("Next"), qsTr("Open a copy to see the %n files it holds. The rest of the archive was overwritten, or is in pieces that couldn't be proven to follow.", "", how.entries)])
                             }
                         } else if (how && how.pieces !== undefined && how.entries !== undefined && how.to_end !== undefined) {
                             // a 7z archive: every file in it unpacked to its checksum, or only some
@@ -768,7 +775,7 @@ ColumnLayout {
             Text {
                 Layout.fillWidth: true
                 text: view.previewProblem.length > 0 ? view.previewProblem
-                    : showIt.visible ? qsTr("Show it and Open a copy read it from the drive into Salvor's search folder, so you can check it before saving.")
+                    : showIt.visible ? qsTr("Both buttons read it from the drive into Salvor's search folder, so you can check it before saving.")
                     : qsTr("Open a copy reads it from the drive into Salvor's search folder, so you can check it before saving.")
                 font.family: Theme.sans
                 font.pixelSize: 12

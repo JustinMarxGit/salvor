@@ -373,6 +373,20 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n play to the end</source>
+        <translation>
+            <numerusform>%n plays to the end</numerusform>
+            <numerusform>%n play to the end</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n stop early, where a piece couldn&apos;t be found</source>
+        <translation>
+            <numerusform>%n stops early, where a piece couldn&apos;t be found</numerusform>
+            <numerusform>%n stop early, where a piece couldn&apos;t be found</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%1 of %2 joins were checked against the file&apos;s own checksums; the rest rest on how the frames follow each other, so listen to those files before relying on them.</source>
         <translation>
             <numerusform>%1 of %2 join was checked against the file&apos;s own checksums; it rests on how the frames follow each other, so listen to that file before relying on it.</numerusform>
@@ -930,13 +944,6 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1 of its %n files, against their checksums</source>
-        <translation>
-            <numerusform>%1 of its %n file, against its checksum</numerusform>
-            <numerusform>%1 of its %n files, against their checksums</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%1. It plays on past %n gaps where pieces couldn&apos;t be found, then stops: the rest was overwritten, or is in pieces that couldn&apos;t be placed.</source>
         <translation>
             <numerusform>%1. It plays on past a gap where a piece couldn&apos;t be found, then stops: the rest was overwritten, or is in pieces that couldn&apos;t be placed.</numerusform>
@@ -958,6 +965,20 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>From %n pieces scattered over the drive. The join between them is proven by the checksum at the file&apos;s end.</source>
+        <translation>
+            <numerusform>From %n pieces scattered over the drive. The join between them is proven by the checksum at the file&apos;s end.</numerusform>
+            <numerusform>From %n pieces scattered over the drive. The join between them is proven by the checksum at the file&apos;s end.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>From %n pieces scattered over the drive. The join between them is proven by the file&apos;s own checksums.</source>
+        <translation>
+            <numerusform>From %n pieces scattered over the drive. The join between them is proven by the file&apos;s own checksums.</numerusform>
+            <numerusform>From %n pieces scattered over the drive. The join between them is proven by the file&apos;s own checksums.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>From %n pieces scattered over the drive. Every join is proven by the checksum at the file&apos;s end.</source>
         <translation>
             <numerusform>From %n pieces scattered over the drive. Every join is proven by the checksum at the file&apos;s end.</numerusform>
@@ -965,10 +986,31 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>From %n pieces scattered over the drive. The join between them is proven by a file in it matching its checksum.</source>
+        <translation>
+            <numerusform>From %n pieces scattered over the drive. The join between them is proven by a file in it matching its checksum.</numerusform>
+            <numerusform>From %n pieces scattered over the drive. The join between them is proven by a file in it matching its checksum.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Its first %n files. The file after them is missing or doesn&apos;t check out, so it stops there and opens with those.</source>
         <translation>
             <numerusform>Only its first file. The file after it is missing or doesn&apos;t check out, so it stops there and opens with that one file.</numerusform>
             <numerusform>Its first %n files. The file after them is missing or doesn&apos;t check out, so it stops there and opens with those.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of its %1 files, against their checksums</source>
+        <translation>
+            <numerusform>%n of its %1 files, against its checksum</numerusform>
+            <numerusform>%n of its %1 files, against their checksums</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Open a copy to see the %n files it holds. The rest of the archive was overwritten, or is in pieces that couldn&apos;t be proven to follow.</source>
+        <translation>
+            <numerusform>Open a copy to see the file it holds. The rest of the archive was overwritten, or is in pieces that couldn&apos;t be proven to follow.</numerusform>
+            <numerusform>Open a copy to see the %n files it holds. The rest of the archive was overwritten, or is in pieces that couldn&apos;t be proven to follow.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

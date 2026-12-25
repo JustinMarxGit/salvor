@@ -2079,12 +2079,17 @@ ColumnLayout {
                         return ""
                     const bits = []
                     if (rebuilt > 0) {
+                        // files: to the end, gaps or not; partial: stopped early
                         if (how.partial === 0)
                             bits.push(qsTr("Every one plays to the end.", "", rebuilt))
                         else if (how.files === 0)
                             bits.push(qsTr("Parts of them couldn't be found: Ogg and FLAC files play on after a short gap, MP3s stop there.", "", rebuilt))
                         else
-                            bits.push(qsTr("%1 play to the end, %2 have a gap or stop early where a piece couldn't be found.").arg(how.files).arg(how.partial))
+                            bits.push(qsTr("%1; %2.")
+                                      .arg(qsTr("%n play to the end", "", how.files))
+                                      .arg(qsTr("%n stop early, where a piece couldn't be found", "", how.partial)))
+                        if (how.gaps > 0 && how.files > 0)
+                            bits.push(qsTr("Where a piece couldn't be found, Ogg and FLAC files play on after a short gap."))
                         if (how.joins > 0)
                             bits.push(how.proven === how.joins ? qsTr("Every join was checked against the file's own checksums.")
                                       : qsTr("%1 of %2 joins were checked against the file's own checksums; the rest rest on how the frames follow each other, so listen to those files before relying on them.", "", how.joins).arg(how.proven).arg(how.joins))

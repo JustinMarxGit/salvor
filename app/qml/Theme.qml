@@ -169,7 +169,7 @@ QtObject {
         // PhotoRec's own names for these are long ("Portable/JPEG/Multiple-Image Network Graphics").
         png: [qsTr("PNG picture"), "photos"], mp3: [qsTr("MP3 audio"), "audio"],
         // Ogg files rebuilt from pieces are named by what's in them.
-        opus: [qsTr("Opus audio"), "audio"], ogv: [qsTr("Ogg video"), "video"],
+        opus: [qsTr("Opus audio"), "audio"], ogv: [qsTr("Ogg video"), "video"], ogg: [qsTr("Ogg audio"), "audio"],
         // Recordings: PhotoRec's own name for m2ts says Blu-ray only, and HDV and JVC
         // camcorders' have no format of their own (they're found as ts and m2ts).
         m2ts: [qsTr("M2TS video (AVCHD, Blu-ray)"), "video"], m2t: [qsTr("HDV camcorder video"), "video"],

@@ -27,7 +27,7 @@ AbstractButton {
             width: 3
             height: parent.height
             radius: 1
-            color: Theme.accent
+            color: Theme.accentText
         }
         Rectangle {
             anchors.fill: parent

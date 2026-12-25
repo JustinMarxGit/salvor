@@ -252,8 +252,9 @@ drives are sold (1.0 TB).
   groups, and 14 to 18 px between groups.
 - Rows are compact (26 to 28 px); the app is dense by design, for scanning long lists of
   partitions and found files.
-- A selected row (a source, a found file) has the selected fill and a 3 px accent bar on
-  its left edge: in dark the fill alone is barely lighter than the rows around it.
+- A selected row (a source, a found file) has the selected fill and a 3 px bar on its left
+  edge in `accentText` (at least 3:1 on the selected fill; the accent itself is 2.8:1 in
+  light): in dark the fill alone is barely lighter than the rows around it.
 - The guide is a full-window, one-question-per-step layout with body text held to 640 px.
   Notes on the step sit in a 280 px margin column on the right, and so does anything that
   isn't an answer to the question (such as skipping the guide next time), under the notes.

@@ -54,7 +54,7 @@ Rectangle {
         visible: row.current
         width: 3
         height: parent.height
-        color: Theme.accent
+        color: Theme.accentText
     }
 
     RowLayout {
