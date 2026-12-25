@@ -10,7 +10,7 @@ When you open the tab, TestDisk reads the table and checks its structure. The li
 
 ## Quick Search and Deeper Search
 
-Press **Quick Search** (TestDisk's Quick Search). It looks across the drive for the start of every filesystem TestDisk knows. Afterwards the button becomes **Deeper Search** (TestDisk's Deeper Search): slower, it looks in more places and inside the partitions it finds. After that, **Search deeper again** looks at more places on every track, and is slow.
+Press **Quick Search** (TestDisk's Quick Search). It looks across the drive for the start of every filesystem TestDisk knows. Afterwards the button becomes **Deeper Search** (TestDisk's Deeper Search): slower, it looks in more places and inside the partitions it finds. After that, **Search deeper again** looks in still more places across the drive, and is slow.
 
 A search runs in Activity, so you can look at other drives meanwhile. While it runs, the tab shows its progress and a **Found so far** list, with three buttons:
 
@@ -20,7 +20,7 @@ A search runs in Activity, so you can look at other drives meanwhile. While it r
 
 Skip and Jump leave the places between unsearched.
 
-If nothing is found, try Deeper Search, or [Deep scan](deep-scan.md), which finds files without partitions. If the drive won't read where TestDisk looked, copy it with [Create image](create-image.md) and search the copy. A search may also warn that **Some partitions end past the end of this drive**, or that **The partitions found suggest another drive layout** (the heads can be set on [Disk tools](disk-tools.md)).
+If nothing is found, try Deeper Search, or [Deep scan](deep-scan.md), which finds files without partitions. If the drive won't read where TestDisk looked, copy it with [Create image](create-image.md) and search the copy. A search may also warn that **Some partitions end past the end of this drive**, or that **The partitions found suggest another drive layout** (the drive's geometry, an old way of numbering its sectors, can be set on [Disk tools](disk-tools.md)).
 
 ## The list
 
@@ -36,7 +36,7 @@ The status box on each row says what writing the table does with that partition,
 - **Keep, holds the logical ones** (Extended · E).
 - **Leave out** (Deleted · D): not written into the table. Its files stay where they are.
 
-On an MBR drive, logical partitions sit inside one extended partition. A GPT drive has just Keep and Leave out. Each row offers only what TestDisk allows for it. Found partitions start with TestDisk's suggestion; partitions already in the table keep the status the drive gives them.
+On an MBR drive (the older kind of partition table), logical partitions sit inside one extended partition. A GPT drive (the newer kind, needed on drives over 2 TB) has just Keep and Leave out. Each row offers only what TestDisk allows for it. Found partitions start with TestDisk's suggestion; partitions already in the table keep the status the drive gives them.
 
 To decide, press **Browse** on the row. It opens the [Files](files.md) tab on the partition as the search found it, before anything is written. If your files are there, keep it; if it's empty or the names are garbled, choose Leave out. Copying files off to another drive writes nothing to this one, so it's the safest first step. Browse works for FAT, exFAT, NTFS and ext2/3/4.
 

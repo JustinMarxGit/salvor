@@ -21,7 +21,7 @@ Choose the closest answer:
 
 ## Step 2: Drive
 
-Choose the drive the files were on; Salvor only reads it. If no drives are listed, press **Allow Salvor to read drives** (see [the front page](README.md)), or plug the drive in and press **Refresh**. **Recover from a disk image file instead…** opens an image.
+Choose the drive the files were on; Salvor only reads it. If no drives are listed, press **Allow Salvor to read drives** (see [Start here](README.md)), or plug the drive in and press **Refresh**. **Recover from a disk image file instead…** opens an image.
 
 Salvor warns you about the drive your computer runs from, BitLocker, and SSDs that erase deleted data themselves (TRIM). If the drive has more than one partition, the guide asks **Which part of the drive?** and suggests one, usually the biggest. **The whole drive** takes longer. After a disappeared partition it doesn't ask: it searches the whole drive.
 
@@ -33,7 +33,7 @@ For three answers, the guide then asks **How do you want to get them back?** and
 - “You need to format the disk”: if the partition's boot sector (the record at its start that tells the computer how to open it) is damaged and Repair can fix it, **Repair** with the partition's name opens [Repair](repair.md).
 - A failing drive: **Copy the whole drive first** opens [Create image](create-image.md), which reads the drive one time into an image file on another drive.
 
-**Next** then becomes **Go to Partitions**, **Go to Repair** or **Go to Create image**, and the line beside it says what to press there. The tab opens with the drive chosen and the right control marked. The other answer, **Copy the files out, without their names** (or **Search the drive now**), carries on with the guide's own search.
+**Next** then becomes **Go to Partitions**, **Go to Repair** or **Go to Create image**, and the line beside it says what to press there. The tab opens with the drive chosen and the right control marked. To stay in the guide instead, choose the other answer, **Copy the files out, without their names** (or **Search the drive now**): the guide then searches the drive itself.
 
 ## Step 3: What to look for
 
@@ -49,9 +49,9 @@ Press **Start the search**. It shows the time left and what it has found. You ca
 
 The guide then lists what the search found.
 
-- **Choosing**: show one kind at a time, type in **Find by name**, or **Sort** by **Name**, **Size** or **Date**. Tick the files you want. **Show it** displays a photo and **Open a copy** opens a file in your usual app, to check it first.
-- **Renaming**: files come back with numbers for names, such as `f0123456.jpg`, because the drive's list of names is usually what was lost. Double-click a name, or press F2, then type and press Enter.
-- **Saving**: press the save button (such as **Save 3 files…**) and choose a folder on a different drive. Salvor won't save to the drive you are recovering from. A name that is taken gets a number, such as "Holiday (2).jpg", so nothing is written over. **Save here every time, without asking** skips the question next time. A file the drive couldn't fully read is marked **Saved, with gaps**.
+- To choose files, show one kind at a time, type in **Find by name**, or **Sort** by **Name**, **Size** or **Date**. Tick the files you want. **Show it** displays a photo and **Open a copy** opens a file in your usual app, to check it first.
+- To rename a file: files come back with numbers for names, such as `f0123456.jpg`, because the drive's list of names is usually what was lost. Double-click a name, or press F2, then type and press Enter.
+- To save, press the save button (such as **Save 3 files…**) and choose a folder on a different drive. Salvor won't save to the drive you are recovering from. A name that is taken gets a number, such as "Holiday (2).jpg", so nothing is written over. **Save here every time, without asking** skips the question next time. A file the drive couldn't fully read is marked **Saved, with gaps**.
 
 If something is missing, the guide offers wider searches, such as **Search the whole drive**. Save what you want first: a new search replaces the list. **Recover something else** starts again. If you close Salvor, the drive's latest search is still offered on its Deep scan tab.
 

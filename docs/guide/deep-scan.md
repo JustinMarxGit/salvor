@@ -10,12 +10,12 @@ Files come back without their names or folders: each is named after the sector i
 
 ## What to scan
 
-Under **What to scan**, choose a partition, or **Whole drive** for every sector, partitions and the gaps between them. For a FAT, exFAT, NTFS or ext2/3/4 partition, choose the **Space** (PhotoRec's Free and Whole):
+Under **What to scan**, choose a partition, or **Whole drive** to read every sector of the drive, including any space outside the partitions. For a FAT, exFAT, NTFS or ext2/3/4 partition, also choose how much of it to read under **Space** (PhotoRec calls these Free and Whole):
 
-- **Free space only**: only the space the filesystem says is unused, where deleted files were. Faster, and it doesn't bring back files that are still there.
+- **Free space only**: only the space the filesystem marks as unused, which is where deleted files are. It's faster. Files that were never deleted are left out, because you can still copy them the usual way.
 - **Whole partition**: every sector, used or not. For a partition that was formatted or whose filesystem is damaged.
 
-**Filesystem**, **ext2 / ext3 / ext4** or **Any other** (PhotoRec's ext2/ext3 mode), is chosen from the partition for you.
+Salvor sets **Filesystem** from the partition for you: **ext2 / ext3 / ext4** for a Linux partition of that kind, **Any other** for the rest (PhotoRec's ext2/ext3 mode).
 
 ### The free space is blank
 
@@ -35,7 +35,7 @@ For a file type PhotoRec doesn't know, press **Add…** under **Your own signatu
 - **Check, and rebuild fragments** (**brute force**): also tries to put fragmented files, mostly photos, back together a block at a time. Much slower.
 - **Don't check**: every file is kept, broken or not.
 
-**Keep partly recovered files** (**Keep corrupted files**) keeps files that fail the checks too, with names starting with b.
+**Keep partly recovered files** (PhotoRec's Keep corrupted files) keeps files that fail the checks too. Their names start with the letter b, such as `b0123456.jpg`, so you can tell them apart.
 
 ### Expert choices
 
