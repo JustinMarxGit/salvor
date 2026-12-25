@@ -50,7 +50,7 @@ Press **Start the search**. It shows the time left and what it has found. You ca
 The guide then lists what the search found.
 
 - To choose files, show one kind at a time, type in **Find by name**, or **Sort** by **Name**, **Size** or **Date**. Tick the files you want. **Show it** displays a photo and **Open a copy** opens a file in your usual app, to check it first.
-- To rename a file: files come back with numbers for names, such as `f0123456.jpg`, because the drive's list of names is usually what was lost. Double-click a name, or press F2, then type and press Enter.
+- To rename a file, double-click its name or press F2, then type and press Enter. Files come back with numbers for names, such as `f0123456.jpg`, because the drive's list of names is usually what was lost.
 - To save, press the save button (such as **Save 3 files…**) and choose a folder on a different drive. Salvor won't save to the drive you are recovering from. A name that is taken gets a number, such as "Holiday (2).jpg", so nothing is written over. **Save here every time, without asking** skips the question next time. A file the drive couldn't fully read is marked **Saved, with gaps**.
 
 If something is missing, the guide offers wider searches, such as **Search the whole drive**. Save what you want first: a new search replaces the list. **Recover something else** starts again. If you close Salvor, the drive's latest search is still offered on its Deep scan tab.
