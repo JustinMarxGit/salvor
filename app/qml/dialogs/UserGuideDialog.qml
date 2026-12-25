@@ -8,7 +8,8 @@ pragma ComponentBehavior: Bound
 // the page. In the list (a tree), Up and Down go page to page, Right goes into the open
 // page's sections and Left back out, Home and End go to the first and last page, Enter or
 // Space goes into the page. In the page, Up and Down move a block at a time (a screen
-// reader reads each), Page Up, Page Down, Space, Home and End scroll.
+// reader reads each), Return follows the block's link (or offers its links to choose
+// from), Page Up, Page Down, Space, Home and End scroll.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -71,7 +72,32 @@ Popup {
         flick.contentY = 0
         navAt = pageAt()
         // A page opened from a link or F1 may be below the list's fold.
-        Qt.callLater(() => nav.positionViewAtIndex(navAt, ListView.Contain))
+        Qt.callLater(() => revealEntry(navAt))
+    }
+    // Scrolls the page list to an entry; for the open page, with as many of its sections
+    // as fit, so Right has somewhere to go that can be seen.
+    function revealEntry(index) {
+        const entry = entries[index]
+        if (entry && entry.kind === "page" && entry.file === file)
+            nav.positionViewAtIndex(index + entries.filter(e => e.kind === "section").length, ListView.Contain)
+        nav.positionViewAtIndex(index, ListView.Contain)
+    }
+    // Follows a link of the page: another page of the guide, or a web page in the browser.
+    function follow(target, keyboard) {
+        if (/^[a-z-]+\.md$/i.test(target)) {
+            go(target)
+            if (keyboard)
+                page.forceActiveFocus(Qt.TabFocusReason)
+        } else {
+            Qt.openUrlExternally(target)
+        }
+    }
+    // Return on a block: its link, or a choice of its links.
+    function openLinks(from, links) {
+        if (links.length === 1)
+            follow(links[0].target, true)
+        else if (links.length > 1)
+            linkChooser.show(from, links)
     }
     // Where the open page is in the page list.
     function pageAt() {
@@ -137,7 +163,7 @@ Popup {
         return true
     }
     function focusEntry() {
-        nav.positionViewAtIndex(navAt, ListView.Contain)
+        revealEntry(navAt)
         const item = nav.itemAtIndex(navAt)
         if (!item)
             return
@@ -257,12 +283,20 @@ Popup {
                              : block.item ? Accessible.ListItem : Accessible.StaticText
             Accessible.focusable: true
             Accessible.name: (block.kind === "ol" ? block.number + ". " : "") + block.info.plain
-            onLinkActivated: link => {
-                if (/^[a-z-]+\.md$/i.test(link))
-                    dialog.go(link)
-                else
-                    Qt.openUrlExternally(link)
+            // Links to a screen reader, and Return to follow them.
+            readonly property var links: block.info.links || []
+            Accessible.description: links.length === 1 ? qsTr("Link to %1. Return opens it.").arg(links[0].label)
+                                    : links.length > 1 ? qsTr("Links to %1. Return chooses one.").arg(links.map(l => l.label).join(", "))
+                                    : ""
+            Keys.onReturnPressed: event => {
+                event.accepted = links.length > 0
+                dialog.openLinks(words, links)
             }
+            Keys.onEnterPressed: event => {
+                event.accepted = links.length > 0
+                dialog.openLinks(words, links)
+            }
+            onLinkActivated: link => dialog.follow(link, false)
             HoverHandler {
                 enabled: words.hoveredLink.length > 0
                 cursorShape: Qt.PointingHandCursor
@@ -276,6 +310,96 @@ Popup {
                 border.width: 2
                 border.color: Theme.focus
                 visible: words.activeFocus
+            }
+        }
+    }
+
+    // Return on a block with several links: which one to follow.
+    Popup {
+        id: linkChooser
+        property var links: []
+        property Item from: null
+        property bool followed: false
+        function show(item, list) {
+            from = item
+            links = list
+            followed = false
+            const at = item.mapToItem(Overlay.overlay, 0, item.height + 6)
+            x = Math.max(12, Math.min(at.x, Overlay.overlay.width - implicitWidth - 12))
+            y = Math.max(12, Math.min(at.y, Overlay.overlay.height - implicitHeight - 12))
+            open()
+        }
+        function step(from, by) {
+            const next = choices.itemAt(from + by)
+            if (next)
+                next.forceActiveFocus(Qt.TabFocusReason)
+        }
+        parent: Overlay.overlay
+        modal: true
+        dim: false
+        focus: true
+        padding: 6
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onOpened: Qt.callLater(() => linkChooser.step(-1, 1))
+        onClosed: {
+            if (!followed && from)
+                from.forceActiveFocus(Qt.TabFocusReason)
+        }
+        background: Rectangle {
+            radius: 6
+            color: Theme.surface
+            border.width: 1
+            border.color: Theme.frameLine
+        }
+        contentItem: ColumnLayout {
+            spacing: 2
+            Accessible.role: Accessible.PopupMenu
+            Accessible.name: qsTr("Links in this part")
+            SectionLabel {
+                Layout.leftMargin: 8
+                Layout.topMargin: 4
+                Layout.bottomMargin: 2
+                text: qsTr("Go to")
+            }
+            Repeater {
+                id: choices
+                model: linkChooser.links
+                delegate: AbstractButton {
+                    id: choice
+                    HandCursor {}
+                    required property var modelData
+                    required property int index
+                    readonly property bool guidePage: /^[a-z-]+\.md$/i.test(modelData.target)
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 200
+                    hoverEnabled: true
+                    focusPolicy: Qt.StrongFocus
+                    padding: 8
+                    leftPadding: 10
+                    rightPadding: 14
+                    Accessible.role: Accessible.MenuItem
+                    Accessible.name: modelData.label
+                    Accessible.description: guidePage ? qsTr("Page of this guide") : qsTr("Opens in your browser")
+                    onClicked: {
+                        linkChooser.followed = true
+                        linkChooser.close()
+                        dialog.follow(modelData.target, true)
+                    }
+                    Keys.onUpPressed: linkChooser.step(index, -1)
+                    Keys.onDownPressed: linkChooser.step(index, 1)
+                    contentItem: Text {
+                        text: choice.modelData.label + (choice.guidePage ? "" : " ↗")
+                        font.family: Theme.sans
+                        font.pixelSize: 14
+                        color: Theme.text
+                    }
+                    background: Rectangle {
+                        radius: 4
+                        color: choice.hovered ? Theme.panelHover : "transparent"
+                        border.width: choice.visualFocus ? 2 : 0
+                        border.color: Theme.focus
+                    }
+                }
             }
         }
     }
@@ -317,8 +441,8 @@ Popup {
                     ScrollBar.vertical: ScrollBar {
                         policy: nav.overflows ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
                     }
-                    // And a hairline at the bottom edge while there's more below (on the
-                    // list itself, not its content, so it stays at the edge).
+                    // A hairline between the list and what's under it (on the list itself,
+                    // not its content, so it stays at the edge).
                     Rectangle {
                         parent: nav
                         anchors.left: parent.left
@@ -326,7 +450,6 @@ Popup {
                         anchors.bottom: parent.bottom
                         height: 1
                         color: Theme.line
-                        visible: nav.overflows && !nav.atYEnd
                         z: 2
                     }
                     delegate: AbstractButton {
@@ -511,7 +634,8 @@ Popup {
                         policy: flick.contentHeight > flick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
                         topPadding: 6
                         bottomPadding: 6
-                        rightPadding: 2
+                        // Clear of the page's focus ring.
+                        rightPadding: 6
                     }
 
                     Column {

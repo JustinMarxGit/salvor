@@ -203,6 +203,30 @@ QString UserGuide::plain(const QString &text)
     return out;
 }
 
+QVariantList UserGuide::linksOf(const QString &text)
+{
+    QVariantList out;
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const QChar c = text.at(i);
+        if (c == QLatin1Char('\\') && i + 1 < text.size() && escapable(text.at(i + 1))) {
+            ++i;
+        } else if (c == QLatin1Char('`')) {
+            const qsizetype end = text.indexOf(QLatin1Char('`'), i + 1);
+            if (end >= 0)
+                i = end;
+        } else if (c == QLatin1Char('[')) {
+            const qsizetype middle = text.indexOf(QLatin1String("]("), i + 1);
+            const qsizetype end = middle < 0 ? -1 : text.indexOf(QLatin1Char(')'), middle + 2);
+            if (end < 0)
+                continue;
+            out.append(QVariantMap{{QStringLiteral("target"), text.mid(middle + 2, end - middle - 2)},
+                                   {QStringLiteral("label"), plain(text.mid(i + 1, middle - i - 1))}});
+            i = end;
+        }
+    }
+    return out;
+}
+
 QVariantList UserGuide::parse(const QString &markdown, const QString &mono, const QString &link,
                               QStringList *problems, QStringList *links)
 {
@@ -220,6 +244,9 @@ QVariantList UserGuide::parse(const QString &markdown, const QString &mono, cons
             QVariantMap b{{QStringLiteral("kind"), kind},
                           {QStringLiteral("text"), styled(text, mono, link, &found, links)},
                           {QStringLiteral("plain"), plain(text)}};
+            const QVariantList inside = linksOf(text);
+            if (!inside.isEmpty())
+                b.insert(QStringLiteral("links"), inside);
             if (number > 0)
                 b.insert(QStringLiteral("number"), number);
             out.append(b);

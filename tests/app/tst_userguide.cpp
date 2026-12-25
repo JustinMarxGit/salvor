@@ -111,6 +111,22 @@ private slots:
         QCOMPARE(b.at(1).toMap().value(QStringLiteral("plain")).toString(), QStringLiteral("One line."));
         QCOMPARE(b.at(6).toMap().value(QStringLiteral("number")).toInt(), 2);
         QCOMPARE(b.at(7).toMap().value(QStringLiteral("plain")).toString(), QStringLiteral("Small"));
+        QVERIFY(!b.at(1).toMap().contains(QStringLiteral("links")));
+    }
+
+    // A block's links, for Return and screen readers: target and plain label, in order,
+    // not counting brackets that are escaped or in code.
+    void links()
+    {
+        const QVariantList links = UserGuide::linksOf(QStringLiteral(
+            "See [**Deep scan**](deep-scan.md), `[not](x.md)`, \\[no\\] and [the site](https://example.org)."));
+        QCOMPARE(links.size(), 2);
+        QCOMPARE(links.at(0).toMap().value(QStringLiteral("target")).toString(), QStringLiteral("deep-scan.md"));
+        QCOMPARE(links.at(0).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Deep scan"));
+        QCOMPARE(links.at(1).toMap().value(QStringLiteral("target")).toString(), QStringLiteral("https://example.org"));
+        QCOMPARE(links.at(1).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("the site"));
+        const QVariantList b = UserGuide::parse(QStringLiteral("- [Files](files.md): browse"), QStringLiteral("M"));
+        QCOMPARE(b.first().toMap().value(QStringLiteral("links")).toList().size(), 1);
     }
 
     void problemsFound_data()

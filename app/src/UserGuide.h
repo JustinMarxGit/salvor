@@ -45,4 +45,6 @@ public:
     static QString styled(const QString &text, const QString &mono, const QString &link = QString(),
                           QStringList *problems = nullptr, QStringList *links = nullptr);
     static QString plain(const QString &text);
+    // The links in a line of Markdown, in order: [{target, label}], the label as plain text.
+    static QVariantList linksOf(const QString &text);
 };
