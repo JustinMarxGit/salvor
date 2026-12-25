@@ -1864,7 +1864,8 @@ ColumnLayout {
                         return ""
                     const bits = []
                     if (how.proven + how.likely > 0)
-                        bits.push(how.likely === 0 ? qsTr("Every join is proven by the videos' own checksums.")
+                        bits.push(how.likely === 0 ? (how.proven === 1 ? qsTr("The join is proven by the video's own checksums.")
+                                                      : qsTr("Every join is proven by the videos' own checksums."))
                                   : qsTr("%1 joins proven by the videos' checksums, %2 resting on their structure and timing.", "", how.proven).arg(how.proven).arg(how.likely))
                     if (how.files > 0 && how.pieces > 0)
                         bits.push(qsTr("%n more pieces couldn't be joined to anything, and are listed on their own.", "", how.pieces))
@@ -2048,7 +2049,8 @@ ColumnLayout {
                         else
                             bits.push(qsTr("%1 whole, %2 only down to where a piece couldn't be found: those open with the rows they have.").arg(how.files).arg(how.partial))
                         if (how.joins > 0)
-                            bits.push(how.proven === how.joins ? qsTr("Every join was checked against the picture's own checksums.")
+                            bits.push(how.proven === how.joins ? (how.joins === 1 ? qsTr("The join was checked against the picture's own checksums.")
+                                                                  : qsTr("Every join was checked against the picture's own checksums."))
                                       : qsTr("%1 of %2 joins were checked against the picture's own checksums.", "", how.joins).arg(how.proven).arg(how.joins))
                     } else if (how.broken > 0) {
                         bits.push(qsTr("%n PNG pictures broke off, but no piece on the drive could be found to carry them on. PhotoRec's own list has what it could recover of them.", "", how.broken))
@@ -2079,19 +2081,18 @@ ColumnLayout {
                         return ""
                     const bits = []
                     if (rebuilt > 0) {
-                        // files: to the end, gaps or not; partial: stopped early
+                        // files: to the end without a gap; partial: a gap, or stopped early
                         if (how.partial === 0)
                             bits.push(qsTr("Every one plays to the end.", "", rebuilt))
                         else if (how.files === 0)
                             bits.push(qsTr("Parts of them couldn't be found: Ogg and FLAC files play on after a short gap, MP3s stop there.", "", rebuilt))
                         else
                             bits.push(qsTr("%1; %2.")
-                                      .arg(qsTr("%n play to the end", "", how.files))
-                                      .arg(qsTr("%n stop early, where a piece couldn't be found", "", how.partial)))
-                        if (how.gaps > 0 && how.files > 0)
-                            bits.push(qsTr("Where a piece couldn't be found, Ogg and FLAC files play on after a short gap."))
+                                      .arg(qsTr("%n play to the end without a gap", "", how.files))
+                                      .arg(qsTr("%n have a gap or stop early, where a piece couldn't be found", "", how.partial)))
                         if (how.joins > 0)
-                            bits.push(how.proven === how.joins ? qsTr("Every join was checked against the file's own checksums.")
+                            bits.push(how.proven === how.joins ? (how.joins === 1 ? qsTr("The join was checked against the file's own checksums.")
+                                                                  : qsTr("Every join was checked against the file's own checksums."))
                                       : qsTr("%1 of %2 joins were checked against the file's own checksums; the rest rest on how the frames follow each other, so listen to those files before relying on them.", "", how.joins).arg(how.proven).arg(how.joins))
                     } else if (how.broken > 0) {
                         bits.push(qsTr("%n sound files broke off, but no piece on the drive could be found to carry them on. PhotoRec's own list has what it could recover of them.", "", how.broken))
@@ -2278,7 +2279,8 @@ ColumnLayout {
                         // each join is proven by the file it falls in, unpacked to its checksum
                         // (an archive that is its first piece only has none)
                         if (how.joins > 0)
-                            bits.push(qsTr("Every join is proven by a file matching its checksum."))
+                            bits.push(how.joins === 1 ? qsTr("The join is proven by a file matching its checksum.")
+                                      : qsTr("Every join is proven by a file matching its checksum."))
                         if (how.partial > 0 && how.files === 0)
                             bits.push(qsTr("Each stops before the first file that's missing or doesn't check out, and opens with the files before it."))
                         else if (how.partial > 0)

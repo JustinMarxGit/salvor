@@ -373,20 +373,6 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n play to the end</source>
-        <translation>
-            <numerusform>%n plays to the end</numerusform>
-            <numerusform>%n play to the end</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n stop early, where a piece couldn&apos;t be found</source>
-        <translation>
-            <numerusform>%n stops early, where a piece couldn&apos;t be found</numerusform>
-            <numerusform>%n stop early, where a piece couldn&apos;t be found</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%1 of %2 joins were checked against the file&apos;s own checksums; the rest rest on how the frames follow each other, so listen to those files before relying on them.</source>
         <translation>
             <numerusform>%1 of %2 join was checked against the file&apos;s own checksums; it rests on how the frames follow each other, so listen to that file before relying on it.</numerusform>
@@ -643,6 +629,20 @@
         <translation>
             <numerusform>%n runs to its end</numerusform>
             <numerusform>%n run to their end</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n play to the end without a gap</source>
+        <translation>
+            <numerusform>%n plays to the end without a gap</numerusform>
+            <numerusform>%n play to the end without a gap</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n have a gap or stop early, where a piece couldn&apos;t be found</source>
+        <translation>
+            <numerusform>%n has a gap or stops early, where a piece couldn&apos;t be found</numerusform>
+            <numerusform>%n have a gap or stop early, where a piece couldn&apos;t be found</numerusform>
         </translation>
     </message>
     <message numerus="yes">

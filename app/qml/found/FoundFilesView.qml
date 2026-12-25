@@ -518,6 +518,7 @@ ColumnLayout {
                     visible: bigPicture.status !== Image.Ready
                     text: bigPicture.status === Image.Loading ? qsTr("Loading…")
                         : bigPicture.status === Image.Error ? qsTr("Salvor can't show this one. Open it in another app instead.")
+                        : showIt.visible ? qsTr("Press Show it to see the picture here.")
                         : view.current ? (Theme.typeName(view.current.ext) || String(view.current.ext).toUpperCase()) : ""
                     horizontalAlignment: Text.AlignHCenter
                     font.family: Theme.sans
@@ -610,7 +611,7 @@ ColumnLayout {
                                 how.unchecked > 0])
                             if (how.unchecked > 0) {
                                 rows.push([qsTr("Why"), qsTr("A file that began in an earlier part of a set, or one locked with a password, has nothing to check it against, so it's kept as it was found.")])
-                                rows.push([qsTr("Next"), qsTr("Open a copy. If the files inside open, it's fine. If your archive app asks for another part, this archive is one part of a set: the others may be in this list, but Salvor can't yet tell which. If it asks for a password, only that password opens it.")])
+                                rows.push([qsTr("Next"), qsTr("Open a copy. If the files inside open, it's fine. If your archive app asks for another part, this archive is one part of a set: the others may be in this list, but Salvor can't yet tell which. If it asks for a password, you'll need the one it was locked with: Salvor can't open it without it.")])
                             } else if (!how.to_end) {
                                 rows.push([qsTr("Next"), qsTr("Open a copy to see the %n files it holds. The rest of the archive was overwritten, or is in pieces that couldn't be proven to follow.", "", how.entries)])
                             }
@@ -775,7 +776,7 @@ ColumnLayout {
             Text {
                 Layout.fillWidth: true
                 text: view.previewProblem.length > 0 ? view.previewProblem
-                    : showIt.visible ? qsTr("Both buttons read it from the drive into Salvor's search folder, so you can check it before saving.")
+                    : showIt.visible ? qsTr("Show it and Open a copy read it into Salvor's search folder, so you can check it before saving.")
                     : qsTr("Open a copy reads it from the drive into Salvor's search folder, so you can check it before saving.")
                 font.family: Theme.sans
                 font.pixelSize: 12
