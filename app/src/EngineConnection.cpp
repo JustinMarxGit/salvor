@@ -266,6 +266,7 @@ void EngineConnection::handleEvent(const QJsonObject &event)
             AppLog::write(QStringLiteral("%1 %2: %3").arg(who, level, text));
         else
             AppLog::debug(QStringLiteral("%1: %2").arg(who, text));
+        emit logLine(event.value(QStringLiteral("tool")).toString(QStringLiteral("testdisk")), level, text);
     } else if (kind == QStringLiteral("message")) {
         AppLog::write(QStringLiteral("%1 message: %2").arg(who, text));
         emit message(text);

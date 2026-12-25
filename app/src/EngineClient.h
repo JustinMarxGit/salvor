@@ -14,6 +14,8 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
+#include "ToolLog.h"
+
 class EngineConnection;
 
 class EngineClient : public QObject
@@ -69,6 +71,8 @@ class EngineClient : public QObject
     // That path names this version's folder (app-<version> under the Windows
     // launcher), so it changes when Salvor updates.
     Q_PROPERTY(bool commandLineMoves READ commandLineMoves CONSTANT)
+    // testdisk.log: TestDisk's own log, beside the backups (src/ToolLog.h).
+    Q_PROPERTY(QString testdiskLog READ testdiskLog CONSTANT)
 
 public:
     enum State { Starting, Ready, Failed };
@@ -167,6 +171,7 @@ public:
     Q_INVOKABLE void undoWrite(int id, const QJSValue &callback);
     // Where commits keep their backups: Salvor's data folder, never the drive written.
     Q_INVOKABLE QString backupFolder() const;
+    QString testdiskLog() const { return m_testdiskLog.path(); }
     // A request that isn't a job (e.g. trim_check, list_dir; both get the drive's chosen
     // table type): callback(result, error), with error
     // {code, message} when it failed, and empty when it didn't.
@@ -241,6 +246,7 @@ private:
 
     int startJob(const QString &method, const QString &kind, const QVariantMap &params);
     void watchJobs(EngineConnection *engine);
+    void keepToolLog(const QString &tool, const QString &level, const QString &text);
     void jobEvent(EngineConnection *engine, const QJsonObject &event);
     void finishJob(Job &job, const QVariantMap &finished);
     static void addPlaces(Job &job, const QJsonArray &parts);
@@ -273,6 +279,7 @@ private:
     QVariantList m_jobList;  // m_jobs for QML, made again on each change
     int m_lastJob = 0;
     QVariantMap m_pending;
+    ToolLog m_testdiskLog{backupFolder() + QStringLiteral("/testdisk.log")};
     QVariantList m_writes;
     int m_lastWrite = 0;
     QVariantList m_formats;

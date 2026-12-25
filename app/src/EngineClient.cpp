@@ -126,6 +126,7 @@ void EngineClient::restart()
     m_engine = engine;
     connect(engine, &EngineConnection::connected, this, [this, engine] { hello(engine, false); });
     connect(engine, &EngineConnection::message, this, &EngineClient::engineMessage);
+    connect(engine, &EngineConnection::logLine, this, &EngineClient::keepToolLog);
     watchJobs(engine);
     connect(engine, &EngineConnection::failed, this, [this, engine](int, const QString &message) {
         if (engine != m_engine)
@@ -251,6 +252,7 @@ void EngineClient::grantAdmin()
     emit elevatingChanged();
     connect(elevated, &EngineConnection::connected, this, [this, elevated] { hello(elevated, true); });
     connect(elevated, &EngineConnection::message, this, &EngineClient::engineMessage);
+    connect(elevated, &EngineConnection::logLine, this, &EngineClient::keepToolLog);
     watchJobs(elevated);
     connect(elevated, &EngineConnection::failed, this, [this, elevated](int, const QString &message) {
         if (elevated == m_engine) {
@@ -464,6 +466,17 @@ void EngineClient::discardPending(const QString &path)
 QString EngineClient::backupFolder() const
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/backups");
+}
+
+// TestDisk's lines, into testdisk.log beside the backups, as Settings → Logging says.
+void EngineClient::keepToolLog(const QString &tool, const QString &level, const QString &text)
+{
+    if (tool != QLatin1String("testdisk"))
+        return;
+    const AppSettings settings;
+    const QString testdisk = m_info.value(QStringLiteral("core")).toMap().value(QStringLiteral("version")).toString();
+    m_testdiskLog.write(level, text, settings.toolLog(), settings.debugLog(),
+                        ToolLog::heading(QDateTime::currentDateTime(), QCoreApplication::applicationVersion(), testdisk));
 }
 
 // ---- writes, kept with their backups ---------------------------------------------------

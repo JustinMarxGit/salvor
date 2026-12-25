@@ -58,6 +58,7 @@ qt_add_executable(salvor WIN32
   src/ButtonKeys.cpp src/ButtonKeys.h
   src/Desktop.cpp src/Desktop.h
   src/EngineClient.cpp src/EngineClient.h
+  src/ToolLog.cpp src/ToolLog.h
   src/EngineConnection.cpp src/EngineConnection.h
   src/FileBrowserModel.cpp src/FileBrowserModel.h
   src/FormatCatalog.cpp src/FormatCatalog.h
@@ -269,6 +270,12 @@ qt_add_resources(tst_userguide tst_user_guide
 target_compile_definitions(tst_userguide PRIVATE "SALVOR_GUIDE_DIR=\"${PROJECT_SOURCE_DIR}/docs/guide\"")
 add_test(NAME app-userguide COMMAND tst_userguide)
 
+# testdisk.log: Create, Append and No log, and debug lines only with debug detail.
+qt_add_executable(tst_toollog "${PROJECT_SOURCE_DIR}/tests/app/tst_toollog.cpp" src/ToolLog.cpp src/ToolLog.h)
+target_include_directories(tst_toollog PRIVATE src)
+target_link_libraries(tst_toollog PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME app-toollog COMMAND tst_toollog)
+
 # Enter presses the focused button, as Space does.
 # Translations: which one is used, and English's plural file under a translation that
 # hasn't caught up (tests/app/i18n/salvor_de.ts, only for this test).
@@ -424,7 +431,8 @@ endif()
 # A deep scan through EngineClient and the real engine: jobs, their end, Stop.
 if(TARGET salvor-engine)
   qt_add_executable(tst_jobs "${PROJECT_SOURCE_DIR}/tests/app/tst_jobs.cpp"
-    src/AppLog.cpp src/AppSettings.cpp src/EngineClient.cpp src/EngineConnection.cpp src/FormatCatalog.cpp)
+    src/AppLog.cpp src/AppSettings.cpp src/EngineClient.cpp src/EngineConnection.cpp src/FormatCatalog.cpp
+    src/ToolLog.cpp)
   target_include_directories(tst_jobs PRIVATE src)
   target_compile_definitions(tst_jobs PRIVATE
     "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\""
@@ -439,7 +447,8 @@ if(TARGET salvor-engine)
 
   # Partition search, pending changes, write and undo through the real engine.
   qt_add_executable(tst_partitions "${PROJECT_SOURCE_DIR}/tests/app/tst_partitions.cpp"
-    src/AppLog.cpp src/AppSettings.cpp src/EngineClient.cpp src/EngineConnection.cpp src/FormatCatalog.cpp)
+    src/AppLog.cpp src/AppSettings.cpp src/EngineClient.cpp src/EngineConnection.cpp src/FormatCatalog.cpp
+    src/ToolLog.cpp)
   target_include_directories(tst_partitions PRIVATE src)
   target_compile_definitions(tst_partitions PRIVATE
     "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\""
@@ -455,7 +464,7 @@ if(TARGET salvor-engine)
   # Identify files through Identifier and the real engine's fidentify.
   qt_add_executable(tst_identify "${PROJECT_SOURCE_DIR}/tests/app/tst_identify.cpp"
     src/AppLog.cpp src/AppSettings.cpp src/EngineClient.cpp src/EngineConnection.cpp src/FormatCatalog.cpp
-    src/Identifier.cpp)
+    src/Identifier.cpp src/ToolLog.cpp)
   target_include_directories(tst_identify PRIVATE src)
   target_compile_definitions(tst_identify PRIVATE
     "SALVOR_BUILD_ID=\"${SALVOR_BUILD_ID}\""

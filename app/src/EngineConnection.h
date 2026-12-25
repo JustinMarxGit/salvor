@@ -44,6 +44,8 @@ signals:
     void message(const QString &text);
     // job_progress or job_finished (docs/protocol.md, "Jobs").
     void jobEvent(const QJsonObject &event);
+    // A log line, with the program that wrote it: testdisk, photorec or salvor.
+    void logLine(const QString &tool, const QString &level, const QString &text);
 
 private:
     void attach(QIODevice *io);
