@@ -16,6 +16,7 @@
 #include <QPalette>
 #include <QProcess>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <QStorageInfo>
 
 #include <algorithm>
@@ -126,6 +127,12 @@ void Desktop::shareColours(QObject *palette) const
 QString Desktop::homeFolder() const
 {
     return QDir::toNativeSeparators(QDir::homePath());
+}
+
+QString Desktop::downloadsFolder() const
+{
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    return QDir::toNativeSeparators(!folder.isEmpty() && QFileInfo(folder).isDir() ? folder : QDir::homePath());
 }
 
 QString Desktop::joinPath(const QString &folder, const QString &name) const

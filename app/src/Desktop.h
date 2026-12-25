@@ -41,6 +41,8 @@ public:
     // match it rather than mixing the desktop's colours with Salvor's.
     Q_INVOKABLE void shareColours(QObject *palette) const;
     Q_INVOKABLE QString homeFolder() const;
+    // Where downloads usually land (the home folder if there's none).
+    Q_INVOKABLE QString downloadsFolder() const;
     // A folder inside another, with the platform's separators.
     Q_INVOKABLE QString joinPath(const QString &folder, const QString &name) const;
     // The folder a file or folder is in.

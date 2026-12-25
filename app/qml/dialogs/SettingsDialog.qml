@@ -58,6 +58,32 @@ Popup {
         wrapMode: Text.Wrap
         Accessible.role: Accessible.Heading
     }
+    // Asked before going back to an older version, or trying one that failed here before.
+    component AskFirst: Callout {
+        id: ask
+        property var what: null
+        signal go()
+        signal keep()
+        tone: "warn"
+        announced: true
+        title: !what ? ""
+            : what.older ? qsTr("Go back to Salvor %1?").arg(what.version)
+            : qsTr("Try Salvor %1 again?").arg(what.version)
+        text: !what ? ""
+            : what.older ? qsTr("It's older than this copy, so anything added since won't be there. Your settings stay. Salvor won't keep reminding you about %1: you can still install it here, and newer versions are offered as usual.").arg(Updater.installedVersion)
+            : qsTr("It didn't start properly here last time, so Salvor went back to this version. If it fails again, Salvor goes back again.")
+        onVisibleChanged: if (visible) Qt.callLater(() => askGo.forceActiveFocus(Qt.TabFocusReason))
+        SButton {
+            id: askGo
+            text: !ask.what ? "" : (ask.what.older ? qsTr("Go back to %1") : qsTr("Try %1 again")).arg(ask.what.version)
+            onClicked: ask.go()
+        }
+        SButton {
+            kind: "quiet"
+            text: qsTr("Keep this version")
+            onClicked: ask.keep()
+        }
+    }
     component SubHeading: Text {
         Layout.fillWidth: true
         font.family: Theme.sans
@@ -84,7 +110,8 @@ Popup {
         color: Theme.text
         selectionColor: Theme.accent
         selectedTextColor: "#FFFFFF"
-        wrapMode: TextEdit.WrapAnywhere
+        // Paths wrap after a / where they can, not in the middle of a name.
+        wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
     }
     // What's planned for this category but not built yet.
     component Planned: ColumnLayout {
@@ -269,8 +296,8 @@ Popup {
                     const bottom = top + item.height
                     if (top < flick.contentY + 12)
                         flick.contentY = Math.max(0, top - 12)
-                    else if (bottom > flick.contentY + flick.height - 12)
-                        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, bottom - flick.height + 12))
+                    else if (bottom > flick.contentY + flick.height - 24)
+                        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, bottom - flick.height + 24))
                 }
                 Connections {
                     target: scroll.Window.window
@@ -526,8 +553,9 @@ Popup {
                         }
                         Body { text: qsTr("Every deep scan starts with these. To change them for one scan, use Checks on its Deep scan tab. The guided recovery always checks files and keeps none that fail.") }
                         SChoice {
+                            Accessible.name: qsTr("Checks")
                             options: [{ value: "1", label: qsTr("Check files") },
-                                      { value: "2", label: qsTr("Check, and rebuild fragments") },
+                                      { value: "2", label: qsTr("Check, and try joining pieces (slow)") },
                                       { value: "0", label: qsTr("Don't check") }]
                             value: String(AppSettings.scanParanoid)
                             onPicked: value => AppSettings.scanParanoid = Number(value)
@@ -605,6 +633,7 @@ Popup {
                             text: qsTr("TestDisk and PhotoRec keep logs of their own, as they do without Salvor: what they found and did, in their words. They're never written to a drive you're recovering.")
                         }
                         SChoice {
+                            Accessible.name: qsTr("TestDisk's and PhotoRec's own logs")
                             options: [
                                 { value: "append", label: qsTr("Add to them") },
                                 { value: "create", label: qsTr("Start new ones") },
@@ -648,6 +677,12 @@ Popup {
                                     Desktop.makeFolder(folder)
                                     Desktop.openFolder(folder)
                                 }
+                            }
+                            SButton {
+                                kind: "quiet"
+                                text: qsTr("Copy the path")
+                                Accessible.name: qsTr("Copy the path of TestDisk's log")
+                                onClicked: Desktop.copyText(Engine.testdiskLog)
                             }
                         }
                         Body {
@@ -713,30 +748,59 @@ Popup {
                                                      || Updater.state === Updater.Installing
                         readonly property string lastChecked: Updater.lastChecked.getTime()
                             ? Qt.formatDateTime(Updater.lastChecked, "d MMM yyyy, HH:mm") : ""
-                        // Another version: what's waiting to be confirmed ({version, older,
-                        // file}), and why a file chosen can't be used.
+                        // Another version: what's waiting to be confirmed ({version, older, failed,
+                        // file, from: the button that asked}), the version chosen, and why a file
+                        // chosen can't be used.
                         property var pending: null
+                        property string chosen: ""
                         property string fileProblem: ""
-                        // Screenshot aid: SALVOR_DEV_UPDATE_PENDING=<version> asks about going back.
+                        // Screenshot aids: SALVOR_DEV_UPDATE_PENDING=<version> asks about going back;
+                        // SALVOR_DEV_UPDATE_CHOSEN=<version> shows what a chosen version is doing.
                         Component.onCompleted: {
                             const version = Desktop.devOption("update_pending")
                             if (version)
-                                pending = { version: version, older: true }
+                                pending = { version: version, older: true, failed: false }
+                            chosen = Desktop.devOption("update_chosen")
                         }
                         function choose(what) {
                             fileProblem = ""
-                            if (what.older) {
-                                pending = what
-                                Qt.callLater(() => goBackButton.forceActiveFocus(Qt.TabFocusReason))
-                            } else
+                            if (what.older || what.failed)
+                                pending = what    // AskFirst takes the keyboard to its first button
+                            else
                                 go(what)
                         }
                         function go(what) {
                             pending = null
+                            chosen = what.version
                             if (what.file)
                                 Updater.useFile(what.file)
                             else
                                 Updater.installVersion(what.version)
+                            // The keyboard goes to what happens next, under the list.
+                            Qt.callLater(() => {
+                                if (chosenCancel.visible)
+                                    chosenCancel.forceActiveFocus(Qt.TabFocusReason)
+                                else if (chosenRestart.visible)
+                                    chosenRestart.forceActiveFocus(Qt.TabFocusReason)
+                                else if (what.from)
+                                    what.from.forceActiveFocus(Qt.TabFocusReason)
+                            })
+                        }
+                        function keep() {
+                            const from = pending ? pending.from : null
+                            pending = null
+                            if (from)
+                                Qt.callLater(() => from.forceActiveFocus(Qt.TabFocusReason))
+                        }
+                        Connections {
+                            target: dialog
+                            // A question or a problem from last time isn't left waiting.
+                            function onClosed() {
+                                updates.pending = null
+                                updates.fileProblem = ""
+                                if (!updates.busy && Updater.state !== Updater.Ready)
+                                    updates.chosen = ""
+                            }
                         }
                         spacing: 8
 
@@ -925,23 +989,45 @@ Popup {
                             Layout.topMargin: 4
                             spacing: 8
                             SButton {
+                                id: listButton
                                 text: Updater.versions.length > 0 ? qsTr("Look again") : qsTr("Show the versions")
-                                enabled: !Updater.listing && !updates.busy
+                                // listVersions() ignores presses while a list is coming, so the
+                                // button stays on and keeps the keyboard's place.
+                                enabled: !updates.busy || activeFocus
                                 onClicked: Updater.listVersions()
                             }
                             SButton {
+                                id: fileButton
                                 text: qsTr("Install from a file…")
-                                enabled: !updates.busy
-                                onClicked: releaseFileDialog.open()
+                                enabled: !updates.busy || activeFocus
+                                onClicked: {
+                                    releaseFileDialog.currentFolder = Desktop.fileUrl(Desktop.downloadsFolder())
+                                    releaseFileDialog.open()
+                                }
                             }
                         }
                         Body {
                             visible: Updater.canChooseVersion && (Updater.listing || Updater.versionsProblem.length > 0)
                             text: Updater.listing ? qsTr("Getting the list of releases from GitHub…") : Updater.versionsProblem
                         }
-                        Body {
+                        Connections {
+                            target: Updater
+                            function onVersionsChanged() {
+                                if (!dialog.opened || dialog.category !== "updates")
+                                    return
+                                Accessible.announce(Updater.listing ? qsTr("Getting the list of releases from GitHub…")
+                                    : Updater.versionsProblem.length > 0 ? Updater.versionsProblem
+                                    : qsTr("Releases listed, newest first."))
+                            }
+                        }
+                        Callout {
                             visible: updates.fileProblem.length > 0
-                            color: Theme.dangerText
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 560
+                            Layout.topMargin: 6
+                            tone: "warn"
+                            announced: true
+                            title: qsTr("This file can't be installed")
                             text: updates.fileProblem
                         }
                         // The releases, newest first.
@@ -960,9 +1046,12 @@ Popup {
                                     required property var modelData
                                     required property int index
                                     readonly property bool blocked: modelData.older && !Updater.canGoBack
+                                    readonly property bool asking: updates.pending !== null && !updates.pending.file
+                                                                   && updates.pending.version === modelData.version
                                     Layout.fillWidth: true
-                                    implicitHeight: 44
-                                    color: "transparent"
+                                    implicitHeight: releaseColumn.implicitHeight
+                                    color: asking ? Theme.selected : "transparent"
+                                    radius: 4
                                     Accessible.role: Accessible.ListItem
                                     Accessible.name: qsTr("Salvor %1").arg(modelData.version) + (tags.text.length > 0 ? ", " + tags.text : "")
                                     Rectangle {
@@ -970,76 +1059,133 @@ Popup {
                                         width: parent.width
                                         height: 1
                                         color: Theme.line
-                                        visible: release.index > 0
+                                        visible: release.index > 0 && !release.asking
                                     }
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 2
-                                        spacing: 12
-                                        Text {
-                                            Layout.preferredWidth: 150
-                                            text: release.modelData.version
-                                            font.family: Theme.mono
-                                            font.pixelSize: 13
-                                            color: Theme.text
-                                            elide: Text.ElideRight
-                                        }
-                                        Text {
-                                            Layout.preferredWidth: 90
-                                            text: release.modelData.date ? Qt.formatDate(release.modelData.date, "d MMM yyyy") : ""
-                                            font.family: Theme.sans
-                                            font.pixelSize: 13
-                                            color: Theme.text2
-                                        }
-                                        Text {
-                                            id: tags
+                                    ColumnLayout {
+                                        id: releaseColumn
+                                        width: parent.width
+                                        spacing: 0
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            text: release.modelData.installed ? qsTr("running now")
-                                                : release.modelData.failed ? qsTr("didn't start here before")
-                                                : release.blocked ? qsTr("older: install it from its page")
-                                                : release.modelData.prerelease ? qsTr("test build") : ""
-                                            font.family: Theme.sans
-                                            font.pixelSize: 12
-                                            color: release.modelData.failed ? Theme.text : Theme.text3
-                                            elide: Text.ElideRight
+                                            Layout.preferredHeight: 44
+                                            Layout.leftMargin: 6
+                                            Layout.rightMargin: 6
+                                            spacing: 12
+                                            Text {
+                                                Layout.preferredWidth: 124
+                                                text: release.modelData.version
+                                                font.family: Theme.mono
+                                                font.pixelSize: 13
+                                                color: Theme.text
+                                                elide: Text.ElideRight
+                                            }
+                                            Text {
+                                                Layout.preferredWidth: 90
+                                                text: release.modelData.date ? Qt.formatDate(release.modelData.date, "d MMM yyyy") : ""
+                                                font.family: Theme.sans
+                                                font.pixelSize: 13
+                                                color: Theme.text2
+                                            }
+                                            Text {
+                                                id: tags
+                                                Layout.fillWidth: true
+                                                text: release.modelData.installed ? qsTr("running now")
+                                                    : release.modelData.failed ? qsTr("failed to start here last time")
+                                                    : release.blocked ? qsTr("older: install it from its page")
+                                                    : release.modelData.prerelease ? qsTr("test build") : ""
+                                                font.family: Theme.sans
+                                                font.pixelSize: 12
+                                                color: release.modelData.failed ? Theme.text : Theme.text3
+                                                wrapMode: Text.Wrap
+                                                maximumLineCount: 2
+                                                elide: Text.ElideRight
+                                            }
+                                            SButton {
+                                                visible: release.modelData.notes.toString().length > 0
+                                                kind: "link"
+                                                text: release.blocked ? qsTr("Release page") : qsTr("What's new")
+                                                Accessible.name: (release.blocked ? qsTr("Release page of %1") : qsTr("What's new in %1")).arg(release.modelData.version)
+                                                Accessible.description: qsTr("Opens github.com in your browser")
+                                                onClicked: Qt.openUrlExternally(release.modelData.notes)
+                                            }
+                                            // A fixed width, so the links line up whether or not a row has a button.
+                                            Item {
+                                                Layout.preferredWidth: Math.max(installButton.implicitWidth, 84)
+                                                Layout.preferredHeight: installButton.implicitHeight
+                                                SButton {
+                                                    id: installButton
+                                                    anchors.right: parent.right
+                                                    visible: !release.modelData.installed && !release.blocked
+                                                    enabled: !updates.busy || activeFocus
+                                                    text: release.modelData.older ? qsTr("Go back") : qsTr("Install")
+                                                    Accessible.name: (release.modelData.older ? qsTr("Go back to %1") : qsTr("Install %1")).arg(release.modelData.version)
+                                                    Accessible.description: tags.text
+                                                    onClicked: if (!updates.busy)
+                                                        updates.choose({ version: release.modelData.version, older: release.modelData.older,
+                                                                         failed: release.modelData.failed, from: installButton })
+                                                }
+                                            }
                                         }
-                                        SButton {
-                                            visible: release.modelData.notes.toString().length > 0
-                                            kind: "link"
-                                            text: release.blocked ? qsTr("Release page") : qsTr("What's new")
-                                            Accessible.name: (release.blocked ? qsTr("Release page of %1") : qsTr("What's new in %1")).arg(release.modelData.version)
-                                            Accessible.description: qsTr("Opens github.com in your browser")
-                                            onClicked: Qt.openUrlExternally(release.modelData.notes)
-                                        }
-                                        SButton {
-                                            visible: !release.modelData.installed && !release.blocked
-                                            enabled: !updates.busy
-                                            text: release.modelData.older ? qsTr("Go back") : qsTr("Install")
-                                            Accessible.name: (release.modelData.older ? qsTr("Go back to %1") : qsTr("Install %1")).arg(release.modelData.version)
-                                            onClicked: updates.choose({ version: release.modelData.version, older: release.modelData.older })
+                                        AskFirst {
+                                            visible: release.asking
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 6
+                                            Layout.rightMargin: 6
+                                            Layout.bottomMargin: 6
+                                            what: release.asking ? updates.pending : null
+                                            onGo: updates.go(updates.pending)
+                                            onKeep: updates.keep()
                                         }
                                     }
                                 }
                             }
                         }
-                        // Going back asks first.
-                        Callout {
-                            visible: updates.pending !== null
+                        // A file that's older, or failed before, asks here.
+                        AskFirst {
+                            visible: updates.pending !== null && !!updates.pending.file
                             Layout.fillWidth: true
                             Layout.maximumWidth: 560
                             Layout.topMargin: 6
-                            tone: "warn"
-                            title: updates.pending ? qsTr("Go back to Salvor %1?").arg(updates.pending.version) : ""
-                            text: qsTr("It's older than this copy, so anything added since won't be there. Your settings stay. Afterwards Salvor won't put up a banner for %1, though it's still offered here; anything newer is offered as usual.").arg(Updater.installedVersion)
+                            what: visible ? updates.pending : null
+                            onGo: updates.go(updates.pending)
+                            onKeep: updates.keep()
+                        }
+                        // What a chosen version is doing, here where it was chosen (New versions
+                        // above says the same).
+                        Callout {
+                            id: chosenStatus
+                            visible: updates.chosen.length > 0 && text.length + title.length > 0
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 560
+                            Layout.topMargin: 6
+                            announced: true
+                            tone: Updater.state === Updater.Ready ? "ok" : (Updater.problem.length > 0 ? "warn" : "info")
+                            title: Updater.state === Updater.Downloading ? qsTr("Downloading Salvor %1…").arg(updates.chosen)
+                                 : Updater.state === Updater.Ready ? qsTr("Salvor %1 is downloaded and checked.").arg(Updater.newVersion)
+                                 : Updater.state === Updater.Installing ? qsTr("Starting Salvor %1…").arg(Updater.newVersion)
+                                 : Updater.problem.length > 0 ? qsTr("Salvor %1 can't be installed").arg(updates.chosen) : ""
+                            text: Updater.state === Updater.Downloading ? qsTr("%1 % so far. Nothing changes until you restart Salvor.").arg(Math.floor(Updater.progress * 100))
+                                : Updater.state === Updater.Ready ? qsTr("Restart Salvor to start using it.")
+                                : Updater.state === Updater.Installing ? "" : Updater.problem
                             SButton {
-                                id: goBackButton
-                                text: updates.pending ? qsTr("Download %1").arg(updates.pending.version) : ""
-                                onClicked: updates.go(updates.pending)
+                                id: chosenCancel
+                                visible: Updater.state === Updater.Downloading
+                                text: qsTr("Cancel")
+                                onClicked: Updater.cancel()
+                                // Had the keyboard when it went (the download ended): it moves on
+                                // to Restart now, or back to the list if the download didn't work.
+                                property bool hadFocus: false
+                                onActiveFocusChanged: if (activeFocus) hadFocus = true; else if (visible) hadFocus = false
+                                onVisibleChanged: if (!visible && hadFocus) Qt.callLater(() => {
+                                    hadFocus = false
+                                    ;(chosenRestart.visible ? chosenRestart : listButton).forceActiveFocus(Qt.TabFocusReason)
+                                })
                             }
                             SButton {
-                                kind: "quiet"
-                                text: qsTr("Keep this version")
-                                onClicked: updates.pending = null
+                                id: chosenRestart
+                                visible: Updater.state === Updater.Ready
+                                text: qsTr("Restart now")
+                                onClicked: Updater.install()
                             }
                         }
                         FileDialog {
@@ -1048,13 +1194,12 @@ Popup {
                             nameFilters: Updater.kind === "appimage" ? [qsTr("Salvor AppImage (*.AppImage)")]
                                 : Updater.kind === "portable" ? [qsTr("Salvor portable zip (*.zip)")]
                                 : [qsTr("Salvor installer (*.exe)")]
-                            currentFolder: Desktop.fileUrl(Desktop.homeFolder())
                             onAccepted: {
                                 const path = Desktop.localPath(selectedFile)
                                 const info = Updater.checkFile(path)
                                 updates.fileProblem = info.ok ? "" : info.problem
                                 if (info.ok)
-                                    updates.choose({ version: info.version, older: info.older, file: path })
+                                    updates.choose({ version: info.version, older: info.older, failed: false, file: path, from: fileButton })
                             }
                         }
                         Item { implicitHeight: 24 }

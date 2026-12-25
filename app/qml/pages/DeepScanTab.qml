@@ -934,7 +934,7 @@ ColumnLayout {
             title: qsTr("Checks")
             SChoice {
                 options: [{ value: "1", label: qsTr("Check files") },
-                          { value: "2", label: qsTr("Check, and rebuild fragments") },
+                          { value: "2", label: qsTr("Check, and try joining pieces (slow)") },
                           { value: "0", label: qsTr("Don't check") }]
                 value: String(deepScan.paranoid)
                 onPicked: value => deepScan.paranoid = Number(value)

@@ -1250,7 +1250,8 @@ void Updater::useFile(const QString &path)
 // Screenshot aid: SALVOR_DEV_UPDATE=available, downloading, ready, installing,
 // rolledback, failed or disabled shows that state for a made-up version 9.9.0;
 // versions (an AppImage) or versions-windows (a portable copy) shows a made-up list of
-// releases in Settings → Updates → Another version.
+// releases in Settings → Updates → Another version, and versions+downloading or
+// versions+ready as if one had been chosen (with SALVOR_DEV_UPDATE_CHOSEN in the window).
 void Updater::pretend(const QString &state)
 {
     // Its own settings, so the real ones aren't touched.
@@ -1282,11 +1283,17 @@ void Updater::pretend(const QString &state)
         setState(Failed, tr("Couldn't reach the update server: %1").arg(QStringLiteral("Host github.com not found")));
     else if (state == QStringLiteral("disabled"))
         setState(Disabled, tr("This copy of Salvor was built without the keys that check updates, so it can't look for them."));
-    else if (state == QStringLiteral("versions") || state == QStringLiteral("versions-windows")) {
-        // Settings → Updates → Another version, with a made-up list around this version.
-        if (state == QStringLiteral("versions-windows"))
+    else if (state.startsWith(QStringLiteral("versions"))) {
+        // Settings → Updates → Another version, with a made-up list around this version;
+        // versions+downloading or versions+ready as if 0.1.0-test.7 had been chosen.
+        const QString list = state.section(QLatin1Char('+'), 0, 0);
+        const QString then = state.section(QLatin1Char('+'), 1, 1);
+        if (list == QStringLiteral("versions-windows"))
             m_setup.kind = QStringLiteral("portable");
-        m_feed.reset();
+        if (then.isEmpty())
+            m_feed.reset();
+        else
+            m_feed->version = Version::parse(QStringLiteral("0.1.0-test.7")).value_or(Version());
         const QStringList made = {QStringLiteral("0.1.0-test.8"), QStringLiteral("0.1.0-test.7"), installedVersion(),
                                   QStringLiteral("0.1.0-test.5"), QStringLiteral("0.1.0-test.4")};
         QDateTime date(QDate(2026, 12, 28), QTime(10, 0));
@@ -1305,7 +1312,7 @@ void Updater::pretend(const QString &state)
             });
             date = date.addDays(-4);
         }
-        setState(UpToDate);
+        setState(then == QStringLiteral("downloading") ? Downloading : then == QStringLiteral("ready") ? Ready : UpToDate);
         emit versionsChanged();
     } else
         setState(Available);
