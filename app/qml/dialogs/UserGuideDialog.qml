@@ -4,10 +4,11 @@ pragma ComponentBehavior: Bound
 // under it to jump to, and the page on the right, drawn in Salvor's own type a block at a
 // time, so headings are headings and list items list items to a screen reader.
 //
-// Keys: Tab stops at the page list's current entry, the page and Close. In the list, Up
-// and Down go through the pages and sections, Enter or Space goes into the page. In the
-// page, Up and Down move a block at a time (a screen reader reads each), Page Up, Page
-// Down, Space, Home and End scroll.
+// Keys: Tab stops at the page list's current entry, Open this page on GitHub, Close and
+// the page. In the list (a tree), Up and Down go page to page, Right goes into the open
+// page's sections and Left back out, Home and End go to the first and last page, Enter or
+// Space goes into the page. In the page, Up and Down move a block at a time (a screen
+// reader reads each), Page Up, Page Down, Space, Home and End scroll.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -68,7 +69,13 @@ Popup {
     function go(page) {
         file = page
         flick.contentY = 0
-        navAt = Math.max(0, entries.findIndex(e => e.kind === "page" && e.file === file))
+        navAt = pageAt()
+        // A page opened from a link or F1 may be below the list's fold.
+        Qt.callLater(() => nav.positionViewAtIndex(navAt, ListView.Contain))
+    }
+    // Where the open page is in the page list.
+    function pageAt() {
+        return Math.max(0, entries.findIndex(e => e.kind === "page" && e.file === file))
     }
     // An entry of the page list: a page opens, a section scrolls to its heading.
     function choose(index) {
@@ -82,23 +89,66 @@ Popup {
                 flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, heading.y + column.y))
         }
     }
-    // Up and Down in the page list; the list is rebuilt when a page opens, so focus
-    // follows once it has been.
-    function step(by) {
-        const index = navAt + by
-        if (index < 0 || index >= entries.length)
-            return
+    // The keys of the page list. Opening a page rebuilds the list (its sections move to
+    // under it), so focus follows once it has been.
+    function moveTo(index) {
         choose(index)
         Qt.callLater(focusEntry)
+    }
+    // Up and Down on a page: the page before or after it (by: -1 or 1); Home and End: the
+    // first or last (to: 0 or pages.length - 1).
+    function openPage(to) {
+        if (to < 0 || to >= pages.length)
+            return
+        go(pages[to].file)
+        Qt.callLater(focusEntry)
+    }
+    // Returns whether the key was one of the list's own.
+    function navKey(index, key) {
+        if (![Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right, Qt.Key_Home, Qt.Key_End].includes(key))
+            return false
+        const entry = entries[index]
+        const at = pages.findIndex(p => p.file === file)
+        if (key === Qt.Key_Home || key === Qt.Key_End) {
+            openPage(key === Qt.Key_Home ? 0 : pages.length - 1)
+        } else if (entry.kind === "page") {
+            const next = entries[index + 1]
+            if (key === Qt.Key_Up || key === Qt.Key_Down)
+                openPage(at + (key === Qt.Key_Up ? -1 : 1))
+            else if (key === Qt.Key_Right && next && next.kind === "section")
+                moveTo(index + 1)
+        } else if (key === Qt.Key_Left) {
+            navAt = pageAt()
+            Qt.callLater(focusEntry)
+        } else if (key === Qt.Key_Up) {
+            // From the first section, back up to its page.
+            if (entries[index - 1].kind === "section")
+                moveTo(index - 1)
+            else
+                navKey(index, Qt.Key_Left)
+        } else if (key === Qt.Key_Down) {
+            // From the last section, on to the next page.
+            const next = entries[index + 1]
+            if (next && next.kind === "section")
+                moveTo(index + 1)
+            else
+                openPage(at + 1)
+        }
+        return true
     }
     function focusEntry() {
         nav.positionViewAtIndex(navAt, ListView.Contain)
         const item = nav.itemAtIndex(navAt)
-        if (item)
-            item.forceActiveFocus(Qt.TabFocusReason)
+        if (!item)
+            return
+        // A rebuilt list may already have given the entry focus, for no reason a ring
+        // shows for: take it off and back, so it's keyboard focus.
+        if (item.activeFocus && !item.visualFocus)
+            item.focus = false
+        item.forceActiveFocus(Qt.TabFocusReason)
     }
     // Enter or Space on an entry: open it and go into the page, at its heading for a section.
-    function enter(index) {
+    function goInto(index) {
         choose(index)
         const entry = entries[navAt]
         const heading = entry && entry.kind === "section" ? groupRepeater.itemAt(entry.at) : null
@@ -205,6 +255,7 @@ Popup {
             color: Theme.text
             Accessible.role: block.kind.startsWith("h") ? Accessible.Heading
                              : block.item ? Accessible.ListItem : Accessible.StaticText
+            Accessible.focusable: true
             Accessible.name: (block.kind === "ol" ? block.number + ". " : "") + block.info.plain
             onLinkActivated: link => {
                 if (/^[a-z-]+\.md$/i.test(link))
@@ -258,9 +309,26 @@ Popup {
                     spacing: 2
                     boundsBehavior: Flickable.StopAtBounds
                     model: dialog.entries
-                    Accessible.role: Accessible.PageTabList
+                    Accessible.role: Accessible.Tree
                     Accessible.name: qsTr("Pages of the user guide")
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    readonly property bool overflows: contentHeight > height
+                    // Always shown when the list is longer than the room, so entries below
+                    // the fold aren't hidden without a sign.
+                    ScrollBar.vertical: ScrollBar {
+                        policy: nav.overflows ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                    }
+                    // And a hairline at the bottom edge while there's more below (on the
+                    // list itself, not its content, so it stays at the edge).
+                    Rectangle {
+                        parent: nav
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 1
+                        color: Theme.line
+                        visible: nav.overflows && !nav.atYEnd
+                        z: 2
+                    }
                     delegate: AbstractButton {
                         id: entry
                         HandCursor {}
@@ -269,23 +337,36 @@ Popup {
                         readonly property bool section: modelData.kind === "section"
                         readonly property bool current: section ? dialog.navAt === index : modelData.file === dialog.file
                         // A hairline between the start pages, the tabs' pages and the rest.
-                        readonly property bool divider: index > 0 && dialog.entries[index - 1].group !== modelData.group
-                        width: ListView.view.width
-                        focusPolicy: index === dialog.navAt ? Qt.StrongFocus : Qt.NoFocus
+                        readonly property bool divider: index > 0 && index <= dialog.entries.length
+                                                        && dialog.entries[index - 1].group !== modelData.group
+                        // Clear of the scroll bar while it shows.
+                        width: ListView.view.width - (nav.overflows ? 12 : 0)
+                        // Kept while it has focus, until focus has moved to the new entry.
+                        focusPolicy: index === dialog.navAt || activeFocus ? Qt.StrongFocus : Qt.NoFocus
                         hoverEnabled: true
                         topInset: divider ? 13 : 0
                         topPadding: topInset + (section ? 4 : 8)
                         bottomPadding: section ? 4 : 8
                         leftPadding: section ? 26 : 12
                         rightPadding: 8
-                        Accessible.role: section ? Accessible.Link : Accessible.PageTab
+                        // Qt before 6.12 has no expanded state to give, so the description
+                        // says where Right and Left go.
+                        readonly property bool open: !section && modelData.file === dialog.file
+                                                     && index + 1 < dialog.entries.length
+                                                     && dialog.entries[index + 1].kind === "section"
+                        Accessible.role: Accessible.TreeItem
                         Accessible.name: modelData.title
-                        Accessible.description: section ? qsTr("Section of this page") : ""
-                        Accessible.selected: !section && current
+                        Accessible.description: section ? qsTr("Section of this page. Left goes back to the page.")
+                                                : open ? qsTr("Open. Right goes to its sections.") : ""
+                        Accessible.selected: current
                         // From the keyboard (Space, or Enter), into the page as well.
-                        onClicked: visualFocus ? dialog.enter(index) : dialog.choose(index)
-                        Keys.onUpPressed: dialog.step(-1)
-                        Keys.onDownPressed: dialog.step(1)
+                        onClicked: visualFocus ? dialog.goInto(index) : dialog.choose(index)
+                        Keys.onReturnPressed: dialog.goInto(index)
+                        Keys.onEnterPressed: dialog.goInto(index)
+                        Keys.onPressed: event => {
+                            if (event.modifiers === Qt.NoModifier && dialog.navKey(index, event.key))
+                                event.accepted = true
+                        }
                         contentItem: Text {
                             text: entry.modelData.title
                             font.family: Theme.sans
@@ -437,8 +518,8 @@ Popup {
                         id: column
                         x: 28
                         y: 8
-                        // About 75 characters a line, comfortable to read.
-                        width: Math.min(flick.width - 56, 540)
+                        // About 70 characters a line, comfortable to read.
+                        width: Math.min(flick.width - 56, 500)
 
                         Text {
                             visible: dialog.blocks.length === 0

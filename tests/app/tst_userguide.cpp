@@ -86,7 +86,7 @@ private slots:
         QStringList problems, links;
         const QString text = QStringLiteral("Press **Write** for `x<y & \\z` in [Files](files.md), \\* and a_b.");
         QCOMPARE(UserGuide::styled(text, QStringLiteral("IBM Plex Mono"), QStringLiteral("#A9430B"), &problems, &links),
-                 QStringLiteral("Press <span style=\"font-weight:600\">Write</span> for <span style=\"font-family:'IBM Plex Mono'\">x&lt;y &amp; \\z</span> in "
+                 QStringLiteral("Press <span style=\"font-weight:600\">Write</span> for <span style=\"font-family:'IBM Plex Mono'\">x&lt;y&nbsp;&amp;&nbsp;\\z</span> in "
                                 "<a href=\"files.md\" style=\"color:#A9430B\">Files</a>, * and a_b."));
         QCOMPARE(UserGuide::plain(text), QStringLiteral("Press Write for x<y & \\z in Files, * and a_b."));
         QVERIFY(problems.isEmpty());
@@ -94,6 +94,9 @@ private slots:
         // Bold and code inside a link's words.
         QCOMPARE(UserGuide::styled(QStringLiteral("[**Repair** `sdb1`](repair.md)"), QStringLiteral("M")),
                  QStringLiteral("<a href=\"repair.md\"><span style=\"font-weight:600\">Repair</span> <span style=\"font-family:'M'\">sdb1</span></a>"));
+        // A long command still breaks at its spaces.
+        QCOMPARE(UserGuide::styled(QStringLiteral("`photorec /log /d FOLDER/recup /cmd DRIVE search`"), QStringLiteral("M")),
+                 QStringLiteral("<span style=\"font-family:'M'\">photorec /log /d FOLDER/recup /cmd DRIVE search</span>"));
     }
 
     void blocks()

@@ -412,7 +412,10 @@ add_test(NAME app-searches COMMAND tst_searches)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/app-starts")
 add_test(NAME app-starts COMMAND salvor)
 set_tests_properties(app-starts PROPERTIES ENVIRONMENT
-  "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;SALVOR_SCREENSHOT=${CMAKE_CURRENT_BINARY_DIR}/app-starts/window.png;SALVOR_SCREENSHOT_DELAY=1500;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/data;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/cache")
+  "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1;SALVOR_SCREENSHOT=${CMAKE_CURRENT_BINARY_DIR}/app-starts/window.png;SALVOR_SCREENSHOT_DELAY=1500;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/config;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/data;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-starts/cache")
+# Any QML warning while it starts fails it, such as a function that clashes with a
+# property of its type ("Final member enter is overridden"), which Qt then ignores.
+set_tests_properties(app-starts PROPERTIES FAIL_REGULAR_EXPRESSION "qrc:/|is overridden|[Bb]inding loop")
 if(TARGET salvor-engine)
   # As the other tests do: builds without SALVOR_ENGINE_FROM_BUILD don't look here themselves.
   set_property(TEST app-starts APPEND PROPERTY ENVIRONMENT "SALVOR_ENGINE=$<TARGET_FILE:salvor-engine>")

@@ -18,7 +18,10 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QKeyEvent>
+#include <QKeySequence>
 #include <QQmlApplicationEngine>
+#include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
@@ -116,6 +119,32 @@ int main(int argc, char *argv[])
         };
         QObject::connect(client, &EngineClient::stateChanged, health, engineState);
         engineState();
+    }
+
+    // Development aid: SALVOR_DEV_KEYS="Tab,Down,Right" presses those keys (QKeySequence
+    // names, one every 200 ms from SALVOR_DEV_KEYS_DELAY ms, default 1000), to check
+    // keyboard behaviour in screenshots.
+    const QStringList keys = qEnvironmentVariable("SALVOR_DEV_KEYS").split(QLatin1Char(','), Qt::SkipEmptyParts);
+    const int keysDelay = qEnvironmentVariableIsSet("SALVOR_DEV_KEYS_DELAY")
+                              ? qEnvironmentVariableIntValue("SALVOR_DEV_KEYS_DELAY") : 1000;
+    for (qsizetype i = 0; i < keys.size(); ++i) {
+        QTimer::singleShot(keysDelay + 200 * int(i), Qt::PreciseTimer, &app, [&engine, name = keys.at(i)] {
+            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+            const QKeyCombination key = QKeySequence::fromString(name.trimmed())[0];
+            if (!window || key.key() == Qt::Key_unknown)
+                return;
+            QKeyEvent press(QEvent::KeyPress, key.key(), key.keyboardModifiers());
+            QKeyEvent release(QEvent::KeyRelease, key.key(), key.keyboardModifiers());
+            QGuiApplication::sendEvent(window, &press);
+            QGuiApplication::sendEvent(window, &release);
+            // Where focus went, after anything the key queued has run.
+            QTimer::singleShot(150, window, [window, name] {
+                QQuickItem *item = window->activeFocusItem();
+                AppLog::write(QStringLiteral("dev key %1: focus on %2 \"%3\"")
+                                  .arg(name, item ? QString::fromLatin1(item->metaObject()->className()) : QStringLiteral("nothing"),
+                                       item ? item->property("text").toString().left(40) + QStringLiteral(" #") + item->property("index").toString() : QString()));
+            });
+        });
     }
 
     // Development aid: SALVOR_SCREENSHOT=file.png saves the window once it has

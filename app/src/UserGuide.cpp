@@ -114,9 +114,12 @@ QString UserGuide::styled(const QString &text, const QString &mono, const QStrin
                 out += escaped(c);
                 continue;
             }
+            // Short code (a file name, a pattern) stays on one line; a long command still
+            // breaks at its spaces, or it would run past the column.
+            const bool together = end - i - 1 <= 32;
             QString code;
             for (qsizetype j = i + 1; j < end; ++j)
-                code += escaped(text.at(j));
+                code += together && text.at(j) == QLatin1Char(' ') ? QStringLiteral("&nbsp;") : escaped(text.at(j));
             out += QStringLiteral("<span style=\"font-family:'%1'\">%2</span>").arg(mono, code);
             i = end;
         } else if (text.mid(i, 2) == QLatin1String("**")) {
