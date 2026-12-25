@@ -1509,7 +1509,7 @@
    "title": "Rebuild RAR archives",
    "place": "Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces",
    "milestone": "R7",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -1518,8 +1518,15 @@
    ],
    "terms": [
     "RAR",
+    "rar",
     "WinRAR",
-    "archive"
+    "archive",
+    "volumes",
+    "part01",
+    "split archive",
+    "compressed",
+    "CRC-32",
+    "libarchive"
    ]
   },
   {

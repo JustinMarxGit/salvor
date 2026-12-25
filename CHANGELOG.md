@@ -5,6 +5,21 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **RAR archives in pieces are put back together too** (Deep scan → Files in pieces), RAR 4
+  and RAR 5, including the parts of an archive split into several files. Each file in a
+  RAR archive has a checksum (CRC-32): where an archive breaks off, the piece that carries
+  it on is the one with which the file across the break, unpacked, matches its checksum,
+  so every join is proven. Every file is checked again before the archive is listed, and
+  one that can't be followed to its end is cut short before the first file that's missing
+  or doesn't match, with an ending added so it still opens. Files with nothing to check
+  them against (locked with a password, or the end of a file split over several parts)
+  are kept as they were found and counted. Parts of a split archive, which PhotoRec never
+  keeps, are listed whole. Salvor unpacks RAR files through libarchive, which the AppImage
+  and the Windows builds carry and the distro packages install.
+- The details beside a rebuilt file said the wrong things for PNG pictures, sound files,
+  recordings, gzip files, SQLite databases and 7z archives (a gzip file was "a piece of a
+  video on its own"). Each now says how it was put together and what it covers.
+
 - **EnCase images (E01) on Linux.** Open image… takes an `.E01` file, the kind forensic
   tools make, with its `.E02`, `.E03` and on beside it: search it for lost partitions,
   list and copy its files, run a deep scan, or copy it to a plain image. Salvor only reads

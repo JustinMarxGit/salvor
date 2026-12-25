@@ -159,7 +159,7 @@ a volume with a handle open can't be locked, so this matters before the next wri
 
 | Field | |
 |---|---|
-| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files), `unformat` (FAT unformat), or with `rebuild`: `rebuild` (reading the space again for pieces of videos, photos and documents), `joining` (putting videos together), `photos` (following each photo from its header), `joining` again (putting photos together), `documents` (following each ZIP-based document from its first entry, joining as it goes), `pdfs` (following each PDF with its own table, joining as it goes), `movies` (following each MP4, MOV, 3GP or AVI video with its own index, joining as it goes), `pngs` (following each PNG picture chunk by chunk, joining as it goes), `sounds` (following each Ogg, FLAC and MP3 file page or frame by frame, joining as it goes), `recordings` (following each MPEG-TS or M2TS recording packet by packet, joining as it goes), `archives` (following each gzip file member by member, unpacking as it goes, joining as it goes), `databases` (laying out each SQLite database page by page from its header) and `7z` (following each 7z archive folder by folder from its header, unpacking as it goes, joining as it goes). `rebuild` reads for pieces of pictures, sound, recordings, gzip files, databases and 7z archives too. |
+| `phase` | `blocksize` (finding the block size), `main` (the main search), `bruteforce` (Paranoid: brute force for fragmented files), `keep_corrupted` (keeping partly recovered files), `unformat` (FAT unformat), or with `rebuild`: `rebuild` (reading the space again for pieces of videos, photos and documents), `joining` (putting videos together), `photos` (following each photo from its header), `joining` again (putting photos together), `documents` (following each ZIP-based document from its first entry, joining as it goes), `pdfs` (following each PDF with its own table, joining as it goes), `movies` (following each MP4, MOV, 3GP or AVI video with its own index, joining as it goes), `pngs` (following each PNG picture chunk by chunk, joining as it goes), `sounds` (following each Ogg, FLAC and MP3 file page or frame by frame, joining as it goes), `recordings` (following each MPEG-TS or M2TS recording packet by packet, joining as it goes), `archives` (following each gzip file member by member, unpacking as it goes, joining as it goes), `databases` (laying out each SQLite database page by page from its header), `7z` (following each 7z archive folder by folder from its header, unpacking as it goes, joining as it goes) and `rar` (following each RAR archive header by header from its signature, checking each file as it goes, joining as it goes). `rebuild` reads for pieces of pictures, sound, recordings, gzip files, databases, 7z and RAR archives too. |
 | `pass` | PhotoRec's pass number: 0 finds the block size, 1 is the main search. |
 | `done`, `total` | Bytes into the partition, and its size. In `bruteforce` the position moves back and forth. In `rebuild`, bytes read of the space searched; in `joining`, runs of pieces looked at, of all of them (videos), or photos joined, of those that broke off (photos); in `photos`, photos followed, of all found by their header. |
 | `files` | Files saved so far (in `blocksize`: file headers seen, nothing is saved). |
@@ -184,7 +184,7 @@ a volume with a handle open can't be locked, so this matters before the next wri
 | `session_saved` | The scan left PhotoRec's session (`photorec.ses`) in the destination, to carry on from later (`resume_from`): after Stop, and when the destination filled up. A scan that finished removes it. |
 | `leftover` | With `leftover`: `{"file": "image_remaining.dd", "bytes": n}`, the data no recovered file claimed, in the destination. |
 | `map`, `map_types`, `newest`, `saved` | As in `job_progress`, final: the map with `map_cells`, `newest` and `saved` always (empty when nothing was saved). |
-| `rebuilt` | With `rebuild`, once it has run (not after Stop in PhotoRec's pass): `videos` when the scan looked for MKV, and `photos` when it looked for JPEG. `videos`: `files` (videos put together from joined pieces), `pieces` (runs of Clusters joined to nothing but at least 10 s long, listed on their own; shorter ones aren't), `proven` and `likely` joins, `unjoined` (runs that end where nothing could be proven to follow), `headerless` (videos left out: no header of their own and none to borrow), `copies` (pieces dropped as copies of a reference file), `clusters` and `headers` found. `photos`: `headers` (photos found by their header), `broken` (of those, ones whose data breaks off), `files` (put back together to the end of the picture), `partial` (as far as their pieces were found), `joins`, `unsupported` (progressive or another kind of JPEG coding it can't follow). `documents`, when it looked for ZIP-based files (PhotoRec's `zip`): `found` (files found by their first entry, on a block), `broken` (of those, ones not whole where they start), `files` (put back together to their end), `partial` (with only some of their entries), `joins`, `unsupported` (encrypted, or packed other than stored or Deflate), `missed` (whole files PhotoRec didn't list, listed here). `pdfs`, when it looked for PDFs: `found` (files found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together with every object), `partial` (with the objects that couldn't be found left blank), `joins`, `missed` (whole files PhotoRec didn't list, listed here). `movies`, when it looked for MP4/MOV (PhotoRec's `mov`) or AVI (`riff`): `found` (videos found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together with every frame), `partial` (with the frames that couldn't be found left blank), `joins`, `missed` (whole files PhotoRec didn't list, listed here). `pngs`, when it looked for PNG, and `sounds`, when it looked for Ogg, FLAC or MP3: `found` (files found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together to their end; for sound, with no gaps), `partial` (to where a piece couldn't be found; for Ogg and FLAC, or to the end with gaps), `joins`, `proven` (joins checked by a CRC: each PNG chunk's, each Ogg page's, each FLAC frame's, or, for an MP3, the LAME tag's CRC of all its sound once the whole file is there), `missed` (whole files PhotoRec didn't list, listed here); `sounds` also `gaps` (pieces that couldn't be found, passed over). `recordings`, when it looked for MPEG-TS (PhotoRec's `ts`) or M2TS (`m2ts`): `found` (recordings found by their first packets, a PAT or SDT with every stream's count from 0, on a block), `broken` (of those, ones that pieces carry on), `files` (put back together until their packets stop inside a block), `partial` (stopping at a block boundary where no piece carries them on, so possibly cut short), `joins` (every one likely: packets have no checksum, so `proven` is 0), `missed` (recordings PhotoRec didn't list, listed here). `archives`, when it looked for gzip files (PhotoRec's `gz`): `found` (gzip files found by their first member's header, on a block), `broken` (of those, ones not whole), `files` (put back together to their end, where the CRC-32 proves every join), `partial` (up to where the next piece couldn't be found; their joins aren't proven), `joins`, `proven` (joins inside a member that ended with its CRC-32 right), `missed` (whole gzip files PhotoRec didn't list, or listed at another size, listed here at theirs). `databases`, when it looked for SQLite databases (PhotoRec's `sqlite`): `found` (databases found by their header, on a block, with a page count SQLite keeps up to date), `broken` (of those, ones not whole), `files` (put back together with every page in use, all of them agreeing), `partial` (with pages left blank, or pages that don't all agree), `joins` (every one likely: nothing in a database proves a join, so `proven` is 0), `missed` (whole databases PhotoRec didn't list, listed here). `7z`, when it looked for 7z archives (PhotoRec's `7z`): `found` (archives found by their signature header, on a block), `broken` (of those, ones not whole, or whose header couldn't be found), `files` (put back together with every file in them checking out against its CRC-32), `partial` (with the parts that couldn't be found left blank), `joins`, `proven` (joins in archives where every file checked out), `missed` (whole archives PhotoRec didn't list, listed here). Each has `out_of_memory: true` when it couldn't finish. |
+| `rebuilt` | With `rebuild`, once it has run (not after Stop in PhotoRec's pass): `videos` when the scan looked for MKV, and `photos` when it looked for JPEG. `videos`: `files` (videos put together from joined pieces), `pieces` (runs of Clusters joined to nothing but at least 10 s long, listed on their own; shorter ones aren't), `proven` and `likely` joins, `unjoined` (runs that end where nothing could be proven to follow), `headerless` (videos left out: no header of their own and none to borrow), `copies` (pieces dropped as copies of a reference file), `clusters` and `headers` found. `photos`: `headers` (photos found by their header), `broken` (of those, ones whose data breaks off), `files` (put back together to the end of the picture), `partial` (as far as their pieces were found), `joins`, `unsupported` (progressive or another kind of JPEG coding it can't follow). `documents`, when it looked for ZIP-based files (PhotoRec's `zip`): `found` (files found by their first entry, on a block), `broken` (of those, ones not whole where they start), `files` (put back together to their end), `partial` (with only some of their entries), `joins`, `unsupported` (encrypted, or packed other than stored or Deflate), `missed` (whole files PhotoRec didn't list, listed here). `pdfs`, when it looked for PDFs: `found` (files found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together with every object), `partial` (with the objects that couldn't be found left blank), `joins`, `missed` (whole files PhotoRec didn't list, listed here). `movies`, when it looked for MP4/MOV (PhotoRec's `mov`) or AVI (`riff`): `found` (videos found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together with every frame), `partial` (with the frames that couldn't be found left blank), `joins`, `missed` (whole files PhotoRec didn't list, listed here). `pngs`, when it looked for PNG, and `sounds`, when it looked for Ogg, FLAC or MP3: `found` (files found by their header, on a block), `broken` (of those, ones not whole), `files` (put back together to their end; for sound, with no gaps), `partial` (to where a piece couldn't be found; for Ogg and FLAC, or to the end with gaps), `joins`, `proven` (joins checked by a CRC: each PNG chunk's, each Ogg page's, each FLAC frame's, or, for an MP3, the LAME tag's CRC of all its sound once the whole file is there), `missed` (whole files PhotoRec didn't list, listed here); `sounds` also `gaps` (pieces that couldn't be found, passed over). `recordings`, when it looked for MPEG-TS (PhotoRec's `ts`) or M2TS (`m2ts`): `found` (recordings found by their first packets, a PAT or SDT with every stream's count from 0, on a block), `broken` (of those, ones that pieces carry on), `files` (put back together until their packets stop inside a block), `partial` (stopping at a block boundary where no piece carries them on, so possibly cut short), `joins` (every one likely: packets have no checksum, so `proven` is 0), `missed` (recordings PhotoRec didn't list, listed here). `archives`, when it looked for gzip files (PhotoRec's `gz`): `found` (gzip files found by their first member's header, on a block), `broken` (of those, ones not whole), `files` (put back together to their end, where the CRC-32 proves every join), `partial` (up to where the next piece couldn't be found; their joins aren't proven), `joins`, `proven` (joins inside a member that ended with its CRC-32 right), `missed` (whole gzip files PhotoRec didn't list, or listed at another size, listed here at theirs). `databases`, when it looked for SQLite databases (PhotoRec's `sqlite`): `found` (databases found by their header, on a block, with a page count SQLite keeps up to date), `broken` (of those, ones not whole), `files` (put back together with every page in use, all of them agreeing), `partial` (with pages left blank, or pages that don't all agree), `joins` (every one likely: nothing in a database proves a join, so `proven` is 0), `missed` (whole databases PhotoRec didn't list, listed here). `7z`, when it looked for 7z archives (PhotoRec's `7z`): `found` (archives found by their signature header, on a block), `broken` (of those, ones not whole, or whose header couldn't be found), `files` (put back together with every file in them checking out against its CRC-32), `partial` (with the parts that couldn't be found left blank), `joins`, `proven` (joins in archives where every file checked out), `missed` (whole archives PhotoRec didn't list, listed here). `rar`, when it looked for RAR archives (PhotoRec's `rar`): `found` (archives found by their signature, on a block), `broken` (of those, ones in pieces or cut short), `files` (put back together to their end), `partial` (cut short before the first file that is missing or doesn't check out, with an end header after the files kept), `joins`, `proven` (every join: each is proven by the CRC-32 of the file it falls in), `missed` (whole archives PhotoRec didn't list, such as the parts of a volume set, listed here), `unchecked` (files in the archives listed that nothing could check). Each has `out_of_memory: true` when it couldn't finish. |
 
 The engine stops every running job when it exits (after `shutdown`, or when the app
 closes the channel) and waits for each to finish. A worker whose engine has gone stops
@@ -211,7 +211,8 @@ Result:
   "build_id": "0.1.0+e4a85dcca094.20261209201333",
   "version": "0.1.0",
   "core": {"version": "7.3-WIP", "date": "August 2026"},
-  "libraries": {"ext2fs": "1.47.4", "ntfs": "libntfs-3g", "ewf": "20140816", "jpeg": "libjpeg-turbo-3.2.1", "zlib": "1.4"},
+  "libraries": {"ext2fs": "1.47.4", "ntfs": "libntfs-3g", "ewf": "20140816", "jpeg": "libjpeg-turbo-3.2.1", "zlib": "1.4",
+                "archive": "3.8.11"},
   "os": "Linux, kernel 7.3.7-arch1-1 ...",
   "compiler": "GCC 16.2",
   "platform": "linux",
@@ -223,7 +224,10 @@ Result:
 `admin` says whether the engine can read drives: root on Linux, an elevated token on
 Windows. `read_only` is read-only mode as it now stands. `libraries.ewf` is libewf's
 version, or `none` in a build without it (Windows builds, for now), which can't open
-EnCase images; the app then leaves `.E01` out of Open image.
+EnCase images; the app then leaves `.E01` out of Open image. `libraries.archive` is
+libarchive's version, or `none` in a build without it: a RAR archive in pieces is then
+followed only through files stored as they are and parts of files split over volumes,
+and its packed files are kept unchecked.
 
 ### set_safety
 
@@ -770,6 +774,58 @@ as far as the right one there) can leave part of an archive blank.
 | `rebuilt.blank` | Bytes left blank, when any. |
 | `replaces` | As for photos. |
 
+**Rebuilt RAR archives** (`rebuild: true`, with `rar` in `formats`): RAR 4 and RAR 5
+archives, the parts of a volume set (an archive split into several files) included. An
+archive is a row of headers, each with its own CRC (RAR 5: a CRC-32; RAR 4: its low 16
+bits) and saying how much data follows it; a file's header holds the CRC-32 of what the
+file unpacks to. While the space is read, every file, service and end header is noted
+wherever it lies, by its layout and its CRC. Each archive is followed from its
+signature, header by header. Where the next header isn't where the last piece puts it,
+the piece that carries the archive on starts with a header noted earlier, lying as far
+from a block boundary as that header would unbroken (the 64 nearest are tried). The
+break lies at one of the blocks of the file's data before that header: the one with
+which the file checks out. Data stored as it is is checked against its CRC-32; packed
+data is unpacked by libarchive to its CRC-32 and size (RAR 5: only where the packed
+data's own block headers line up from the file's start to its end). The part of a file
+that goes on in the next volume carries the CRC-32 of its own data and is checked by it.
+So each join is proven by the CRC-32 of the file it falls in. Before an archive is
+listed, every file it keeps is checked again, since a header found where the piece
+before puts it says nothing of the data before it; the archive ends before the first
+file that doesn't check out or whose next piece couldn't be found, with an end header
+after it (`tail`) so that it opens. A file whose data lies whole before such a break
+(which then falls in the next header) is kept when it checks out. Files nothing can check are kept as they lie and
+counted in `unchecked`: the last part of a file split over volumes (its CRC-32 is the
+whole file's), a file with only a BLAKE2 hash, an encrypted file, a file packed by RAR
+1.5 or with RAR 7's larger dictionaries (libarchive doesn't unpack those), and in a
+build without libarchive every packed file. Not followed: archives whose headers are
+encrypted, a second break in one file's data, and a break inside a header (the archive
+ends before that header). Places for
+one break are tried until 512 MiB has been unpacked (16 GiB for all archives); files
+are checked until 64 GiB has been unpacked over all archives, and an archive is cut
+short before a file past that. PhotoRec keeps a RAR archive only up to the usual end
+header, so never a part of a volume set but the last: a whole archive it didn't list is
+listed here at its real size.
+
+```json
+{"id": 2, "name": "r2357.rar", "ext": "rar", "format": 261, "size": 319148,
+ "runs": [[1206784, 42496], [1291776, 87552], [1054208, 76288], [1250304, 39424], [1132032, 73388]],
+ "rebuilt": {"header": "own", "pieces": 5, "proven": 4, "likely": 0, "to_end": true,
+ "entries": 5, "entries_total": 5, "unchecked": 0}}
+{"id": 3, "name": "r2698.rar", "ext": "rar", "format": 261, "size": 484, "tail": "rebuilt/3.tail",
+ "replaces": 1, "runs": [[1381376, 476]],
+ "rebuilt": {"header": "own", "pieces": 1, "proven": 0, "likely": 0, "to_end": false,
+ "entries": 1, "unchecked": 0}}
+```
+
+| Field | |
+|---|---|
+| `rebuilt.to_end` | The archive runs to its own end header. |
+| `rebuilt.entries` | The files it keeps (not folders). |
+| `rebuilt.entries_total` | With `to_end` only: all its files. A RAR archive says nowhere how many it holds, so one cut short has none. |
+| `rebuilt.unchecked` | Of the files it keeps, those nothing could check against a CRC-32. |
+| `tail` | When it is cut short: the end header written after its runs when it is saved. |
+| `replaces` | As for photos: here, PhotoRec's file for the same archive, at the size PhotoRec gave it. |
+
 ### trim_check
 
 Reads 64 samples, spread evenly, of the space a partition's filesystem doesn't use (FAT,
@@ -816,7 +872,8 @@ for devices (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, with 
 without an extension). The app's rename field uses the same rules.
 
 - A rebuilt video (with `head` in the list) is written as its header, then its runs.
-  A rebuilt document in part (with `tail`) is written as its runs, then its tail.
+  A rebuilt document in part, or a RAR archive cut short (with `tail`), is written as its
+  runs, then its tail.
   A blank run (`[-1, length]`, in a PDF or an MP4, MOV or AVI video) is written as that
   many spaces.
 - Nothing is written over: a name that's taken becomes `Holiday (2).jpg`, `(3)`, ...

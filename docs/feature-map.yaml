@@ -1145,11 +1145,20 @@ features:
   title: Rebuild RAR archives
   place: Deep scan → Files in pieces → Rebuild videos, photos, documents and sound found in pieces
   milestone: R7
-  status: planned
-  terms: [RAR, WinRAR, archive]
+  status: in-progress
+  engine: deep_scan (rebuild)
+  test: tests/engine/test_rebuild.py
+  terms: [RAR, rar, WinRAR, archive, volumes, part01, split archive, compressed, CRC-32, libarchive]
   note: >-
-    Decompression must carry on across each break, and the finished file's CRC-32 must
-    match (proven once the whole file checks out).
+    An archive is followed header by header from its signature; where the next header
+    isn't where the last piece puts it, the piece that carries it on starts with a header
+    found by its CRC anywhere in the space, and the break is placed where the file before
+    it checks out against its CRC-32 (stored data read, packed data unpacked through
+    libarchive). Each join is proven by that file. Every kept file is checked again
+    before listing, and an archive is cut short, with an end header so that it opens,
+    before the first that fails. RAR 4 and RAR 5, volumes included; files split over
+    volumes (their last part), encrypted or BLAKE2-only are kept unchecked. One break per
+    file; archives with encrypted headers aren't followed.
 
 # ---- Identify files (fidentify) -----------------------------------------------------
 - id: identify.run

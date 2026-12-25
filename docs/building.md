@@ -24,7 +24,7 @@ Install the tools and libraries. These are the packages CI uses.
 ```sh
 sudo pacman -S --needed base-devel git cmake ninja python python-yaml \
   e2fsprogs ntfs-3g libjpeg-turbo zlib util-linux-libs qt6-base qt6-declarative qt6-tools \
-  libsodium faad2 libewf
+  libsodium faad2 libewf libarchive
 ```
 
 `qt6-tools` has Qt's `lrelease` and `lupdate`, which build Salvor's translations into the
@@ -38,6 +38,13 @@ an MP4 or MOV video ends. To build without it, configure with `-DSALVOR_WITH_FAA
 a build leaves AAC sound out of the copies it makes. With `ffmpeg` installed, the
 fix-video tests also play each copy through to check it.
 
+libarchive unpacks RAR files, so that a RAR archive found in pieces is put back together
+with each join proven by a file's checksum. To build without it, configure with
+`-DSALVOR_WITH_LIBARCHIVE=OFF`: such a build follows a RAR archive only through files
+stored as they are and keeps its packed files unchecked. With `bsdtar` (in libarchive's
+tools: Arch's `libarchive`, Debian's and Ubuntu's `libarchive-tools`), the RAR tests also
+check that the archives they write are read back as RAR.
+
 The engine tests make small disk images and need `sfdisk`, `mkfs.vfat` and `mkfs.ext4`
 (`util-linux`, `dosfstools`, `e2fsprogs`); with `mkntfs` (`ntfsprogs`) they also test NTFS on
 GPT. With `ewfacquire` (in Arch's `libewf`, Debian's and Ubuntu's `ewf-tools`) they test
@@ -50,7 +57,7 @@ skipped.
 sudo apt install build-essential git cmake ninja-build python3-yaml \
   libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev \
   qt6-base-dev qt6-declarative-dev qt6-tools-dev qt6-l10n-tools libsodium-dev libfaad-dev \
-  libewf-dev
+  libewf-dev libarchive-dev
 ```
 
 CMake must be 3.25 or newer, and Qt 6.8 or newer: Debian 13 and Ubuntu 25.04 have both. On
@@ -92,7 +99,7 @@ user, `--list-disks` lists nothing.
 Build natively with [MSYS2](https://www.msys2.org/). In the **MSYS2 UCRT64** shell:
 
 ```sh
-pacman -S --needed git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,zlib,libjpeg-turbo,libiconv,libsodium,faad2,qt6-base,qt6-declarative,qt6-tools}
+pacman -S --needed git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,zlib,libjpeg-turbo,libiconv,libsodium,faad2,libarchive,qt6-base,qt6-declarative,qt6-tools}
 cmake --preset ci
 cmake --build --preset ci
 ctest --preset ci

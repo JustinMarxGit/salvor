@@ -30,8 +30,10 @@ desktop interface, and it writes nothing to your drive until you press a clearly
   hundreds of pieces across the drive. Once the drive's record of where those pieces are has
   been reused, other tools get back only the first piece. Salvor finds the pieces and joins them
   where the file's own checksums or structure show they belong together, then shows what came
-  back and what is missing. It starts with MKV and WebM video (such as OBS recordings), then adds
-  photos, documents, other video, audio, archives and databases.
+  back and what is missing. It does this for MKV and WebM video (such as OBS recordings), JPEG
+  photos, Office and OpenDocument files, PDFs, MP4, MOV and AVI video, PNG pictures, Ogg, FLAC
+  and MP3 sound, TV and camcorder recordings, gzip files, SQLite databases, and 7z and RAR
+  archives.
 - **Repair:** rebuild FAT and NTFS boot sectors, fix FAT tables and the NTFS MFT, and find ext
   backup superblocks.
 - **Create an image** of a failing drive first, then recover from the copy.
@@ -81,6 +83,10 @@ To build from source, see [docs/building.md](docs/building.md).
   GPL-2.0-or-later (see `LICENSES/GPL-2.0-or-later.txt`), so it can go back upstream too.
 - **FAAD2** © M. Bakker, Nero AG and others, GPL-2.0-or-later: the engine uses it to read
   AAC sound when it fixes an MP4 or MOV video. The builds Salvor publishes include it.
+- **libarchive** © Tim Kientzle and others, BSD-2-Clause: the engine unpacks RAR files
+  through it when it puts a RAR archive found in pieces back together. The builds Salvor
+  publishes include it. The RAR archives the tests use come from libarchive's own test
+  suite ([tests/engine/rar/README.md](tests/engine/rar/README.md)).
 - **libewf** © Joachim Metz, LGPL-3.0-or-later: the engine reads EnCase (E01) images
   through it, on Linux. The AppImage includes it as a library of its own. TestDisk's XFS,
   UFS and ReFS headers were GPL-2.0-only, which can't be combined with it, so the fork

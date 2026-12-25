@@ -920,6 +920,104 @@ rebuild.
   over 256 MiB. A folder stored as it is (Copy) is rebuilt only when it is whole.
 - A piece more than 4,096 blocks from the break isn't found.
 
+## RAR (R7)
+
+WinRAR's format, in its two versions: RAR 4 (WinRAR 2.9 to 4) and RAR 5 (WinRAR 5 on). An
+archive is a row of headers, each with its own CRC (RAR 5: a CRC-32 of the header; RAR 4:
+the low 16 bits of one) and saying how much data follows it, then that data: a file's
+packed data, then the next header, to an end header. A file's header holds the CRC-32 of
+what the file unpacks to. An archive split into several files (a volume set:
+`.part01.rar`, `.part02.rar`…) has the same layout in each part, and a file that goes on
+into the next part is split there: each part of it but the last carries the CRC-32 of its
+own packed data, the last part the whole file's. Only WinRAR's paid `rar` makes RAR files,
+and Salvor never runs it: libarchive (BSD-2-Clause) unpacks them (RAR 2.0 to 3.x packing,
+and RAR 5's), and its own test suite's archives are the test files.
+
+PhotoRec carves a RAR archive from its signature back from the last usual end header in
+what it read, and keeps nothing without one. So it never keeps a part of a volume set but
+the last (theirs end differently), and an archive in pieces comes back with whatever lay
+after its first piece.
+
+- **The catalogue.** The same read of the space notes every signature on a block, and
+  every file, service and end header wherever it lies. A header's layout is checked
+  first (small numbers, and in RAR 5 the name ending exactly where the extra area
+  starts), then its CRC, so random data costs little: candidate type bytes, with the
+  bytes beside them as a header has them, are picked out 16 at a time with SSE2 where
+  the processor has it.
+- **Following an archive.** From its signature, header by header: while the next header
+  checks out where the last piece puts it, the archive runs on unbroken.
+- **Placing a break.** Where it doesn't, the piece that carries the archive on starts
+  with a header from the catalogue that lies as far from a block boundary as the next
+  header would unbroken; the 64 nearest are tried. The break lies at one of the blocks of
+  the file's data before that header, tried from the last back: the one with which the
+  file checks out. Data stored as it is is checked against its CRC-32; packed data is
+  unpacked by libarchive to its CRC-32 and size. In RAR 5, packed data comes in blocks
+  whose headers carry a checksum byte and a length, so only the places where those line
+  up from the file's start to its end are unpacked. The part of a split file that goes on
+  into the next part is checked by its own CRC-32. So each join is proven by the CRC-32
+  of the file it falls in. One break is placed in each file's data, at most 512 MiB
+  unpacked to place it and 16 GiB for all the archives of a scan.
+- **Checking before listing.** A header found where the piece before puts it says
+  nothing of the data before it: a lost piece's place can hold other data of the same
+  length. So before an archive is listed, every file it keeps is checked against its
+  CRC-32 (packed ones in one pass of libarchive, up to 64 GiB a scan), and the archive
+  ends before the first that fails, with an end header written after it so it opens.
+- **Cut short.** Where no piece carries an archive on, it ends before the file the break
+  is in. A file whose data lies whole before the break (the break falling in the next
+  header, or the piece after it left out) is kept when it checks out. libarchive reads a
+  few bytes past a file's packed data before it says the file unpacks, so that check
+  runs with the end header after the file, as the archive is saved.
+- **Files nothing can check.** The last part of a split file, a file with only a BLAKE2
+  hash (RAR 5 can keep that instead of a CRC-32), an encrypted file, and files packed by
+  RAR 1.5 or with RAR 7's larger dictionaries, which libarchive doesn't unpack, are kept
+  as they lie and counted (`unchecked`); the window says how many, and marks the archive.
+- **Whole archives PhotoRec missed** (parts of a volume set, mostly) are listed at their
+  real size.
+
+**How it was tested.** 21 archives from libarchive's test suite (RAR 5: packed, solid,
+many stored files, an ARM program, a Windows one, BLAKE2, encrypted, three parts of a
+volume set; RAR 4: normal and best packing, LZSS blocks, a filter, encrypted, parts of two
+volume sets), and RAR 5 and RAR 4 archives of stored files written byte by byte by the
+tests (an XML report, a log, a photo, an empty file and a program; read back by `bsdtar`).
+Cut into pieces of a whole number of blocks (512 bytes or 4 KiB) and shuffled over 16 MiB
+of random data, with other data between pieces or none. Two sweeps, each image holding
+four of libarchive's archives (not the encrypted or BLAKE2 ones) and one written here:
+
+- **One break in each file:** a block boundary in the data of every file that can be
+  checked, or every other one; 200 images.
+- **Anywhere:** 1 to 6 block boundaries anywhere in each archive, and in one archive in
+  five a piece left out; 400 images.
+
+"Exact" is an archive listed to its end, byte for byte the original; "cut short" one
+whose files kept are byte for byte the archive's start; "wrong" one that is neither. The
+time is the whole scan of one 16 MiB image, PhotoRec's pass included.
+
+| Sweep | Archives | Exact | Cut short | Whole, not rebuilt | Not listed | Wrong | Time per image |
+|---|---|---|---|---|---|---|---|
+| one break in each file | 811 | 806 (95 with a file nothing could check) | 0 | 5 | 0 | 0 | 0.07 s |
+| anywhere | 1,753 | 387 (18 with a file nothing could check) | 380 (50) | 2 | 983 | 1 | 0.06 s |
+
+The archives not listed broke in their first file, so nothing before the break could be
+proven: twice in its data (706 of the 983), in a piece of its data that was left out
+(195), or in a file nothing can check (82). The one wrong was an archive whose only differing bytes were in
+the last part of a split file, which nothing can check: it said so (`unchecked: 1`), and
+the window marks it. With every file checked, nothing came back wrong.
+
+On a 2 GiB image read from memory, a list scan for RAR alone with rebuilding took 1.7 s
+on random data (7z's: 0.9 s) and 1.1 s on text (0.8 s); picking out candidates a byte at
+a time, as a build without SSE2 does, took 3.3 s on random data. Both lists of archives
+were the same on 120 layouts. Built with AddressSanitizer and UBSan, the RAR tests and
+121 layouts of both sweeps gave no reports.
+
+**Limits.**
+- One break in each file's data: a second one ends the archive before that file, and a
+  break inside a header ends it before that header.
+- Archives whose headers are encrypted aren't followed. Encrypted files, BLAKE2-only
+  files, the last part of a split file, and RAR 1.5 or RAR 7 large-dictionary packing
+  can't be checked, so a break in one isn't followed either.
+- The piece that carries an archive on must begin with a header lying as far from a block
+  boundary as the archive's own would: the 64 nearest such headers are tried.
+
 ## Other formats: what proves a join
 
 | Formats | What proves a join | Joins shown as |
@@ -937,7 +1035,7 @@ rebuild.
 | SQLite | every page must be what the page naming it says (rows numbered between its parent's keys, an index's keys, the rest of a long row); each index must hold its table's row numbers | likely |
 | gzip | what it unpacks to must keep reading as XML across the break, for 4 KiB of packed data; the CRC-32 at the member's end must match (other content isn't joined) | proven, once the whole file checks out; likely in a file that breaks off |
 | 7z | LZMA2 must unpack to the exact end of its next chunk (LZMA: 16 KiB without error); the CRC-32 of every file must match | proven, once every file checks out; likely in an archive that doesn't |
-| RAR | decompression must keep going across the break; the CRC-32 of the finished file must match | proven, once the whole file checks out |
+| RAR | the next header, with its own CRC, a whole number of blocks on; the CRC-32 of the file across the break, unpacked by libarchive | proven, per file |
 | everything else | no internal check (WAV and other raw audio, text, many proprietary formats) | not rebuilt: PhotoRec recovers each file's first piece, and Save leftover data (Expert) keeps the rest for manual work |
 
 Order after M2b, most-lost first, each shipped with its own tests alongside M3–M6 so v1.0 has
@@ -950,7 +1048,7 @@ all of them:
    reference video comes with M2b's Fix a video file).
 4. **R5** PNG, Ogg, FLAC and MP3 (above).
 5. **R6** MPEG-TS and M2TS (above).
-6. **R7** gzip, SQLite and 7z (above); RAR.
+6. **R7** gzip, SQLite, 7z and RAR (above).
 
 ## TRIM check (M2)
 
