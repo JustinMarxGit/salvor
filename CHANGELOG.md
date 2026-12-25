@@ -15,7 +15,9 @@ tags ending in `-test.N` are test builds.
   them against (locked with a password, or the end of a file split over several parts)
   are kept as they were found and counted. Parts of a split archive, which PhotoRec never
   keeps, are listed whole. Salvor unpacks RAR files through libarchive, which the AppImage
-  and the Windows builds carry and the distro packages install.
+  and the Windows builds carry and the distro packages install. The AppImage's is 3.8.12,
+  built from libarchive's own source: Ubuntu 22.04's, which the AppImage is built on,
+  can't unpack some RAR 4 files.
 - The details beside a rebuilt file said the wrong things for PNG pictures, sound files,
   recordings, gzip files, SQLite databases and 7z archives (a gzip file was "a piece of a
   video on its own"). Each now says how it was put together and what it covers.

@@ -83,7 +83,7 @@ A file deleted from a busy drive, or from a card that was filled again, is often
 
 A join is **proven** when the file's own checksums (numbers stored in it to check its contents) show the pieces belong together. That is so for MKV and WebM videos that carry checksums; Word, Excel, PowerPoint, OpenDocument and other ZIP-based documents; PNG pictures; Ogg and FLAC sound; the packed parts of PDFs; gzip files with XML inside; 7z archives packed the usual way (LZMA or LZMA2, not encrypted); and RAR archives, including the parts of one split into several files.
 
-A RAR archive is checked file by file, and one that can't be followed to its end is cut short before the first file that's missing or doesn't match its checksum, so it still opens with the files before it. A few files have nothing to check them against, such as one locked with a password, or the end of a file split over several parts of an archive. They're kept as they were found, and the list says how many each archive has.
+A RAR archive is checked file by file, and one that can't be followed to its end is cut short before the first file that's missing or doesn't match its checksum, so it still opens with the files before it. A few files have nothing to check them against, such as one locked with a password, or the end of a file split over several parts of an archive. They're kept as they were found, and the list says how many each archive has. For an archive in doubt, its details say what to do next.
 
 Other joins are **likely**, resting on the file's structure:
 
