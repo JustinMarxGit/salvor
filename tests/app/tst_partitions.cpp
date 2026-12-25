@@ -204,6 +204,13 @@ private slots:
         QVERIFY(!job.value(QStringLiteral("progress")).toMap().contains(QStringLiteral("found_parts")));
         QCOMPARE(firstSector(m_image), QByteArray(Sector, '\0'));
         client.forgetJob(id);
+        // TestDisk's own lines, in testdisk.log beside the backups (Add to them, the default).
+        QFile log(client.testdiskLog());
+        QCOMPARE(QFileInfo(log).absolutePath(), testBackups());
+        QVERIFY2(log.open(QIODevice::ReadOnly), qPrintable(log.fileName()));
+        const QString text = QString::fromUtf8(log.readAll());
+        QVERIFY2(text.contains(QStringLiteral(", TestDisk ")), qPrintable(text.left(400)));
+        QVERIFY2(text.contains(QStringLiteral("CARD")), qPrintable(text.left(2000)));
     }
 
     // Jump (+) and Skip (F) reach a running search, as in the engine's own test: a

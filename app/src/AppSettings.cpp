@@ -146,6 +146,39 @@ void AppSettings::setScanFormats(const QString &cfg)
     set(QStringLiteral("DeepScan/formats"), cfg);
 }
 
+int AppSettings::scanParanoid() const
+{
+    bool ok = false;
+    const int level = m_settings->value(QStringLiteral("DeepScan/paranoid")).toInt(&ok);
+    return ok && level >= 0 && level <= 2 ? level : 1;
+}
+
+void AppSettings::setScanParanoid(int level)
+{
+    if (level >= 0 && level <= 2)
+        set(QStringLiteral("DeepScan/paranoid"), level);
+}
+
+bool AppSettings::scanKeepCorrupted() const
+{
+    return m_settings->value(QStringLiteral("DeepScan/keepCorrupted"), false).toBool();
+}
+
+void AppSettings::setScanKeepCorrupted(bool on)
+{
+    set(QStringLiteral("DeepScan/keepCorrupted"), on);
+}
+
+bool AppSettings::scanLowMemory() const
+{
+    return m_settings->value(QStringLiteral("DeepScan/lowMemory"), false).toBool();
+}
+
+void AppSettings::setScanLowMemory(bool on)
+{
+    set(QStringLiteral("DeepScan/lowMemory"), on);
+}
+
 QString AppSettings::signatures() const
 {
     return m_settings->value(QStringLiteral("DeepScan/signatures")).toString();

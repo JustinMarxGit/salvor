@@ -58,6 +58,15 @@ Popup {
         wrapMode: Text.Wrap
         Accessible.role: Accessible.Heading
     }
+    component SubHeading: Text {
+        Layout.fillWidth: true
+        font.family: Theme.sans
+        font.pixelSize: 13
+        font.weight: Font.DemiBold
+        color: Theme.text
+        wrapMode: Text.Wrap
+        Accessible.role: Accessible.Heading
+    }
     component Body: Text {
         Layout.fillWidth: true
         Layout.maximumWidth: 560
@@ -487,10 +496,43 @@ Popup {
                             }
                         }
 
-                        Planned {
+                        Heading {
                             Layout.topMargin: 18
-                            milestone: "M2"
-                            summary: qsTr("Defaults for PhotoRec: the file types to look for, Paranoid, keeping partly recovered files, ext2/ext3 mode and low memory, saved as a photorec.cfg that PhotoRec itself can read.")
+                            text: qsTr("Checks")
+                        }
+                        Body { text: qsTr("Every deep scan starts with these. To change them for one scan, use Checks on its Deep scan tab. The guided recovery always checks files and keeps none that fail.") }
+                        SChoice {
+                            options: [{ value: "1", label: qsTr("Check files") },
+                                      { value: "2", label: qsTr("Check, and rebuild fragments") },
+                                      { value: "0", label: qsTr("Don't check") }]
+                            value: String(AppSettings.scanParanoid)
+                            onPicked: value => AppSettings.scanParanoid = Number(value)
+                        }
+                        Body {
+                            text: AppSettings.scanParanoid === 1 ? qsTr("Each file is checked as it's found, and files that are clearly broken are left out. PhotoRec calls this Paranoid.")
+                                : AppSettings.scanParanoid === 2 ? qsTr("Also tries to put fragmented files (mostly photos) back together, a block at a time. Much slower; PhotoRec calls this brute force.")
+                                : qsTr("Every file found is kept, broken or not. Faster, with more files that won't open.")
+                        }
+                        SCheck {
+                            Layout.topMargin: 4
+                            checked: AppSettings.scanKeepCorrupted
+                            onToggled: AppSettings.scanKeepCorrupted = checked
+                            text: qsTr("Keep partly recovered files")
+                            description: qsTr("Files that fail the checks are kept too, with names starting with b. Worth it when part of a file is better than none.")
+                        }
+                        SCheck {
+                            visible: AppSettings.expertMode || AppSettings.scanLowMemory
+                            checked: AppSettings.scanLowMemory
+                            onToggled: AppSettings.scanLowMemory = checked
+                            text: qsTr("Use less memory")
+                            tag: qsTr("Expert")
+                            description: qsTr("For very large drives on a computer short of memory. Slower.")
+                        }
+                        Body {
+                            Layout.topMargin: 6
+                            font.pixelSize: 12
+                            color: Theme.text3
+                            text: qsTr("The file types a scan starts with are kept on the Deep scan tab: choose them there and press Keep this as your usual. It also reads and saves PhotoRec's photorec.cfg.")
                         }
                         Item { implicitHeight: 24 }
                     }
@@ -533,26 +575,70 @@ Popup {
                         }
                         Heading {
                             Layout.topMargin: 18
-                            text: qsTr("PhotoRec's own log")
+                            text: qsTr("TestDisk's and PhotoRec's own logs")
                         }
                         Body {
-                            text: qsTr("Each deep scan keeps PhotoRec's log beside the files it saves, or in the search's own folder when it lists what it finds first. It's never written to the drive you're recovering.")
+                            text: qsTr("TestDisk and PhotoRec keep logs of their own, as they do without Salvor: what they found and did, in their words. They're never written to a drive you're recovering.")
                         }
                         SChoice {
                             options: [
-                                { value: "append", label: qsTr("Add to it") },
-                                { value: "create", label: qsTr("Start a new one") },
-                                { value: "none", label: qsTr("No log") }
+                                { value: "append", label: qsTr("Add to them") },
+                                { value: "create", label: qsTr("Start new ones") },
+                                { value: "none", label: qsTr("No logs") }
                             ]
                             value: AppSettings.toolLog
                             onPicked: value => AppSettings.toolLog = value
                         }
                         Body {
                             text: AppSettings.toolLog === "create"
-                                ? qsTr("TestDisk's Create: each new scan starts the log again. Carrying on a stopped scan still adds to its log.")
+                                ? qsTr("TestDisk's Create: testdisk.log starts again each time Salvor starts, and PhotoRec's log with each new scan. Carrying on a stopped scan still adds to its log.")
                                 : (AppSettings.toolLog === "none"
-                                   ? qsTr("TestDisk's No Log (/nolog): no log beside the files. Salvor's own log above is still kept.")
-                                   : qsTr("TestDisk's Append: a scan into a folder that already has a log adds to it."))
+                                   ? qsTr("TestDisk's No Log (/nolog): neither is kept. Salvor's own log above still is.")
+                                   : qsTr("TestDisk's Append: each adds to the log that's already there."))
+                        }
+
+                        SubHeading {
+                            Layout.topMargin: 12
+                            text: qsTr("TestDisk's log")
+                        }
+                        Mono { text: Engine.testdiskLog }
+                        Body {
+                            text: qsTr("What TestDisk does on the Partitions, Repair, Create image and Disk tools tabs, kept beside the backups Salvor makes before it writes.")
+                        }
+                        Row {
+                            id: testdiskLogRow
+                            // Looked at again each time Logging is shown.
+                            readonly property bool testdiskLogThere: dialog.opened && dialog.category === "logging"
+                                                                     && Desktop.fileExists(Engine.testdiskLog)
+                            spacing: 8
+                            visible: AppSettings.toolLog !== "none" || testdiskLogThere
+                            SButton {
+                                enabled: testdiskLogRow.testdiskLogThere
+                                text: qsTr("Open the log")
+                                onClicked: Desktop.openFile(Engine.testdiskLog)
+                            }
+                            SButton {
+                                text: qsTr("Open its folder")
+                                onClicked: {
+                                    const folder = Desktop.parentFolder(Engine.testdiskLog)
+                                    Desktop.makeFolder(folder)
+                                    Desktop.openFolder(folder)
+                                }
+                            }
+                        }
+                        Body {
+                            visible: AppSettings.toolLog !== "none" && !testdiskLogRow.testdiskLogThere
+                            font.pixelSize: 12
+                            color: Theme.text3
+                            text: qsTr("Nothing has been logged yet: the log starts when TestDisk first reads a drive.")
+                        }
+
+                        SubHeading {
+                            Layout.topMargin: 12
+                            text: qsTr("PhotoRec's log")
+                        }
+                        Body {
+                            text: qsTr("Each deep scan keeps PhotoRec's log beside the files it saves, or in the search's own folder when it lists what it finds first.")
                         }
                         RowLayout {
                             Layout.topMargin: 6
@@ -593,11 +679,7 @@ Popup {
                                 ? qsTr("Use a name ending in .log, without a folder and without any of : < > \" | ? *")
                                 : qsTr("TestDisk's /logname. Only a name: the log always goes beside what a scan saves.")
                         }
-                        Planned {
-                            Layout.topMargin: 18
-                            milestone: "M4"
-                            summary: qsTr("TestDisk's own log (testdisk.log), beside the backups the Partitions and Repair tabs make, with the same choice.")
-                        }
+                        Item { implicitHeight: 24 }
                     }
 
                     // Updates

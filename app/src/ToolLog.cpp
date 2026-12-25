@@ -31,7 +31,9 @@ void ToolLog::write(const QString &level, const QString &text, const QString &mo
 
 QString ToolLog::heading(const QDateTime &when, const QString &salvor, const QString &testdisk)
 {
-    QString out = when.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")) + QStringLiteral(" Salvor ") + salvor;
+    QString out = when.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")) + QStringLiteral(" Salvor");
+    if (!salvor.isEmpty())
+        out += QLatin1Char(' ') + salvor;
     if (!testdisk.isEmpty())
         out += QStringLiteral(", TestDisk ") + testdisk;
     return out;

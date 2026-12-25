@@ -87,6 +87,7 @@ private slots:
         QCOMPARE(ToolLog::heading(when, QStringLiteral("0.1.0"), QStringLiteral("7.3-WIP")),
                  QStringLiteral("2026-12-25 09:05:07 Salvor 0.1.0, TestDisk 7.3-WIP"));
         QCOMPARE(ToolLog::heading(when, QStringLiteral("0.1.0"), QString()), QStringLiteral("2026-12-25 09:05:07 Salvor 0.1.0"));
+        QCOMPARE(ToolLog::heading(when, QString(), QStringLiteral("7.3-WIP")), QStringLiteral("2026-12-25 09:05:07 Salvor, TestDisk 7.3-WIP"));
     }
 };
 

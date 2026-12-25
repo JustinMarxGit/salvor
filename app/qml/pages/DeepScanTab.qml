@@ -82,9 +82,10 @@ ColumnLayout {
     property string fsChoice: ""
     readonly property string filesystem: fsChoice.length > 0 ? fsChoice
         : (part !== null && /^ext[234]$/.test(part.fs) ? "ext" : "other")
-    property int paranoid: 1
-    property bool keepCorrupted: false
-    property bool lowmem: false
+    // From Settings → Deep scan until changed here.
+    property int paranoid: AppSettings.scanParanoid
+    property bool keepCorrupted: AppSettings.scanKeepCorrupted
+    property bool lowmem: AppSettings.scanLowMemory
     // Rebuild fragmented files (deep_scan's rebuild): videos, photos and documents in
     // pieces, put back together after the scan, with working videos from the same app as
     // references.

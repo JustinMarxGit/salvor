@@ -31,6 +31,9 @@ private slots:
             settings.setSaveAlways(true);
             settings.setSearchPlaces({QStringLiteral("/media/me/Backup/Searches")});
             settings.setScanFormats(QStringLiteral("jpg,enable\nmkv,disable\n"));
+            settings.setScanParanoid(2);
+            settings.setScanKeepCorrupted(true);
+            settings.setScanLowMemory(true);
             settings.setSignatures(QStringLiteral("# mine\nfit 8 \".FIT\"\n"));
             settings.setScanNotes(QStringLiteral("[{\"folder\":\"/media/me/Backup/Recovered\"}]"));
             settings.setToolLog(QStringLiteral("create"));
@@ -52,12 +55,32 @@ private slots:
         QVERIFY(settings.saveAlways());
         QCOMPARE(settings.searchPlaces(), QStringList{QStringLiteral("/media/me/Backup/Searches")});
         QCOMPARE(settings.scanFormats(), QStringLiteral("jpg,enable\nmkv,disable\n"));
+        QCOMPARE(settings.scanParanoid(), 2);
+        QVERIFY(settings.scanKeepCorrupted());
+        QVERIFY(settings.scanLowMemory());
         QCOMPARE(settings.signatures(), QStringLiteral("# mine\nfit 8 \".FIT\"\n"));
         QCOMPARE(settings.scanNotes(), QStringLiteral("[{\"folder\":\"/media/me/Backup/Recovered\"}]"));
         QCOMPARE(settings.toolLog(), QStringLiteral("create"));
         QCOMPARE(settings.toolLogName(), QStringLiteral("card.log"));
         QCOMPARE(settings.diskTables(), QStringLiteral("{\"image\\t/tmp/card.img\":\"none\"}"));
         settings.setDebugLog(false);
+    }
+
+    // Settings → Deep scan's Checks: PhotoRec's usual (checks on, nothing else) until
+    // changed, and only the three levels there are.
+    void scanChecks()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        AppSettings settings(std::make_unique<QSettings>(dir.filePath(QStringLiteral("s.ini")), QSettings::IniFormat));
+        QCOMPARE(settings.scanParanoid(), 1);
+        QVERIFY(!settings.scanKeepCorrupted());
+        QVERIFY(!settings.scanLowMemory());
+        settings.setScanParanoid(0);
+        QCOMPARE(settings.scanParanoid(), 0);
+        settings.setScanParanoid(3);
+        settings.setScanParanoid(-1);
+        QCOMPARE(settings.scanParanoid(), 0);
     }
 
     // Settings → General → Language: a code as translation files name them, or "" for

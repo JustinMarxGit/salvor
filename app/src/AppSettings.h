@@ -40,6 +40,11 @@ class AppSettings : public QObject
     // The file types a deep scan starts with, as photorec.cfg lines ("jpg,enable");
     // empty for PhotoRec's usual ones.
     Q_PROPERTY(QString scanFormats READ scanFormats WRITE setScanFormats NOTIFY changed)
+    // What a deep scan's Checks start as: PhotoRec's Paranoid (0 no, 1 yes, the default,
+    // 2 with brute force), keep partly recovered files (keep_corrupted) and low memory.
+    Q_PROPERTY(int scanParanoid READ scanParanoid WRITE setScanParanoid NOTIFY changed)
+    Q_PROPERTY(bool scanKeepCorrupted READ scanKeepCorrupted WRITE setScanKeepCorrupted NOTIFY changed)
+    Q_PROPERTY(bool scanLowMemory READ scanLowMemory WRITE setScanLowMemory NOTIFY changed)
     // PhotoRec's own custom signatures, photorec.sig's text, given to every deep scan.
     Q_PROPERTY(QString signatures READ signatures WRITE setSignatures NOTIFY changed)
     // Create image: the part-made images to carry on, as JSON ([{drive, scope, file,
@@ -100,6 +105,12 @@ public:
     void setSaveAlways(bool on);
     QString scanFormats() const;
     void setScanFormats(const QString &cfg);
+    int scanParanoid() const;
+    void setScanParanoid(int level);
+    bool scanKeepCorrupted() const;
+    void setScanKeepCorrupted(bool on);
+    bool scanLowMemory() const;
+    void setScanLowMemory(bool on);
     QString signatures() const;
     void setSignatures(const QString &text);
     QString imagesBegun() const;
