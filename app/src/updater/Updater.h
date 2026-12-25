@@ -56,9 +56,9 @@ class Updater : public QObject
     Q_PROPERTY(QString channel READ channel WRITE setChannel NOTIFY changed)
     Q_PROPERTY(bool autoCheck READ autoCheck WRITE setAutoCheck NOTIFY changed)
     Q_PROPERTY(QString installedVersion READ installedVersion CONSTANT)
-    Q_PROPERTY(QString newVersion READ newVersion NOTIFY changed)
+    Q_PROPERTY(QString newVersion READ shownVersion NOTIFY changed)
     // The release's page: what's new, and the downloads for every system.
-    Q_PROPERTY(QUrl notes READ notes NOTIFY changed)
+    Q_PROPERTY(QUrl notes READ shownNotes NOTIFY changed)
     Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
     Q_PROPERTY(QDateTime lastChecked READ lastChecked NOTIFY changed)
@@ -118,6 +118,10 @@ public:
     QString installedVersion() const { return m_setup.installed.toString(); }
     QString newVersion() const { return m_feed ? m_feed->version.toString() : QString(); }
     QUrl notes() const { return m_feed ? m_feed->notes : QUrl(); }
+    // What the window names: the version being downloaded by choice while it downloads
+    // (the feed's own newest version otherwise).
+    QString shownVersion() const;
+    QUrl shownNotes() const;
     double progress() const { return m_progress; }
     QString problem() const { return m_problem; }
     QDateTime lastChecked() const;
@@ -201,6 +205,9 @@ private:
     void handOverFailed(const QString &why);
     void handOverDone();
     void pretend(const QString &state);
+    // Showing made-up states for screenshots: nothing is fetched, downloaded or installed.
+    bool m_pretend = false;
+    bool refusedWhilePretending();
 
     UpdaterSetup m_setup;
     std::unique_ptr<QSettings> m_settings;

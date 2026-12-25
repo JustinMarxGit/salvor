@@ -70,7 +70,7 @@ Popup {
             : what.older ? qsTr("Go back to Salvor %1?").arg(what.version)
             : qsTr("Try Salvor %1 again?").arg(what.version)
         text: !what ? ""
-            : what.older ? qsTr("It's older than this copy, so anything added since won't be there. Your settings stay. Salvor won't keep reminding you about %1: you can still install it here, and newer versions are offered as usual.").arg(Updater.installedVersion)
+            : what.older ? qsTr("It's older than this copy, so anything added since won't be there. Your settings stay. Afterwards Salvor won't put up its update banner for %1, the version you're leaving, though it stays in this list; newer versions are offered as usual.").arg(Updater.installedVersion)
             : qsTr("It didn't start properly here last time, so Salvor went back to this version. If it fails again, Salvor goes back again.")
         onVisibleChanged: if (visible) Qt.callLater(() => askGo.forceActiveFocus(Qt.TabFocusReason))
         SButton {
@@ -302,9 +302,19 @@ Popup {
                 Connections {
                     target: scroll.Window.window
                     function onActiveFocusItemChanged() {
-                        if (dialog.opened)
-                            scroll.keepInView(scroll.Window.window.activeFocusItem)
+                        if (!dialog.opened)
+                            return
+                        scroll.keepInView(scroll.Window.window.activeFocusItem)
+                        // A control that has only just appeared isn't laid out yet: look
+                        // again once the layouts have settled.
+                        settleTimer.restart()
                     }
+                }
+                Timer {
+                    id: settleTimer
+                    interval: 60
+                    onTriggered: if (dialog.opened && scroll.Window.window)
+                        scroll.keepInView(scroll.Window.window.activeFocusItem)
                 }
 
                 StackLayout {
@@ -319,6 +329,7 @@ Popup {
                         Heading { text: qsTr("Theme") }
                         SChoice {
                             id: themeChoice
+                            Accessible.name: qsTr("Theme")
                             options: [
                                 { value: "system", label: qsTr("Follow the system") },
                                 { value: "light", label: qsTr("Light") },
@@ -381,6 +392,7 @@ Popup {
                             text: qsTr("When Salvor opens")
                         }
                         SChoice {
+                            Accessible.name: qsTr("When Salvor opens")
                             options: [
                                 { value: "guided", label: qsTr("Guided recovery") },
                                 { value: "drives", label: qsTr("Show the drive list") }
@@ -487,6 +499,7 @@ Popup {
                         spacing: 8
                         Heading { text: qsTr("Saving found files") }
                         SChoice {
+                            Accessible.name: qsTr("Saving found files")
                             options: [
                                 { value: "ask", label: qsTr("Ask where each time") },
                                 { value: "always", label: qsTr("Always save to one folder") }
@@ -733,7 +746,7 @@ Popup {
                         }
                         Body {
                             visible: AppSettings.toolLog !== "none"
-                            color: logName.wrong ? Theme.danger : Theme.text2
+                            color: logName.wrong ? Theme.dangerText : Theme.text2
                             text: logName.wrong
                                 ? qsTr("Use a name ending in .log, without a folder and without any of : < > \" | ? *")
                                 : qsTr("TestDisk's /logname. Only a name: the log always goes beside what a scan saves.")
@@ -946,6 +959,7 @@ Popup {
                         SChoice {
                             visible: Updater.state !== Updater.Disabled
                             enabled: Updater.state !== Updater.Installing
+                            Accessible.name: qsTr("Channel")
                             options: [
                                 { value: "stable", label: qsTr("Releases") },
                                 { value: "test", label: qsTr("Test builds") }
@@ -1015,7 +1029,7 @@ Popup {
                             function onVersionsChanged() {
                                 if (!dialog.opened || dialog.category !== "updates")
                                     return
-                                Accessible.announce(Updater.listing ? qsTr("Getting the list of releases from GitHub…")
+                                releaseList.Accessible.announce(Updater.listing ? qsTr("Getting the list of releases from GitHub…")
                                     : Updater.versionsProblem.length > 0 ? Updater.versionsProblem
                                     : qsTr("Releases listed, newest first."))
                             }
@@ -1037,6 +1051,7 @@ Popup {
                             Layout.maximumWidth: 560
                             Layout.topMargin: 4
                             spacing: 0
+                            id: releaseList
                             Accessible.role: Accessible.List
                             Accessible.name: qsTr("Releases")
                             Repeater {
@@ -1048,6 +1063,8 @@ Popup {
                                     readonly property bool blocked: modelData.older && !Updater.canGoBack
                                     readonly property bool asking: updates.pending !== null && !updates.pending.file
                                                                    && updates.pending.version === modelData.version
+                                    // Downloaded and checked, waiting for a restart.
+                                    readonly property bool ready: Updater.state === Updater.Ready && Updater.newVersion === modelData.version
                                     Layout.fillWidth: true
                                     implicitHeight: releaseColumn.implicitHeight
                                     color: asking ? Theme.selected : "transparent"
@@ -1090,6 +1107,7 @@ Popup {
                                                 id: tags
                                                 Layout.fillWidth: true
                                                 text: release.modelData.installed ? qsTr("running now")
+                                                    : release.ready ? qsTr("downloaded: restart to use it")
                                                     : release.modelData.failed ? qsTr("failed to start here last time")
                                                     : release.blocked ? qsTr("older: install it from its page")
                                                     : release.modelData.prerelease ? qsTr("test build") : ""
@@ -1110,12 +1128,20 @@ Popup {
                                             }
                                             // A fixed width, so the links line up whether or not a row has a button.
                                             Item {
-                                                Layout.preferredWidth: Math.max(installButton.implicitWidth, 84)
+                                                Layout.preferredWidth: Math.max(installButton.implicitWidth, restartButton.implicitWidth)
                                                 Layout.preferredHeight: installButton.implicitHeight
+                                                SButton {
+                                                    id: restartButton
+                                                    anchors.right: parent.right
+                                                    visible: release.ready
+                                                    text: qsTr("Restart now")
+                                                    Accessible.name: qsTr("Restart now to use %1").arg(release.modelData.version)
+                                                    onClicked: Updater.install()
+                                                }
                                                 SButton {
                                                     id: installButton
                                                     anchors.right: parent.right
-                                                    visible: !release.modelData.installed && !release.blocked
+                                                    visible: !release.modelData.installed && !release.blocked && !release.asking && !release.ready
                                                     enabled: !updates.busy || activeFocus
                                                     text: release.modelData.older ? qsTr("Go back") : qsTr("Install")
                                                     Accessible.name: (release.modelData.older ? qsTr("Go back to %1") : qsTr("Install %1")).arg(release.modelData.version)
@@ -1159,12 +1185,16 @@ Popup {
                             Layout.maximumWidth: 560
                             Layout.topMargin: 6
                             announced: true
-                            tone: Updater.state === Updater.Ready ? "ok" : (Updater.problem.length > 0 ? "warn" : "info")
-                            title: Updater.state === Updater.Downloading ? qsTr("Downloading Salvor %1…").arg(updates.chosen)
+                            tone: Updater.state === Updater.Ready ? "ok"
+                                : Updater.state === Updater.Downloading || Updater.state === Updater.Installing ? "busy"
+                                : (Updater.problem.length > 0 ? "warn" : "info")
+                            title: Updater.state === Updater.Downloading ? qsTr("Downloading Salvor %1…").arg(Updater.newVersion || updates.chosen)
                                  : Updater.state === Updater.Ready ? qsTr("Salvor %1 is downloaded and checked.").arg(Updater.newVersion)
                                  : Updater.state === Updater.Installing ? qsTr("Starting Salvor %1…").arg(Updater.newVersion)
                                  : Updater.problem.length > 0 ? qsTr("Salvor %1 can't be installed").arg(updates.chosen) : ""
-                            text: Updater.state === Updater.Downloading ? qsTr("%1 % so far. Nothing changes until you restart Salvor.").arg(Math.floor(Updater.progress * 100))
+                            // The percentage is in detail, which isn't read out at every step.
+                            detail: Updater.state === Updater.Downloading ? qsTr("%1 %").arg(Math.floor(Updater.progress * 100)) : ""
+                            text: Updater.state === Updater.Downloading ? qsTr("Nothing changes until you restart Salvor.")
                                 : Updater.state === Updater.Ready ? qsTr("Restart Salvor to start using it.")
                                 : Updater.state === Updater.Installing ? "" : Updater.problem
                             SButton {

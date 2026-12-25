@@ -1,4 +1,5 @@
-// A boxed note with a status LED: "ok" (green), "warn" (amber) or "info" (neutral).
+// A boxed note with a status LED: "ok" (green), "warn" (amber), "busy" (the accent: something
+// is under way) or "info" (neutral).
 import QtQuick
 import QtQuick.Layouts
 import Salvor
@@ -42,7 +43,8 @@ Rectangle {
         Led {
             Layout.alignment: Qt.AlignTop
             Layout.topMargin: 6
-            color: callout.tone === "ok" ? Theme.ok : (callout.tone === "warn" ? Theme.warn : Theme.idle)
+            color: callout.tone === "ok" ? Theme.ok : callout.tone === "warn" ? Theme.warn
+                 : callout.tone === "busy" ? Theme.accent : Theme.idle
         }
         ColumnLayout {
             Layout.fillWidth: true

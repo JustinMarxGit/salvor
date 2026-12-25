@@ -343,9 +343,33 @@ void Updater::maybeCheck()
         check();
 }
 
+QString Updater::shownVersion() const
+{
+    if (m_download && m_download->chosen)
+        return m_download->chosen->version.toString();
+    return newVersion();
+}
+
+QUrl Updater::shownNotes() const
+{
+    if (m_download && m_download->chosen)
+        return m_download->chosen->notes;
+    return notes();
+}
+
+bool Updater::refusedWhilePretending()
+{
+    if (!m_pretend)
+        return false;
+    setState(m_state, tr("Nothing is downloaded or installed while Salvor shows made-up updates (SALVOR_DEV_UPDATE)."), true);
+    return true;
+}
+
 void Updater::check()
 {
     if (m_state == Disabled || m_state == Checking || m_state == Downloading || m_state == Installing)
+        return;
+    if (refusedWhilePretending())
         return;
     const QUrl url(QString(m_setup.feedUrl).replace(QStringLiteral("{channel}"), channel()));
     AppLog::write(QStringLiteral("update: checking %1").arg(url.toString()));
@@ -459,6 +483,8 @@ QString Updater::refusedBecauseOfSource(const QString &folder) const
 void Updater::download()
 {
     if ((m_state != Available && m_state != Ready) || !canDownload())
+        return;
+    if (refusedWhilePretending())
         return;
     if (alreadyDownloaded()) {
         setState(Ready);
@@ -600,6 +626,8 @@ void Updater::setJobRunning(bool running)
 void Updater::install()
 {
     if (m_state != Ready)
+        return;
+    if (refusedWhilePretending())
         return;
     if (m_jobRunning) {
         setState(Ready, tr("A deep scan is running. Install the update when it has finished: installing restarts Salvor."), true);
@@ -1126,6 +1154,8 @@ void Updater::installVersion(const QString &text)
 {
     if (!canChooseVersion() || m_state == Checking || m_state == Downloading || m_state == Installing)
         return;
+    if (refusedWhilePretending())
+        return;
     const auto version = Version::parse(text);
     qint64 listed = 0;
     for (const QVariant &entry : std::as_const(m_versions)) {
@@ -1211,6 +1241,8 @@ void Updater::useFile(const QString &path)
 {
     if (!canChooseVersion() || m_state == Checking || m_state == Downloading || m_state == Installing)
         return;
+    if (refusedWhilePretending())
+        return;
     QFile signatureFile(path + QStringLiteral(".minisig"));
     QString why = tr("there's no .minisig beside it");
     const auto checked = signatureFile.open(QIODevice::ReadOnly) ? signedRelease(path, signatureFile.read(16 * 1024), &why)
@@ -1258,10 +1290,13 @@ void Updater::pretend(const QString &state)
     m_settings = std::make_unique<QSettings>(QDir::temp().filePath(QStringLiteral("salvor-pretend-update.ini")),
                                              QSettings::IniFormat);
     m_settings->clear();
-    if (m_setup.kind == QStringLiteral("other")) {
+    m_pretend = true;
+    // A made-up AppImage in the temporary folder, never a real copy.
+    if (m_setup.kind == QStringLiteral("other") || m_setup.kind == QStringLiteral("appimage")) {
         m_setup.kind = QStringLiteral("appimage");
-        m_setup.appImage = QDir::home().filePath(QStringLiteral("Applications/Salvor.AppImage"));
+        m_setup.appImage = QDir::temp().filePath(QStringLiteral("salvor-pretend/Salvor.AppImage"));
     }
+    m_setup.listUrl.clear();
     UpdateFeed feed;
     feed.channel = channel();
     feed.version = Version::parse(QStringLiteral("9.9.0")).value_or(Version());
