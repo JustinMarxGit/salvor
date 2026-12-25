@@ -51,6 +51,10 @@ QtObject {
     readonly property color dangerLine: dark ? "#A5322A" : "#8F1E18"
     // Red as text (what's wrong with a field), readable on surface and field in both.
     readonly property color dangerText: dark ? "#EB6B60" : "#B3261E"
+    // Green and amber as text: the LED colours are too light for that in light, so these
+    // are at least 4.5:1 on a selected row; dark keeps the LEDs'.
+    readonly property color okText: dark ? "#45A86A" : "#226B3C"
+    readonly property color warnText: dark ? "#E3A72B" : "#7F5600"
     // The accent as text or a thin mark (bytes that change): the accent is too light for
     // that in light and too dark in dark, so these are the focus ring's.
     readonly property color accentText: focus
@@ -227,28 +231,30 @@ QtObject {
             // RAR archives: to its end or cut short after the files that check out. A file
             // split over volumes, or locked with a password, can't be checked.
             const none = how.unchecked > 0 && how.unchecked >= how.entries
+            // Nothing is said when every file in it checks out (the details say how);
+            // only what is in doubt.
             const some = how.to_end
-                ? (none ? qsTr("nothing in it could be checked against a checksum")
-                   : how.unchecked > 0 ? qsTr("all but %n files in it checked against their checksums", "", how.unchecked)
-                   : qsTr("every file in it checked against its checksum"))
-                : none ? qsTr("cut short after %n files, which couldn't be checked", "", how.entries)
+                ? (none ? qsTr("nothing in it could be checked")
+                   : how.unchecked > 0 ? qsTr("%n files not checked", "", how.unchecked) : "")
+                : none ? qsTr("cut short after %n files, none checked", "", how.entries)
                 : how.unchecked > 0
                 ? qsTr("%1, %2").arg(qsTr("cut short after %n files", "", how.entries))
                     .arg(qsTr("%n of them not checked", "", how.unchecked))
-                : qsTr("cut short after %n files that check out", "", how.entries)
+                : qsTr("cut short after %n files", "", how.entries)
             if (how.pieces <= 1)
-                return how.to_end ? qsTr("Whole, missing from PhotoRec's list, %1").arg(some) : qsTr("Its first piece only, %1").arg(some)
-            return qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some)
+                return !how.to_end ? qsTr("Its first piece only, %1").arg(some)
+                    : some ? qsTr("Whole, missing from PhotoRec's list, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
+            return some ? qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some) : qsTr("Rebuilt from %n pieces", "", how.pieces)
         }
         if (how.to_end !== undefined && how.entries_total !== undefined) {
             // 7z archives: every file in one checked against its checksum, or only some
             // (parts that couldn't be found are left blank)
-            const some = how.to_end ? qsTr("every file in it checked against its checksum")
+            const some = how.to_end ? ""
                 : how.blank > 0 ? qsTr("%1 of %2 files in it check out, the parts not found left blank", "", how.entries_total).arg(how.entries).arg(how.entries_total)
                 : qsTr("%1 of %2 files in it check out", "", how.entries_total).arg(how.entries).arg(how.entries_total)
             if (how.pieces <= 1)
-                return how.to_end ? qsTr("Whole, missing from PhotoRec's list, %1").arg(some) : qsTr("Its first piece only, %1").arg(some)
-            return qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some)
+                return !how.to_end ? qsTr("Its first piece only, %1").arg(some) : qsTr("Whole, missing from PhotoRec's list")
+            return some ? qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some) : qsTr("Rebuilt from %n pieces", "", how.pieces)
         }
         if (how.to_end !== undefined && how.start === undefined) {
             // gzip files: whole ones end with their checksum right; the others are kept up

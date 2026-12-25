@@ -191,6 +191,10 @@ darker, rather than inverting to cold greys.
   other actions that change a drive. Red *text* (an error, a field that's wrong) uses
   `dangerText`: the same red in light, a lighter #EB6B60 in dark, at least 4.5:1 on
   every dark surface.
+- **Green and amber as text** (`okText` #226B3C / #45A86A, `warnText` #7F5600 / #E3A72B):
+  the LED colours are too light to read as text in light (amber is 2:1 on a selected row),
+  so a word in either tone, such as a found file's "Saved" or "Partly recovered", uses
+  these: at least 4.5:1 on a selected row. Dark keeps the LED colours.
 - **LED Idle** (#9A958A): nothing happening, or information only.
 - Callouts use pale washes of these (okWash, warnWash, infoWash in `Theme.qml`) with a matching
   1 px edge.

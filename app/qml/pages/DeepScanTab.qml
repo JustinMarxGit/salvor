@@ -2252,8 +2252,11 @@ ColumnLayout {
                 readonly property int rebuilt: how ? how.files + how.partial : 0
                 visible: how !== null && (finishedView.rarInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
+                // An archive cut short may be its first piece only: "rebuilt" only when
+                // every one runs to its end.
                 title: !how ? ""
-                    : rebuilt > 0 ? qsTr("%n RAR archives rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 && how.partial === 0 ? qsTr("%n RAR archives rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 ? qsTr("%n RAR archives found in pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No RAR archives in pieces could be rebuilt")
                     : qsTr("No RAR archives in pieces")
                 text: {
@@ -2262,13 +2265,15 @@ ColumnLayout {
                     const bits = []
                     if (rebuilt > 0) {
                         // each join is proven by the file it falls in, unpacked to its checksum
-                        bits.push(qsTr("Every join is proven by a file in the archive matching its checksum.", "", rebuilt))
+                        // (an archive that is its first piece only has none)
+                        if (how.joins > 0)
+                            bits.push(qsTr("Every join is proven by a file matching its checksum."))
                         if (how.partial > 0 && how.files === 0)
-                            bits.push(qsTr("Each one is cut short before the first file that's missing or doesn't check out, so it opens with the files before it.", "", how.partial))
+                            bits.push(qsTr("Each stops before the first file that's missing or doesn't check out, and opens with the files before it."))
                         else if (how.partial > 0)
                             bits.push(qsTr("%1; %2.")
                                       .arg(qsTr("%n run to their end", "", how.files))
-                                      .arg(qsTr("%n are cut short before the first file that's missing or doesn't check out, so they open with the files before it", "", how.partial)))
+                                      .arg(qsTr("%n stop before the first file that's missing or doesn't check out", "", how.partial)))
                     } else if (how.broken > 0) {
                         bits.push(qsTr("%n RAR archives broke off, but no piece on the drive could be checked to carry them on.", "", how.broken))
                         bits.push(qsTr("Archives locked with a password can't be followed piece by piece."))
@@ -2276,10 +2281,11 @@ ColumnLayout {
                         bits.push(qsTr("Every RAR archive found was in one piece, so PhotoRec's own list has them whole."))
                     }
                     if (how.missed > 0)
-                        bits.push(qsTr("%n whole RAR archives that PhotoRec missed are listed too, such as the parts of one split into several files.", "", how.missed))
-                    // the last part of a file split over parts, or one locked with a password
+                        bits.push(qsTr("%n whole RAR archives that PhotoRec missed are listed too.", "", how.missed))
+                    // the last part of a file split over parts, or one locked with a password:
+                    // the details of each archive say which
                     if (how.unchecked > 0)
-                        bits.push(qsTr("%n of the files couldn't be checked, such as the end of a file split over several parts, or one locked with a password. They're kept as they were found.", "", how.unchecked))
+                        bits.push(qsTr("%n files in them couldn't be checked: the archives that hold them are marked in the list.", "", how.unchecked))
                     if (rebuilt > 0 || how.missed > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")

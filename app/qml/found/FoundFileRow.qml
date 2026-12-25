@@ -193,17 +193,20 @@ Rectangle {
             }
         }
 
-        // Saved, put back together from pieces, or only partly there.
+        // Saved, put back together from pieces, or only partly there. Never more than
+        // about half the row, so the name keeps its room; the details give it whole.
         Text {
+            Layout.maximumWidth: Math.round(row.width * 0.45)
+            elide: Text.ElideRight
             visible: row.savedAs.length > 0 || row.broken || row.isRebuilt
             text: row.savedAs.length > 0 ? (row.damaged ? qsTr("Saved, with gaps") : qsTr("Saved"))
                 : row.isRebuilt ? Theme.rebuiltText(row.rebuilt)
                 : qsTr("Partly recovered")
             font.family: Theme.sans
             font.pixelSize: 12
-            color: row.savedAs.length > 0 && !row.damaged ? Theme.ok
-                 : row.isRebuilt ? (Theme.rebuiltDoubtful(row.rebuilt) ? Theme.warn : Theme.text2)
-                 : Theme.warn
+            color: row.savedAs.length > 0 && !row.damaged ? Theme.okText
+                 : row.isRebuilt ? (Theme.rebuiltDoubtful(row.rebuilt) ? Theme.warnText : Theme.text2)
+                 : Theme.warnText
         }
         Text {
             Layout.preferredWidth: 150

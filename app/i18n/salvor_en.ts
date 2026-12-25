@@ -555,17 +555,31 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>Every join is proven by a file in the archive matching its checksum.</source>
+        <source>%n RAR archives found in pieces</source>
         <translation>
-            <numerusform>Every join is proven by a file in the archive matching its checksum.</numerusform>
-            <numerusform>Every join is proven by a file in the archive matching its checksum.</numerusform>
+            <numerusform>%n RAR archive found in pieces</numerusform>
+            <numerusform>%n RAR archives found in pieces</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>Each one is cut short before the first file that&apos;s missing or doesn&apos;t check out, so it opens with the files before it.</source>
+        <source>%n stop before the first file that&apos;s missing or doesn&apos;t check out</source>
         <translation>
-            <numerusform>It&apos;s cut short before the first file that&apos;s missing or doesn&apos;t check out, so it opens with the files before it.</numerusform>
-            <numerusform>Each one is cut short before the first file that&apos;s missing or doesn&apos;t check out, so it opens with the files before it.</numerusform>
+            <numerusform>%n stops before the first file that&apos;s missing or doesn&apos;t check out</numerusform>
+            <numerusform>%n stop before the first file that&apos;s missing or doesn&apos;t check out</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n whole RAR archives that PhotoRec missed are listed too.</source>
+        <translation>
+            <numerusform>%n whole RAR archive that PhotoRec missed is listed too.</numerusform>
+            <numerusform>%n whole RAR archives that PhotoRec missed are listed too.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files in them couldn&apos;t be checked: the archives that hold them are marked in the list.</source>
+        <translation>
+            <numerusform>%n file in them couldn&apos;t be checked: the archive that holds it is marked in the list.</numerusform>
+            <numerusform>%n files in them couldn&apos;t be checked: the archives that hold them are marked in the list.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -576,31 +590,10 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n are cut short before the first file that&apos;s missing or doesn&apos;t check out, so they open with the files before it</source>
-        <translation>
-            <numerusform>%n is cut short before the first file that&apos;s missing or doesn&apos;t check out, so it opens with the files before it</numerusform>
-            <numerusform>%n are cut short before the first file that&apos;s missing or doesn&apos;t check out, so they open with the files before it</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%n RAR archives broke off, but no piece on the drive could be checked to carry them on.</source>
         <translation>
             <numerusform>%n RAR archive broke off, but no piece on the drive could be checked to carry it on.</numerusform>
             <numerusform>%n RAR archives broke off, but no piece on the drive could be checked to carry them on.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n whole RAR archives that PhotoRec missed are listed too, such as the parts of one split into several files.</source>
-        <translation>
-            <numerusform>%n whole RAR archive that PhotoRec missed is listed too, such as a part of one split into several files.</numerusform>
-            <numerusform>%n whole RAR archives that PhotoRec missed are listed too, such as the parts of one split into several files.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n of the files couldn&apos;t be checked, such as the end of a file split over several parts, or one locked with a password. They&apos;re kept as they were found.</source>
-        <translation>
-            <numerusform>One of the files couldn&apos;t be checked, such as the end of a file split over several parts, or one locked with a password. It&apos;s kept as it was found.</numerusform>
-            <numerusform>%n of the files couldn&apos;t be checked, such as the end of a file split over several parts, or one locked with a password. They&apos;re kept as they were found.</numerusform>
         </translation>
     </message>
 </context>
@@ -902,10 +895,17 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>Its first %n files. It&apos;s cut short before the first file that&apos;s missing or doesn&apos;t check out, and opens with the files before it.</source>
+        <source>From %n pieces scattered over the drive. Every join is proven by the checksum at the file&apos;s end.</source>
         <translation>
-            <numerusform>Its first file. It&apos;s cut short before the first file that&apos;s missing or doesn&apos;t check out, and opens with the file before it.</numerusform>
-            <numerusform>Its first %n files. It&apos;s cut short before the first file that&apos;s missing or doesn&apos;t check out, and opens with the files before it.</numerusform>
+            <numerusform>From %n pieces scattered over the drive. Every join is proven by the checksum at the file&apos;s end.</numerusform>
+            <numerusform>From %n pieces scattered over the drive. Every join is proven by the checksum at the file&apos;s end.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Its first %n files. The file after them is missing or doesn&apos;t check out, so it stops there and opens with those.</source>
+        <translation>
+            <numerusform>Only its first file. The file after it is missing or doesn&apos;t check out, so it stops there and opens with that one file.</numerusform>
+            <numerusform>Its first %n files. The file after them is missing or doesn&apos;t check out, so it stops there and opens with those.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1438,20 +1438,6 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>all but %n files in it checked against their checksums</source>
-        <translation>
-            <numerusform>all but %n file in it checked against their checksums</numerusform>
-            <numerusform>all but %n files in it checked against their checksums</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>cut short after %n files, which couldn&apos;t be checked</source>
-        <translation>
-            <numerusform>cut short after %n file, which couldn&apos;t be checked</numerusform>
-            <numerusform>cut short after %n files, which couldn&apos;t be checked</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>cut short after %n files</source>
         <translation>
             <numerusform>cut short after %n file</numerusform>
@@ -1463,13 +1449,6 @@
         <translation>
             <numerusform>%n of them not checked</numerusform>
             <numerusform>%n of them not checked</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>cut short after %n files that check out</source>
-        <translation>
-            <numerusform>cut short after %n file that checks out</numerusform>
-            <numerusform>cut short after %n files that check out</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1498,6 +1477,20 @@
         <translation>
             <numerusform>Rebuilt from %n pieces</numerusform>
             <numerusform>Rebuilt from %n pieces</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files not checked</source>
+        <translation>
+            <numerusform>%n file not checked</numerusform>
+            <numerusform>%n files not checked</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>cut short after %n files, none checked</source>
+        <translation>
+            <numerusform>cut short after %n file, not checked</numerusform>
+            <numerusform>cut short after %n files, none checked</numerusform>
         </translation>
     </message>
     <message numerus="yes">
