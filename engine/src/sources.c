@@ -28,6 +28,7 @@
 #include "platform.h"
 #include "protocol.h"
 #include "sources.h"
+#include "imageformat.h"
 
 extern const arch_fnct_t arch_none;
 extern const arch_fnct_t arch_i386;
@@ -478,7 +479,7 @@ static void add_warning(cJSON *warnings, const char *code, const char *title, co
 }
 
 static void add_warnings(cJSON *warnings, disk_t *disk, const device_extra_t *extra, int bitlocker,
-    int hidden)
+    int hidden, int ewf)
 {
   if(extra->system)
     add_warning(warnings, "system_disk", "Your computer is running from this drive",
@@ -497,7 +498,12 @@ static void add_warnings(cJSON *warnings, disk_t *disk, const device_extra_t *ex
     add_warning(warnings, "bitlocker", "A partition is encrypted with BitLocker",
         "Its contents can only be read once it's unlocked. Unlock it in Windows, then open the "
         "unlocked drive letter in Salvor.");
-  if(extra->read_only == 1)
+  if(ewf)
+    add_warning(warnings, "ewf", "Salvor only reads this EnCase image (E01)",
+        "Salvor can search it, list and copy its files and run a deep scan, but can't write "
+        "repairs into it. To repair what's in it, copy it to a plain image with Create image, "
+        "then open that copy.");
+  else if(extra->read_only == 1)
     add_warning(warnings, "read_only", "The drive is write-protected",
         "Salvor can read and recover from it, but can't repair it. On an SD card, check the lock "
         "switch on its side.");
@@ -560,14 +566,19 @@ cJSON *sources_open(const cJSON *params, const char **code, char *error, size_t 
   const list_part_t *element;
   int bitlocker = 0;
   int hidden;
+  int ewf;
   if(disk == NULL)
     return NULL;
   platform_device_extra(disk->device, &extra);
+  ewf = image_is_ewf(disk->device);
+  if(ewf)
+    extra.read_only = 1;
   hidden = is_hpa_or_dco(disk);
   result = cJSON_CreateObject();
   source = cJSON_AddObjectToObject(result, "source");
   add_drive_fields(source, disk, &extra);
   cJSON_AddBoolToObject(source, "volume", extra.volume);
+  cJSON_AddBoolToObject(source, "ewf", ewf);
   {
     cJSON *geometry = cJSON_AddObjectToObject(result, "geometry");
     cJSON_AddNumberToObject(geometry, "cylinders", (double)disk->geom.cylinders);
@@ -592,7 +603,7 @@ cJSON *sources_open(const cJSON *params, const char **code, char *error, size_t 
     bitlocker |= encrypted;
   }
   warnings = cJSON_AddArrayToObject(result, "warnings");
-  add_warnings(warnings, disk, &extra, bitlocker, hidden);
+  add_warnings(warnings, disk, &extra, bitlocker, hidden, ewf);
   add_report(result, disk, &extra, list_part, hidden, chosen);
   part_free_list(list_part);
   disk->clean(disk);

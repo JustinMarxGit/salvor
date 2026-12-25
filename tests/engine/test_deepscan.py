@@ -7,7 +7,8 @@ The images are made here, in Python, so these tests run on Windows too: files of
 formats whose length PhotoRec reads from the file itself (PNG, BMP, ZIP, WAV), placed
 at sector boundaries in an image with no partition table. Recovered files must match
 the originals byte for byte, and the image must be unchanged. The FAT test, which
-checks "free space only", needs mkfs.vfat and is skipped without it.
+checks "free space only", needs mkfs.vfat and is skipped without it. The E01 tests
+need libewf's ewfacquire and an engine built with libewf.
 """
 import hashlib
 import io
@@ -163,7 +164,7 @@ class Engine:
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
         self.next_id = 1
         self.events = []
-        self.call("hello", protocol=1)
+        self.libraries = self.call("hello", protocol=1)["result"]["libraries"]
 
     def send(self, method, **params):
         request = {"id": self.next_id, "method": method, "params": params}
@@ -1128,6 +1129,69 @@ class LogTests(unittest.TestCase):
             with self.subTest(params=params):
                 reply = self.engine.call("deep_scan", path=self.small, destination=self.out, **params)
                 self.assertEqual(reply["error"]["code"], "bad_params", reply)
+
+
+class EwfDeepScanTests(unittest.TestCase):
+    """DeepScanTests' small image as an EnCase image in 2 MiB segments, scanned through
+    libewf: the same files, saved as found or listed first and saved from the list."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from test_files import make_e01, skip_unless_e01
+        cls.dir = tempfile.mkdtemp(prefix="salvor-deepscan-e01-", dir=os.environ.get("SALVOR_TEST_DIR"))
+        cls.engine = Engine()
+        try:
+            skip_unless_e01(cls.engine)
+        except BaseException:
+            cls.engine.close()
+            shutil.rmtree(cls.dir, ignore_errors=True)
+            raise
+        raw = os.path.join(cls.dir, "small.img")
+        raw_image(raw, 8 * MIB, list(SAMPLES.values()))
+        cls.image = make_e01(raw, os.path.join(cls.dir, "small"), compression="deflate:none")
+        os.remove(raw)
+        cls.segments = sorted(n for n in os.listdir(cls.dir) if n.startswith("small.E"))
+        cls.before = {n: file_sha256(os.path.join(cls.dir, n)) for n in cls.segments}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.engine.close()
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def tearDown(self):
+        self.assertEqual({n: file_sha256(os.path.join(self.dir, n)) for n in self.segments}, self.before,
+                         "the scan changed the E01")
+
+    def scan(self, out, **params):
+        reply = self.engine.call("deep_scan", path=self.image, destination=out, partition=None,
+                                 space="whole", filesystem="other", paranoid=1, **params)
+        self.assertIn("result", reply, reply)
+        finished = self.engine.until_finished(reply["result"]["job"])
+        self.assertEqual(finished["result"], "completed", finished)
+        return finished
+
+    def test_every_file_saved_as_found(self):
+        self.assertGreater(len(self.segments), 2, self.segments)
+        out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+        finished = self.scan(out)
+        self.assertEqual(sorted(recovered_in(out, finished).values()), sorted(sha256(d) for d in SAMPLES.values()))
+        self.assertEqual(finished["types"], {"png": 2, "bmp": 1, "zip": 1, "wav": 1})
+
+    def test_listed_then_saved_from_the_list(self):
+        search = tempfile.mkdtemp(prefix="search-", dir=self.dir)
+        finished = self.scan(search, save="list")
+        self.assertEqual(finished["files"], len(SAMPLES))
+        with open(os.path.join(search, "found.jsonl"), encoding="utf-8") as f:
+            entries = [json.loads(line) for line in f if line.strip()]
+        target = tempfile.mkdtemp(prefix="saved-", dir=self.dir)
+        reply = self.engine.call("recover_found", path=self.image, catalogue=os.path.join(search, "found.jsonl"),
+                                 destination=target, files=[{"id": e["id"]} for e in entries])
+        self.assertIn("result", reply, reply)
+        done = self.engine.until_finished(reply["result"]["job"])
+        self.assertEqual((done["result"], done["failed"]), ("completed", []), done)
+        self.assertEqual(sorted(file_sha256(os.path.join(target, n)) for n in os.listdir(target)),
+                         sorted(sha256(d) for d in SAMPLES.values()))
 
 
 if __name__ == "__main__":

@@ -8,6 +8,8 @@ staging disk (stage_partitions), then committed: all on images.
 HandMadeTests build their images byte by byte (FAT16 filesystems from test_files.py and
 an MBR), so they run on Windows too. ToolTests need sfdisk, mkfs.vfat and mkfs.ext4, and
 sgdisk for GPT; they are skipped without them unless SALVOR_TEST_REQUIRE_TOOLS is set.
+HeaderTests lay out UFS and ReFS headers by hand and run everywhere; XfsTests need
+mkfs.xfs, and EwfTests libewf's ewfacquire and an engine built with libewf.
 """
 import base64
 import copy
@@ -24,6 +26,7 @@ import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_files import Fat16, TOTAL, SECTOR  # noqa: E402  (a FAT16 filesystem made by hand)
+from test_files import make_e01, skip_unless_e01  # noqa: E402  (EnCase images)
 
 ENGINE = None
 MIB = 1024 * 1024
@@ -52,7 +55,9 @@ class Engine:
                                      stderr=subprocess.DEVNULL)
         self.next_id = 1
         self.events = []
-        assert "result" in self.call("hello", protocol=1)
+        hello = self.call("hello", protocol=1)
+        assert "result" in hello
+        self.libraries = hello["result"]["libraries"]
 
     def send(self, method, **params):
         request_id = self.next_id
@@ -937,6 +942,172 @@ class ToolTests(unittest.TestCase):
         self.assertIn("result", self.engine.call("commit", path=image, changes=reply["result"]["changes"],
                                                  backup=backup))
         self.assertEqual(self.layout(image), ("gpt", [(2048, 131072)]))
+
+
+class HeaderTests(unittest.TestCase):
+    """The headers the fork rewrote from public descriptions (docs/testdisk-fork.md), read
+    by TestDisk's own checks: UFS superblocks laid out by hand as FreeBSD's
+    sys/ufs/ffs/fs.h describes them, and a ReFS boot sector as libfsrefs' notes do. Only
+    the fields TestDisk reads are filled in."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-headers-", dir=os.environ.get("SALVOR_TEST_DIR"))
+        cls.engine = Engine()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.engine.close()
+        shutil.rmtree(cls.dir)
+
+    @staticmethod
+    def ufs(version, size, mount, fsize=2048):
+        """Little-endian, as FreeBSD on x86 writes it: fs_size at 0x24 (UFS1, in
+        fragments) or 0x438 (UFS2, 64-bit), fs_fsize at 0x34, the last mount point
+        (fs_fsmnt) at 0xd4, fs_magic at 0x55c; 1376 bytes in all."""
+        sb = bytearray(1376)
+        struct.pack_into("<I", sb, 0x34, fsize)
+        if version == 1:
+            struct.pack_into("<I", sb, 0x24, size // fsize)
+            struct.pack_into("<I", sb, 0x55c, 0x00011954)
+        else:
+            struct.pack_into("<Q", sb, 0x3e8, 65536)            # fs_sblockloc
+            struct.pack_into("<Q", sb, 0x438, size // fsize)
+            struct.pack_into("<I", sb, 0x55c, 0x19540119)
+        sb[0xd4:0xd4 + len(mount)] = mount
+        return bytes(sb)
+
+    @staticmethod
+    def refs(sectors):
+        """"ReFS" at 3, "FSRS" at 16, then the volume's sectors, sector size and sectors
+        per cluster, and version 3.4."""
+        bs = bytearray(512)
+        bs[3:11] = b"ReFS\0\0\0\0"
+        bs[16:20] = b"FSRS"
+        struct.pack_into("<HH", bs, 20, 0x200, 0)
+        struct.pack_into("<QIIBB", bs, 24, sectors, 512, 8, 3, 4)
+        return bytes(bs)
+
+    def image(self, places):
+        """A 128 MiB image, all zeros but for (byte offset, bytes)."""
+        path = os.path.join(self.dir, f"{self.id().rsplit('.', 1)[-1]}.img")
+        with open(path, "wb") as f:
+            f.truncate(128 * MIB)
+            for at, data in places:
+                f.seek(at)
+                f.write(data)
+        self.addCleanup(os.remove, path)
+        return path
+
+    def test_ufs2_and_refs_found_by_a_search(self):
+        # UFS2's superblock is 64 KiB in; TestDisk keeps UFS in GPT and Sun tables (it
+        # gives UFS no Intel type). ReFS has no size TestDisk reads: it takes one sector.
+        image = self.image([(67584 * SECTOR + 65536, self.ufs(2, 32 * MIB, b"/home")),
+                            (133120 * SECTOR, self.refs(65536))])
+        found = self.engine.job("search_partitions", path=image, table="gpt")["partitions"]
+        self.assertEqual([(p["start"], p["size"], p["fs"], p["label"]) for p in found],
+                         [(67584, 32 * MIB, "ufs2littleendian", "/home"), (133120, SECTOR, "refs", None)])
+        self.assertEqual(found[1]["type_code"], BASIC_DATA)
+
+    def test_ufs1_at_a_sector(self):
+        # UFS1's superblock is 8 KiB in.
+        image = self.image([(2048 * SECTOR + 8192, self.ufs(1, 32 * MIB, b"/usr"))])
+        reply = self.engine.call("look_at_offset", path=image, start=2048)
+        self.assertIn("result", reply, reply)
+        part = reply["result"]["partition"]
+        self.assertTrue(reply["result"]["found"])
+        self.assertEqual((part["start"], part["size"], part["fs"], part["label"]),
+                         (2048, 32 * MIB, "ufslittleendian", "/usr"))
+
+
+@needs("mkfs.xfs")
+class XfsTests(unittest.TestCase):
+    """XFS made by mkfs.xfs (version 5, the default since xfsprogs 3.2.3), at sector 2048
+    of an image with no table: found by a search for either table type, with its label."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-xfs-", dir=os.environ.get("SALVOR_TEST_DIR"))
+        cls.engine = Engine()
+        # mkfs.xfs can't start at an offset: make it in a file of its own (300 MiB is the
+        # smallest it makes), then copy what isn't zeros into place. Both stay sparse.
+        fs = os.path.join(cls.dir, "fs.img")
+        with open(fs, "wb") as f:
+            f.truncate(320 * MIB)
+        subprocess.run(["mkfs.xfs", "-q", "-f", "-L", "salvorxfs", fs], check=True, capture_output=True)
+        cls.image = os.path.join(cls.dir, "xfs.img")
+        with open(fs, "rb") as src, open(cls.image, "wb") as out:
+            out.truncate(2048 * SECTOR + 321 * MIB)
+            at = 0
+            while True:
+                chunk = src.read(MIB)
+                if not chunk:
+                    break
+                if chunk.count(0) != len(chunk):
+                    out.seek(2048 * SECTOR + at)
+                    out.write(chunk)
+                at += len(chunk)
+        os.remove(fs)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.engine.close()
+        shutil.rmtree(cls.dir)
+
+    def test_found_by_a_search(self):
+        for table, kind in (("intel", 0x83), ("gpt", LINUX_DATA)):
+            with self.subTest(table):
+                found = self.engine.job("search_partitions", path=self.image, table=table)["partitions"]
+                self.assertEqual([(p["start"], p["size"], p["fs"], p["label"], p["type_code"]) for p in found],
+                                 [(2048, 320 * MIB, "xfs5", "salvorxfs", kind)])
+
+
+class EwfTests(unittest.TestCase):
+    """HandMadeTests' two FAT16 partitions with the table wiped, as an EnCase image: found
+    by a search through libewf, and the table staged, but never written into the E01."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-partitions-e01-", dir=os.environ.get("SALVOR_TEST_DIR"))
+        cls.engine = Engine()
+        try:
+            skip_unless_e01(cls.engine)
+        except BaseException:
+            cls.engine.close()
+            shutil.rmtree(cls.dir, ignore_errors=True)
+            raise
+        fs = os.path.join(cls.dir, "fat16.img")
+        Fat16(fs, {"PHOTO.JPG": b"\xff\xd8 not really a photo " * 100, "notes.txt": b"hello\n"})
+        with open(fs, "rb") as f:
+            fat = f.read()
+        os.remove(fs)
+        raw = os.path.join(cls.dir, "drive.img")
+        data = bytearray(64 * MIB)
+        for start in HandMadeTests.STARTS:
+            data[start * SECTOR:start * SECTOR + len(fat)] = fat
+        with open(raw, "wb") as f:
+            f.write(data)
+        cls.image = make_e01(raw, os.path.join(cls.dir, "drive"))
+        os.remove(raw)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.engine.close()
+        shutil.rmtree(cls.dir)
+
+    def test_a_lost_table_found_and_staged_but_not_written(self):
+        before = digest(self.image)
+        found = self.engine.job("search_partitions", path=self.image, table="intel")["partitions"]
+        self.assertEqual([(p["start"], p["size"], p["fs"]) for p in found],
+                         [(s, TOTAL * SECTOR, "fat16") for s in HandMadeTests.STARTS])
+        staged = self.engine.call("stage_partitions", path=self.image, table="intel", partitions=found)
+        self.assertIn("result", staged, staged)
+        self.assertEqual(changed_sectors(staged["result"]["changes"]), {0})
+        backup = os.path.join(self.dir, "backup.json")
+        reply = self.engine.call("commit", path=self.image, changes=staged["result"]["changes"], backup=backup)
+        self.assertEqual(reply.get("error", {}).get("code"), "ewf_image", reply)
+        self.assertFalse(os.path.exists(backup))
+        self.assertEqual(digest(self.image), before)
 
 
 if __name__ == "__main__":

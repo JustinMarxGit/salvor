@@ -17,9 +17,15 @@ project(salvor
 
 option(SALVOR_BUILD_ENGINE "Build salvor-engine (the TestDisk/PhotoRec core)" ON)
 option(SALVOR_BUILD_APP "Build the salvor app (needs Qt 6.8 or newer)" ON)
-# Off until the four GPL-2.0-only headers in TestDisk are rewritten: libewf is
-# LGPL-3.0-or-later and can't be combined with them. See the plan's Licensing section.
-option(SALVOR_WITH_EWF "Read EnCase (.E01) images through libewf" OFF)
+# libewf is LGPL-3.0-or-later: it can be combined with TestDisk since the fork rewrote
+# its four GPL-2.0-only headers (docs/testdisk-fork.md). On by default on Linux; off on
+# Windows, where MSYS2 has no libewf package yet.
+if(WIN32)
+  set(_salvor_ewf_default OFF)
+else()
+  set(_salvor_ewf_default ON)
+endif()
+option(SALVOR_WITH_EWF "Read EnCase (.E01) images through libewf" ${_salvor_ewf_default})
 # No ReiserFS file browsing: libreiserfs is unmaintained and ReiserFS left Linux in 6.13.
 # Partition search and Deep scan still handle ReiserFS without it.
 set(SALVOR_UPDATER "self" CACHE STRING

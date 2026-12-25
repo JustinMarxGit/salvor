@@ -193,11 +193,28 @@ if(TD_HAVE_LIBZ)
   _td_define(HAVE_LIBZ 1)
 endif()
 if(SALVOR_WITH_EWF)
-  _td_library(EWF ewf libewf_get_version TD_HAVE_LIBEWF_H)
+  _td_library(EWF ewf libewf_check_file_signature TD_HAVE_LIBEWF_H)
   if(NOT TD_HAVE_LIBEWF)
-    message(FATAL_ERROR "SALVOR_WITH_EWF is on but libewf wasn't found")
+    message(FATAL_ERROR "SALVOR_WITH_EWF is on but libewf wasn't found "
+                        "(or turn it off: -DSALVOR_WITH_EWF=OFF)")
   endif()
   _td_define(HAVE_LIBEWF 1)
+  # configure.ac's checks of which libewf API this is (ewf.c picks its calls by them)
+  _td_check_compiles("#include <libewf.h>\nint main(void){ libewf_get_bytes_per_sector(NULL,NULL); return 0; }"
+                     TD_EWF_BPS_TWO_ARGS)
+  if(TD_EWF_BPS_TWO_ARGS)
+    _td_define(LIBEWF_GET_BYTES_PER_SECTOR_HAVE_TWO_ARGUMENTS 1)
+  endif()
+  _td_check_compiles("#include <libewf.h>\nint main(void){ libewf_get_media_size(NULL,NULL); return 0; }"
+                     TD_EWF_SIZE_TWO_ARGS)
+  if(TD_EWF_SIZE_TWO_ARGS)
+    _td_define(LIBEWF_GET_MEDIA_SIZE_HAVE_TWO_ARGUMENTS 1)
+  endif()
+  _td_check_compiles("#include <libewf.h>\nint main(void){ if(sizeof(libewf_handle_t)) return 0; return 1; }"
+                     TD_EWF_HANDLE_T)
+  if(TD_EWF_HANDLE_T)
+    _td_define(HAVE_LIBEWF_HANDLE_T 1)
+  endif()
 endif()
 
 # ---- functions -----------------------------------------------------------------------

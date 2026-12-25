@@ -33,6 +33,7 @@
 #include "changes.h"
 #include "commit.h"
 #include "reread.h"
+#include "imageformat.h"
 
 static proto_t worker;
 
@@ -287,6 +288,17 @@ static void apply(const cJSON *params, const int undo)
   if(buf == NULL || there == NULL)
   {
     reply(NULL, "bad_params", "Out of memory.");
+    goto done;
+  }
+  /* An E01 is read through libewf; its own file holds compressed chunks, not the drive's
+     sectors, so writing at a sector's offset would damage it. */
+  if(image_is_ewf(path))
+  {
+    reply(NULL, "ewf_image", undo ?
+        "This is an EnCase image (E01), which Salvor only reads, so there is nothing to undo in it. "
+        "Nothing was written." :
+        "This is an EnCase image (E01), which Salvor only reads. To repair what's in it, copy it to a "
+        "plain image with Create image and open that copy. Nothing was written.");
     goto done;
   }
   /* 1. The drive, for this process alone. */

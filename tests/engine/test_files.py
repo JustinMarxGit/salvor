@@ -6,8 +6,10 @@ code for each filesystem, and copied out.
 
 The FAT images are made here, byte by byte (fat16_image), so these tests need no
 filesystem tools and run on Windows too. ext4 and NTFS images need mkfs.ext4 (-d) and
-mkntfs with ntfscp, and are skipped without them.
+mkntfs with ntfscp, and are skipped without them. The E01 tests need libewf's
+ewfacquire and an engine built with libewf.
 """
+import base64
 import csv
 import datetime
 import hashlib
@@ -212,6 +214,32 @@ class Engine:
         self.proc.stdin.close()
         self.proc.wait(timeout=30)
         self.proc.stdout.close()
+
+
+# ---- EnCase images (E01), made by libewf's own ewfacquire -----------------------------
+
+def make_e01(raw, target, compression="deflate:fast", segment="2M"):
+    """An EnCase image of the file raw: target.E01, then .E02 and on when it needs more
+    segments of the given size. Returns the first file's path."""
+    subprocess.run(["ewfacquire", "-u", "-q", "-t", target, "-c", compression, "-S", segment,
+                    "-C", "case", "-D", "Salvor test", "-E", "1", "-e", "tester", "-N", "none", raw],
+                   check=True, capture_output=True)
+    return target + ".E01"
+
+
+def skip_unless_e01(engine):
+    """Skips the calling test class when ewfacquire isn't here or the engine was built
+    without libewf (Windows, for now); with SALVOR_TEST_REQUIRE_TOOLS set (Linux CI),
+    fails instead."""
+    missing = []
+    if not have("ewfacquire"):
+        missing.append("ewfacquire")
+    if engine.libraries.get("ewf", "none") == "none":
+        missing.append("an engine built with libewf")
+    if missing:
+        if os.environ.get("SALVOR_TEST_REQUIRE_TOOLS"):
+            raise AssertionError("needs " + " and ".join(missing))
+        raise unittest.SkipTest("needs " + " and ".join(missing))
 
 
 def every_file(folder):
@@ -638,6 +666,111 @@ class NtfsTests(unittest.TestCase):
             self.assertEqual(every_file(out), {"Old notes.txt": digest(OLD_NOTES)})
         finally:
             engine.close()
+
+
+class EwfTests(unittest.TestCase):
+    """The FAT16 card as an EnCase image cut into 2 MiB segments (.E01 to .E09), read
+    through libewf: the same folders and files as the raw image. Salvor only reads an
+    E01: its file holds compressed chunks, not the drive's sectors."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="salvor-e01-", dir=os.environ.get("SALVOR_TEST_DIR"))
+        engine = Engine()
+        try:
+            skip_unless_e01(engine)
+        except BaseException:
+            shutil.rmtree(cls.dir, ignore_errors=True)
+            raise
+        finally:
+            engine.close()
+        cls.raw = os.path.join(cls.dir, "card.img")
+        Fat16(cls.raw, TREE, deleted={"OLDPIC.JPG": GONE})
+        # Uncompressed, so the 16 MiB card needs several segments.
+        cls.image = make_e01(cls.raw, os.path.join(cls.dir, "card"), compression="deflate:none")
+        cls.segments = sorted(n for n in os.listdir(cls.dir) if n.startswith("card.E"))
+        cls.before = {n: sha256(os.path.join(cls.dir, n)) for n in cls.segments}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def setUp(self):
+        self.engine = Engine()
+
+    def tearDown(self):
+        self.engine.close()
+        self.assertEqual({n: sha256(os.path.join(self.dir, n)) for n in self.segments}, self.before,
+                         "the engine changed the E01")
+
+    def test_opened_as_a_drive_that_is_only_read(self):
+        self.assertGreater(len(self.segments), 2, self.segments)
+        reply = self.engine.call("open_source", path=self.image)
+        self.assertIn("result", reply, reply)
+        opened = reply["result"]
+        source = opened["source"]
+        self.assertEqual(source["size"], TOTAL * SECTOR)
+        self.assertEqual((source["image"], source["ewf"], source["read_only"]), (True, True, True))
+        codes = [w["code"] for w in opened["warnings"]]
+        self.assertIn("ewf", codes)
+        self.assertNotIn("read_only", codes)
+        self.assertEqual([p["fs"] for p in opened["partitions"]], ["fat16"])
+        # The raw image is a plain one.
+        raw = self.engine.call("open_source", path=self.raw)["result"]
+        self.assertFalse(raw["source"]["ewf"])
+        self.assertNotIn("ewf", [w["code"] for w in raw["warnings"]])
+
+    def test_files_read_across_the_segments(self):
+        (part,) = self.engine.call("open_source", path=self.image)["result"]["partitions"]
+        partition = {"start": part["start"], "size": part["size"]}
+
+        def ls(**params):
+            reply = self.engine.call("list_dir", path=self.image, partition=partition, **params)
+            self.assertIn("result", reply, reply)
+            return reply["result"]
+
+        root = ls(deleted=True)
+        names = {e["name"]: e for e in root["entries"]}
+        self.assertTrue({"DCIM", "notes.txt", "EMPTY"} <= set(names), sorted(names))
+        gone = next(e for e in root["entries"] if e.get("deleted"))
+        items = []
+        for e, deleted in ((names["DCIM"], False), (names["notes.txt"], False), (gone, True)):
+            item = {k: e[k] for k in ("inode", "name", "kind", "size", "mode") if k in e}
+            item["path"] = "/" + e["name"]
+            if deleted:
+                item["deleted"] = True
+            items.append(item)
+        out = tempfile.mkdtemp(prefix="out-", dir=self.dir)
+        reply = self.engine.call("copy_files", path=self.image, partition=partition, destination=out, items=items)
+        self.assertIn("result", reply, reply)
+        finished = self.engine.until_finished(reply["result"]["job"])
+        self.assertEqual((finished["result"], finished["failures"]), ("completed", 0), finished)
+        self.assertEqual(every_file(out), {"DCIM/100CANON/IMG_0001.JPG": digest(PHOTO),
+                                           "DCIM/100CANON/Holiday at the lake.mov": digest(CLIP),
+                                           "notes.txt": digest(NOTES),
+                                           gone["name"]: digest(GONE)})
+
+    def test_copied_to_a_plain_image(self):
+        # What Overview advises before a repair: Create image, from the E01 to a plain one.
+        out = os.path.join(tempfile.mkdtemp(prefix="out-", dir=self.dir), "card copy.img")
+        done = self.engine.job("create_image", path=self.image, destination=out)
+        self.assertEqual((done["result"], done["read_errors"]), ("completed", 0), done)
+        self.assertEqual(sha256(out), sha256(self.raw))
+
+    def test_nothing_is_written_to_it(self):
+        with open(self.raw, "rb") as f:
+            boot = f.read(SECTOR)
+        changed = bytearray(boot)
+        changed[3:11] = b"SALVOR  "
+        change = {"offset": 0, "old": base64.b64encode(boot).decode(),
+                  "new": base64.b64encode(bytes(changed)).decode()}
+        backup = os.path.join(self.dir, "backup.json")
+        reply = self.engine.call("commit", path=self.image, changes=[change], backup=backup)
+        self.assertEqual(reply.get("error", {}).get("code"), "ewf_image", reply)
+        self.assertIn("Create image", reply["error"]["message"])
+        self.assertFalse(os.path.exists(backup))
+        reply = self.engine.call("undo", path=self.image, changes=[change])
+        self.assertEqual(reply.get("error", {}).get("code"), "ewf_image", reply)
 
 
 if __name__ == "__main__":
