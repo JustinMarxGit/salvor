@@ -28,6 +28,7 @@ behave exactly as before unless a front end turns the new code on.
 | need_to_stop defined elsewhere | A program that builds in both TestDisk's and PhotoRec's command lines defines their stop flag once | Not yet |
 | Rebuild's Expert settings | The numbers a rebuild asks for in Expert mode (FAT and NTFS layout), and its other Expert questions, without the text interface: `ui_number`, and where it found FATs through `ui_message` | Not yet |
 | Headers rewritten for libewf | xfs.h, xfs_struct.h, ufs.h and refs.h written again as GPL-2.0-or-later, from public descriptions of the filesystems, so TestDisk can be linked with libewf | Not yet |
+| Fix: newer libewf | configure.ac now checks for `libewf_handle_read_buffer_at_offset` and `libewf_handle_write_buffer_at_offset`. ewf.c already used them when they were there, but nothing defined their macros, so with libewf3 (openSUSE Tumbleweed), which no longer has `libewf_handle_read_random`, the build failed | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 and fixes found on the way.

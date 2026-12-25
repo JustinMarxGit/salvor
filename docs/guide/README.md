@@ -43,7 +43,7 @@ The bottom line says what Salvor may do right now:
 
 - A running job and how far it has got. Click it to go there.
 - **Read-only until you press Write**, with a green light: nothing has been written. With an EnCase image (E01) open, a lock and **Read-only: E01 images can't be written** instead.
-- **No changes waiting**, or how many prepared changes are not written yet. Click that to review them.
+- **No changes waiting**, or how many prepared changes are not written yet. Click that to review them. On an EnCase image (E01) they say "To review" with a hollow light, since they can never be written there.
 - **Reading drives allowed**, or **Disk images only · Allow Salvor to read drives**.
 - **Log**, **Expert on** or **Expert off** (a switch), and the versions of Salvor and TestDisk.
 
