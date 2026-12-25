@@ -1300,6 +1300,7 @@ typedef struct
   int gz_format;
   int sqlite_format;
   int sevenz_format;
+  int rar_format;
   listed_t *listed;          /* by start */
   size_t listed_count;
   unsigned int replaced;     /* PhotoRec's files a rebuilt one took the place of */
@@ -1498,7 +1499,9 @@ static void rebuild_file(void *ctx, const rebuild_file_t *file)
     || strcmp(file->ext, "xml.gz") == 0;
   const int database = strcmp(file->ext, "sqlite") == 0;
   const int sevenz = strcmp(file->ext, "7z") == 0;
-  const int document = file->parts > 0 && !pdf && !movie && !png && !sound && !ts && !archive && !database && !sevenz;
+  const int rar = strcmp(file->ext, "rar") == 0;
+  const int document = file->parts > 0 && !pdf && !movie && !png && !sound && !ts && !archive && !database && !sevenz
+    && !rar;
   const listed_t *listed = listed_at(rc, file->first_offset);
   /* a gzip file PhotoRec named after what it unpacks to (a GnuCash book, an Ableton Live
      set, a BAM file...) keeps that name; a tar archive is .tar.gz whichever tar wrote it */
@@ -1541,7 +1544,7 @@ static void rebuild_file(void *ctx, const rebuild_file_t *file)
       photo ? rc->jpg_format : pdf ? rc->pdf_format : avi ? rc->riff_format : movie ? rc->mov_format
       : png ? rc->png_format : ogg ? rc->ogg_format : flac ? rc->flac_format : mp3 ? rc->mp3_format
       : m2ts ? rc->m2ts_format : ts ? rc->ts_format : archive ? rc->gz_format : database ? rc->sqlite_format
-      : sevenz ? rc->sevenz_format : document ? rc->zip_format : rc->mkv_format);
+      : sevenz ? rc->sevenz_format : rar ? rc->rar_format : document ? rc->zip_format : rc->mkv_format);
   cJSON_AddNumberToObject(entry, "size", (double)file->size);
   if(when > 0)
     cJSON_AddNumberToObject(entry, "time", (double)when);
@@ -1600,6 +1603,18 @@ static void rebuild_file(void *ctx, const rebuild_file_t *file)
     cJSON_AddNumberToObject(info, "entries_total", file->parts_total);
     if(blank > 0)
       cJSON_AddNumberToObject(info, "blank", (double)blank);
+  }
+  else if(rar)
+  {
+    /* the files it keeps, and how many it had when it runs to its end (a RAR archive
+       says nowhere how many files it holds) */
+    cJSON_AddBoolToObject(info, "to_end", file->picture >= 1.0);
+    cJSON_AddNumberToObject(info, "entries", file->parts);
+    if(file->picture >= 1.0)
+      cJSON_AddNumberToObject(info, "entries_total", file->parts_total);
+    /* of those, files nothing could check (the last part of one split over volumes, one
+       with only a BLAKE2 hash, an encrypted one): kept as they lie */
+    cJSON_AddNumberToObject(info, "unchecked", file->unchecked);
   }
   else if(pdf || movie || database)
   {
@@ -1691,6 +1706,7 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
   const rebuild_chain_stats_t *archives = &results.archives;
   const rebuild_chain_stats_t *databases = &results.databases;
   const rebuild_chain_stats_t *sevenz = &results.sevenz;
+  const rebuild_chain_stats_t *rars = &results.rars;
   rebuild_ctx_t rc;
   rebuild_out_t out;
   unsigned int formats = 0;
@@ -1779,6 +1795,7 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
   rc.gz_format = format_named("gz");
   rc.sqlite_format = format_named("sqlite");
   rc.sevenz_format = format_named("7z");
+  rc.rar_format = format_named("rar");
   /* The formats the scan looked for that can be rebuilt. */
   if(rc.mkv_format >= 0 && array_file_enable[rc.mkv_format].enable)
     formats |= REBUILD_MATROSKA;
@@ -1810,6 +1827,8 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
     formats |= REBUILD_SQLITE;
   if(rc.sevenz_format >= 0 && array_file_enable[rc.sevenz_format].enable)
     formats |= REBUILD_7Z;
+  if(rc.rar_format >= 0 && array_file_enable[rc.rar_format].enable)
+    formats |= REBUILD_RAR;
   memset(&results, 0, sizeof(results));
   failed = 0;
   if(formats != 0)
@@ -1821,7 +1840,7 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
     out.listed = rebuild_listed;
     out.ctx = &rc;
     make_folder("rebuilt");
-    log_info("Rebuild:%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s in %u ranges, %u-byte blocks from %llu\n",
+    log_info("Rebuild:%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s in %u ranges, %u-byte blocks from %llu\n",
         (formats & REBUILD_MATROSKA) ? " Matroska videos" : "", (formats & REBUILD_JPEG) ? " JPEG photos" : "",
         (formats & REBUILD_ZIP) ? " ZIP-based documents" : "", (formats & REBUILD_PDF) ? " PDFs" : "",
         (formats & REBUILD_MP4) ? " MP4/MOV videos" : "", (formats & REBUILD_AVI) ? " AVI videos" : "",
@@ -1829,7 +1848,7 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
         (formats & REBUILD_FLAC) ? " FLAC files" : "", (formats & REBUILD_MP3) ? " MP3 files" : "",
         (formats & REBUILD_TS) ? " TS recordings" : "", (formats & REBUILD_M2TS) ? " M2TS recordings" : "",
         (formats & REBUILD_GZIP) ? " gzip files" : "", (formats & REBUILD_SQLITE) ? " SQLite databases" : "",
-        (formats & REBUILD_7Z) ? " 7z archives" : "", count,
+        (formats & REBUILD_7Z) ? " 7z archives" : "", (formats & REBUILD_RAR) ? " RAR archives" : "", count,
         block, (long long unsigned)origin);
     {
       /* PhotoRec's files start at its blocks: where they are, from the first */
@@ -1903,13 +1922,20 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
         sevenz->found, sevenz->whole, sevenz->missed, sevenz->broken, sevenz->files, sevenz->partial,
         sevenz->joins, sevenz->proven, sevenz->stopped ? ", stopped" : "",
         sevenz->out_of_memory ? ", out of memory" : "");
+  if(formats & REBUILD_RAR)
+    log_info("Rebuild: %u RAR archives, %u whole (%u of them not listed by PhotoRec, listed here), %u in pieces or "
+        "cut short; %u rebuilt to their end, %u in part (%u joins, each proven by a file's CRC-32)%s%s; libarchive: "
+        "%s\n",
+        rars->found, rars->whole, rars->missed, rars->broken, rars->files, rars->partial, rars->joins,
+        rars->stopped ? ", stopped" : "", rars->out_of_memory ? ", out of memory" : "", rebuild_rar_library());
   free(ranges);
   free(references);
   free(rc.listed);
   free_list_search_space(&free_space);
   free_list_search_space(&whole);
   *stopped = stats->stopped || photos->stopped || docs->stopped || pdfs->stopped || movies->stopped || pngs->stopped
-    || sounds->stopped || recordings->stopped || archives->stopped || databases->stopped || sevenz->stopped;
+    || sounds->stopped || recordings->stopped || archives->stopped || databases->stopped || sevenz->stopped
+    || rars->stopped;
   result = cJSON_CreateObject();
   if(formats & REBUILD_MATROSKA)
   {
@@ -1977,13 +2003,13 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
   }
   {
     unsigned int g;
-    static const char *const names[6] = { "pngs", "sounds", "recordings", "archives", "databases", "7z" };
-    const unsigned int flags[6] = { REBUILD_PNG, REBUILD_OGG | REBUILD_FLAC | REBUILD_MP3, REBUILD_TS | REBUILD_M2TS,
-      REBUILD_GZIP, REBUILD_SQLITE, REBUILD_7Z };
-    for(g = 0; g < 6; g++)
+    static const char *const names[7] = { "pngs", "sounds", "recordings", "archives", "databases", "7z", "rar" };
+    const unsigned int flags[7] = { REBUILD_PNG, REBUILD_OGG | REBUILD_FLAC | REBUILD_MP3, REBUILD_TS | REBUILD_M2TS,
+      REBUILD_GZIP, REBUILD_SQLITE, REBUILD_7Z, REBUILD_RAR };
+    for(g = 0; g < 7; g++)
     {
       const rebuild_chain_stats_t *z = g == 0 ? pngs : g == 1 ? sounds : g == 2 ? recordings : g == 3 ? archives
-        : g == 4 ? databases : sevenz;
+        : g == 4 ? databases : g == 5 ? sevenz : rars;
       cJSON *list;
       if(!(formats & flags[g]))
         continue;

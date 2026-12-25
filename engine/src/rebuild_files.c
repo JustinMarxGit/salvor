@@ -21,6 +21,7 @@ typedef struct
   chain_ctx_t *chain;
   sqlite_ctx_t *sqlite;
   sevenz_ctx_t *sevenz;
+  rar_ctx_t *rar;
 } watchers_t;
 
 static void watch_chunk(void *ctx, const unsigned char *p, const size_t n, const uint64_t offset, const uint64_t range_end)
@@ -40,6 +41,8 @@ static void watch_chunk(void *ctx, const unsigned char *p, const size_t n, const
     sqlite_chunk(w->sqlite, p, n, offset, range_end);
   if(w->sevenz != NULL)
     sevenz_chunk(w->sevenz, p, n, offset, range_end);
+  if(w->rar != NULL)
+    rar_chunk(w->rar, p, n, offset, range_end);
 }
 
 int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
@@ -51,7 +54,7 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
   const reader_t disk = { read, source, source_size };
   const unsigned int pblock = piece_block > 0 ? piece_block : (block > 0 ? block : 512);
   const uint64_t porigin = piece_block > 0 ? piece_origin : origin;
-  watchers_t w = { NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+  watchers_t w = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
   const unsigned int chains = formats & (REBUILD_PNG | REBUILD_OGG | REBUILD_FLAC | REBUILD_MP3 | REBUILD_TS | REBUILD_M2TS);
   const unsigned int sound = REBUILD_OGG | REBUILD_FLAC | REBUILD_MP3;
   const unsigned int recording = REBUILD_TS | REBUILD_M2TS;
@@ -107,14 +110,20 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
   {
     w.sevenz = sevenz_new(&disk, ranges, range_count, pblock, porigin);
     if(w.sevenz == NULL)
-      results->archives.out_of_memory = 1;
+      results->sevenz.out_of_memory = 1;
+  }
+  if(formats & REBUILD_RAR)
+  {
+    w.rar = rar_new(&disk, ranges, range_count, pblock, porigin);
+    if(w.rar == NULL)
+      results->rars.out_of_memory = 1;
   }
   watch.chunk = watch_chunk;
   watch.ctx = &w;
   result = rebuild_matroska_with(read, source, source_size, ranges, range_count, block, origin, references,
       (formats & REBUILD_MATROSKA) != 0,
       w.jpeg != NULL || w.zip != NULL || w.pdf != NULL || w.movie != NULL || w.chain != NULL || w.sqlite != NULL
-      || w.sevenz != NULL ? &watch : NULL, out,
+      || w.sevenz != NULL || w.rar != NULL ? &watch : NULL, out,
       &results->videos);
   if(w.jpeg != NULL)
   {
@@ -216,6 +225,20 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
     else if(sevenz_finish(w.sevenz, out, &results->sevenz) < 0)
       results->sevenz.out_of_memory = 1;
     sevenz_free(w.sevenz);
+  }
+  if(w.rar != NULL)
+  {
+    const int stopped = results->videos.stopped || results->photos.stopped || results->documents.stopped
+      || results->pdfs.stopped || results->movies.stopped || results->pngs.stopped || results->sounds.stopped
+      || results->recordings.stopped || results->archives.stopped || results->databases.stopped
+      || results->sevenz.stopped;
+    if(rar_no_memory(w.rar))
+      results->rars.out_of_memory = 1;
+    else if(stopped)
+      results->rars.stopped = 1;
+    else if(rar_finish(w.rar, out, &results->rars) < 0)
+      results->rars.out_of_memory = 1;
+    rar_free(w.rar);
   }
   return result;
 }

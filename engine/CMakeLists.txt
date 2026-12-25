@@ -63,7 +63,7 @@ else()
   set(_engine_threads Threads::Threads)
 endif()
 add_executable(salvor-engine
-  src/main.c src/changes.c src/commit.c src/disktools.c src/reread.c src/staging.c src/deepscan.c src/files.c src/found.c src/fixvideo.c src/fixmp4.c src/hooks.c src/imageformat.c src/jobs.c src/partitions.c src/protocol.c src/repair.c src/image.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_chain.c src/rebuild_png.c src/rebuild_ogg.c src/rebuild_flac.c src/rebuild_mp3.c src/rebuild_ts.c src/rebuild_zip.c src/rebuild_sqlite.c src/rebuild_7z.c src/rebuild_lzma.c src/serve.c src/sources.c
+  src/main.c src/changes.c src/commit.c src/disktools.c src/reread.c src/staging.c src/deepscan.c src/files.c src/found.c src/fixvideo.c src/fixmp4.c src/hooks.c src/imageformat.c src/jobs.c src/partitions.c src/protocol.c src/repair.c src/image.c src/rebuild.c src/rebuild_files.c src/rebuild_jpeg.c src/rebuild_pdf.c src/rebuild_movie.c src/rebuild_chain.c src/rebuild_png.c src/rebuild_ogg.c src/rebuild_flac.c src/rebuild_mp3.c src/rebuild_ts.c src/rebuild_zip.c src/rebuild_sqlite.c src/rebuild_7z.c src/rebuild_lzma.c src/rebuild_rar.c src/serve.c src/sources.c
   ${_engine_platform})
 # zlib unpacks and checks ZIP-based files when they are rebuilt from pieces.
 find_package(ZLIB REQUIRED)
@@ -87,6 +87,22 @@ if(SALVOR_WITH_FAAD)
     message(FATAL_ERROR "FAAD2 not found (Arch: faad2; Debian and Ubuntu: libfaad-dev; MSYS2: "
       "mingw-w64-ucrt-x86_64-faad2). Configure with -DSALVOR_WITH_FAAD=OFF to build without it: "
       "Fix a video file then leaves AAC sound out of MP4 and MOV copies.")
+  endif()
+endif()
+# libarchive (BSD-2-Clause) unpacks RAR 4 and RAR 5 files, so a RAR archive rebuilt from
+# pieces is proven by each file's CRC-32. Optional: without it, only files kept as they
+# are (not packed) and volume parts can be checked across a break.
+option(SALVOR_WITH_LIBARCHIVE "Unpack RAR files when rebuilding them (needs libarchive)" ON)
+if(SALVOR_WITH_LIBARCHIVE)
+  find_package(LibArchive)
+  if(LibArchive_FOUND)
+    message(STATUS "libarchive: ${LibArchive_LIBRARIES} (${LibArchive_VERSION})")
+    target_link_libraries(salvor-engine PRIVATE LibArchive::LibArchive)
+    target_compile_definitions(salvor-engine PRIVATE SALVOR_HAVE_LIBARCHIVE=1)
+  else()
+    message(FATAL_ERROR "libarchive not found (Arch: libarchive; Debian and Ubuntu: libarchive-dev; "
+      "MSYS2: mingw-w64-ucrt-x86_64-libarchive). Configure with -DSALVOR_WITH_LIBARCHIVE=OFF to build "
+      "without it: a RAR archive in pieces is then rebuilt only where its files are stored, not packed.")
   endif()
 endif()
 target_compile_options(salvor-engine PRIVATE -Wall -Wextra)

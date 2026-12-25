@@ -137,4 +137,13 @@ int sevenz_finish(sevenz_ctx_t *sc, const rebuild_out_t *out, rebuild_chain_stat
 int sevenz_no_memory(const sevenz_ctx_t *sc);
 void sevenz_free(sevenz_ctx_t *sc);
 
+/* RAR archives, RAR 4 and RAR 5 (rebuild_rar.c) */
+typedef struct rar_ctx rar_ctx_t;
+rar_ctx_t *rar_new(const reader_t *disk, const rebuild_range_t *ranges, unsigned int range_count,
+    unsigned int block, uint64_t origin);
+void rar_chunk(void *ctx, const unsigned char *p, size_t n, uint64_t offset, uint64_t range_end);
+int rar_finish(rar_ctx_t *rc, const rebuild_out_t *out, rebuild_chain_stats_t *stats);
+int rar_no_memory(const rar_ctx_t *rc);
+void rar_free(rar_ctx_t *rc);
+
 #endif

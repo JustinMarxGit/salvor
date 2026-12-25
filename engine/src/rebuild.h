@@ -58,6 +58,7 @@ typedef struct
   unsigned int parts_total;         /* and how many the file had, or 0 when that isn't known */
   uint64_t first_offset;            /* where it starts on the disk: its own header, or its first piece */
   unsigned int gaps;                /* Ogg, FLAC: lost pieces passed over (it plays with a gap) */
+  unsigned int unchecked;           /* RAR: files it keeps that nothing could check against a CRC-32 */
 } rebuild_file_t;
 
 typedef struct
@@ -206,6 +207,7 @@ typedef struct
 #define REBUILD_GZIP 4096u
 #define REBUILD_SQLITE 8192u
 #define REBUILD_7Z 16384u
+#define REBUILD_RAR 32768u
 
 typedef struct
 {
@@ -220,6 +222,7 @@ typedef struct
   rebuild_chain_stats_t archives;    /* gzip */
   rebuild_chain_stats_t databases;   /* SQLite */
   rebuild_chain_stats_t sevenz;      /* 7z */
+  rebuild_chain_stats_t rars;        /* RAR */
 } rebuild_results_t;
 
 /* Matroska videos (as rebuild_matroska), JPEG photos and ZIP-based files (formats:
@@ -244,12 +247,22 @@ typedef struct
    progress phases: "rebuild" (the read), "joining" (videos, then photos), "photos"
    (following each photo from its header), "documents" (each ZIP-based file), "pdfs"
    (each PDF), "movies" (MP4, MOV, AVI), "pngs", "sounds" (Ogg, FLAC, MP3),
-   "recordings" (transport streams), "archives" (gzip), "databases" (SQLite) and "7z".
+   "recordings" (transport streams), "archives" (gzip), "databases" (SQLite), "7z" and
+   "rar".
    A 7z archive in pieces is followed from its start with the header at its end, found
    by its CRC-32: each folder unpacked through the pieces found, the piece after a break
    the one with which the unpacking checks out to the end of the next LZMA2 chunk past
    it, and the CRC-32 of every file proving it all. Archives packed in other ways
    (PPMd, BZip2, BCJ2, encrypted) aren't followed.
+   A RAR archive (RAR 4 or RAR 5) in pieces is followed header by header from its
+   signature. Where the next header isn't where the last piece puts it, the piece that
+   carries it on is found by that header (found by its CRC while the space was read, as
+   far from a block boundary as it would be unbroken), and the break is the block of the
+   file's data before it with which the file checks out against its CRC-32: data kept as
+   it is is checked here, packed data is unpacked by libarchive. One break is placed in
+   each file's data; an archive that can't be followed to its end is kept up to the last
+   file before the break, with an end-of-archive header after it. Encrypted archives,
+   and files with only a BLAKE2 hash, aren't followed past a break.
    An SQLite database in pieces is laid out from its header page by page: a piece runs
    on until a page in it isn't what the page that names it says it must be (a table
    page holding rows numbered between two cells' keys, an index page, an overflow page
@@ -269,5 +282,9 @@ int rebuild_files(rebuild_read_t read, void *source, uint64_t source_size,
    joined, from each one's CRC and the second one's length (zlib's crc32_combine). */
 uint32_t rebuild_crc32(uint32_t crc, const void *data, size_t len);
 uint32_t rebuild_crc32_combine(uint32_t crc1, uint32_t crc2, uint64_t len2);
+
+/* The version of libarchive, which unpacks RAR files ("3.8.11"), or "none" in a build without it: then a
+   RAR archive's packed files can't be checked across a break. */
+const char *rebuild_rar_library(void);
 
 #endif

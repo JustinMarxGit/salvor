@@ -186,7 +186,7 @@ class Engine:
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.next_id = 1
         self.events = []
-        self.call("hello", protocol=1)
+        self.hello = self.call("hello", protocol=1).get("result", {})
 
     def call(self, method, **params):
         request = {"id": self.next_id, "method": method, "params": params}
@@ -3001,6 +3001,492 @@ class SevenZipTests(SearchCase):
         finished = self.scan(formats=("jpg",))
         self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
         self.assertNotIn("7z", finished["rebuilt"])
+
+
+# ---- RAR, from libarchive's test archives and stored ones made here -------------------------
+
+RAR_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rar")
+RAR5_SIGNATURE = b"Rar!\x1a\x07\x01\x00"
+RAR4_SIGNATURE = b"Rar!\x1a\x07\x00"
+# the end-of-archive headers WinRAR writes, and Salvor after an archive cut short
+RAR5_END = bytes.fromhex("1d77565103050400")
+RAR4_END = bytes.fromhex("c43d7b00400700")
+
+
+def rar_fixture(name):
+    with open(os.path.join(RAR_DIR, name), "rb") as f:
+        return f.read()
+
+
+def rar_vint(n):
+    out = bytearray()
+    while True:
+        b = n & 0x7f
+        n >>= 7
+        out.append(b | (0x80 if n else 0))
+        if not n:
+            return bytes(out)
+
+
+def rar_read_vint(b, i):
+    x = shift = 0
+    while True:
+        c = b[i]
+        i += 1
+        x |= (c & 0x7f) << shift
+        shift += 7
+        if not c & 0x80:
+            return x, i
+
+
+def rar_headers(data):
+    """The headers of a RAR 4 or RAR 5 archive, in order: dicts with kind (main, file,
+    service, end, other), at, size (the header's), data (bytes after it) and, for files
+    and services, dir, crc (has a CRC-32), stored, split (before, after), encrypted."""
+    out = []
+    if data.startswith(RAR5_SIGNATURE):
+        i = 8
+        while i < len(data):
+            size, j = rar_read_vint(data, i + 4)
+            total = j - i + size
+            k = j
+            kind, k = rar_read_vint(data, k)
+            flags, k = rar_read_vint(data, k)
+            extra = length = 0
+            if flags & 1:
+                extra, k = rar_read_vint(data, k)
+            if flags & 2:
+                length, k = rar_read_vint(data, k)
+            h = {"kind": {1: "main", 2: "file", 3: "service", 5: "end"}.get(kind, "other"), "at": i, "size": total,
+                 "data": length}
+            if kind in (2, 3):
+                file_flags, k = rar_read_vint(data, k)
+                for _ in range(2):
+                    _, k = rar_read_vint(data, k)
+                k += 4 if file_flags & 2 else 0
+                k += 4 if file_flags & 4 else 0
+                info, k = rar_read_vint(data, k)
+                h.update(dir=bool(file_flags & 1), crc=bool(file_flags & 4), stored=(info >> 7) & 7 == 0,
+                         split=(bool(flags & 8), bool(flags & 0x10)),
+                         encrypted=extra > 0 and data[i + total - extra + 1] == 1)
+            out.append(h)
+            i += total + length
+            if kind == 5:
+                break
+    else:
+        i = 7
+        while i < len(data):
+            kind, flags, size = struct.unpack_from("<BHH", data, i + 2)
+            h = {"kind": {0x73: "main", 0x74: "file", 0x7a: "service", 0x7b: "end"}.get(kind, "other"), "at": i,
+                 "size": size, "data": 0}
+            if kind in (0x74, 0x7a):
+                h["data"] = struct.unpack_from("<I", data, i + 7)[0]
+                h.update(dir=kind == 0x74 and flags & 0xe0 == 0xe0, crc=True, stored=data[i + 25] == 0x30,
+                         split=(bool(flags & 1), bool(flags & 2)), encrypted=bool(flags & 4))
+            elif flags & 0x8000:
+                h["data"] = struct.unpack_from("<I", data, i + 7)[0]
+            out.append(h)
+            i += size + h["data"]
+            if kind == 0x7b:
+                break
+    return out
+
+
+def rar_length(data):
+    """Where an archive ends: after its end header (a volume can have padding after it)."""
+    end = rar_headers(data)[-1]
+    return end["at"] + end["size"]
+
+
+def clipped(pieces, length):
+    """The pieces of a file, up to length."""
+    out = []
+    at = 0
+    for offset, n in pieces:
+        if at < length:
+            out.append((offset, min(n, length - at)))
+        at += n
+    return out
+
+
+def rar_files(data):
+    """The files an archive holds (folders aren't counted), as Salvor counts them."""
+    return sum(1 for h in rar_headers(data) if h["kind"] == "file" and not h["dir"])
+
+
+def rar_checkable(h, unpacks=True):
+    """Whether a break in this file's data can be placed: its CRC-32 is of its packed data
+    (a part going on in the next volume), or of data stored as it is, or of what it
+    unpacks to (with libarchive)."""
+    if h["kind"] != "file" or h["dir"] or not h["crc"] or h["encrypted"]:
+        return False
+    before, after = h["split"]
+    return after or (not before and (h["stored"] or unpacks))
+
+
+def rar_unchecked(data, unpacks=True):
+    """The files of an archive nothing can check against a CRC-32: kept as they lie."""
+    return sum(1 for h in rar_headers(data) if h["kind"] == "file" and not h["dir"] and not rar_checkable(h, unpacks))
+
+
+def rar_cuts(data, block, seed, unpacks=True, every=1):
+    """Block boundaries (from the archive's start) to cut it at: one in the data of every
+    every-th file whose break can be placed, so no file has more than one."""
+    rnd = random.Random(seed)
+    cuts = []
+    files = [h for h in rar_headers(data) if rar_checkable(h, unpacks)]
+    for n, h in enumerate(files):
+        if n % every:
+            continue
+        start = h["at"] + h["size"]
+        end = start + h["data"]
+        first = (start + block - 1) // block * block
+        places = list(range(first, end, block))
+        if places:
+            cuts.append(rnd.choice(places))
+    return cuts
+
+
+def rar_stored(files, v5=True, encrypted=()):
+    """An archive of files stored as they are, written as WinRAR writes one; the files
+    named in encrypted are marked so (their data isn't)."""
+    out = bytearray(RAR5_SIGNATURE if v5 else RAR4_SIGNATURE)
+    if v5:
+        def header(body):
+            size = rar_vint(len(body))
+            return struct.pack("<I", zlib.crc32(size + body)) + size + body
+        out += header(rar_vint(1) + rar_vint(0) + rar_vint(0))
+        for name, content in files:
+            raw = name.encode()
+            extra = b""
+            if name in encrypted:
+                # an encryption record: version 0, no flags, KDF count 15, salt, IV
+                record = rar_vint(1) + rar_vint(0) + rar_vint(0) + bytes([15]) + bytes(16) + bytes(16)
+                extra = rar_vint(len(record)) + record
+            flags = 0x02 | (0x01 if extra else 0)
+            body = rar_vint(2) + rar_vint(flags) + (rar_vint(len(extra)) if extra else b"") + rar_vint(len(content))
+            body += rar_vint(0x04) + rar_vint(len(content)) + rar_vint(0x20) + struct.pack("<I", zlib.crc32(content))
+            body += rar_vint(0) + rar_vint(0) + rar_vint(len(raw)) + raw + extra
+            out += header(body) + content
+        out += RAR5_END
+    else:
+        def header(kind, flags, rest):
+            body = struct.pack("<BHH", kind, flags, 5 + 2 + len(rest)) + rest
+            return struct.pack("<H", zlib.crc32(body) & 0xffff) + body
+        out += header(0x73, 0, bytes(6))
+        for name, content in files:
+            raw = name.replace("/", "\\").encode()
+            flags = 0x8000 | (0x04 if name in encrypted else 0)
+            rest = struct.pack("<IIBIIBBHI", len(content), len(content), 2, zlib.crc32(content), 0x5C216000, 20, 0x30,
+                               len(raw), 0x20) + raw
+            out += header(0x74, flags, rest) + content
+        out += RAR4_END
+    return bytes(out)
+
+
+class RarTests(SearchCase):
+    """RAR archives in pieces (rebuild_rar.c): followed header by header from the
+    signature; where the next header isn't where the last piece puts it, the piece found
+    by that header carries the archive on, and the break is the block of the file's data
+    before it with which the file checks out against its CRC-32 (data stored as it is, or
+    a volume's part, checked here; packed data unpacked by libarchive). The archives are
+    libarchive's own test archives and stored ones made here; each is cut at one block
+    boundary in the data of a file, at most, since that is what is followed."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        engine = Engine()
+        try:
+            cls.unpacks = engine.hello["libraries"].get("archive", "none") != "none"
+        finally:
+            engine.close()
+        rnd = random.Random(31)
+        cls.stored5 = rar_stored([("notes/report.xml", xml_part(rnd, 120000, words(rnd))),
+                                  ("logs/app.log", log_text(rnd, 60000)), ("photos/owl.jpg", photo("owl.jpg")),
+                                  ("empty.txt", b""), ("bin/tool.exe", program(32, 80000))])
+        cls.stored4 = rar_stored([("notes/report.xml", xml_part(rnd, 90000, words(rnd))),
+                                  ("logs/app.log", log_text(rnd, 70000)), ("bin/tool.exe", program(33, 60000))],
+                                 v5=False)
+
+    def scan(self, formats=("rar",), **options):
+        return super().scan(formats=formats, **options)
+
+    def lay_out_cut(self, archives, cuts, seed, gap=True, block=BLOCK, lost=()):
+        """Each archive cut at its cuts, the pieces of all of them shuffled over an image of
+        other data, at block boundaries; with gap, other data between every two. The
+        pieces numbered in lost (archive, piece) aren't written. Returns, for each archive,
+        where its pieces are: [(offset, length), ...]."""
+        rnd = random.Random(seed)
+        pieces = []
+        for p, (data, at) in enumerate(zip(archives, cuts)):
+            edges = [0] + sorted(at) + [len(data)]
+            for k in range(len(edges) - 1):
+                pieces.append((p, k, data[edges[k]:edges[k + 1]]))
+        rnd.shuffle(pieces)
+        blank_image(self.image, 16 * MIB)
+        where = [dict() for _ in archives]
+        at = MIB
+        with open(self.image, "r+b") as f:
+            f.write(rnd.randbytes(16 * MIB))
+            for p, k, chunk in pieces:
+                if gap:
+                    at += rnd.randint(1, 4) * block
+                where[p][k] = (at, len(chunk))
+                if (p, k) not in lost:
+                    f.seek(at)
+                    f.write(chunk)
+                at += (len(chunk) + block - 1) // block * block
+        return [[w[k] for k in sorted(w)] for w in where]
+
+    def check(self, archives, where):
+        """Each archive back byte for byte (to its end header), from the pieces it lay in,
+        every join proven by a file's CRC-32. One whose pieces happen to lie one after the
+        other, in order, is whole: PhotoRec's, or listed here as it is when PhotoRec kept
+        it at another size."""
+        rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+        broken = [p[0][0] for p in where if len(runs(p)) > 1]
+        self.assertEqual(sorted(set(rebuilt) & set(broken)), sorted(broken))
+        self.assertLessEqual(set(rebuilt), set(p[0][0] for p in where))
+        saved = self.save(list(rebuilt.values()))
+        for data, pieces in zip(archives, where):
+            entry = rebuilt.get(pieces[0][0])
+            data = data[:rar_length(data)]
+            pieces = clipped(pieces, len(data))
+            if entry is None:
+                continue
+            self.assertEqual(entry["ext"], "rar")
+            self.assertEqual(entry["name"], f"r{pieces[0][0] // 512}.rar")
+            self.assertEqual(entry["format"], self.index["rar"])
+            self.assertEqual(entry["runs"], runs(pieces))
+            self.assertEqual(saved[entry["id"]], data)
+            info = entry["rebuilt"]
+            self.assertEqual((info["proven"], info["likely"]), (len(runs(pieces)) - 1, 0))
+            self.assertEqual((info["entries"], info["entries_total"]), (rar_files(data), rar_files(data)))
+            self.assertEqual(info["unchecked"], rar_unchecked(data, self.unpacks))
+            self.assertTrue(info["to_end"])
+        return rebuilt
+
+    def run_cut(self, archives, block, seed, gap=True, every=1):
+        cuts = [rar_cuts(data, block, seed + k, self.unpacks, every) for k, data in enumerate(archives)]
+        for data, at in zip(archives, cuts):
+            self.assertTrue(at, "an archive with no place to cut it")
+        where = self.lay_out_cut(archives, cuts, seed, gap=gap, block=block)
+        finished = self.scan(blocksize=block)
+        rebuilt = self.check(archives, where)
+        stats = finished["rebuilt"]["rar"]
+        broken = sum(1 for p in where if len(runs(p)) > 1)
+        whole = [p[0][0] for p in where if len(runs(p)) == 1]
+        self.assertEqual((stats["found"], stats["files"], stats["partial"]), (len(archives), broken, 0))
+        self.assertEqual(stats["missed"], sum(1 for at in whole if at in rebuilt))
+        self.assertEqual(stats["joins"], sum(len(runs(p)) - 1 for p in where))
+        self.assertEqual(stats["proven"], stats["joins"])
+        return finished
+
+    def test_stored_archives_in_pieces_are_joined_back(self):
+        # RAR 5 and RAR 4 archives of files stored as they are, made here: a break in
+        # each file's data, the files' own CRC-32s checking each, with other data between
+        # the pieces or none.
+        for gap in (True, False):
+            with self.subTest(gap=gap):
+                self.new_search()
+                self.run_cut([self.stored5, self.stored4], BLOCK, seed=41, gap=gap)
+
+    @unittest.skipUnless(shutil.which("bsdtar"), "needs bsdtar")
+    def test_the_archives_made_here_are_rar(self):
+        # What libarchive reads them as: the files in them, unchanged.
+        rnd = random.Random(31)
+        files = [("notes/report.xml", xml_part(rnd, 120000, words(rnd))), ("logs/app.log", log_text(rnd, 60000))]
+        for v5 in (True, False):
+            with self.subTest(v5=v5):
+                path = os.path.join(self.out, "a.rar")
+                with open(path, "wb") as f:
+                    f.write(rar_stored(files, v5=v5))
+                for name, content in files:
+                    got = subprocess.run(["bsdtar", "-xOf", path, name], check=True, capture_output=True).stdout
+                    self.assertEqual(got, content, name)
+
+    def test_packed_archives_in_pieces_are_joined_back(self):
+        # libarchive's: a program packed with RAR 5, and with RAR 4; RAR 4's text in
+        # several LZSS blocks; files, folders and a link at RAR 4's normal setting.
+        if not self.unpacks:
+            self.skipTest("built without libarchive")
+        archives = [rar_fixture(n) for n in ("test_read_format_rar5_arm.rar", "test_read_format_rar_filter.rar",
+                                             "test_read_format_rar_multi_lzss_blocks.rar",
+                                             "test_read_format_rar_compress_normal.rar")]
+        for gap, seed in ((True, 51), (False, 52)):
+            with self.subTest(gap=gap):
+                self.new_search()
+                self.run_cut(archives, BLOCK, seed=seed, gap=gap)
+
+    def test_small_blocks(self):
+        # 512-byte blocks: RAR 5 archives of several small packed files, of a folder and
+        # files, of stored files; RAR 4 at its best setting.
+        if not self.unpacks:
+            self.skipTest("built without libarchive")
+        archives = [rar_fixture(n) for n in ("test_read_format_rar5_multiple_files.rar",
+                                             "test_read_format_rar5_win32.rar",
+                                             "test_read_format_rar5_stored_manyfiles.rar",
+                                             "test_read_format_rar_compress_best.rar")]
+        for seed in (61, 62):
+            with self.subTest(seed=seed):
+                self.new_search()
+                self.run_cut(archives, 512, seed=seed)
+
+    def test_solid_archives(self):
+        # Solid: each file unpacked with the files before it, through the pieces found.
+        if not self.unpacks:
+            self.skipTest("built without libarchive")
+        archives = [rar_fixture(n) for n in ("test_read_format_rar5_solid.rar",
+                                             "test_read_format_rar5_multiple_files_solid.rar")]
+        self.run_cut(archives, 512, seed=71)
+
+    def test_volumes(self):
+        # A volume's part of a file that goes on in the next carries the CRC-32 of its
+        # own packed data. RAR 5's first and a middle volume, RAR 4's first stored and
+        # packed ones, the second stored one (its second file goes on), and the last
+        # packed one (the files after its first are whole in it, unpacked from it alone).
+        names = ["test_read_format_rar5_multiarchive.part01.rar", "test_read_format_rar5_multiarchive.part02.rar",
+                 "test_rar_multivolume_uncompressed_files.part01.rar",
+                 "test_rar_multivolume_uncompressed_files.part02.rar"]
+        if self.unpacks:
+            names += ["test_read_format_rar_multivolume.part0001.rar", "test_read_format_rar_multivolume.part0004.rar"]
+        self.run_cut([rar_fixture(n) for n in names], 512, seed=81)
+
+    def test_a_volumes_last_part_of_a_file_isnt_followed(self):
+        # The last part of a file split over volumes carries the CRC-32 of the whole
+        # file, so a break in it can't be placed: the archive stops before that file,
+        # which is its first here, so nothing is listed.
+        data = rar_fixture("test_read_format_rar5_multiarchive.part08.rar")
+        first = rar_headers(data)[1]
+        start = first["at"] + first["size"]
+        where = self.lay_out_cut([data], [[(start // 512 + 4) * 512]], seed=82, block=512)
+        finished = self.scan(blocksize=512)
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        stats = finished["rebuilt"]["rar"]
+        self.assertEqual((stats["found"], stats["broken"], stats["joins"]), (1, 1, 0))
+        self.assertTrue(where)
+
+    def test_a_lost_piece_cuts_the_archive_short(self):
+        # The piece after the third file's break is lost: the archive keeps its first two
+        # files and the third's header is where it ends, with an end header after them.
+        for v5, data in ((True, self.stored5), (False, self.stored4)):
+            with self.subTest(v5=v5):
+                self.new_search()
+                cuts = rar_cuts(data, BLOCK, 91)
+                where = self.lay_out_cut([data], [cuts], seed=91, lost={(0, 3)})
+                finished = self.scan()
+                rebuilt = [e for e in self.listed() if "rebuilt" in e]
+                self.assertEqual(len(rebuilt), 1, rebuilt)
+                entry = rebuilt[0]
+                info = entry["rebuilt"]
+                self.assertFalse(info["to_end"])
+                self.assertNotIn("entries_total", info)
+                self.assertEqual((info["proven"], info["entries"], info["unchecked"]), (2, 2, 0))
+                files = [h for h in rar_headers(data) if rar_checkable(h)]
+                kept = data[:files[2]["at"]] + (RAR5_END if v5 else RAR4_END)
+                back = self.save(rebuilt)[entry["id"]]
+                self.assertEqual(back, kept)
+                self.assertEqual(entry["size"], len(kept))
+                stats = finished["rebuilt"]["rar"]
+                self.assertEqual((stats["files"], stats["partial"], stats["joins"]), (0, 1, 2))
+                if shutil.which("bsdtar"):
+                    path = os.path.join(self.out, "back.rar")
+                    with open(path, "wb") as f:
+                        f.write(back)
+                    names = subprocess.run(["bsdtar", "-tf", path], check=True, capture_output=True,
+                                           text=True).stdout.split()
+                    self.assertEqual(names, ["notes/report.xml", "logs/app.log"])
+                self.assertTrue(where)
+
+    def test_a_changed_byte_is_never_behind_a_proven_join(self):
+        # A bit of the second piece's first byte changed: the file it is in no longer
+        # checks out, whichever block the break is put at.
+        archives = [self.stored5, self.stored4]
+        if self.unpacks:
+            archives += [rar_fixture("test_read_format_rar5_arm.rar"),
+                         rar_fixture("test_read_format_rar_multi_lzss_blocks.rar")]
+        for k, data in enumerate(archives):
+            with self.subTest(archive=k):
+                self.new_search()
+                where = self.lay_out_cut([data], [rar_cuts(data, BLOCK, 101)], seed=101)
+                at = where[0][1][0]
+                with open(self.image, "r+b") as f:
+                    f.seek(at)
+                    byte = f.read(1)[0]
+                    f.seek(at)
+                    f.write(bytes([byte ^ 0x01]))
+                finished = self.scan()
+                for e in (e for e in self.listed() if "rebuilt" in e):
+                    self.assertEqual(e["rebuilt"]["proven"], 0)
+                    self.assertFalse(e["rebuilt"]["to_end"])
+                stats = finished["rebuilt"]["rar"]
+                self.assertEqual((stats["broken"], stats["files"], stats["proven"]), (1, 0, 0))
+
+    def test_encrypted_and_blake2_files_arent_followed(self):
+        # A file whose data is encrypted, or which has a BLAKE2 hash and no CRC-32, can't
+        # be checked: the archive stops before it.
+        rnd = random.Random(111)
+        files = [("a.txt", log_text(rnd, 30000)), ("secret.bin", rnd.randbytes(30000)), ("c.txt", log_text(rnd, 9000))]
+        for v5 in (True, False):
+            with self.subTest(v5=v5):
+                self.new_search()
+                data = rar_stored(files, v5=v5, encrypted={"secret.bin"})
+                headers = [h for h in rar_headers(data) if h["kind"] == "file"]
+                self.assertTrue(headers[1]["encrypted"])
+                start = headers[1]["at"] + headers[1]["size"]
+                self.lay_out_cut([data], [[(start // BLOCK + 2) * BLOCK]], seed=112)
+                finished = self.scan()
+                rebuilt = [e for e in self.listed() if "rebuilt" in e]
+                self.assertEqual([(e["rebuilt"]["entries"], e["rebuilt"]["proven"]) for e in rebuilt], [(1, 0)])
+                self.assertEqual(finished["rebuilt"]["rar"]["joins"], 0)
+        self.new_search()
+        data = rar_fixture("test_read_format_rar5_blake2.rar")
+        self.lay_out_cut([data], [[512]], seed=113, block=512)
+        finished = self.scan(blocksize=512)
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        self.assertEqual((finished["rebuilt"]["rar"]["broken"], finished["rebuilt"]["rar"]["joins"]), (1, 0))
+
+    def test_a_whole_archive_is_photorecs(self):
+        # PhotoRec keeps a RAR file up to the end header it looks for: one whole archive
+        # of each kind is its, at the right size.
+        archives = [self.stored5, rar_fixture("test_read_format_rar_compress_normal.rar")]
+        blank_image(self.image, 4 * MIB)
+        with open(self.image, "r+b") as f:
+            f.write(random.Random(4).randbytes(4 * MIB))
+            for k, data in enumerate(archives):
+                f.seek(MIB * (k + 1))
+                f.write(data)
+        finished = self.scan()
+        listed = self.listed()
+        self.assertEqual([e for e in listed if "rebuilt" in e], [])
+        for k, data in enumerate(archives):
+            self.assertEqual([e["size"] for e in listed if e["runs"][0][0] == MIB * (k + 1)], [len(data)])
+        stats = finished["rebuilt"]["rar"]
+        self.assertEqual((stats["found"], stats["missed"], stats["broken"], stats["files"]), (2, 0, 0, 0))
+
+    def test_a_whole_volume_photorec_missed_is_listed(self):
+        # A volume's end header says another follows, so it isn't the one PhotoRec looks
+        # for: the whole volume is listed here, as it is.
+        data = rar_fixture("test_rar_multivolume_uncompressed_files.part01.rar")
+        blank_image(self.image, 4 * MIB)
+        with open(self.image, "r+b") as f:
+            f.write(random.Random(5).randbytes(4 * MIB))
+            f.seek(MIB)
+            f.write(data)
+        finished = self.scan()
+        rebuilt = [e for e in self.listed() if "rebuilt" in e]
+        self.assertEqual([(e["runs"], e["size"]) for e in rebuilt], [([[MIB, len(data)]], len(data))])
+        self.assertEqual((rebuilt[0]["rebuilt"]["proven"], rebuilt[0]["rebuilt"]["unchecked"]), (0, 0))
+        self.assertEqual(self.save(rebuilt)[rebuilt[0]["id"]], data)
+        stats = finished["rebuilt"]["rar"]
+        self.assertEqual((stats["found"], stats["missed"], stats["files"]), (1, 1, 0))
+
+    def test_only_the_formats_searched_are_rebuilt(self):
+        self.lay_out_cut([self.stored5], [rar_cuts(self.stored5, BLOCK, 121)], seed=121)
+        finished = self.scan(formats=("jpg",))
+        self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
+        self.assertNotIn("rar", finished["rebuilt"])
 
 
 @unittest.skipUnless(shutil.which("mkfs.vfat"), "needs mkfs.vfat")

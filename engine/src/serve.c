@@ -35,6 +35,7 @@
 #include "repair.h"
 #include "image.h"
 #include "disktools.h"
+#include "rebuild.h"
 #include "serve.h"
 
 static cJSON *hello_result(void)
@@ -54,6 +55,7 @@ static cJSON *hello_result(void)
   cJSON_AddStringToObject(libraries, "ewf", td_ewf_version());
   cJSON_AddStringToObject(libraries, "jpeg", td_jpeg_version());
   cJSON_AddStringToObject(libraries, "zlib", td_zlib_version());
+  cJSON_AddStringToObject(libraries, "archive", rebuild_rar_library());
   cJSON_AddStringToObject(result, "os", get_os());
   cJSON_AddStringToObject(result, "compiler", get_compiler());
   cJSON_AddStringToObject(result, "platform", platform_name());
