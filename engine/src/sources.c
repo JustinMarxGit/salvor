@@ -500,9 +500,10 @@ static void add_warnings(cJSON *warnings, disk_t *disk, const device_extra_t *ex
         "unlocked drive letter in Salvor.");
   if(ewf)
     add_warning(warnings, "ewf", "Salvor only reads this EnCase image (E01)",
-        "Salvor can search it, list and copy its files and run a deep scan, but can't write "
-        "repairs into it. To repair what's in it, copy it to a plain image with Create image, "
-        "then open that copy.");
+        "An EnCase (E01) file is a sealed copy of a drive, made by forensic tools: Salvor reads "
+        "it but never changes it. You can still look for lost partitions, copy files "
+        "out and run a deep scan. To repair what's in it, copy it to a plain image file (.img) "
+        "with Create image, then open that copy.");
   else if(extra->read_only == 1)
     add_warning(warnings, "read_only", "The drive is write-protected",
         "Salvor can read and recover from it, but can't repair it. On an SD card, check the lock "
