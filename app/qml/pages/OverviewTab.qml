@@ -61,7 +61,7 @@ ColumnLayout {
             ["sectors", qsTr("Sectors"), Theme.grouped(s.size / s.sector_size) + " × " + s.sector_size + " " + qsTr("bytes")],
             ["bus", qsTr("Connection"), (Theme.busLabel(s.bus) || qsTr("Unknown")) + (s.removable === true ? ", " + qsTr("removable") : "")],
             ["geometry", qsTr("Geometry"), "C " + Theme.grouped(r.geometry.cylinders) + " · H " + r.geometry.heads + " · S " + r.geometry.sectors
-                + (Theme.isEwf(s) ? " " + qsTr("(an E01 doesn't record one)") : "")],
+                + (Theme.isEwf(s) ? " " + qsTr("(assumed: an E01 doesn't record one)") : "")],
             ["table", qsTr("Partition table"), Theme.tableText(r.table) + " · " + overview.tableHow(r.table)],
             ["hidden", qsTr("Hidden sectors"), hidden.length > 0 ? hidden.join(" + ") : qsTr("None found")],
             ["trim", qsTr("TRIM"), tristate(s.trim)],

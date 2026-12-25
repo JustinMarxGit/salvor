@@ -1111,6 +1111,13 @@
             <numerusform>%n changes waiting. Nothing has been written yet.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>This table would bring %1 back as partitions you can open.</source>
+        <translation>
+            <numerusform>This table would bring %1 back as a partition you can open.</numerusform>
+            <numerusform>This table would bring %1 back as partitions you can open.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RebuildSettings</name>
@@ -1236,6 +1243,27 @@
         <translation>
             <numerusform>Not written: %n change to %1</numerusform>
             <numerusform>Not written: %n changes to %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>To review: changes to %n drives</source>
+        <translation>
+            <numerusform>To review: changes to %n drive</numerusform>
+            <numerusform>To review: changes to %n drives</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n changes to review</source>
+        <translation>
+            <numerusform>%n change to review</numerusform>
+            <numerusform>%n changes to review</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>To review: %n changes to %1</source>
+        <translation>
+            <numerusform>To review: %n change to %1</numerusform>
+            <numerusform>To review: %n changes to %1</numerusform>
         </translation>
     </message>
 </context>

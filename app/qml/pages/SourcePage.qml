@@ -61,7 +61,9 @@ Rectangle {
     property int focusReason: Qt.OtherFocusReason
     function goTo(to) {
         const f = page.Window.activeFocusItem
-        focusReason = f !== null && f.visualFocus === true ? Qt.TabFocusReason : Qt.OtherFocusReason
+        // A list has no visualFocus of its own: one that takes Tab focus had keys pressed in it.
+        focusReason = f !== null && (f.visualFocus === true || (f.visualFocus === undefined && f.activeFocusOnTab))
+            ? Qt.TabFocusReason : Qt.OtherFocusReason
         if (to === "create-image")
             selectedIndex = -1
         page.tabChosen(to)
@@ -346,7 +348,7 @@ Rectangle {
                     // One the table has is browsed as it is; a found one as the search gave it.
                     filesTab.found = part.found ? part : null
                     page.selectedIndex = part.index
-                    page.tabChosen("files")
+                    page.goTo("files")
                 }
                 onNoted: (text, toast) => page.noted(text, toast)
                 onReopen: page.retry()
@@ -425,12 +427,12 @@ Rectangle {
                 onBrowse: part => {
                     filesTab.found = part
                     page.selectedIndex = part.index
-                    page.tabChosen("files")
+                    page.goTo("files")
                 }
                 onRepair: part => {
                     repairTab.found = part
                     page.selectedIndex = part.index
-                    page.tabChosen("repair")
+                    page.goTo("repair")
                 }
                 onNoted: (text, toast) => page.noted(text, toast)
                 onRevealWanted: (top, bottom) => page.reveal(top, bottom)

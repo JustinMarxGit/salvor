@@ -227,7 +227,8 @@ Popup {
             tone: "info"
             title: dialog.ewfImage ? qsTr("Salvor only reads E01 images") : qsTr("Read-only mode is on")
             text: dialog.ewfImage
-                ? qsTr("An EnCase (E01) file is a sealed copy of a drive, made by forensic tools: Salvor reads it but never changes it. Below is what the change would be. To make it, copy the image to a plain image file (.img) with Create image, open that copy, and make it there.")
+                ? (dialog.repair ? qsTr("An EnCase (E01) file is a sealed copy of a drive, made by forensic tools: Salvor reads it but never changes it. Below is what the repair would change. To make it, copy the image to a plain image file (.img) with Create image, open that copy, and repair it there.")
+                                 : qsTr("An EnCase (E01) file is a sealed copy of a drive, made by forensic tools: Salvor reads it but never changes it. Below is what the new table would change. To write it, copy the image to a plain image file (.img) with Create image, open that copy, and search it again."))
                 : qsTr("Salvor writes nothing to drives while it's on. What's below is exactly what would be written.")
             SButton {
                 visible: !dialog.ewfImage

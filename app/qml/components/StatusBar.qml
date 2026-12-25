@@ -205,6 +205,8 @@ Rectangle {
             Accessible.name: pendingText.text
             // Drives with something waiting: a drive can have a table and a repair.
             readonly property int drives: entries.map(e => e.path).filter((p, i, all) => all.indexOf(p) === i).length
+            // Changes on E01 images only: they can be looked at but never written.
+            readonly property bool lookOnly: entries.length > 0 && entries.every(e => e.readOnly === true)
             onClicked: if (entries.length > 0) status.showJob(entries[0].path, entries[0].tab || "partitions")
             ToolTip.visible: hovered
             ToolTip.delay: 600
@@ -221,6 +223,7 @@ Rectangle {
                     Layout.preferredHeight: 7
                     glow: false
                     color: Theme.warn
+                    hollow: pendingLine.lookOnly
                 }
                 StatusText {
                     id: pendingText
@@ -231,14 +234,17 @@ Rectangle {
                         const e = pendingLine.entries
                         if (e.length === 0)
                             return ""
+                        const look = pendingLine.lookOnly
                         if (e.length > 1 && pendingLine.drives > 1)
-                            return qsTr("Not written: changes to %n drives", "", pendingLine.drives)
+                            return look ? qsTr("To review: changes to %n drives", "", pendingLine.drives)
+                                        : qsTr("Not written: changes to %n drives", "", pendingLine.drives)
                         // One drive: its table and a repair can both be waiting.
                         const changes = e.reduce((n, x) => n + x.changes, 0)
                         // Narrow: the drive is in the tooltip.
                         if (status.tight)
-                            return qsTr("%n changes not written", "", changes)
-                        return qsTr("Not written: %n changes to %1", "", changes).arg(e[0].name)
+                            return look ? qsTr("%n changes to review", "", changes) : qsTr("%n changes not written", "", changes)
+                        return (look ? qsTr("To review: %n changes to %1", "", changes)
+                                     : qsTr("Not written: %n changes to %1", "", changes)).arg(e[0].name)
                     }
                 }
             }

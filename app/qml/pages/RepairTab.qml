@@ -314,7 +314,8 @@ ColumnLayout {
                         return
                     tab.revealWanted(card, card)
                     card.focusReview()
-                    Accessible.announce(qsTr("Prepared: %1. Nothing is written yet.").arg(Theme.repairName(was.action)))
+                    Accessible.announce((tab.reviewOnly ? qsTr("Prepared: %1. Nothing is written here.")
+                                                        : qsTr("Prepared: %1. Nothing is written yet.")).arg(Theme.repairName(was.action)))
                 })
             return
         }
@@ -715,7 +716,8 @@ ColumnLayout {
     Note {
         Layout.maximumWidth: 760
         Layout.topMargin: -8
-        text: tab.reviewOnly ? qsTr("Check a partition's boot sector, the record the system reads first to open it, against its backup, and see what TestDisk would put right. Each repair is prepared and shown to you; here nothing is written.")
+        text: tab.ewfImage ? qsTr("Check a partition's boot sector, the record the system reads first to open it, against its backup, and see what TestDisk would put right.")
+            : tab.reviewOnly ? qsTr("Check a partition's boot sector, the record the system reads first to open it, against its backup, and see what TestDisk would put right. Each repair is prepared and shown to you; here nothing is written.")
             : qsTr("Check a partition's boot sector, the record the system reads first to open it, against its backup, and put right what TestDisk can. Each repair is prepared and shown to you first; nothing is written until you press Write.")
     }
     Callout {
@@ -963,7 +965,8 @@ ColumnLayout {
                             Layout.fillWidth: false
                             font.pixelSize: 12
                             color: Theme.text2
-                            text: qsTr("Prepared first: nothing is written until you review it.")
+                            text: tab.reviewOnly ? qsTr("Prepared, then shown to you.")
+                                : qsTr("Prepared and shown to you first: nothing is written until you press Write.")
                         }
                     }
                 }
@@ -1420,7 +1423,8 @@ ColumnLayout {
             }
             Note {
                 color: Theme.text
-                text: qsTr("Nothing has been written yet. TestDisk made the change on a copy of the sectors it touches (%1).")
+                text: (tab.reviewOnly ? qsTr("Nothing is written here. TestDisk made the change on a copy of the sectors it touches (%1).")
+                                      : qsTr("Nothing has been written yet. TestDisk made the change on a copy of the sectors it touches (%1)."))
                     .arg(preparedBox.r ? Theme.bytes(preparedBox.r.finished.bytes) : "")
             }
             // How the boot sector reads with it.
@@ -1428,7 +1432,7 @@ ColumnLayout {
                 visible: preparedBox.after !== null && preparedBox.after.boot !== undefined
                 spacing: 18
                 Text {
-                    text: qsTr("Once written:")
+                    text: tab.reviewOnly ? qsTr("With this repair:") : qsTr("Once written:")
                     font.family: Theme.sans
                     font.pixelSize: 13
                     color: Theme.text2
