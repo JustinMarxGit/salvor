@@ -193,9 +193,12 @@ class ImageTests(unittest.TestCase):
         self.assertIn("Partition table type (auto): Intel", result["report"])
         # TestDisk's own log lines arrive as events, one complete line each.
         logs = [e for e in self.engine.events if e["event"] == "log"]
-        self.assertIn({"event": "log", "level": "info", "text": "Partition table type (auto): Intel"}, logs)
+        self.assertIn({"event": "log", "level": "info", "tool": "testdisk",
+                       "text": "Partition table type (auto): Intel"}, logs)
         for event in logs:
             self.assertIn(event["level"], ("debug", "info", "warning", "error"))
+            # Which program wrote it, so the app keeps TestDisk's lines in testdisk.log.
+            self.assertEqual(event["tool"], "testdisk")
             self.assertNotIn("\n", event["text"])
 
     @unittest.skipUnless(have("mkntfs"), "needs mkntfs")

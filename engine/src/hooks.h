@@ -54,6 +54,9 @@ void hooks_set_found(void (*found)(const char *site, const struct param_disk_str
 /* Marks log lines "keep" (non-zero) or not: the app keeps them in its log even
    without debug detail. A search with Dump asks for it, for the sectors it dumps. */
 void hooks_keep_log(int keep);
+/* The program log lines come from ("testdisk", the default, "photorec", "salvor"), sent
+   with each line. */
+void hooks_set_tool(const char *tool);
 
 /* Also writes every log line to f, until called again (NULL stops). */
 void hooks_copy_log(FILE *f);

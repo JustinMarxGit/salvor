@@ -53,10 +53,17 @@ static void send_event(const char *event, const char *key, const char *value, co
 }
 
 static int keep_log = 0;
+/* Which program the lines come from, so the app can keep TestDisk's in testdisk.log. */
+static const char *log_tool = "testdisk";
 
 void hooks_keep_log(const int keep)
 {
   keep_log = keep;
+}
+
+void hooks_set_tool(const char *tool)
+{
+  log_tool = tool;
 }
 
 void hooks_flush(void)
@@ -69,17 +76,17 @@ void hooks_flush(void)
     fputs(line, log_copy);
     fputc('\n', log_copy);
   }
-  if(keep_log && events_to != NULL && events_to->greeted)
+  if(events_to != NULL && events_to->greeted)
   {
     cJSON *msg = cJSON_CreateObject();
     cJSON_AddStringToObject(msg, "event", "log");
     cJSON_AddStringToObject(msg, "level", level_names[severity(line_level)]);
+    cJSON_AddStringToObject(msg, "tool", log_tool);
     cJSON_AddItemToObject(msg, "text", proto_text(line));
-    cJSON_AddBoolToObject(msg, "keep", 1);
+    if(keep_log)
+      cJSON_AddBoolToObject(msg, "keep", 1);
     proto_send(events_to, msg);
   }
-  else
-    send_event("log", "level", level_names[severity(line_level)], line);
   line_len = 0;
   line_level = 0;
 }

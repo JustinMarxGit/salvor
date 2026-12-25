@@ -1109,6 +1109,13 @@ class LogTests(unittest.TestCase):
         self.scan(log="none")
         self.assertEqual([n for n in os.listdir(self.out) if n.endswith(".log")], [])
 
+    def test_lines_say_photorec_wrote_them(self):
+        # The app keeps only TestDisk's lines in testdisk.log; PhotoRec's are in photorec.log.
+        self.scan()
+        logs = [e for e in self.engine.events if e.get("event") == "log"]
+        self.assertTrue(logs)
+        self.assertEqual({e["tool"] for e in logs}, {"photorec"})
+
     def test_a_name_of_its_own(self):
         self.scan(log_name="card 2026-12-13.log")
         self.assertTrue(self.log("card 2026-12-13.log"))

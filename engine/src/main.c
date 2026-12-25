@@ -52,6 +52,7 @@
 #include "file_jpg.h"
 #include "file_gz.h"
 #include "protocol.h"
+#include "hooks.h"
 #include "deepscan.h"
 #include "found.h"
 #include "fixvideo.h"
@@ -190,12 +191,23 @@ int main(int argc, char **argv)
   const char *argv0 = argc > 0 ? argv[0] : "salvor-engine";
   if(argc >= 2 && strcmp(argv[1], "serve") == 0)
     return run_serve(argc, argv);
+  /* Log lines say which program made them: PhotoRec's go to photorec.log, TestDisk's to
+     testdisk.log (the app keeps it), Fix a video file's are Salvor's own. */
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "deep-scan") == 0)
+  {
+    hooks_set_tool("photorec");
     return deep_scan_worker();
+  }
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "recover-found") == 0)
+  {
+    hooks_set_tool("photorec");
     return recover_found_worker();
+  }
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "fix-video") == 0)
+  {
+    hooks_set_tool("salvor");
     return fix_video_worker();
+  }
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "list-dir") == 0)
     return files_list_worker();
   if(argc == 3 && strcmp(argv[1], "job") == 0 && strcmp(argv[2], "copy-files") == 0)
