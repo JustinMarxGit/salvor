@@ -40,6 +40,11 @@
 #endif
 #include "rebuild_int.h"
 
+/* A RAR 5 and a RAR 4 end-of-archive header, as WinRAR writes them (and PhotoRec looks
+   for them): written after the last file kept when an archive is cut short. */
+static const unsigned char END5[8] = { 0x1d, 0x77, 0x56, 0x51, 0x03, 0x05, 0x04, 0x00 };
+static const unsigned char END4[7] = { 0xc4, 0x3d, 0x7b, 0x00, 0x40, 0x07, 0x00 };
+
 #ifdef SALVOR_REBUILD_DEBUG
 #define DBG(...) fprintf(stderr, __VA_ARGS__)
 #else
@@ -808,7 +813,9 @@ typedef struct
 {
   const rar_view_t *v;
   uint64_t pos;
-  uint64_t end;             /* nothing is read past this */
+  uint64_t end;             /* nothing is read from the view past this */
+  const unsigned char *tail; /* then these bytes: an end header after an archive cut short */
+  size_t tail_size;
   unsigned char *buf;
 } rar_feed_t;
 
@@ -818,7 +825,16 @@ static la_ssize_t feed_read(struct archive *a, void *ctx, const void **out)
   size_t n = RAR_FEED;
   (void)a;
   if(f->pos >= f->end)
-    return 0;
+  {
+    /* libarchive reads a little past a file's packed data: without an end header there,
+       the last file of an archive cut short doesn't unpack */
+    if(f->pos - f->end >= f->tail_size)
+      return 0;
+    *out = f->tail + (f->pos - f->end);
+    n = f->tail_size - (size_t)(f->pos - f->end);
+    f->pos += n;
+    return (la_ssize_t)n;
+  }
   if(f->end - f->pos < n)
     n = (size_t)(f->end - f->pos);
   n = view_read(f->v, f->pos, f->buf, n);
@@ -830,11 +846,12 @@ static la_ssize_t feed_read(struct archive *a, void *ctx, const void **out)
 static la_int64_t feed_skip(struct archive *a, void *ctx, la_int64_t n)
 {
   rar_feed_t *f = (rar_feed_t *)ctx;
+  const uint64_t total = f->end + f->tail_size;
   (void)a;
   if(n < 0)
     return 0;
-  if((uint64_t)n > f->end - f->pos)
-    n = (la_int64_t)(f->end - f->pos);
+  if((uint64_t)n > total - f->pos)
+    n = (la_int64_t)(total - f->pos);
   f->pos += (uint64_t)n;
   return n;
 }
@@ -842,15 +859,16 @@ static la_int64_t feed_skip(struct archive *a, void *ctx, la_int64_t n)
 static la_int64_t feed_seek(struct archive *a, void *ctx, la_int64_t offset, int whence)
 {
   rar_feed_t *f = (rar_feed_t *)ctx;
+  const uint64_t total = f->end + f->tail_size;
   int64_t to = offset;
   (void)a;
   if(whence == SEEK_CUR)
     to += (int64_t)f->pos;
   else if(whence == SEEK_END)
-    to += (int64_t)f->end;
+    to += (int64_t)total;
   if(to < 0)
     return ARCHIVE_FATAL;
-  f->pos = (uint64_t)to > f->end ? f->end : (uint64_t)to;
+  f->pos = (uint64_t)to > total ? total : (uint64_t)to;
   return (la_int64_t)f->pos;
 }
 
@@ -861,6 +879,7 @@ static int unpacks(rar_walk_t *w, const rar_view_t *v, const uint64_t x, const r
   struct archive *a = archive_read_new();
   struct archive_entry *e;
   rar_feed_t f;
+  la_int64_t prev = -1;
   int result = 0;
   int first = 1;
   if(a == NULL)
@@ -868,6 +887,8 @@ static int unpacks(rar_walk_t *w, const rar_view_t *v, const uint64_t x, const r
   f.v = v;
   f.pos = 0;
   f.end = end;
+  f.tail = NULL;
+  f.tail_size = 0;
   f.buf = malloc(RAR_FEED);
   if(f.buf == NULL)
   {
@@ -892,6 +913,10 @@ static int unpacks(rar_walk_t *w, const rar_view_t *v, const uint64_t x, const r
       break;
     /* (libarchive gives the first entry's place as 0) */
     at = archive_read_header_position(a);
+    /* a header that isn't past the last one: libarchive stuck on a broken one */
+    if(at <= prev)
+      break;
+    prev = at;
     if((uint64_t)at == x || (first && at == 0 && x == w->first_file))
     {
       uint32_t crc = 0;
@@ -941,16 +966,19 @@ done:
   return result;
 }
 
-/* One pass of libarchive over the archive as its pieces lay it out, to end: each of the
-   first limit files marked in need unpacked and checked against its CRC-32 (a link is
+/* One pass of libarchive over the archive as its pieces lay it out, to end (cut: an
+   archive cut short there, given the end header it is saved with): each of the first
+   limit files marked in need unpacked and checked against its CRC-32 (a link is
    libarchive's to read, not checked). The first that fails, or that libarchive couldn't
    reach, or limit; file_count + 1 when out of memory. */
-static unsigned int unpack_files(rar_walk_t *w, const uint64_t end, unsigned char *need, const unsigned int limit)
+static unsigned int unpack_files(rar_walk_t *w, const uint64_t end, const int cut, unsigned char *need,
+    const unsigned int limit)
 {
   struct archive *a = archive_read_new();
   struct archive_entry *e;
   rar_view_t v;
   rar_feed_t f;
+  la_int64_t prev = -1;
   unsigned int k = 0;
   unsigned int last = 0;
   unsigned int bad = limit;
@@ -976,6 +1004,8 @@ static unsigned int unpack_files(rar_walk_t *w, const uint64_t end, unsigned cha
   f.v = &v;
   f.pos = 0;
   f.end = end;
+  f.tail = !cut ? NULL : w->v5 ? END5 : END4;
+  f.tail_size = !cut ? 0 : w->v5 ? sizeof(END5) : sizeof(END4);
   f.buf = malloc(RAR_FEED);
   if(f.buf == NULL)
   {
@@ -999,6 +1029,10 @@ static unsigned int unpack_files(rar_walk_t *w, const uint64_t end, unsigned cha
         break;
       /* (libarchive gives the first entry's place as 0) */
       at = archive_read_header_position(a);
+      /* a header that isn't past the last one: libarchive stuck on a broken one */
+      if(at <= prev)
+        break;
+      prev = at;
       if(first && at == 0)
         at = (la_int64_t)w->files[0].x;
       first = 0;
@@ -1054,11 +1088,13 @@ static unsigned int unpack_files(rar_walk_t *w, const uint64_t end, unsigned cha
   return bad;
 }
 #else
-static unsigned int unpack_files(rar_walk_t *w, const uint64_t end, unsigned char *need, const unsigned int limit)
+static unsigned int unpack_files(rar_walk_t *w, const uint64_t end, const int cut, unsigned char *need,
+    const unsigned int limit)
 {
   /* built without libarchive: packed files are kept as they lie */
   (void)w;
   (void)end;
+  (void)cut;
   (void)need;
   return limit;
 }
@@ -1162,9 +1198,9 @@ static int checks_out(rar_walk_t *w, const rar_view_t *v, const uint64_t x, cons
    have taken the place of. Data stored as it is, and volumes' parts, are checked here;
    packed files are unpacked by libarchive, in one pass. A file nothing can check (the
    last part of one split over volumes, one with only a BLAKE2 hash, an encrypted one, a
-   packed one without libarchive) is kept as it lies. The first file that fails, or
-   file_count; file_count + 1 when out of memory. */
-static unsigned int check_files(rar_walk_t *w, const uint64_t size)
+   packed one without libarchive) is kept as it lies. cut: the archive is cut short at
+   size. The first file that fails, or file_count; file_count + 1 when out of memory. */
+static unsigned int check_files(rar_walk_t *w, const uint64_t size, const int cut)
 {
   rar_view_t v;
   unsigned char *need = calloc(w->file_count + 1, 1);
@@ -1203,9 +1239,24 @@ static unsigned int check_files(rar_walk_t *w, const uint64_t size)
     else if(!h->split_before && h->packed_ok)
       need[i] = 1;
   }
-  i = unpack_files(w, size, need, bad);
+  i = unpack_files(w, size, cut, need, bad);
   free(need);
   return i;
+}
+
+/* Whether check_files checks this file against its CRC-32, rather than keeping it as it
+   lies. */
+static int can_check(const rar_hdr_t *h)
+{
+  if(h->kind != K_FILE || h->dir || !h->has_crc || h->encrypted)
+    return 0;
+  if(h->split_after || (h->stored && !h->split_before))
+    return 1;
+#ifdef SALVOR_HAVE_LIBARCHIVE
+  return !h->split_before && h->packed_ok;
+#else
+  return 0;
+#endif
 }
 
 typedef struct
@@ -1396,7 +1447,23 @@ static int rebuild_archive(rar_ctx_t *rc, const rar_at_t *s, const rebuild_out_t
         goto done;
       }
       if(r == 0)
+      {
+        /* nothing carries it on, but the break may lie past this file's data, in the
+           next header: a file that lies whole in this piece and can be checked is kept,
+           the archive cut short after it (check_files drops it if the break is in its
+           data) */
+        const rar_seg_t *last = &w.segs[w.seg_count - 1];
+        if(can_check(&h) && usable_from(rc, last->at) >= e - last->from)
+        {
+          if(add_file(&w, x, &h, 0) < 0)
+          {
+            result = -1;
+            goto done;
+          }
+          x = e;
+        }
         break;
+      }
     }
     if(h.kind == K_FILE && add_file(&w, x, &h, 1) < 0)
     {
@@ -1430,7 +1497,7 @@ static int rebuild_archive(rar_ctx_t *rc, const rar_at_t *s, const rebuild_out_t
     if(list)
     {
       /* every file it keeps checked, the archive ending before the first that fails */
-      kept = check_files(&w, size);
+      kept = check_files(&w, size, !to_end);
       if(kept > w.file_count)
       {
         result = -1;
@@ -1466,10 +1533,6 @@ static int rebuild_archive(rar_ctx_t *rc, const rar_at_t *s, const rebuild_out_t
         w.seg_count, files, unchecked, to_end ? ", to its end" : ", cut short", (unsigned long long)rc->spent);
     if(list)
     {
-      /* a RAR 5 or RAR 4 end-of-archive header after the last file kept, as WinRAR
-         writes them (and PhotoRec looks for them) */
-      static const unsigned char end5[8] = { 0x1d, 0x77, 0x56, 0x51, 0x03, 0x05, 0x04, 0x00 };
-      static const unsigned char end4[7] = { 0xc4, 0x3d, 0x7b, 0x00, 0x40, 0x07, 0x00 };
       rebuild_piece_t *pieces = malloc(w.seg_count * sizeof(rebuild_piece_t));
       rebuild_file_t rf;
       unsigned int i;
@@ -1500,8 +1563,8 @@ static int rebuild_archive(rar_ctx_t *rc, const rar_at_t *s, const rebuild_out_t
       rf.piece_count = count;
       if(!to_end)
       {
-        rf.tail = w.v5 ? end5 : end4;
-        rf.tail_size = w.v5 ? sizeof(end5) : sizeof(end4);
+        rf.tail = w.v5 ? END5 : END4;
+        rf.tail_size = w.v5 ? sizeof(END5) : sizeof(END4);
       }
       rf.size = size + rf.tail_size;
       rf.proven = joins;

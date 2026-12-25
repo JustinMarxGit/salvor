@@ -62,6 +62,7 @@
 #include "repair.h"
 #include "image.h"
 #include "serve.h"
+#include "rebuild.h"
 
 /* PhotoRec's and TestDisk's stop flag. Upstream defines it beside main() in phmain.c
    and testdisk.c; the engine builds those with NEED_TO_STOP_DEFINED_ELSEWHERE, for
@@ -100,9 +101,9 @@ static int print_version(void)
 {
   printf("salvor-engine %s\n", SALVOR_VERSION);
   printf("TestDisk/PhotoRec core %s, %s\n", VERSION, TESTDISKDATE);
-  printf("ext2fs %s, ntfs %s, ewf %s, jpeg %s, zlib %s\n",
+  printf("ext2fs %s, ntfs %s, ewf %s, jpeg %s, zlib %s, archive %s\n",
       td_ext2fs_version(), td_ntfs_version(), td_ewf_version(),
-      td_jpeg_version(), td_zlib_version());
+      td_jpeg_version(), td_zlib_version(), rebuild_rar_library());
   printf("%s, %s\n", get_os(), get_compiler());
   return 0;
 }
