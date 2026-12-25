@@ -57,7 +57,7 @@ Salvor never writes over a file. A file that's already the full size has nothing
 
 When the image is made, press **Open the image**. It opens in the drive's place, and you recover from it as you would from the drive. **Show in folder** shows the file, and **Make a different image…** starts another.
 
-To open an image later, use **Open image…** in the list of drives on the left. It takes image files such as `.img`, `.dd`, `.raw`, `.bin`, `.iso`, `.dsk` and `.001`.
+To open an image later, use **Open image…** in the list of drives on the left. It takes image files such as `.img`, `.dd`, `.raw`, `.bin`, `.iso`, `.dsk` and `.001`. On Linux it also takes EnCase images (`.E01`), the kind forensic tools make: choose the `.E01` file, and Salvor finds the `.E02`, `.E03` and so on beside it. Salvor only reads an EnCase image; to repair what's in one, copy it to a plain image here first. Windows copies of Salvor can't open EnCase images yet.
 
 Recovering from an image doesn't need administrator rights, as Salvor isn't reading a drive. Then:
 

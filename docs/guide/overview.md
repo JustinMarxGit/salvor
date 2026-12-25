@@ -29,6 +29,8 @@ Warnings come first, each with what to do about it. The ones you may see:
 - **The drive is write-protected.** Salvor can read and recover from it, but can't repair it. On an SD card, check the lock switch on its side.
 - **This SSD erases deleted data (TRIM).** Deleted files are usually erased within minutes, so a deep scan may find little. Lost partitions and files that still exist aren't affected.
 
+An EnCase image (E01) gets a note rather than a warning: **Salvor only reads this EnCase image (E01).** An E01 file is a sealed copy of a drive, made by forensic tools: Salvor reads it but never changes it. You can still look for lost partitions, copy files out and run a deep scan. To repair what's in it, press **Make a plain copy…**: it opens [Create image](create-image.md), which copies it to a plain image file (.img). Then open that copy. The Geometry row says an E01 doesn't record one: TestDisk reads it with one head per cylinder.
+
 With no warnings, the tab says "Nothing unusual about this drive."
 
 ## Drive

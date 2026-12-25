@@ -24,7 +24,7 @@ Install the tools and libraries. These are the packages CI uses.
 ```sh
 sudo pacman -S --needed base-devel git cmake ninja python python-yaml \
   e2fsprogs ntfs-3g libjpeg-turbo zlib util-linux-libs qt6-base qt6-declarative qt6-tools \
-  libsodium faad2
+  libsodium faad2 libewf
 ```
 
 `qt6-tools` has Qt's `lrelease` and `lupdate`, which build Salvor's translations into the
@@ -40,14 +40,17 @@ fix-video tests also play each copy through to check it.
 
 The engine tests make small disk images and need `sfdisk`, `mkfs.vfat` and `mkfs.ext4`
 (`util-linux`, `dosfstools`, `e2fsprogs`); with `mkntfs` (`ntfsprogs`) they also test NTFS on
-GPT. Tests whose tools are missing are skipped.
+GPT. With `ewfacquire` (in Arch's `libewf`, Debian's and Ubuntu's `ewf-tools`) they test
+EnCase images, and with `mkfs.xfs` (`xfsprogs`) XFS. Tests whose tools are missing are
+skipped.
 
 **Debian and Ubuntu** (CI tests Ubuntu 22.04):
 
 ```sh
 sudo apt install build-essential git cmake ninja-build python3-yaml \
   libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev \
-  qt6-base-dev qt6-declarative-dev qt6-tools-dev qt6-l10n-tools libsodium-dev libfaad-dev
+  qt6-base-dev qt6-declarative-dev qt6-tools-dev qt6-l10n-tools libsodium-dev libfaad-dev \
+  libewf-dev
 ```
 
 CMake must be 3.25 or newer, and Qt 6.8 or newer: Debian 13 and Ubuntu 25.04 have both. On
@@ -181,7 +184,7 @@ The configure output lists what it found.
 | zlib | Deep scan checks gzip and compressed Flash files |
 | libuuid | new GUIDs when writing a GPT partition table |
 | iconv | file name conversion on exFAT and NTFS (built into glibc on Linux) |
-| libewf | E01 images. Off (`-DSALVOR_WITH_EWF=ON`) until the licence work in the plan is done |
+| libewf | EnCase (E01) images. On by default on Linux, where a missing libewf stops the configure (`-DSALVOR_WITH_EWF=OFF` builds without it); off on Windows, where MSYS2 has no libewf yet |
 
 ReiserFS file browsing isn't built: its library, libreiserfs, is unmaintained, and ReiserFS left
 Linux in 6.13. Partition search and Deep scan still handle ReiserFS.

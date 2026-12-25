@@ -27,6 +27,7 @@ behave exactly as before unless a front end turns the new code on.
 | Fix: dumps print bytes as unsigned | `dump_log()` and `dump2_log()` printed each byte from 0x80 up as eight hex digits | Not yet |
 | need_to_stop defined elsewhere | A program that builds in both TestDisk's and PhotoRec's command lines defines their stop flag once | Not yet |
 | Rebuild's Expert settings | The numbers a rebuild asks for in Expert mode (FAT and NTFS layout), and its other Expert questions, without the text interface: `ui_number`, and where it found FATs through `ui_message` | Not yet |
+| Headers rewritten for libewf | xfs.h, xfs_struct.h, ufs.h and refs.h written again as GPL-2.0-or-later, from public descriptions of the filesystems, so TestDisk can be linked with libewf | Not yet |
 
 More patches come with the milestones that need them: output paths chosen by the caller,
 and fixes found on the way.
@@ -298,6 +299,27 @@ Without the macro nothing changes.
 `log_open()` points stderr at TestDisk's log file. salvor-engine instead calls
 `log_set_handler()`: it receives every log line even with no log file open, and sends them
 to the app as `log` events ([protocol](protocol.md#events)).
+
+## Headers rewritten for libewf
+
+Four of TestDisk's headers were GPL-2.0-only: `xfs.h`, `xfs_struct.h` (also used by the
+carvers and fidentify), `ufs.h` and `refs.h`. GPL-2.0-only code can't be combined with
+LGPL-3.0-or-later code, and libewf, which reads EnCase (E01) images, is LGPL-3.0-or-later.
+So the fork has them written again, as GPL-2.0-or-later, without the old text. Each header
+has a provenance note saying where its layout came from:
+
+| Header | Layout from |
+|---|---|
+| `xfs_struct.h`, `xfs.h` | "XFS Algorithms & Data Structures", 3rd edition, the superblock section (Silicon Graphics, CC BY-SA 3.0) |
+| `ufs.h` | FreeBSD's `sys/ufs/ffs/fs.h` (BSD-3-Clause): `struct fs`, 1376 bytes, with `fs_magic` at 0x55c |
+| `refs.h` | libfsrefs' description of the ReFS volume header (Joachim Metz) |
+
+The structures keep the names TestDisk's code uses, so no `.c` file changed. Every field
+TestDisk reads was checked to sit at the same offset as before, by compiling both
+versions; the old UFS structure was one byte longer than FreeBSD's, which nothing used.
+Each header checks its structure's size when it is compiled (XFS 264 bytes, UFS 1376,
+ReFS 0x48). Salvor's tests read superblocks laid out by hand from FreeBSD's and
+libfsrefs' descriptions, and XFS made by `mkfs.xfs` (`tests/engine/test_partitions.py`).
 
 ## Keeping up with upstream
 

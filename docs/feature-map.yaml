@@ -71,11 +71,29 @@ features:
   status: in-progress
   engine: open_source
   test: tests/engine/test_protocol.py
-  terms: [image, dd, raw, img, E01]
+  terms: [image, dd, raw, img]
   up: [manual:testdisk:args:image, manual:photorec:args:image]
   note: >-
-    Raw/dd and DOSEMU images. E01 arrives with libewf once the licence work lands (plan,
-    Licensing). 4Kn images need the sector-size override in Disk tools → Geometry.
+    Raw/dd and DOSEMU images; EnCase images are sources.images-e01. 4Kn images need the
+    sector-size override in Disk tools → Geometry.
+
+- id: sources.images-e01
+  title: Open an EnCase image (E01)
+  place: Sources → Images → Open image…
+  milestone: M6
+  status: done
+  platforms: [linux]
+  engine: open_source
+  test: tests/engine/test_files.py
+  terms: [E01, EnCase, EWF, Expert Witness, libewf, forensic image]
+  up: [manual:testdisk:args:image-e01]
+  note: >-
+    Read through libewf, as TestDisk reads one: the .E01 file, with .E02 and on beside it.
+    Linux builds only: MSYS2 has no libewf, so Windows builds come later. Salvor only reads
+    an E01 (source.ewf, the "ewf" note on Overview, commit refuses ewf_image): to repair
+    what's in it, copy it to a plain image with Create image. Search, Files, Deep scan and
+    Create image work on it (tests in test_files.py, test_partitions.py and
+    test_deepscan.py).
 
 - id: sources.admin
   title: Allow Salvor to read drives

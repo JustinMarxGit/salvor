@@ -50,8 +50,27 @@
     "image",
     "dd",
     "raw",
-    "img",
-    "E01"
+    "img"
+   ]
+  },
+  {
+   "id": "sources.images-e01",
+   "title": "Open an EnCase image (E01)",
+   "place": "Sources → Images → Open image…",
+   "milestone": "M6",
+   "status": "done",
+   "writes": false,
+   "expert": false,
+   "platforms": [
+    "linux"
+   ],
+   "terms": [
+    "E01",
+    "EnCase",
+    "EWF",
+    "Expert Witness",
+    "libewf",
+    "forensic image"
    ]
   },
   {

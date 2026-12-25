@@ -18,7 +18,7 @@ Outside the guide, the panel on the left lists what Salvor can read. Click one t
 
 - **Drives**: hard drives, SSDs, USB sticks and card readers. One tagged **System** is the drive your computer runs from.
 - **Volumes**: on Windows, the drive letters.
-- **Images**: disk image files you have opened before. A disk image is a file holding a byte-for-byte copy of a drive. **Open image…** opens another.
+- **Images**: disk image files you have opened before. A disk image is a file holding a byte-for-byte copy of a drive. **Open image…** opens another, including EnCase images (`.E01`) on Linux.
 - **Refresh drive list** (or F5) looks for drives again.
 
 ### A drive's page
@@ -42,7 +42,7 @@ Then come the tabs:
 The bottom line says what Salvor may do right now:
 
 - A running job and how far it has got. Click it to go there.
-- **Read-only until you press Write**, with a green light: nothing has been written.
+- **Read-only until you press Write**, with a green light: nothing has been written. With an EnCase image (E01) open, a lock and **Read-only: E01 images can't be written** instead.
 - **No changes waiting**, or how many prepared changes are not written yet. Click that to review them.
 - **Reading drives allowed**, or **Disk images only · Allow Salvor to read drives**.
 - **Log**, **Expert on** or **Expert off** (a switch), and the versions of Salvor and TestDisk.

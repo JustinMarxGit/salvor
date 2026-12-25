@@ -30,7 +30,7 @@ Salvor warns you about the drive your computer runs from, BitLocker, and SSDs th
 For three answers, the guide then asks **How do you want to get them back?** and marks one way **Recommended**:
 
 - A disappeared partition: **Look for the lost part** opens [Partitions](partitions.md) (TestDisk's Analyse). If it finds the partition, you can copy the files off with their names, without changing the drive.
-- “You need to format the disk”: if the partition's boot sector (the record at its start that tells the computer how to open it) is damaged and Repair can fix it, **Repair** with the partition's name opens [Repair](repair.md).
+- “You need to format the disk”: if the partition's boot sector (the record at its start that tells the computer how to open it) is damaged and Repair can fix it, **Repair** with the partition's name opens [Repair](repair.md). Not for an EnCase image (E01), which Salvor only reads: the guide searches it instead.
 - A failing drive: **Copy the whole drive first** opens [Create image](create-image.md), which reads the drive one time into an image file on another drive.
 
 **Next** then becomes **Go to Partitions**, **Go to Repair** or **Go to Create image**, and the line beside it says what to press there. The tab opens with the drive chosen and the right control marked. To stay in the guide instead, choose the other answer, **Copy the files out, without their names** (or **Search the drive now**): the guide then searches the drive itself.

@@ -47,7 +47,7 @@ Preparing runs as a job you can **Stop**. TestDisk makes the change on a copy of
 
 **Write this repair?** says in plain words what changes, for example "Only the boot sector of sdb1 changes: its backup is copied over it. The files on the partition aren't touched." TestDisk's own view and **The bytes that change** are a click away (already open in Expert mode), with the folder where the backup goes.
 
-Press the red **Write the repair** button to write. Salvor saves the sectors it replaces first. A real drive needs admin access. With read-only mode on, the card's button is **Review the changes…** and nothing can be written.
+Press the red **Write the repair** button to write. Salvor saves the sectors it replaces first. A real drive needs admin access. With read-only mode on, or an EnCase image (E01) open, the card's button is **Review the changes…** and nothing can be written. An E01 also gets a note at the top of the tab with **Make a plain copy…**, which opens [Create image](create-image.md): repair the copy instead.
 
 **The repair is written** then offers **Undo this write…** (also in Activity). Undo asks first, checks nothing else has written there since, and puts the old sectors back, even after Salvor restarts.
 

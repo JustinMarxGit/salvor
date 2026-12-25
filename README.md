@@ -81,4 +81,9 @@ To build from source, see [docs/building.md](docs/building.md).
   GPL-2.0-or-later (see `LICENSES/GPL-2.0-or-later.txt`), so it can go back upstream too.
 - **FAAD2** © M. Bakker, Nero AG and others, GPL-2.0-or-later: the engine uses it to read
   AAC sound when it fixes an MP4 or MOV video. The builds Salvor publishes include it.
+- **libewf** © Joachim Metz, LGPL-3.0-or-later: the engine reads EnCase (E01) images
+  through it, on Linux. The AppImage includes it as a library of its own. TestDisk's XFS,
+  UFS and ReFS headers were GPL-2.0-only, which can't be combined with it, so the fork
+  has them rewritten as GPL-2.0-or-later from public descriptions of those filesystems
+  ([docs/testdisk-fork.md](docs/testdisk-fork.md#headers-rewritten-for-libewf)).
 - Salvor is an independent project and is not affiliated with CGSecurity.

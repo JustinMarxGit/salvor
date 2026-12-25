@@ -211,7 +211,7 @@ Result:
   "build_id": "0.1.0+e4a85dcca094.20261209201333",
   "version": "0.1.0",
   "core": {"version": "7.3-WIP", "date": "August 2026"},
-  "libraries": {"ext2fs": "1.47.4", "ntfs": "libntfs-3g", "ewf": "none", "jpeg": "libjpeg-turbo-3.2.1", "zlib": "1.4"},
+  "libraries": {"ext2fs": "1.47.4", "ntfs": "libntfs-3g", "ewf": "20140816", "jpeg": "libjpeg-turbo-3.2.1", "zlib": "1.4"},
   "os": "Linux, kernel 7.3.7-arch1-1 ...",
   "compiler": "GCC 16.2",
   "platform": "linux",
@@ -221,7 +221,9 @@ Result:
 ```
 
 `admin` says whether the engine can read drives: root on Linux, an elevated token on
-Windows. `read_only` is read-only mode as it now stands.
+Windows. `read_only` is read-only mode as it now stands. `libraries.ewf` is libewf's
+version, or `none` in a build without it (Windows builds, for now), which can't open
+EnCase images; the app then leaves `.E01` out of Open image.
 
 ### set_safety
 
@@ -277,7 +279,12 @@ does (or uses `table`), reads the table and closes it again. Result:
   chosen.
 - `report` is what `testdisk /list` prints for the drive, for "Copy drive report".
 - Warning codes: `system_disk`, `lba28_limit`, `hidden_sectors`, `bitlocker`,
-  `read_only`, `trim`. Titles and texts are written for the user.
+  `read_only`, `ewf`, `trim`. Titles and texts are written for the user. `ewf` (an
+  EnCase image, which Salvor only reads) comes instead of `read_only`.
+- An EnCase image is opened by its first file, `.E01`; libewf finds `.E02` and on
+  beside it. TestDisk knows one by its signature (`EVF`, segment 1), so the name doesn't
+  matter. Without libewf (`libraries.ewf` is `none` in **hello**: Windows builds, for
+  now) TestDisk refuses to open one, so the error is `open_failed`.
 - `geometry` is the one in use: TestDisk's, or the one `disk` gave.
 
 Errors: `bad_params` (a `table` or `disk` that isn't as below); `open_failed`.
@@ -1069,7 +1076,9 @@ is on, **set_safety**); `bad_params` (changes that
 aren't valid, overlap, lie past the end of the drive, or are more than 5 MiB);
 `in_use` (the message names what, on Windows the drive letter); `system_disk` (Windows
 runs from that drive); `open_failed` (can't be opened to write: not found, read-only,
-no admin access, or not a drive or image); `drive_changed` (a place holds
+no admin access, or not a drive or image); `ewf_image` (an EnCase image: its file
+holds compressed chunks, not the drive's sectors, so Salvor never writes to one);
+`drive_changed` (a place holds
 neither the old nor the new bytes, or the size differs: make the changes again);
 `read_failed`; `backup_failed`. Then `write_failed` (stopped part-way, or the drive
 didn't confirm it), `verify_failed` (it doesn't read back as written) and
@@ -1721,6 +1730,7 @@ Closing the channel does the same.
 | `system` | The computer is running from this drive. |
 | `image` | The source is a file. |
 | `volume` | A Windows drive letter rather than a whole drive (`open_source` only). |
+| `ewf` | An EnCase image (E01), read through libewf; `read_only` is then `true` (`open_source` only). |
 | `table` | As in `open_source` (`list_sources` only). |
 
 **Partition**

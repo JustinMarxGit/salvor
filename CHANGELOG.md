@@ -5,6 +5,14 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **EnCase images (E01) on Linux.** Open image… takes an `.E01` file, the kind forensic
+  tools make, with its `.E02`, `.E03` and on beside it: search it for lost partitions,
+  list and copy its files, run a deep scan, or copy it to a plain image. Salvor only reads
+  an EnCase image, so repairs go into a plain copy. It reads them through libewf, which
+  the AppImage carries and the distro packages install. Windows copies can't open them yet.
+  TestDisk's XFS, UFS and ReFS headers had a licence libewf can't be combined with, so
+  Salvor's copy of TestDisk has them rewritten from public descriptions of those
+  filesystems.
 - **Install another version.** Settings → Updates → Another version lists the releases
   on GitHub for your kind of copy, with what's new in each: install a test build without
   changing channel, or go back to one that worked better (Salvor asks first). **Install
