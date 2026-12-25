@@ -102,7 +102,7 @@ show in a window. They start after a successful `hello`, and an event caused by 
 arrives before that request's reply.
 
 ```json
-{"event": "log", "level": "info", "text": "Partition table type (auto): Intel"}
+{"event": "log", "level": "info", "tool": "testdisk", "text": "Partition table type (auto): Intel"}
 {"event": "message", "site": "display_message", "text": "Can't create file!"}
 ```
 
@@ -110,6 +110,10 @@ arrives before that request's reply.
   `error`. The app writes warnings and errors to its log always, the rest only with
   Settings → Logging → **Debug detail**. `"keep": true` (a partition search with
   `dump`) asks the app to keep the line whatever its level.
+  `tool` says which program wrote it: `testdisk` (the default), `photorec` (a deep scan,
+  saving found files) or `salvor` (Fix a video file). The app adds TestDisk's lines to
+  testdisk.log beside its backups, as Settings → Logging says; a deep scan keeps
+  PhotoRec's in photorec.log itself.
 - `message`: something TestDisk's text interface shows in a window. `site` names the place
   in TestDisk that sent it. The app logs it and shows it in the Activity panel.
 
