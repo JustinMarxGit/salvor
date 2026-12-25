@@ -17,7 +17,7 @@ class UserGuide : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // In reading order: each {file, title}.
+    // In reading order: each {file, title, group: start | tabs | more}.
     Q_PROPERTY(QVariantList pages READ pages CONSTANT)
 
 public:

@@ -66,6 +66,9 @@ private slots:
         QCOMPARE(pages.first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Start here"));
         const QVariantMap deep = pages.at(UserGuide::files().indexOf(QStringLiteral("deep-scan.md"))).toMap();
         QCOMPARE(deep.value(QStringLiteral("title")).toString(), QStringLiteral("Deep scan"));
+        QCOMPARE(deep.value(QStringLiteral("group")).toString(), QStringLiteral("tabs"));
+        QCOMPARE(pages.at(1).toMap().value(QStringLiteral("group")).toString(), QStringLiteral("start"));
+        QCOMPARE(pages.last().toMap().value(QStringLiteral("group")).toString(), QStringLiteral("more"));
     }
 
     void pageForWhereYouAre()
@@ -83,14 +86,14 @@ private slots:
         QStringList problems, links;
         const QString text = QStringLiteral("Press **Write** for `x<y & \\z` in [Files](files.md), \\* and a_b.");
         QCOMPARE(UserGuide::styled(text, QStringLiteral("IBM Plex Mono"), QStringLiteral("#A9430B"), &problems, &links),
-                 QStringLiteral("Press <b>Write</b> for <span style=\"font-family:'IBM Plex Mono'\">x&lt;y &amp; \\z</span> in "
+                 QStringLiteral("Press <span style=\"font-weight:600\">Write</span> for <span style=\"font-family:'IBM Plex Mono'\">x&lt;y &amp; \\z</span> in "
                                 "<a href=\"files.md\" style=\"color:#A9430B\">Files</a>, * and a_b."));
         QCOMPARE(UserGuide::plain(text), QStringLiteral("Press Write for x<y & \\z in Files, * and a_b."));
         QVERIFY(problems.isEmpty());
         QCOMPARE(links, QStringList{QStringLiteral("files.md")});
         // Bold and code inside a link's words.
         QCOMPARE(UserGuide::styled(QStringLiteral("[**Repair** `sdb1`](repair.md)"), QStringLiteral("M")),
-                 QStringLiteral("<a href=\"repair.md\"><b>Repair</b> <span style=\"font-family:'M'\">sdb1</span></a>"));
+                 QStringLiteral("<a href=\"repair.md\"><span style=\"font-weight:600\">Repair</span> <span style=\"font-family:'M'\">sdb1</span></a>"));
     }
 
     void blocks()
@@ -101,7 +104,7 @@ private slots:
         for (const QVariant &v : b)
             kinds << v.toMap().value(QStringLiteral("kind")).toString();
         QCOMPARE(kinds, (QStringList{"h1", "p", "h2", "li", "li", "ol", "ol", "h3"}));
-        QCOMPARE(b.at(1).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("One <b>line</b>."));
+        QCOMPARE(b.at(1).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("One <span style=\"font-weight:600\">line</span>."));
         QCOMPARE(b.at(1).toMap().value(QStringLiteral("plain")).toString(), QStringLiteral("One line."));
         QCOMPARE(b.at(6).toMap().value(QStringLiteral("number")).toInt(), 2);
         QCOMPARE(b.at(7).toMap().value(QStringLiteral("plain")).toString(), QStringLiteral("Small"));

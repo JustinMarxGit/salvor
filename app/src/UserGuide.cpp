@@ -50,7 +50,11 @@ QVariantList UserGuide::pages() const
         // under "User guide", it's where to begin.
         if (file == QLatin1String("README.md"))
             title = tr("Start here");
-        out.append(QVariantMap{{QStringLiteral("file"), file}, {QStringLiteral("title"), title}});
+        // start: where to begin; tabs: one page per tab, in the tabs' order; more: the rest.
+        const qsizetype at = files().indexOf(file);
+        const QString group = at < 2 ? QStringLiteral("start") : at < 9 ? QStringLiteral("tabs") : QStringLiteral("more");
+        out.append(QVariantMap{{QStringLiteral("file"), file}, {QStringLiteral("title"), title},
+                               {QStringLiteral("group"), group}});
     }
     return out;
 }
@@ -116,7 +120,9 @@ QString UserGuide::styled(const QString &text, const QString &mono, const QStrin
             out += QStringLiteral("<span style=\"font-family:'%1'\">%2</span>").arg(mono, code);
             i = end;
         } else if (text.mid(i, 2) == QLatin1String("**")) {
-            out += bold ? QStringLiteral("</b>") : QStringLiteral("<b>");
+            // SemiBold, the boldest Plex Salvor bundles: <b> asks for 700, which FreeType
+            // would fake by thickening SemiBold.
+            out += bold ? QStringLiteral("</span>") : QStringLiteral("<span style=\"font-weight:600\">");
             bold = !bold;
             ++i;
         } else if (c == QLatin1Char('*') || c == QLatin1Char('_')) {
@@ -156,7 +162,7 @@ QString UserGuide::styled(const QString &text, const QString &mono, const QStrin
     if (bold) {
         if (problems)
             problems->append(QStringLiteral("a ** with no closing one"));
-        out += QStringLiteral("</b>");
+        out += QStringLiteral("</span>");
     }
     return out;
 }
