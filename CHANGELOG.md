@@ -5,6 +5,21 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Install another version.** Settings → Updates → Another version lists the releases
+  on GitHub for your kind of copy, with what's new in each: install a test build without
+  changing channel, or go back to one that worked better (Salvor asks first). **Install
+  from a file…** uses a release you downloaded yourself, for a computer without internet.
+  Every file is checked against its signature, which must name that version and that
+  file, before it's used. Only the AppImage can go back: Windows copies always start the
+  newest version they have, so they link to the older version's release page instead.
+- **TestDisk's own log.** `testdisk.log` is kept beside Salvor's backups, with what
+  TestDisk does on the Partitions, Repair, Create image and Disk tools tabs, in its own
+  words. Settings → Logging opens it, and its Add to / Start new / No logs choice now
+  covers both TestDisk's and PhotoRec's logs.
+- **Deep scan defaults.** Settings → Deep scan → Checks keeps the checks every deep scan
+  starts with (Check files, Check and rebuild fragments, or Don't check), Keep partly
+  recovered files, and Use less memory (Expert).
+- Settings scrolls to keep the control you tab to in view.
 - **A user guide.** Help → User guide, or F1, opens a plain-English page for the tab
   you're on, the guided recovery, Fix a video file or Settings. Each page says what the
   tab is for, what every button does and what is safe to try, with TestDisk's and

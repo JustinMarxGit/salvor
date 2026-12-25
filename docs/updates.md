@@ -21,6 +21,16 @@ themselves. This page says how that works and why it can be trusted. The code is
   and the strip says so.
 - Nothing about the user or their drives is sent. The request carries Salvor's version in
   its User-Agent (`Salvor/0.1.0`); GitHub sees the IP address, as for any download.
+- **Another version** (Settings → Updates, AppImage and Windows copies): *Show the
+  versions* reads GitHub's list of releases
+  (`https://api.github.com/repos/<owner>/<repo>/releases`) and shows those that carry this
+  kind of copy's file and its `.minisig`; a stable copy sees releases only. *Install* or
+  *Go back* (after a warning) downloads one. *Install from a file…* takes a release file the
+  user downloaded, with its `.minisig` beside it. Either way the file then waits for
+  *Restart now*. Going back sets `dismissed` to the version left, so the older copy
+  doesn't put up a strip for it straight away. Only an AppImage can go back: the Windows
+  launcher always starts the newest `app-<version>` folder, so Windows copies are told to
+  uninstall and install the older version from its release page.
 
 ## How each kind of copy updates
 
@@ -124,7 +134,15 @@ writes; `Updater.cpp` listens).
   stop the download; a different hash deletes it.
 - **No going back.** A feed older than the newest one Salvor has seen on that channel is
   refused, so an old feed served again can't hold back a fix. Salvor never installs a
-  version older than itself.
+  version older than itself, unless the user picks one under *Another version* and
+  confirms.
+- **Chosen versions are signed too.** GitHub's list isn't signed, so Salvor trusts nothing
+  in it but the size limit. A chosen file is checked against its own `.minisig` with the
+  same keys, and the signature's trusted comment, `salvor <version> <file name>` (written by
+  the release workflow), must name exactly the version chosen and this kind of copy's file
+  name. A signed file for another version or another kind of copy, renamed, is refused.
+  The signature and the SHA-256 are worked out over the same bytes, and the file is
+  checked again just before it is installed.
 - **Never onto a drive being recovered.** The download and the AppImage swap are refused when
   the folder is on the drive open in Salvor, including through LUKS, LVM or RAID
   (`SameDrive.cpp` follows sysfs on Linux and volume extents on Windows).
@@ -214,5 +232,7 @@ pressed for) and `failedVersions` (the versions that didn't start).
 
 `SALVOR_DEV_UPDATE=available` (or `downloading`, `ready`, `installing`, `rolledback`,
 `failed`, `disabled`) shows that state for a made-up version 9.9.0, with throwaway settings;
-see [building.md](building.md). The tests run the whole path (feed, download, hand-over and
+see [building.md](building.md). `versions` (an AppImage) or `versions-windows` (a portable
+copy) shows a made-up list under *Another version*, and `SALVOR_DEV_UPDATE_PENDING=<version>`
+the question asked before going back. The tests run the whole path (feed, download, hand-over and
 rollback) against releases kept in a folder.

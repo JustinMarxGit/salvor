@@ -37,19 +37,31 @@ Ticking **Save here every time, without asking** in the save window does the sam
 
 **Search lists**: a search that lists what it finds keeps its list in the folder shown, unless that is on the drive being searched; then Salvor asks for another place. Salvor keeps each drive's newest search, so you can come back to its files. It removes older ones, and any after 14 days. **Open the folder** shows it.
 
+**Checks**: what every deep scan starts with. To change them for one scan, use **Checks** on its Deep scan tab. The guided recovery always checks files and keeps none that fail.
+
+- **Check files** (the default, PhotoRec's Paranoid): each file is checked as it's found, and files that are clearly broken are left out.
+- **Check, and rebuild fragments** (PhotoRec's brute force): also tries to put fragmented files, mostly photos, back together a block at a time. Much slower.
+- **Don't check**: every file found is kept, broken or not. Faster, with more files that won't open.
+- **Keep partly recovered files**: files that fail the checks are kept too, with names starting with `b`.
+- **Use less memory** (Expert): for very large drives on a computer short of memory. Slower.
+
+The file types a scan starts with are kept on the Deep scan tab: choose them there and press **Keep this as your usual**.
+
 ## Logging
 
 **Salvor's log**: its path, with **Open the log**, **Open its folder** and **Copy the path**. It is kept in Salvor's own folder, never on a drive you are recovering; a portable copy keeps it beside Salvor.
 
 **Detail**: **Log every request to the engine and its reply** (TestDisk's /debug), off by default. Useful when reporting a problem; the log grows quickly.
 
-**PhotoRec's own log**: each deep scan keeps one beside the files it saves, or in the search's own folder, never on the drive you are recovering.
+**TestDisk's and PhotoRec's own logs**: what they found and did, in their words, as they log without Salvor. They are never written to a drive you are recovering.
 
-- **Add to it** (TestDisk's Append, the default).
-- **Start a new one** (TestDisk's Create): each new scan starts the log again.
-- **No log** (TestDisk's /nolog): Salvor's own log is still kept.
+- **Add to them** (TestDisk's Append, the default).
+- **Start new ones** (TestDisk's Create): `testdisk.log` starts again each time Salvor starts, and PhotoRec's log with each new scan.
+- **No logs** (TestDisk's /nolog): Salvor's own log is still kept.
 
-**File name** (TestDisk's /logname) is `photorec.log` unless you change it. It must end in `.log`, with no folder and none of `: < > " | ? *`. **Back to photorec.log** restores it.
+**TestDisk's log**: `testdisk.log`, with what TestDisk does on the Partitions, Repair, Create image and Disk tools tabs. It is kept beside the backups Salvor makes before it writes. **Open the log** and **Open its folder** show it; until TestDisk first reads a drive there is nothing in it.
+
+**PhotoRec's log**: each deep scan keeps one beside the files it saves, or in the search's own folder. **File name** (TestDisk's /logname) is `photorec.log` unless you change it. It must end in `.log`, with no folder and none of `: < > " | ? *`. **Back to photorec.log** restores it.
 
 ## Updates
 
@@ -60,6 +72,14 @@ Ticking **Save here every time, without asking** in the save window does the sam
 **Channel**: **Releases** or **Test builds**. Test builds come before each release: new things sooner, and more bugs.
 
 **Checking**: **Check for a new version once a day**, on by default. Salvor downloads a small signed file from GitHub naming the newest version and checks its signature. Nothing about you or your drives is sent, and nothing is downloaded or installed until you say so.
+
+**Another version**: install a release other than the newest, to go back to one that worked better or to try a test build without changing channel. Each file is checked against its signature before it's used, and your settings stay as they are.
+
+- **Show the versions** lists the releases on GitHub for this kind of copy, newest first, with **What's new** for each. **Install** fetches a newer one; **Go back** fetches an older one after asking first. Once you have gone back, Salvor won't put up a banner for the version you left, though Settings still offers it.
+- **Install from a file…** uses a release file you downloaded yourself, such as `Salvor-0.1.0-x86_64.AppImage`. Its signature file (the same name ending in `.minisig`) must be beside it.
+- Then **Restart now** installs it, as for any update.
+
+Only an AppImage can go back to an older version this way. A Windows copy always starts the newest version it has, so to go back there, uninstall Salvor (or delete the portable folder) and install the older version from its release page.
 
 ## About
 

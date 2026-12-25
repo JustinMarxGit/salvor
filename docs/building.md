@@ -249,7 +249,8 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
 | `SALVOR_DEV_TAB` | The tab to show for the drive or image named on the command line, e.g. `partitions`. |
 | `SALVOR_DEV_PANEL` | `activity`, `help`, or `settings:<category>`, e.g. `settings:about`; `settings:deep-scan:pick` also opens the save folder's picker; `identify:<folder>` runs Identify files on a folder; `commandline` opens Help → Command-line tools; `table:<type>` opens the drive's Change partition table type with a type picked, e.g. `table:none`. |
 | `SALVOR_DEV_SEARCH` | Type this into the search box. |
-| `SALVOR_DEV_UPDATE` | Show an update state for a made-up version 9.9.0: `available`, `downloading`, `ready`, `installing`, `rolledback`, `failed` or `disabled`. Uses throwaway settings. |
+| `SALVOR_DEV_UPDATE` | Show an update state for a made-up version 9.9.0: `available`, `downloading`, `ready`, `installing`, `rolledback`, `failed` or `disabled`; or `versions` / `versions-windows` for a made-up list under Settings → Updates → Another version (an AppImage / a portable copy). Uses throwaway settings. |
+| `SALVOR_DEV_UPDATE_PENDING` | With `versions`: ask about going back to this version, as if its Go back button had been pressed. |
 | `SALVOR_DEV_PARTITION` | Pick this partition (its number on the map) once the drive or image is open. |
 | `SALVOR_DEV_SIZE` | The window's size, e.g. `1280x1600` for a long page. |
 | `SALVOR_DEV_DEEPSCAN_FOLDER` | Where searches keep their lists (`<folder>/searches`, instead of Salvor's cache), and the folder a Deep scan that saves every file saves into. It must be on a drive, not in memory: Salvor refuses a tmpfs folder such as `/tmp` on many Linux systems. |

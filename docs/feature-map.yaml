@@ -643,7 +643,9 @@ features:
   test: tests/engine/test_deepscan.py
   terms: [Paranoid, brute force, fragmented, Check JPG files]
   up: [menu:phrecn.c:menuOptions:P, cmd:paranoid, cmd:paranoid_no, cmd:paranoid_bf]
-  note: No, Yes, or Yes + brute force for fragmented files.
+  note: >-
+    No, Yes, or Yes + brute force for fragmented files. Settings → Deep scan → Checks keeps
+    the choice every scan starts with (tests/app/tst_settings.cpp).
 
 - id: deep-scan.keep-corrupted
   title: Keep partly recovered files
@@ -653,7 +655,9 @@ features:
   engine: deep_scan (keep_corrupted)
   terms: [Keep corrupted files, keep_corrupted_file, broken]
   up: [menu:phrecn.c:menuOptions:K, cmd:keep_corrupted_file, cmd:keep_corrupted_file_no]
-  note: PhotoRec names these files with a b prefix.
+  note: >-
+    PhotoRec names these files with a b prefix. Settings → Deep scan → Checks keeps it as
+    a default.
 
 - id: deep-scan.low-memory
   title: Low memory mode
@@ -663,6 +667,7 @@ features:
   engine: deep_scan (lowmem)
   terms: [Low memory, lowmem]
   up: [menu:phrecn.c:menuOptions:L, cmd:lowmem]
+  note: Settings → Deep scan → Checks keeps it as a default (Expert).
 
 - id: deep-scan.block-size
   title: Block size and offset
@@ -1546,16 +1551,18 @@ features:
   place: Settings → Logging
   milestone: M1
   status: in-progress
-  engine: deep_scan (log, log_name)
-  test: tests/engine/test_deepscan.py
+  engine: deep_scan (log, log_name); log events (tool)
+  test: tests/engine/test_deepscan.py, tests/app/tst_toollog.cpp, tests/app/tst_partitions.cpp
   terms: [/log, /logname, /nolog, testdisk.log, photorec.log, Create, Append, No Log, log name]
   up: [flag:testdisk:log, flag:testdisk:logname, flag:testdisk:nolog, flag:photorec:log,
        flag:photorec:logname, flag:photorec:nolog, menu:tlog.c:menuLogCreation:C,
        menu:tlog.c:menuLogCreation:A, menu:tlog.c:menuLogCreation:Q]
   note: >-
-    Upstream's Create/Append/No Log question becomes a setting. Logs never go to a source
-    disk: /logname becomes a file name only, and the log goes beside what a scan saves.
-    PhotoRec's log is done; testdisk.log follows with the Partitions and Repair tabs (M4).
+    Upstream's Create/Append/No Log question becomes a setting, shared by both logs. Logs
+    never go to a source disk: /logname becomes a file name only, and PhotoRec's log goes
+    beside what a scan saves. testdisk.log is kept beside Salvor's backups: the engine's
+    log events say which program wrote each line, and the app writes TestDisk's lines
+    there with TestDisk's own heading (Create starts it again each time Salvor starts).
 
 - id: settings.debug-log
   title: Debug detail in the log
@@ -1748,19 +1755,27 @@ features:
 
 - id: app.updates-specific-version
   title: Install a specific version
-  place: Settings → Updates
+  place: Settings → Updates → Another version
   milestone: M6
-  status: planned
-  terms: [version history, downgrade, older version, roll back]
-  note: Salvor's own. Going back on purpose, past the anti-rollback check, after a warning.
+  status: in-progress
+  test: tests/app/tst_updater.cpp
+  terms: [version history, downgrade, older version, roll back, go back]
+  note: >-
+    Salvor's own. Lists the releases GitHub has for this kind of copy; each file is
+    checked against its .minisig (the trusted comment names the version and file). Going
+    back asks first, and only an AppImage can: the Windows launcher always starts the
+    newest version it has, so Windows copies link to the release page instead.
 
 - id: app.updates-from-file
   title: Install an update from a file
-  place: Settings → Updates
+  place: Settings → Updates → Another version
   milestone: M6
-  status: planned
+  status: in-progress
+  test: tests/app/tst_updater.cpp
   terms: [install from file, offline update, minisig]
-  note: Salvor's own. For computers without internet; checked against the file's .minisig.
+  note: >-
+    Salvor's own. For computers without internet: the release file and its .minisig side
+    by side, checked against the signature before the file is used.
 
 not_applicable:
 

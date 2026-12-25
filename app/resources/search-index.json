@@ -2359,9 +2359,9 @@
   {
    "id": "app.updates-specific-version",
    "title": "Install a specific version",
-   "place": "Settings → Updates",
+   "place": "Settings → Updates → Another version",
    "milestone": "M6",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
@@ -2372,15 +2372,16 @@
     "version history",
     "downgrade",
     "older version",
-    "roll back"
+    "roll back",
+    "go back"
    ]
   },
   {
    "id": "app.updates-from-file",
    "title": "Install an update from a file",
-   "place": "Settings → Updates",
+   "place": "Settings → Updates → Another version",
    "milestone": "M6",
-   "status": "planned",
+   "status": "in-progress",
    "writes": false,
    "expert": false,
    "platforms": [
