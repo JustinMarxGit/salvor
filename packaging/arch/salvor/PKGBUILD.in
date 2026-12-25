@@ -11,7 +11,7 @@ arch=('x86_64')
 url='https://github.com/JustinMarxGit/salvor'
 license=('GPL-3.0-or-later' 'GPL-2.0-or-later' 'MIT')
 depends=(
-  'e2fsprogs' 'faad2' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libjpeg-turbo' 'libsodium'
+  'e2fsprogs' 'faad2' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libewf' 'libjpeg-turbo' 'libsodium'
   'ntfs-3g' 'polkit' 'qt6-base' 'qt6-declarative' 'util-linux-libs' 'zlib'
 )
 makedepends=('cmake' 'ninja' 'qt6-tools')

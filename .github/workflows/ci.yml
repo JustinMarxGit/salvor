@@ -42,7 +42,7 @@ jobs:
           e2fsprogs ntfs-3g libjpeg-turbo zlib util-linux-libs
           qt6-base qt6-declarative qt6-tools libsodium minisign
           util-linux dosfstools ntfsprogs gptfdisk mtools exfatprogs
-          faad2 ffmpeg
+          faad2 ffmpeg libewf xfsprogs
           appstream desktop-file-utils libxml2 groff polkit
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -118,7 +118,7 @@ jobs:
 
       - name: config.h matches TestDisk's own autotools build
         run: |
-          stock=$(tools/build_stock_testdisk.sh "$RUNNER_TEMP/stock")
+          stock=$(tools/build_stock_testdisk.sh "$RUNNER_TEMP/stock" --with-ewf)
           python3 -I tools/check_config_parity.py out/build/ci/engine/testdisk-config/config.h "$stock"
 
   ubuntu:
@@ -138,8 +138,8 @@ jobs:
             autoconf automake libtool gettext autopoint pkg-config \
             libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev \
             libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev \
-            libfreetype6-dev libvulkan-dev libdbus-1-3 libsodium-dev libfaad-dev \
-            fdisk gdisk dosfstools e2fsprogs ntfs-3g mtools exfatprogs ffmpeg
+            libfreetype6-dev libvulkan-dev libdbus-1-3 libsodium-dev libfaad-dev libewf-dev \
+            fdisk gdisk dosfstools e2fsprogs ntfs-3g mtools exfatprogs ffmpeg ewf-tools xfsprogs
           # 22.04 ships CMake 3.22; the presets need 3.25 or newer.
           pip3 install --no-cache-dir 'cmake>=3.25' aqtinstall
       - name: Install Qt ${{ env.QT_VERSION }}
@@ -164,7 +164,7 @@ jobs:
 
       - name: config.h matches TestDisk's own autotools build
         run: |
-          stock=$(tools/build_stock_testdisk.sh "$RUNNER_TEMP/stock")
+          stock=$(tools/build_stock_testdisk.sh "$RUNNER_TEMP/stock" --with-ewf)
           python3 -I tools/check_config_parity.py out/build/ci/engine/testdisk-config/config.h "$stock"
 
   # Writing a table to a drive whose partition is open: the system learns the new table
@@ -179,7 +179,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build \
-            libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev fdisk libfaad-dev
+            libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev fdisk libfaad-dev libewf-dev
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

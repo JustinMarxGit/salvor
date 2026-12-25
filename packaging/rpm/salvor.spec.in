@@ -33,6 +33,7 @@ BuildRequires:  pkgconfig(libsodium)
 BuildRequires:  pkgconfig(uuid)
 BuildRequires:  pkgconfig(zlib)
 BuildRequires:  faad2-devel
+BuildRequires:  pkgconfig(libewf)
 BuildRequires:  desktop-file-utils
 
 Requires:       hicolor-icon-theme
