@@ -69,6 +69,8 @@ static const unsigned char END4[7] = { 0xc4, 0x3d, 0x7b, 0x00, 0x40, 0x07, 0x00 
 #define RAR_HEADERS_MAX 1000000u
 /* What libarchive is given to read at a time. */
 #define RAR_FEED (64u << 10)
+/* Empty blocks of data passed over in one file before libarchive is taken to be stuck. */
+#define RAR_EMPTY_BLOCKS 1024u
 
 enum { K_OTHER = 0, K_MAIN, K_FILE, K_SERVICE, K_END, K_CRYPT };
 
@@ -921,6 +923,7 @@ static int unpacks(rar_walk_t *w, const rar_view_t *v, const uint64_t x, const r
     {
       uint32_t crc = 0;
       uint64_t size = 0;
+      unsigned int empty = 0;
       for(;;)
       {
         const void *block;
@@ -933,6 +936,17 @@ static int unpacks(rar_walk_t *w, const rar_view_t *v, const uint64_t x, const r
         {
           size = UINT64_MAX;
           break;
+        }
+        /* libarchive's RAR 5 reader starts with an empty block, whose offset older
+           versions (3.6) leave unset */
+        if(length == 0)
+        {
+          if(++empty > RAR_EMPTY_BLOCKS)
+          {
+            size = UINT64_MAX;
+            break;
+          }
+          continue;
         }
         /* a sparse gap would be zeros; RAR has none */
         if((uint64_t)offset != size)
@@ -1045,6 +1059,7 @@ static unsigned int unpack_files(rar_walk_t *w, const uint64_t end, const int cu
       {
         uint32_t crc = 0;
         uint64_t size = 0;
+        unsigned int empty = 0;
         int ok = 1;
         for(;;)
         {
@@ -1054,7 +1069,10 @@ static unsigned int unpack_files(rar_walk_t *w, const uint64_t end, const int cu
           r = archive_read_data_block(a, &block, &length, &offset);
           if(r == ARCHIVE_EOF)
             break;
-          if((r != ARCHIVE_OK && r != ARCHIVE_WARN) || (uint64_t)offset != size
+          /* an empty block's offset can be unset (see unpacks) */
+          if((r == ARCHIVE_OK || r == ARCHIVE_WARN) && length == 0 && ++empty <= RAR_EMPTY_BLOCKS)
+            continue;
+          if((r != ARCHIVE_OK && r != ARCHIVE_WARN) || length == 0 || (uint64_t)offset != size
               || w->rc->checked + length > RAR_CHECK_BUDGET)
           {
             ok = 0;
@@ -1320,14 +1338,15 @@ static int place_break(rar_walk_t *w, const uint64_t x, const rar_hdr_t *h)
     }
     else
     {
-      unsigned int far = 0;
+      /* (not "far": Windows' headers make that a macro) */
+      unsigned int worst = 0;
       for(k = 1; k < count; k++)
-        if(cand[k].distance > cand[far].distance)
-          far = k;
-      if(distance < cand[far].distance)
+        if(cand[k].distance > cand[worst].distance)
+          worst = k;
+      if(distance < cand[worst].distance)
       {
-        cand[far].at = m->at;
-        cand[far].distance = distance;
+        cand[worst].at = m->at;
+        cand[worst].distance = distance;
       }
     }
   }
