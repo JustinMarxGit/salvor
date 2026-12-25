@@ -78,6 +78,18 @@ ColumnLayout {
         renameProblem = ""
     }
 
+    // How a PNG picture, sound file, recording or gzip file rebuilt from pieces was joined:
+    // proven where the file's own checksum covers the join, otherwise only by how its
+    // parts follow on.
+    function chainJoins(how) {
+        return how.likely === 0
+            ? qsTr("From %n pieces scattered over the drive. Every join is proven by the file's own checksums.", "", how.pieces)
+            : how.proven === 0
+            ? qsTr("From %n pieces scattered over the drive. Each join is where its parts follow on as they should, with no checksum there to prove it, so check it before relying on it.", "", how.pieces)
+            : qsTr("From %1 pieces scattered over the drive: %2 joins proven by the file's own checksums, %3 where its parts follow on as they should, with no checksum to prove them.")
+                .arg(how.pieces).arg(how.proven).arg(how.likely)
+    }
+
     function select(row) {
         if (editId > 0 && found.rowOfId(editId) !== row)
             leaveRename()
@@ -561,6 +573,34 @@ ColumnLayout {
                             rows.push([qsTr("Covers"), how.objects < how.objects_total
                                 ? qsTr("%1 of its %2 parts. The rest were overwritten, or broke more than once, and are left blank so everything else still opens: a picture, a font or a page may be missing.", "", how.objects_total).arg(how.objects).arg(how.objects_total)
                                 : qsTr("All %1 parts", "", how.objects).arg(how.objects)])
+                        } else if (how && how.pieces !== undefined && how.unchecked !== undefined) {
+                            // a RAR archive: every join proven by the file it falls in; files that
+                            // can't be checked (split over parts, locked) are kept as they lie
+                            const whole = how.pieces <= 1 && how.to_end
+                            rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
+                                ? qsTr("In one piece, but missing from PhotoRec's own list.")
+                                : how.pieces <= 1
+                                ? qsTr("Its start on its own, given an ending so it opens: the pieces after it couldn't be found on the drive.")
+                                : qsTr("From %n pieces scattered over the drive. Every join is proven by a file in it matching its checksum.", "", how.pieces)])
+                            rows.push([qsTr("Covers"), how.to_end ? qsTr("All %n files", "", how.entries)
+                                : qsTr("Its first %n files. It's cut short before the first file that's missing or doesn't check out, and opens with the files before it.", "", how.entries)])
+                            rows.push([qsTr("Checked"), how.unchecked === 0 ? qsTr("Every file, against its checksum")
+                                : how.unchecked >= how.entries
+                                ? qsTr("No file in it could be checked. A file such as the end of one split over several parts, or one locked with a password, has nothing to check it against, so it's kept as it was found.")
+                                : qsTr("All but %n files, against their checksums. A file such as the end of one split over several parts, or one locked with a password, has nothing to check it against, so it's kept as it was found.", "", how.unchecked)])
+                        } else if (how && how.pieces !== undefined && how.entries !== undefined && how.to_end !== undefined) {
+                            // a 7z archive: every file in it unpacked to its checksum, or only some
+                            const whole = how.pieces <= 1 && how.to_end
+                            rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
+                                ? qsTr("In one piece, but missing from PhotoRec's own list. Every file in it unpacks and matches its checksum.")
+                                : how.pieces <= 1
+                                ? qsTr("Its start on its own: the pieces after it couldn't be found on the drive.")
+                                : how.to_end
+                                ? qsTr("From %n pieces scattered over the drive. Every file in it unpacks and matches its checksum, which proves every join.", "", how.pieces)
+                                : qsTr("From %n pieces scattered over the drive. Not every file in it checks out, so its joins rest on the packed data unpacking without error.", "", how.pieces)])
+                            rows.push([qsTr("Covers"), how.to_end ? qsTr("All %n files", "", how.entries)
+                                : qsTr("%1 of its %2 files check out. The parts that couldn't be found are left blank, so the files there won't open; 7-Zip can still take out the rest.", "", how.entries_total)
+                                    .arg(how.entries).arg(how.entries_total)])
                         } else if (how && how.pieces !== undefined && how.entries !== undefined) {
                             const whole = how.pieces <= 1 && how.entries >= how.entries_total
                             rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
@@ -573,6 +613,30 @@ ColumnLayout {
                                 : how.entries < how.entries_total
                                 ? qsTr("%1 of its %2 parts. The rest were overwritten, or are in pieces that couldn't be placed. It opens without them: a picture or a page may be missing.", "", how.entries_total).arg(how.entries).arg(how.entries_total)
                                 : qsTr("All %1 parts", "", how.entries).arg(how.entries)])
+                        } else if (how && how.pieces !== undefined && how.pages !== undefined) {
+                            // an SQLite database, followed page by page: no checksums
+                            const whole = how.pieces <= 1 && how.pages >= how.pages_total
+                            rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
+                                ? qsTr("In one piece, but missing from PhotoRec's own list.")
+                                : how.pieces <= 1
+                                ? qsTr("Its start on its own: the pieces after it couldn't be found on the drive.")
+                                : qsTr("From %n pieces scattered over the drive. Each piece holds the pages the database points to there; databases keep no checksums, so open it to check.", "", how.pieces)])
+                            rows.push([qsTr("Covers"), how.pages < how.pages_total
+                                ? qsTr("%1 of its %2 pages. The rest were overwritten, or are in pieces that couldn't be placed, and are left blank: some rows may be missing.", "", how.pages_total).arg(how.pages).arg(how.pages_total)
+                                : qsTr("All %n pages", "", how.pages)])
+                            if (how.consistent === false)
+                                rows.push([qsTr("Note"), qsTr("Its pages don't all agree, so some may come from another copy of the same database.")])
+                        } else if (how && how.pieces !== undefined && how.picture !== undefined && String(f.ext).toLowerCase() === "png") {
+                            // a PNG picture: each part carries a checksum
+                            const whole = how.pieces <= 1 && how.picture >= 1
+                            rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
+                                ? qsTr("In one piece, but missing from PhotoRec's own list. Salvor followed it to its end.")
+                                : how.pieces <= 1
+                                ? qsTr("Its start on its own: the pieces after it couldn't be found on the drive.")
+                                : view.chainJoins(how)])
+                            rows.push([qsTr("Covers"), how.picture >= 1 ? qsTr("The whole picture")
+                                : qsTr("%1% of the picture, from the top. The rest was overwritten, or is in pieces that couldn't be placed.")
+                                    .arg(Math.max(1, Math.floor(how.picture * 100)))])
                         } else if (how && how.pieces !== undefined && how.picture !== undefined) {
                             rows.push([qsTr("Rebuilt"), how.pieces <= 1
                                 ? qsTr("The start of a photo on its own: no piece on the drive could be found to follow it.")
@@ -580,6 +644,28 @@ ColumnLayout {
                             rows.push([qsTr("Covers"), how.picture >= 1 ? qsTr("The whole picture")
                                 : qsTr("%1% of the picture, from the top. The rest was overwritten, or is in pieces that couldn't be placed.")
                                     .arg(Math.max(1, Math.floor(how.picture * 100)))])
+                        } else if (how && how.pieces !== undefined && how.to_end !== undefined && how.start !== undefined) {
+                            // Ogg, FLAC, MP3, TS or M2TS, followed frame by frame or packet by packet
+                            const whole = how.pieces <= 1 && how.to_end && !(how.gaps > 0)
+                            rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
+                                ? qsTr("In one piece, but missing from PhotoRec's own list. Salvor followed it to its end.")
+                                : how.pieces <= 1
+                                ? qsTr("Its start on its own: the pieces after it couldn't be found on the drive.")
+                                : view.chainJoins(how)])
+                            rows.push([qsTr("Covers"), (how.duration > 0
+                                ? qsTr("%1 to %2 of a %3 recording").arg(Theme.playTime(how.start)).arg(Theme.playTime(how.end)).arg(Theme.playTime(how.duration))
+                                : qsTr("%1 to %2 of the recording").arg(Theme.playTime(how.start)).arg(Theme.playTime(how.end)))
+                                + (how.gaps > 0 ? " " + qsTr("It plays on past %n gaps where pieces couldn't be found.", "", how.gaps) : "")])
+                        } else if (how && how.pieces !== undefined && how.to_end !== undefined) {
+                            // a gzip file: whole ones end with their checksum right
+                            const whole = how.pieces <= 1 && how.to_end
+                            rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
+                                ? qsTr("In one piece, but missing from PhotoRec's own list. It unpacks right through and matches its checksum.")
+                                : how.pieces <= 1
+                                ? qsTr("Its start on its own: the pieces after it couldn't be found on the drive.")
+                                : view.chainJoins(how)])
+                            rows.push([qsTr("Covers"), how.to_end ? qsTr("All of it")
+                                : qsTr("Its start, up to where it breaks off. It unpacks that far.")])
                         } else if (how && how.pieces !== undefined) {
                             const joins = how.proven + how.likely
                             rows.push([qsTr("Rebuilt"), joins === 0

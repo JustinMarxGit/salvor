@@ -181,7 +181,9 @@ QtObject {
         bam: [qsTr("BAM sequence alignment"), "science"], bai: [qsTr("BAM index"), "science"],
         csi: [qsTr("CSI index"), "science"], bgz: [qsTr("BGZF compressed file"), "science"],
         // PhotoRec's own name says only "SQLite"
-        sqlite: [qsTr("SQLite database"), "databases"]
+        sqlite: [qsTr("SQLite database"), "databases"],
+        // and "Rar archive" for RAR, whose name is written in capitals
+        rar: [qsTr("RAR archive"), "archives"]
     })
     function typeFormat(extension) {
         for (const f of Engine.formats) {
@@ -216,11 +218,28 @@ QtObject {
         return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + rest : m + ":" + rest
     }
 
-    // How a video, photo, document, picture, sound file, recording, gzip file, database or
-    // 7z archive rebuilt from pieces (deep_scan's rebuild) came together, in a line.
+    // How a video, photo, document, picture, sound file, recording, gzip file, database,
+    // 7z or RAR archive rebuilt from pieces (deep_scan's rebuild) came together, in a line.
     function rebuiltText(how) {
         if (!how || how.pieces === undefined)
             return ""
+        if (how.unchecked !== undefined) {
+            // RAR archives: to its end or cut short after the files that check out. A file
+            // split over volumes, or locked with a password, can't be checked.
+            const none = how.unchecked > 0 && how.unchecked >= how.entries
+            const some = how.to_end
+                ? (none ? qsTr("nothing in it could be checked against a checksum")
+                   : how.unchecked > 0 ? qsTr("all but %n files in it checked against their checksums", "", how.unchecked)
+                   : qsTr("every file in it checked against its checksum"))
+                : none ? qsTr("cut short after %n files, which couldn't be checked", "", how.entries)
+                : how.unchecked > 0
+                ? qsTr("%1, %2").arg(qsTr("cut short after %n files", "", how.entries))
+                    .arg(qsTr("%n of them not checked", "", how.unchecked))
+                : qsTr("cut short after %n files that check out", "", how.entries)
+            if (how.pieces <= 1)
+                return how.to_end ? qsTr("Whole, missing from PhotoRec's list, %1").arg(some) : qsTr("Its first piece only, %1").arg(some)
+            return qsTr("Rebuilt from %n pieces, %1", "", how.pieces).arg(some)
+        }
         if (how.to_end !== undefined && how.entries_total !== undefined) {
             // 7z archives: every file in one checked against its checksum, or only some
             // (parts that couldn't be found are left blank)
@@ -299,7 +318,7 @@ QtObject {
 
     // A file rebuilt from pieces that may not be right, or isn't all there.
     function rebuiltDoubtful(how) {
-        return !!how && (how.likely > 0 || (how.picture !== undefined && how.picture < 1)
+        return !!how && (how.likely > 0 || how.unchecked > 0 || (how.picture !== undefined && how.picture < 1)
                          || (how.to_end !== undefined && (!how.to_end || how.gaps > 0))
                          || (how.entries !== undefined && !(how.entries >= how.entries_total))
                          || (how.objects !== undefined && how.objects < how.objects_total)

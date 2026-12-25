@@ -389,7 +389,7 @@ ColumnLayout {
     function countsThings(phase) {
         return phase === "joining" || phase === "photos" || phase === "documents" || phase === "pdfs" || phase === "movies"
             || phase === "pngs" || phase === "sounds" || phase === "recordings" || phase === "archives" || phase === "databases"
-            || phase === "7z"
+            || phase === "7z" || phase === "rar"
     }
     // The bytes a job's map covers: the partition, or the whole drive.
     function jobSize(job) {
@@ -1426,10 +1426,10 @@ ColumnLayout {
                         required property int index
                         // Rebuilding reads the space, follows the photos, documents, PDFs,
                         // MP4/AVI videos, PNG pictures, sound files, recordings, gzip files,
-                        // databases and 7z archives and joins the pieces: one step.
+                        // databases, 7z and RAR archives and joins the pieces: one step.
                         readonly property bool current: running.phase === modelData.id
                             || (modelData.id === "rebuild"
-                                && ["joining", "photos", "documents", "pdfs", "movies", "pngs", "sounds", "recordings", "archives", "databases", "7z"].indexOf(running.phase) >= 0)
+                                && ["joining", "photos", "documents", "pdfs", "movies", "pngs", "sounds", "recordings", "archives", "databases", "7z", "rar"].indexOf(running.phase) >= 0)
                         readonly property bool seen: deepScan.job !== null && deepScan.job.phases.indexOf(modelData.id) >= 0
                         readonly property string label: current ? (deepScan.job.state === "stopping" ? qsTr("Stopping…") : qsTr("Running"))
                             : seen ? qsTr("Done")
@@ -1514,6 +1514,8 @@ ColumnLayout {
                         ? qsTr("following databases: %1 of %2").arg(Theme.grouped(running.progress.done)).arg(Theme.grouped(running.progress.total))
                         : running.phase === "7z" && running.progress.total > 0
                         ? qsTr("following 7z archives: %1 of %2").arg(Theme.grouped(running.progress.done)).arg(Theme.grouped(running.progress.total))
+                        : running.phase === "rar" && running.progress.total > 0
+                        ? qsTr("following RAR archives: %1 of %2").arg(Theme.grouped(running.progress.done)).arg(Theme.grouped(running.progress.total))
                         : running.phase === "rebuild" && running.progress.total > 0
                         ? qsTr("reading for pieces: %1 of %2").arg(Theme.bytes(running.progress.done)).arg(Theme.bytes(running.progress.total))
                         : running.progress.total > 0
@@ -1562,9 +1564,9 @@ ColumnLayout {
                 text: qsTr("Brute force tries the blocks after each damaged file one at a time, so the position moves back and forth.")
             }
             Note {
-                visible: ["rebuild", "joining", "photos", "documents", "pdfs", "movies", "pngs", "sounds", "recordings", "archives", "databases", "7z"].indexOf(running.phase) >= 0
+                visible: ["rebuild", "joining", "photos", "documents", "pdfs", "movies", "pngs", "sounds", "recordings", "archives", "databases", "7z", "rar"].indexOf(running.phase) >= 0
                 text: running.phase === "rebuild"
-                    ? qsTr("PhotoRec has finished. Salvor is reading the same space again for every piece of a video, photo, document, picture, sound file, recording, gzip file or database of the types chosen, wherever it lies.")
+                    ? qsTr("PhotoRec has finished. Salvor is reading the same space again for every piece of a video, photo, document, picture, sound file, recording, gzip file, database, 7z or RAR archive of the types chosen, wherever it lies.")
                     : running.phase === "photos"
                     ? qsTr("Following each photo from its start for as long as its data runs on, to see where it breaks off.")
                     : running.phase === "documents"
@@ -1581,6 +1583,8 @@ ColumnLayout {
                     ? qsTr("Following each gzip file from its start, unpacking as it goes: where one breaks off, the piece that carries it on is the one whose data unpacks into the file's XML carrying on correctly, and the checksum at its end must then prove every join.")
                     : running.phase === "7z"
                     ? qsTr("Following each 7z archive from its start, unpacking as it goes, with the list of what's in it from its end: where one breaks off, the piece that carries it on is the one whose data unpacks without error up to the next point the archive marks off, and the checksum of every file in it must then prove the joins. Parts that can't be found are left blank.")
+                    : running.phase === "rar"
+                    ? qsTr("Following each RAR archive file by file from its start: where one breaks off, Salvor looks for the next file's header, which carries its own checksum, and takes a piece only when the file before it, unpacked, matches its checksum. Every file is checked again before the archive is listed, and the archive is cut short before the first file that doesn't match.")
                     : running.phase === "databases"
                     ? qsTr("Following each SQLite database page by page from its start: each page must be what the page that points to it says, such as rows numbered between two others or the rest of a long row. Where one isn't, the piece that carries the database on is looked up by the rows that page must hold. Pages that can't be found are left blank.")
                     : running.phase === "recordings"
@@ -1763,6 +1767,7 @@ ColumnLayout {
         readonly property var rebuiltArchives: done.rebuilt && done.rebuilt.archives ? done.rebuilt.archives : null
         readonly property var rebuiltDatabases: done.rebuilt && done.rebuilt.databases ? done.rebuilt.databases : null
         readonly property var rebuiltSevenZip: done.rebuilt && done.rebuilt["7z"] ? done.rebuilt["7z"] : null
+        readonly property var rebuiltRar: done.rebuilt && done.rebuilt.rar ? done.rebuilt.rar : null
         readonly property bool videosInPieces: rebuiltVideos !== null
             && rebuiltVideos.files + rebuiltVideos.pieces + rebuiltVideos.headerless + rebuiltVideos.copies + rebuiltVideos.clusters > 0
         readonly property bool photosInPieces: rebuiltPhotos !== null
@@ -1786,15 +1791,18 @@ ColumnLayout {
             && rebuiltDatabases.files + rebuiltDatabases.partial + rebuiltDatabases.broken + rebuiltDatabases.missed > 0
         readonly property bool sevenZipInPieces: rebuiltSevenZip !== null
             && rebuiltSevenZip.files + rebuiltSevenZip.partial + rebuiltSevenZip.broken + rebuiltSevenZip.missed > 0
+        readonly property bool rarInPieces: rebuiltRar !== null
+            && rebuiltRar.files + rebuiltRar.partial + rebuiltRar.broken + rebuiltRar.missed > 0
         // How many kinds were rebuilt: with one, its own callout says when it had nothing;
         // with more, one callout says it for all of them.
         readonly property int kindsRebuilt: (rebuiltVideos !== null ? 1 : 0) + (rebuiltPhotos !== null ? 1 : 0)
             + (rebuiltDocuments !== null ? 1 : 0) + (rebuiltPdfs !== null ? 1 : 0) + (rebuiltMovies !== null ? 1 : 0)
             + (rebuiltPngs !== null ? 1 : 0) + (rebuiltSounds !== null ? 1 : 0) + (rebuiltRecordings !== null ? 1 : 0)
             + (rebuiltArchives !== null ? 1 : 0) + (rebuiltDatabases !== null ? 1 : 0) + (rebuiltSevenZip !== null ? 1 : 0)
+            + (rebuiltRar !== null ? 1 : 0)
         readonly property bool anyInPieces: videosInPieces || photosInPieces || documentsInPieces || pdfsInPieces
             || moviesInPieces || pngsInPieces || soundsInPieces || recordingsInPieces || archivesInPieces || databasesInPieces
-            || sevenZipInPieces
+            || sevenZipInPieces || rarInPieces
         readonly property string outcome: done.result || ""
         readonly property int files: done.files || 0
         readonly property bool listed: deepScan.job !== null && deepScan.job.params.save === "list"
@@ -2240,6 +2248,46 @@ ColumnLayout {
 
             Callout {
                 Layout.fillWidth: true
+                readonly property var how: finishedView.rebuiltRar
+                readonly property int rebuilt: how ? how.files + how.partial : 0
+                visible: how !== null && (finishedView.rarInPieces || finishedView.kindsRebuilt === 1)
+                tone: rebuilt > 0 ? "ok" : "info"
+                title: !how ? ""
+                    : rebuilt > 0 ? qsTr("%n RAR archives rebuilt from pieces", "", rebuilt)
+                    : how.broken > 0 ? qsTr("No RAR archives in pieces could be rebuilt")
+                    : qsTr("No RAR archives in pieces")
+                text: {
+                    if (!how)
+                        return ""
+                    const bits = []
+                    if (rebuilt > 0) {
+                        // each join is proven by the file it falls in, unpacked to its checksum
+                        bits.push(qsTr("Every join is proven by a file in the archive matching its checksum.", "", rebuilt))
+                        if (how.partial > 0 && how.files === 0)
+                            bits.push(qsTr("Each one is cut short before the first file that's missing or doesn't check out, so it opens with the files before it.", "", how.partial))
+                        else if (how.partial > 0)
+                            bits.push(qsTr("%1; %2.")
+                                      .arg(qsTr("%n run to their end", "", how.files))
+                                      .arg(qsTr("%n are cut short before the first file that's missing or doesn't check out, so they open with the files before it", "", how.partial)))
+                    } else if (how.broken > 0) {
+                        bits.push(qsTr("%n RAR archives broke off, but no piece on the drive could be checked to carry them on.", "", how.broken))
+                        bits.push(qsTr("Archives locked with a password can't be followed piece by piece."))
+                    } else if (!(how.missed > 0)) {
+                        bits.push(qsTr("Every RAR archive found was in one piece, so PhotoRec's own list has them whole."))
+                    }
+                    if (how.missed > 0)
+                        bits.push(qsTr("%n whole RAR archives that PhotoRec missed are listed too, such as the parts of one split into several files.", "", how.missed))
+                    // the last part of a file split over parts, or one locked with a password
+                    if (how.unchecked > 0)
+                        bits.push(qsTr("%n of the files couldn't be checked, such as the end of a file split over several parts, or one locked with a password. They're kept as they were found.", "", how.unchecked))
+                    if (rebuilt > 0 || how.missed > 0)
+                        bits.push(qsTr("They're in the list below, with how each was put together."))
+                    return bits.join(" ")
+                }
+            }
+
+            Callout {
+                Layout.fillWidth: true
                 // Each kind rebuilt, by name, and as what was found whole of it.
                 readonly property var kinds: [
                     finishedView.rebuiltVideos !== null ? "videos" : "",
@@ -2252,7 +2300,8 @@ ColumnLayout {
                     finishedView.rebuiltRecordings !== null ? "recordings" : "",
                     finishedView.rebuiltArchives !== null ? "archives" : "",
                     finishedView.rebuiltDatabases !== null ? "databases" : "",
-                    finishedView.rebuiltSevenZip !== null ? "7z" : ""].filter(k => k !== "")
+                    finishedView.rebuiltSevenZip !== null ? "7z" : "",
+                    finishedView.rebuiltRar !== null ? "rar" : ""].filter(k => k !== "")
                 function names(list, last) {
                     return list.length <= 1 ? (list[0] || "") : last.arg(list.slice(0, -1).join(", ")).arg(list[list.length - 1])
                 }
@@ -2263,12 +2312,13 @@ ColumnLayout {
                                                  movies: bothVideos ? qsTr("MP4, MOV or AVI videos") : qsTr("videos"),
                                                  pngs: qsTr("PNG pictures"), sounds: qsTr("sound files"),
                                                  recordings: qsTr("TS or M2TS recordings"), archives: qsTr("gzip files"),
-                                                 databases: qsTr("databases"), "7z": qsTr("7z archives") })
+                                                 databases: qsTr("databases"), "7z": qsTr("7z archives"),
+                                                 rar: qsTr("RAR archives") })
                 readonly property var single: ({ photos: qsTr("JPEG photo"), documents: qsTr("ZIP-based document (Word, Excel, OpenDocument…)"), pdfs: qsTr("PDF"),
                                                  movies: qsTr("MP4, MOV or AVI video"), pngs: qsTr("PNG picture"),
                                                  sounds: qsTr("Ogg, FLAC and MP3 file"), recordings: qsTr("TS and M2TS recording"),
                                                  archives: qsTr("gzip file"), databases: qsTr("SQLite database"),
-                                                 "7z": qsTr("7z archive") })
+                                                 "7z": qsTr("7z archive"), rar: qsTr("RAR archive") })
                 readonly property var whole: kinds.filter(k => k !== "videos").map(k => single[k])
                 visible: finishedView.kindsRebuilt > 1 && !finishedView.anyInPieces
                 tone: "info"

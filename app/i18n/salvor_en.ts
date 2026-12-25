@@ -547,6 +547,62 @@
             <numerusform>%n whole 7z archives that PhotoRec missed are listed too.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n RAR archives rebuilt from pieces</source>
+        <translation>
+            <numerusform>%n RAR archive rebuilt from pieces</numerusform>
+            <numerusform>%n RAR archives rebuilt from pieces</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Every join is proven by a file in the archive matching its checksum.</source>
+        <translation>
+            <numerusform>Every join is proven by a file in the archive matching its checksum.</numerusform>
+            <numerusform>Every join is proven by a file in the archive matching its checksum.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Each one is cut short before the first file that&apos;s missing or doesn&apos;t check out, so it opens with the files before it.</source>
+        <translation>
+            <numerusform>It&apos;s cut short before the first file that&apos;s missing or doesn&apos;t check out, so it opens with the files before it.</numerusform>
+            <numerusform>Each one is cut short before the first file that&apos;s missing or doesn&apos;t check out, so it opens with the files before it.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n run to their end</source>
+        <translation>
+            <numerusform>%n runs to its end</numerusform>
+            <numerusform>%n run to their end</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n are cut short before the first file that&apos;s missing or doesn&apos;t check out, so they open with the files before it</source>
+        <translation>
+            <numerusform>%n is cut short before the first file that&apos;s missing or doesn&apos;t check out, so it opens with the files before it</numerusform>
+            <numerusform>%n are cut short before the first file that&apos;s missing or doesn&apos;t check out, so they open with the files before it</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n RAR archives broke off, but no piece on the drive could be checked to carry them on.</source>
+        <translation>
+            <numerusform>%n RAR archive broke off, but no piece on the drive could be checked to carry it on.</numerusform>
+            <numerusform>%n RAR archives broke off, but no piece on the drive could be checked to carry them on.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n whole RAR archives that PhotoRec missed are listed too, such as the parts of one split into several files.</source>
+        <translation>
+            <numerusform>%n whole RAR archive that PhotoRec missed is listed too, such as a part of one split into several files.</numerusform>
+            <numerusform>%n whole RAR archives that PhotoRec missed are listed too, such as the parts of one split into several files.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of the files couldn&apos;t be checked, such as the end of a file split over several parts, or one locked with a password. They&apos;re kept as they were found.</source>
+        <translation>
+            <numerusform>One of the files couldn&apos;t be checked, such as the end of a file split over several parts, or one locked with a password. It&apos;s kept as it was found.</numerusform>
+            <numerusform>%n of the files couldn&apos;t be checked, such as the end of a file split over several parts, or one locked with a password. They&apos;re kept as they were found.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>DeepScanTypes</name>
@@ -769,6 +825,20 @@
 <context>
     <name>FoundFilesView</name>
     <message numerus="yes">
+        <source>From %n pieces scattered over the drive. Every join is proven by the file&apos;s own checksums.</source>
+        <translation>
+            <numerusform>From %n pieces scattered over the drive. Every join is proven by the file&apos;s own checksums.</numerusform>
+            <numerusform>From %n pieces scattered over the drive. Every join is proven by the file&apos;s own checksums.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>From %n pieces scattered over the drive. Each join is where its parts follow on as they should, with no checksum there to prove it, so check it before relying on it.</source>
+        <translation>
+            <numerusform>From %n pieces scattered over the drive. Each join is where its parts follow on as they should, with no checksum there to prove it, so check it before relying on it.</numerusform>
+            <numerusform>From %n pieces scattered over the drive. Each join is where its parts follow on as they should, with no checksum there to prove it, so check it before relying on it.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>From %n pieces scattered over the drive. Each piece was placed where the video&apos;s own index says its frames are, and checked frame by frame. These videos keep no checksums, so the frame that crosses a join may glitch for a moment.</source>
         <translation>
             <numerusform>From %n pieces scattered over the drive. Each piece was placed where the video&apos;s own index says its frames are, and checked frame by frame. These videos keep no checksums, so the frame that crosses a join may glitch for a moment.</numerusform>
@@ -818,6 +888,55 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>From %n pieces scattered over the drive. Every join is proven by a file in it matching its checksum.</source>
+        <translation>
+            <numerusform>From %n pieces scattered over the drive. Every join is proven by a file in it matching its checksum.</numerusform>
+            <numerusform>From %n pieces scattered over the drive. Every join is proven by a file in it matching its checksum.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>All %n files</source>
+        <translation>
+            <numerusform>Its %n file</numerusform>
+            <numerusform>All %n files</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Its first %n files. It&apos;s cut short before the first file that&apos;s missing or doesn&apos;t check out, and opens with the files before it.</source>
+        <translation>
+            <numerusform>Its first file. It&apos;s cut short before the first file that&apos;s missing or doesn&apos;t check out, and opens with the file before it.</numerusform>
+            <numerusform>Its first %n files. It&apos;s cut short before the first file that&apos;s missing or doesn&apos;t check out, and opens with the files before it.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>All but %n files, against their checksums. A file such as the end of one split over several parts, or one locked with a password, has nothing to check it against, so it&apos;s kept as it was found.</source>
+        <translation>
+            <numerusform>All but %n file, against their checksums. A file such as the end of one split over several parts, or one locked with a password, has nothing to check it against, so it&apos;s kept as it was found.</numerusform>
+            <numerusform>All but %n files, against their checksums. A file such as the end of one split over several parts, or one locked with a password, has nothing to check it against, so it&apos;s kept as it was found.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>From %n pieces scattered over the drive. Every file in it unpacks and matches its checksum, which proves every join.</source>
+        <translation>
+            <numerusform>From %n pieces scattered over the drive. Every file in it unpacks and matches its checksum, which proves every join.</numerusform>
+            <numerusform>From %n pieces scattered over the drive. Every file in it unpacks and matches its checksum, which proves every join.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>From %n pieces scattered over the drive. Not every file in it checks out, so its joins rest on the packed data unpacking without error.</source>
+        <translation>
+            <numerusform>From %n pieces scattered over the drive. Not every file in it checks out, so its joins rest on the packed data unpacking without error.</numerusform>
+            <numerusform>From %n pieces scattered over the drive. Not every file in it checks out, so its joins rest on the packed data unpacking without error.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 of its %2 files check out. The parts that couldn&apos;t be found are left blank, so the files there won&apos;t open; 7-Zip can still take out the rest.</source>
+        <translation>
+            <numerusform>%1 of its %2 file checks out. The parts that couldn&apos;t be found are left blank, so the file there won&apos;t open; 7-Zip can still take out the rest.</numerusform>
+            <numerusform>%1 of its %2 files check out. The parts that couldn&apos;t be found are left blank, so the files there won&apos;t open; 7-Zip can still take out the rest.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>From %1 pieces scattered over the drive. Every part was checked against the checksum the document keeps for it.</source>
         <translation>
             <numerusform>From %1 pieces scattered over the drive. Every part was checked against the checksum the document keeps for it.</numerusform>
@@ -839,10 +958,38 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>From %n pieces scattered over the drive. Each piece holds the pages the database points to there; databases keep no checksums, so open it to check.</source>
+        <translation>
+            <numerusform>From %n pieces scattered over the drive. Each piece holds the pages the database points to there; databases keep no checksums, so open it to check.</numerusform>
+            <numerusform>From %n pieces scattered over the drive. Each piece holds the pages the database points to there; databases keep no checksums, so open it to check.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 of its %2 pages. The rest were overwritten, or are in pieces that couldn&apos;t be placed, and are left blank: some rows may be missing.</source>
+        <translation>
+            <numerusform>%1 of its %2 pages. The rest were overwritten, or are in pieces that couldn&apos;t be placed, and are left blank: some rows may be missing.</numerusform>
+            <numerusform>%1 of its %2 pages. The rest were overwritten, or are in pieces that couldn&apos;t be placed, and are left blank: some rows may be missing.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>All %n pages</source>
+        <translation>
+            <numerusform>Its %n page</numerusform>
+            <numerusform>All %n pages</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>From %1 pieces scattered over the drive. Photos have no checksums: each piece is the one whose first rows meet the picture above most smoothly. Look at it before relying on it.</source>
         <translation>
             <numerusform>From %1 pieces scattered over the drive. Photos have no checksums: each piece is the one whose first rows meet the picture above most smoothly. Look at it before relying on it.</numerusform>
             <numerusform>From %1 pieces scattered over the drive. Photos have no checksums: each piece is the one whose first rows meet the picture above most smoothly. Look at it before relying on it.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>It plays on past %n gaps where pieces couldn&apos;t be found.</source>
+        <translation>
+            <numerusform>It plays on past a gap where a piece couldn&apos;t be found.</numerusform>
+            <numerusform>It plays on past %n gaps where pieces couldn&apos;t be found.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1288,6 +1435,41 @@
         <translation>
             <numerusform>Rebuilt from %n pieces, %1</numerusform>
             <numerusform>Rebuilt from %n pieces, %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>all but %n files in it checked against their checksums</source>
+        <translation>
+            <numerusform>all but %n file in it checked against their checksums</numerusform>
+            <numerusform>all but %n files in it checked against their checksums</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>cut short after %n files, which couldn&apos;t be checked</source>
+        <translation>
+            <numerusform>cut short after %n file, which couldn&apos;t be checked</numerusform>
+            <numerusform>cut short after %n files, which couldn&apos;t be checked</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>cut short after %n files</source>
+        <translation>
+            <numerusform>cut short after %n file</numerusform>
+            <numerusform>cut short after %n files</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of them not checked</source>
+        <translation>
+            <numerusform>%n of them not checked</numerusform>
+            <numerusform>%n of them not checked</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>cut short after %n files that check out</source>
+        <translation>
+            <numerusform>cut short after %n file that checks out</numerusform>
+            <numerusform>cut short after %n files that check out</numerusform>
         </translation>
     </message>
     <message numerus="yes">

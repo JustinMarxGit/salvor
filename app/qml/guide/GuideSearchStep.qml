@@ -211,7 +211,7 @@ ColumnLayout {
                 case "main": return qsTr("Reading the drive and recognising files by what's inside them.")
                 case "bruteforce": return qsTr("Putting broken files back together, a piece at a time.")
                 case "keep_corrupted": return qsTr("Listing the files that are only partly there.")
-                case "rebuild": return qsTr("Reading the drive again for pieces of videos, photos, documents, pictures, sound, recordings, compressed files, databases and 7z archives, to put them back together.")
+                case "rebuild": return qsTr("Reading the drive again for pieces of videos, photos, documents, pictures, sound, recordings, compressed files, databases, 7z and RAR archives, to put them back together.")
                 case "photos": return qsTr("Following each photo from its start, to see where it breaks off.")
                 case "documents": return qsTr("Following each document from its start, to see where it breaks off.")
                 case "pdfs": return qsTr("Following each PDF from its start, to see where it breaks off.")
@@ -222,6 +222,7 @@ ColumnLayout {
                 case "archives": return qsTr("Following each compressed (.gz) file from its start, to see where it breaks off.")
                 case "databases": return qsTr("Following each database page by page from its start, to see where it breaks off.")
                 case "7z": return qsTr("Following each 7z archive from its start, to see where it breaks off.")
+                case "rar": return qsTr("Following each RAR archive file by file from its start, to see where it breaks off.")
                 case "joining": return qsTr("Joining the pieces that belong together.")
                 default: return qsTr("Starting…")
                 }
