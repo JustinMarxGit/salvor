@@ -215,6 +215,18 @@ if(SALVOR_WITH_EWF)
   if(TD_EWF_HANDLE_T)
     _td_define(HAVE_LIBEWF_HANDLE_T 1)
   endif()
+  # Newer libewf (libewf3, openSUSE's) has only these, not libewf_handle_read_random and
+  # write_random (the fork's configure.ac checks them the same way: AC_CHECK_DECL).
+  _td_check_compiles("#include <libewf.h>\nint main(void){ (void)libewf_handle_read_buffer_at_offset; return 0; }"
+                     TD_EWF_READ_AT_OFFSET)
+  if(TD_EWF_READ_AT_OFFSET)
+    _td_define(HAVE_LIBEWF_HANDLE_READ_BUFFER_AT_OFFSET 1)
+  endif()
+  _td_check_compiles("#include <libewf.h>\nint main(void){ (void)libewf_handle_write_buffer_at_offset; return 0; }"
+                     TD_EWF_WRITE_AT_OFFSET)
+  if(TD_EWF_WRITE_AT_OFFSET)
+    _td_define(HAVE_LIBEWF_HANDLE_WRITE_BUFFER_AT_OFFSET 1)
+  endif()
 endif()
 
 # ---- functions -----------------------------------------------------------------------
