@@ -257,7 +257,31 @@ Popup {
                 contentWidth: availableWidth
                 clip: true
 
+                // Tabbing to a control below the fold scrolls it into view.
+                function keepInView(item) {
+                    let inside = item
+                    while (inside && inside !== pages)
+                        inside = inside.parent
+                    if (!inside)
+                        return
+                    const flick = scroll.contentItem
+                    const top = item.mapToItem(flick.contentItem, 0, 0).y
+                    const bottom = top + item.height
+                    if (top < flick.contentY + 12)
+                        flick.contentY = Math.max(0, top - 12)
+                    else if (bottom > flick.contentY + flick.height - 12)
+                        flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, bottom - flick.height + 12))
+                }
+                Connections {
+                    target: scroll.Window.window
+                    function onActiveFocusItemChanged() {
+                        if (dialog.opened)
+                            scroll.keepInView(scroll.Window.window.activeFocusItem)
+                    }
+                }
+
                 StackLayout {
+                    id: pages
                     x: 28
                     width: scroll.availableWidth - 56
                     currentIndex: dialog.index
@@ -689,6 +713,31 @@ Popup {
                                                      || Updater.state === Updater.Installing
                         readonly property string lastChecked: Updater.lastChecked.getTime()
                             ? Qt.formatDateTime(Updater.lastChecked, "d MMM yyyy, HH:mm") : ""
+                        // Another version: what's waiting to be confirmed ({version, older,
+                        // file}), and why a file chosen can't be used.
+                        property var pending: null
+                        property string fileProblem: ""
+                        // Screenshot aid: SALVOR_DEV_UPDATE_PENDING=<version> asks about going back.
+                        Component.onCompleted: {
+                            const version = Desktop.devOption("update_pending")
+                            if (version)
+                                pending = { version: version, older: true }
+                        }
+                        function choose(what) {
+                            fileProblem = ""
+                            if (what.older) {
+                                pending = what
+                                Qt.callLater(() => goBackButton.forceActiveFocus(Qt.TabFocusReason))
+                            } else
+                                go(what)
+                        }
+                        function go(what) {
+                            pending = null
+                            if (what.file)
+                                Updater.useFile(what.file)
+                            else
+                                Updater.installVersion(what.version)
+                        }
                         spacing: 8
 
                         Heading { text: qsTr("This copy") }
@@ -857,11 +906,156 @@ Popup {
                             text: qsTr("Check for a new version once a day")
                             description: qsTr("Salvor downloads a small signed file from GitHub that names the newest version, and checks the signature before believing it. Nothing about you or your drives is sent. Nothing is downloaded or installed until you say so.")
                         }
-                        Planned {
+
+                        // ---- Another version: a chosen release, or a file --------------------
+                        Heading {
+                            visible: Updater.canChooseVersion
                             Layout.topMargin: 18
-                            place: "Settings → Updates"
-                            milestone: "M6"
-                            summary: qsTr("Going back to an older version on purpose, and installing from a file you downloaded yourself, checked against its signature.")
+                            text: qsTr("Another version")
+                        }
+                        Body {
+                            visible: Updater.canChooseVersion
+                            text: (Updater.canGoBack
+                                   ? qsTr("Install a release other than the newest: to go back to one that worked better, or to try a test build without changing channel.")
+                                   : qsTr("Install a particular newer release, such as a test build, without changing channel. Going back to an older version on Windows means installing it again from its release page."))
+                                  + " " + qsTr("Each file is checked against its signature before it's used, and your settings stay as they are.")
+                        }
+                        Row {
+                            visible: Updater.canChooseVersion
+                            Layout.topMargin: 4
+                            spacing: 8
+                            SButton {
+                                text: Updater.versions.length > 0 ? qsTr("Look again") : qsTr("Show the versions")
+                                enabled: !Updater.listing && !updates.busy
+                                onClicked: Updater.listVersions()
+                            }
+                            SButton {
+                                text: qsTr("Install from a file…")
+                                enabled: !updates.busy
+                                onClicked: releaseFileDialog.open()
+                            }
+                        }
+                        Body {
+                            visible: Updater.canChooseVersion && (Updater.listing || Updater.versionsProblem.length > 0)
+                            text: Updater.listing ? qsTr("Getting the list of releases from GitHub…") : Updater.versionsProblem
+                        }
+                        Body {
+                            visible: updates.fileProblem.length > 0
+                            color: Theme.dangerText
+                            text: updates.fileProblem
+                        }
+                        // The releases, newest first.
+                        ColumnLayout {
+                            visible: Updater.canChooseVersion && Updater.versions.length > 0
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 560
+                            Layout.topMargin: 4
+                            spacing: 0
+                            Accessible.role: Accessible.List
+                            Accessible.name: qsTr("Releases")
+                            Repeater {
+                                model: Updater.versions
+                                delegate: Rectangle {
+                                    id: release
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool blocked: modelData.older && !Updater.canGoBack
+                                    Layout.fillWidth: true
+                                    implicitHeight: 44
+                                    color: "transparent"
+                                    Accessible.role: Accessible.ListItem
+                                    Accessible.name: qsTr("Salvor %1").arg(modelData.version) + (tags.text.length > 0 ? ", " + tags.text : "")
+                                    Rectangle {
+                                        anchors.top: parent.top
+                                        width: parent.width
+                                        height: 1
+                                        color: Theme.line
+                                        visible: release.index > 0
+                                    }
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 2
+                                        spacing: 12
+                                        Text {
+                                            Layout.preferredWidth: 150
+                                            text: release.modelData.version
+                                            font.family: Theme.mono
+                                            font.pixelSize: 13
+                                            color: Theme.text
+                                            elide: Text.ElideRight
+                                        }
+                                        Text {
+                                            Layout.preferredWidth: 90
+                                            text: release.modelData.date ? Qt.formatDate(release.modelData.date, "d MMM yyyy") : ""
+                                            font.family: Theme.sans
+                                            font.pixelSize: 13
+                                            color: Theme.text2
+                                        }
+                                        Text {
+                                            id: tags
+                                            Layout.fillWidth: true
+                                            text: release.modelData.installed ? qsTr("running now")
+                                                : release.modelData.failed ? qsTr("didn't start here before")
+                                                : release.blocked ? qsTr("older: install it from its page")
+                                                : release.modelData.prerelease ? qsTr("test build") : ""
+                                            font.family: Theme.sans
+                                            font.pixelSize: 12
+                                            color: release.modelData.failed ? Theme.text : Theme.text3
+                                            elide: Text.ElideRight
+                                        }
+                                        SButton {
+                                            visible: release.modelData.notes.toString().length > 0
+                                            kind: "link"
+                                            text: release.blocked ? qsTr("Release page") : qsTr("What's new")
+                                            Accessible.name: (release.blocked ? qsTr("Release page of %1") : qsTr("What's new in %1")).arg(release.modelData.version)
+                                            Accessible.description: qsTr("Opens github.com in your browser")
+                                            onClicked: Qt.openUrlExternally(release.modelData.notes)
+                                        }
+                                        SButton {
+                                            visible: !release.modelData.installed && !release.blocked
+                                            enabled: !updates.busy
+                                            text: release.modelData.older ? qsTr("Go back") : qsTr("Install")
+                                            Accessible.name: (release.modelData.older ? qsTr("Go back to %1") : qsTr("Install %1")).arg(release.modelData.version)
+                                            onClicked: updates.choose({ version: release.modelData.version, older: release.modelData.older })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // Going back asks first.
+                        Callout {
+                            visible: updates.pending !== null
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: 560
+                            Layout.topMargin: 6
+                            tone: "warn"
+                            title: updates.pending ? qsTr("Go back to Salvor %1?").arg(updates.pending.version) : ""
+                            text: qsTr("It's older than this copy, so anything added since won't be there. Your settings stay. Afterwards Salvor won't put up a banner for %1, though it's still offered here; anything newer is offered as usual.").arg(Updater.installedVersion)
+                            SButton {
+                                id: goBackButton
+                                text: updates.pending ? qsTr("Download %1").arg(updates.pending.version) : ""
+                                onClicked: updates.go(updates.pending)
+                            }
+                            SButton {
+                                kind: "quiet"
+                                text: qsTr("Keep this version")
+                                onClicked: updates.pending = null
+                            }
+                        }
+                        FileDialog {
+                            id: releaseFileDialog
+                            title: qsTr("Choose a Salvor release file")
+                            nameFilters: Updater.kind === "appimage" ? [qsTr("Salvor AppImage (*.AppImage)")]
+                                : Updater.kind === "portable" ? [qsTr("Salvor portable zip (*.zip)")]
+                                : [qsTr("Salvor installer (*.exe)")]
+                            currentFolder: Desktop.fileUrl(Desktop.homeFolder())
+                            onAccepted: {
+                                const path = Desktop.localPath(selectedFile)
+                                const info = Updater.checkFile(path)
+                                updates.fileProblem = info.ok ? "" : info.problem
+                                if (info.ok)
+                                    updates.choose({ version: info.version, older: info.older, file: path })
+                            }
                         }
                         Item { implicitHeight: 24 }
                     }

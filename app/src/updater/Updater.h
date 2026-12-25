@@ -13,6 +13,8 @@
 #include <QSettings>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantList>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 #include <memory>
 
@@ -29,6 +31,9 @@ struct UpdaterSetup
     QList<MinisignKey> keys;
     QString feedUrl;        // {channel} becomes stable or test
     QString releasesUrl;    // every download is <releasesUrl>v<version>/<file>
+    // The list of releases (GitHub's releases API, or a file in tests), for Install a
+    // specific version. It isn't signed: each file is checked against its .minisig.
+    QString listUrl;
     Version installed;
     // How this copy was installed: appimage, portable, setup, package or other;
     // off when the build has no updater.
@@ -76,6 +81,16 @@ class Updater : public QObject
     Q_PROPERTY(QStringList sourcesInUse READ sourcesInUse WRITE setSourcesInUse NOTIFY sourcesInUseChanged)
     // A scan is running: installing restarts Salvor, which would end it, so install waits.
     Q_PROPERTY(bool jobRunning READ jobRunning WRITE setJobRunning NOTIFY sourcesInUseChanged)
+    // Install a specific version, and Install from a file: this kind of copy can.
+    Q_PROPERTY(bool canChooseVersion READ canChooseVersion CONSTANT)
+    // An older version can be installed over this one (the AppImage). On Windows the
+    // launcher runs the newest version there is, so going back means reinstalling.
+    Q_PROPERTY(bool canGoBack READ canGoBack CONSTANT)
+    // The releases there are for this channel and kind of copy, newest first:
+    // [{version, date, prerelease, installed, older, failed, notes}], after listVersions().
+    Q_PROPERTY(QVariantList versions READ versions NOTIFY versionsChanged)
+    Q_PROPERTY(bool listing READ listing NOTIFY versionsChanged)
+    Q_PROPERTY(QString versionsProblem READ versionsProblem NOTIFY versionsChanged)
 
 public:
     enum State {
@@ -117,6 +132,13 @@ public:
     void setSourcesInUse(const QStringList &sources);
     bool jobRunning() const { return m_jobRunning; }
     void setJobRunning(bool running);
+    bool canChooseVersion() const;
+    bool canGoBack() const;
+    QVariantList versions() const { return m_versions; }
+    bool listing() const { return m_listing; }
+    QString versionsProblem() const { return m_versionsProblem; }
+    // The file a release of this kind of copy has for version.
+    static QString releaseFileName(const QString &kind, const QString &version);
 
     Q_INVOKABLE void check();
     Q_INVOKABLE void download();
@@ -124,18 +146,43 @@ public:
     Q_INVOKABLE void install();
     // "Later": no banner for this version again; a newer one brings it back.
     Q_INVOKABLE void dismiss();
+    // Install a specific version: lists the releases, then downloads one and its
+    // .minisig, and checks one against the other; Ready when it holds.
+    Q_INVOKABLE void listVersions();
+    Q_INVOKABLE void installVersion(const QString &version);
+    // Install from a file: what a downloaded release file is, checked against the
+    // .minisig beside it ({ok, version, older, same, problem}); then useFile() copies
+    // it to where downloads go, Ready.
+    Q_INVOKABLE QVariantMap checkFile(const QString &path) const;
+    Q_INVOKABLE void useFile(const QString &path);
 
 signals:
     void changed();
     void progressChanged();
     void sourcesInUseChanged();
+    void versionsChanged();
     // The new version is running and healthy: this copy should close now.
     void handedOver();
 
 private:
     struct Download;
 
+    struct SignedFile
+    {
+        Version version;
+        QString name;
+        qint64 size = 0;
+        QByteArray sha256;
+    };
+
     void setState(State state, const QString &problem = QString(), bool alert = false);
+    // Where it was before a chosen version or file didn't work out.
+    State restState() const;
+    void startDownload(const std::shared_ptr<Download> &download);
+    std::optional<SignedFile> signedRelease(const QString &path, const QByteArray &minisig, QString *why) const;
+    UpdateFeed chosenFeed(const Version &version, const UpdateAsset &asset) const;
+    QString refusedVersion(const Version &version) const;
+    QString pathFor(const QString &name) const;
     void maybeCheck();
     void feedArrived(QNetworkReply *reply);
     void downloadFinished(QNetworkReply *reply, const std::shared_ptr<Download> &download);
@@ -167,6 +214,10 @@ private:
     double m_progress = 0;
     QStringList m_sourcesInUse;
     bool m_jobRunning = false;
+    QVariantList m_versions;
+    bool m_listing = false;
+    QString m_versionsProblem;
+    QPointer<QNetworkReply> m_listReply;
 
     // While a new AppImage starts.
     QLocalServer *m_server = nullptr;

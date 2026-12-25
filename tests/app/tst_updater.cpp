@@ -22,6 +22,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
@@ -158,6 +159,9 @@ struct FakeRelease
         const QString url = releasesUrl() + QStringLiteral("v%1/%2").arg(version, name);
         QVERIFY(writeFile(dir.path() + QStringLiteral("/releases/v%1/%2").arg(version, name),
                           served.isNull() ? content : served));
+        // Every file with its .minisig, as the release workflow signs it.
+        QVERIFY(writeFile(dir.path() + QStringLiteral("/releases/v%1/%2.minisig").arg(version, name),
+                          minisig(content, key, QStringLiteral("salvor %1 %2").arg(version, name).toUtf8())));
         const QJsonObject asset{
             {"name", name},
             {"url", url},
@@ -177,12 +181,31 @@ struct FakeRelease
                           envelope(payload, minisig(payload, key, "salvor feed"))));
     }
 
+    // GitHub's list of releases (its releases API): [{tag, prerelease, draft, files}].
+    void list(const QList<std::tuple<QString, bool, bool, QStringList>> &releases)
+    {
+        QJsonArray out;
+        for (const auto &[tag, prerelease, draft, files] : releases) {
+            QJsonArray assets;
+            for (const QString &file : files) {
+                const QString path = dir.path() + QStringLiteral("/releases/%1/%2").arg(tag, file);
+                assets.append(QJsonObject{{"name", file}, {"size", QFileInfo::exists(path) ? QFileInfo(path).size() : 1000}});
+            }
+            out.append(QJsonObject{{"tag_name", tag}, {"prerelease", prerelease}, {"draft", draft},
+                                   {"published_at", "2026-12-20T10:00:00Z"},
+                                   {"html_url", "https://github.com/JustinMarxGit/salvor/releases/tag/" + tag},
+                                   {"assets", assets}});
+        }
+        QVERIFY(writeFile(dir.path() + QStringLiteral("/releases.json"), QJsonDocument(out).toJson()));
+    }
+
     UpdaterSetup setup(const QString &installed, const QString &appImage = QString()) const
     {
         UpdaterSetup s;
         s.keys = {key.key};
         s.feedUrl = feedUrl();
         s.releasesUrl = releasesUrl();
+        s.listUrl = QUrl::fromLocalFile(dir.path() + QStringLiteral("/releases.json")).toString();
         s.installed = Version::parse(installed).value_or(Version());
         s.kind = appImage.isEmpty() ? QStringLiteral("other") : QStringLiteral("appimage");
         s.appImage = appImage;
@@ -551,6 +574,187 @@ private slots:
         QVERIFY2(updater.problem().contains(why), qPrintable(updater.problem()));
         QVERIFY(updater.attention());
         QCOMPARE(QDir(release.dir.filePath("apps")).entryList(QDir::Files | QDir::Hidden), QStringList{"Salvor.AppImage"});
+    }
+
+    // Install a specific version: the releases there are for this channel and kind of
+    // copy, each with its .minisig; drafts, and files without one, aren't offered.
+    void versionsListed()
+    {
+        FakeRelease release;
+        const QString appImage = release.dir.filePath("apps/Salvor.AppImage");
+        QVERIFY(writeFile(appImage, "version 0.2.0"));
+        release.publish("stable", "0.1.0", "version 0.1.0");
+        release.publish("test", "0.3.0-test.1", "version 0.3.0-test.1");
+        release.publish("stable", "0.2.0", "version 0.2.0");
+        const auto files = [](const QString &v) {
+            const QString name = QStringLiteral("Salvor-%1-x86_64.AppImage").arg(v);
+            return QStringList{name, name + ".minisig", QStringLiteral("Salvor-%1-windows-x64-portable.zip").arg(v)};
+        };
+        release.list({{"v0.3.0-test.1", true, false, files("0.3.0-test.1")},
+                      {"v0.2.5", false, true, files("0.2.5")},
+                      {"v0.2.0", false, false, files("0.2.0")},
+                      {"v0.1.5", false, false, {"Salvor-0.1.5-x86_64.AppImage"}},
+                      {"v0.1.0", false, false, files("0.1.0")},
+                      {"feeds", false, false, {"stable.json"}}});
+        Updater updater(release.setup("0.2.0", appImage));
+        QVERIFY(updater.canChooseVersion());
+        QVERIFY(updater.canGoBack());
+        const auto versions = [&updater] {
+            QStringList out;
+            for (const QVariant &v : updater.versions())
+                out << v.toMap().value("version").toString();
+            return out;
+        };
+        updater.listVersions();
+        QTRY_VERIFY(!updater.listing());
+        QCOMPARE(versions(), (QStringList{"0.2.0", "0.1.0"}));
+        QVERIFY(updater.versions().at(0).toMap().value("installed").toBool());
+        QVERIFY(updater.versions().at(1).toMap().value("older").toBool());
+        QCOMPARE(updater.versions().at(1).toMap().value("notes").toUrl(),
+                 QUrl("https://github.com/JustinMarxGit/salvor/releases/tag/v0.1.0"));
+        // Test builds as well on their channel.
+        updater.setChannel("test");
+        updater.listVersions();
+        QTRY_VERIFY(!updater.listing());
+        QCOMPARE(versions(), (QStringList{"0.3.0-test.1", "0.2.0", "0.1.0"}));
+        QVERIFY(updater.versionsProblem().isEmpty());
+    }
+
+    // An older AppImage, chosen by hand: downloaded with its .minisig, checked, and
+    // installed the usual way; the older copy won't offer this one straight back.
+    void olderVersionInstalled()
+    {
+#if !defined(Q_OS_UNIX)
+        QSKIP("AppImages are Linux only");
+#else
+        FakeRelease release;
+        const QString appImage = release.dir.filePath("apps/Salvor.AppImage");
+        QVERIFY(writeFile(appImage, "version 0.2.0"));
+        const QByteArray older = pretendAppImage();
+        release.publish("stable", "0.1.0", older);
+        release.list({{"v0.1.0", false, false, {"Salvor-0.1.0-x86_64.AppImage", "Salvor-0.1.0-x86_64.AppImage.minisig"}}});
+        const Pretend pretend("healthy");
+        Updater updater(release.setup("0.2.0", appImage));
+        QSignalSpy handedOver(&updater, &Updater::handedOver);
+        updater.listVersions();
+        QTRY_COMPARE(updater.versions().size(), 1);
+        updater.installVersion("0.1.0");
+        QCOMPARE(updater.state(), Updater::Downloading);
+        QTRY_COMPARE(updater.state(), Updater::Ready);
+        QVERIFY2(updater.problem().isEmpty(), qPrintable(updater.problem()));
+        QCOMPARE(updater.newVersion(), QStringLiteral("0.1.0"));
+        QCOMPARE(readFile(release.dir.filePath("apps/.Salvor-0.1.0-x86_64.AppImage")), older);
+        QVERIFY(updater.attention());
+        updater.install();
+        QTRY_COMPARE_WITH_TIMEOUT(handedOver.count(), 1, 15000);
+        QCOMPARE(readFile(appImage), older);
+        QSettings settings(release.dir.filePath("settings.ini"), QSettings::IniFormat);
+        QCOMPARE(settings.value("updates/dismissed").toString(), QStringLiteral("0.2.0"));
+#endif
+    }
+
+    // A chosen version whose file isn't what its .minisig signed, or whose .minisig
+    // is for another file, is deleted and refused.
+    void chosenVersionChecked_data()
+    {
+        QTest::addColumn<QByteArray>("served");
+        QTest::addColumn<QString>("signedAs");
+        QTest::addColumn<QString>("why");
+        QTest::newRow("changed") << QByteArray("version 0.1.O") << QString() << "signature was refused";
+        QTest::newRow("another file") << QByteArray() << "Salvor-0.1.0-windows-x64-portable.zip" << "isn't for this kind";
+        QTest::newRow("another version") << QByteArray() << "Salvor-0.0.9-x86_64.AppImage" << "is for Salvor-0.0.9";
+    }
+
+    void chosenVersionChecked()
+    {
+        QFETCH(QByteArray, served);
+        QFETCH(QString, signedAs);
+        QFETCH(QString, why);
+        FakeRelease release;
+        const QString appImage = release.dir.filePath("apps/Salvor.AppImage");
+        QVERIFY(writeFile(appImage, "version 0.2.0"));
+        release.publish("stable", "0.1.0", "version 0.1.0", served);
+        const QString name = "Salvor-0.1.0-x86_64.AppImage";
+        if (!signedAs.isEmpty()) {
+            const QString version = signedAs.section('-', 1, 1);
+            QVERIFY(writeFile(release.dir.filePath("releases/v0.1.0/" + name + ".minisig"),
+                              minisig("version 0.1.0", release.key, QStringLiteral("salvor %1 %2").arg(version, signedAs).toUtf8())));
+        }
+        release.list({{"v0.1.0", false, false, {name, name + ".minisig"}}});
+        Updater updater(release.setup("0.2.0", appImage));
+        updater.listVersions();
+        QTRY_COMPARE(updater.versions().size(), 1);
+        updater.installVersion("0.1.0");
+        QTRY_VERIFY(updater.state() != Updater::Downloading);
+        QVERIFY(updater.state() != Updater::Ready);
+        QVERIFY2(updater.problem().contains(why), qPrintable(updater.problem()));
+        QVERIFY(updater.newVersion().isEmpty());
+        QCOMPARE(QDir(release.dir.filePath("apps")).entryList(QDir::Files | QDir::Hidden), QStringList{"Salvor.AppImage"});
+    }
+
+    // On Windows the launcher starts the newest version there is, so an older one
+    // isn't installed over a newer one; newer ones are.
+    void windowsDoesntGoBack()
+    {
+        FakeRelease release;
+        UpdaterSetup setup = release.setup("0.2.0");
+        setup.kind = QStringLiteral("portable");
+        setup.root = release.dir.filePath("portable");
+        const QString zip = "Salvor-0.1.0-windows-x64-portable.zip";
+        release.publish("stable", "0.1.0", "windows-x64-portable", zip, "zip 0.1.0");
+        release.list({{"v0.1.0", false, false, {zip, zip + ".minisig"}}});
+        Updater updater(setup);
+        QVERIFY(updater.canChooseVersion());
+        QVERIFY(!updater.canGoBack());
+        updater.listVersions();
+        QTRY_COMPARE(updater.versions().size(), 1);
+        updater.installVersion("0.1.0");
+        QVERIFY(updater.state() != Updater::Downloading);
+        QVERIFY2(updater.problem().contains("can't go back"), qPrintable(updater.problem()));
+        QVERIFY(!updater.checkFile(release.dir.filePath("releases/v0.1.0/" + zip)).value("ok").toBool());
+    }
+
+    // Install from a file: a release file downloaded by hand, with its .minisig beside
+    // it, copied to where downloads go and then installed the usual way.
+    void fromFile()
+    {
+        FakeRelease release;
+        const QString appImage = release.dir.filePath("apps/Salvor.AppImage");
+        QVERIFY(writeFile(appImage, "version 0.2.0"));
+        release.publish("test", "0.3.0-test.1", "version 0.3.0-test.1");
+        // Renamed by the browser: the signed comment, not the name, says what it is.
+        const QString downloaded = release.dir.filePath("Downloads/salvor(1).AppImage");
+        QVERIFY(QDir().mkpath(release.dir.filePath("Downloads")));
+        QVERIFY(QFile::copy(release.dir.filePath("releases/v0.3.0-test.1/Salvor-0.3.0-test.1-x86_64.AppImage"), downloaded));
+        Updater updater(release.setup("0.2.0", appImage));
+
+        QVariantMap info = updater.checkFile(downloaded);
+        QVERIFY(!info.value("ok").toBool());
+        QVERIFY2(info.value("problem").toString().contains("salvor(1).AppImage.minisig"), qPrintable(info.value("problem").toString()));
+        QVERIFY(QFile::copy(release.dir.filePath("releases/v0.3.0-test.1/Salvor-0.3.0-test.1-x86_64.AppImage.minisig"),
+                            downloaded + ".minisig"));
+        info = updater.checkFile(downloaded);
+        QVERIFY2(info.value("ok").toBool(), qPrintable(info.value("problem").toString()));
+        QCOMPARE(info.value("version").toString(), QStringLiteral("0.3.0-test.1"));
+        QVERIFY(!info.value("older").toBool());
+
+        updater.useFile(downloaded);
+        QCOMPARE(updater.state(), Updater::Ready);
+        QCOMPARE(updater.newVersion(), QStringLiteral("0.3.0-test.1"));
+        QCOMPARE(readFile(release.dir.filePath("apps/.Salvor-0.3.0-test.1-x86_64.AppImage")), QByteArray("version 0.3.0-test.1"));
+
+        // Changed since it was signed: refused, and nothing is kept.
+        Updater again(release.setup("0.2.0", appImage));
+        QVERIFY(writeFile(downloaded, "version 0.3.0-test.I"));
+        QVERIFY(!again.checkFile(downloaded).value("ok").toBool());
+        again.useFile(downloaded);
+        QVERIFY(again.state() != Updater::Ready);
+        QVERIFY2(again.problem().contains("signature was refused"), qPrintable(again.problem()));
+        // The one already running.
+        release.publish("stable", "0.2.0", "version 0.2.0");
+        const QString same = release.dir.filePath("releases/v0.2.0/Salvor-0.2.0-x86_64.AppImage");
+        QVERIFY(updater.checkFile(same).value("same").toBool());
+        QVERIFY(!updater.checkFile(same).value("ok").toBool());
     }
 
     void updaterHandsOver()

@@ -11,6 +11,9 @@
 #include <QUrl>
 #include <optional>
 
+// No release file is bigger than this.
+constexpr qint64 kMaxUpdateSize = qint64(2) * 1024 * 1024 * 1024;
+
 struct UpdateAsset
 {
     QString name;

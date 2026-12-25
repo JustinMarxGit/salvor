@@ -7,8 +7,6 @@
 
 namespace {
 
-constexpr qint64 kMaxAssetSize = qint64(2) * 1024 * 1024 * 1024;
-
 std::optional<UpdateFeed> refuse(QString *error, const QString &why)
 {
     if (error)
@@ -71,7 +69,7 @@ std::optional<UpdateFeed> readUpdateFeed(const QByteArray &file, const QString &
         const QRegularExpressionMatch place = tagAndFile.match(url.mid(releasesUrl.size()));
         if (!fileName.match(entry.name).hasMatch() || !url.startsWith(releasesUrl) || !place.hasMatch()
             || place.captured(1) != entry.name || url.contains(QStringLiteral("..")) || !entry.url.isValid()
-            || entry.size <= 0 || entry.size > kMaxAssetSize || !hex64.match(sha256).hasMatch())
+            || entry.size <= 0 || entry.size > kMaxUpdateSize || !hex64.match(sha256).hasMatch())
             return refuse(error, QStringLiteral("the feed's entry for %1 isn't valid").arg(it.key()));
         entry.sha256 = QByteArray::fromHex(sha256.toLatin1());
         result.assets.insert(it.key(), entry);

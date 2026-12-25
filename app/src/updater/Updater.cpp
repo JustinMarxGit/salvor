@@ -8,6 +8,9 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QFile>
 #include <QFileInfo>
 #include <QLocalServer>
@@ -156,8 +159,11 @@ bool moveOver(const QString &from, const QString &to, QString *why)
 struct Updater::Download
 {
     enum class Stop { None, Cancelled, TooBig, WriteFailed };
-    UpdateAsset asset;
+    UpdateAsset asset;  // for a chosen version, size is only the most it may be
     QString target;  // where the checked file ends up; it arrives as target.part
+    // Install a specific version: the feed it becomes once its .minisig holds.
+    std::optional<UpdateFeed> chosen;
+    QByteArray minisig;
     QFile file;
     QCryptographicHash hash{QCryptographicHash::Sha256};
     Stop stop = Stop::None;
@@ -418,7 +424,11 @@ QString Updater::downloadFolder() const
 
 QString Updater::downloadedPath() const
 {
-    const QString name = m_feed ? m_feed->assets.value(assetKind()).name : QString();
+    return pathFor(m_feed ? m_feed->assets.value(assetKind()).name : QString());
+}
+
+QString Updater::pathFor(const QString &name) const
+{
     // Hidden beside the AppImage until it takes its place.
     const QString prefix = m_setup.kind == QStringLiteral("appimage") ? QStringLiteral(".") : QString();
     return QDir(downloadFolder()).filePath(prefix + name);
@@ -462,9 +472,16 @@ void Updater::download()
     auto download = std::make_shared<Download>();
     download->asset = m_feed->assets.value(assetKind());
     download->target = downloadedPath();
+    startDownload(download);
+}
+
+void Updater::startDownload(const std::shared_ptr<Download> &download)
+{
+    const QString folder = QFileInfo(download->target).absolutePath();
     download->file.setFileName(download->target + QStringLiteral(".part"));
     if (!QDir().mkpath(folder) || !download->file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Unbuffered)) {
-        setState(Available, tr("Salvor can't write to %1, so it can't download the update there.").arg(native(folder)), true);
+        setState(download->chosen ? restState() : Available,
+                 tr("Salvor can't write to %1, so it can't download the update there.").arg(native(folder)), true);
         return;
     }
     m_download = download;
@@ -480,7 +497,7 @@ void Updater::download()
         const QByteArray chunk = reply->readAll();
         if (download->stop != Download::Stop::None)
             return;
-        // Never more than the signed feed said.
+        // Never more than the signed feed said (for a chosen version, than the list said).
         if (download->file.pos() + chunk.size() > download->asset.size) {
             download->stop = Download::Stop::TooBig;
             reply->abort();
@@ -523,26 +540,45 @@ void Updater::downloadFinished(QNetworkReply *reply, const std::shared_ptr<Downl
     m_download.reset();
     m_reply = nullptr;
     using Stop = Download::Stop;
+    const State back = download->chosen ? restState() : Available;
     if (download->stop == Stop::Cancelled) {
         QFile::remove(part);
         AppLog::write(QStringLiteral("update: download cancelled"));
-        setState(Available);
+        setState(back);
         return;
     }
     QString why;
     if (download->stop == Stop::WriteFailed || !written)
         why = tr("Salvor couldn't write the file (is the drive full?)");
     else if (download->stop == Stop::TooBig)
-        why = tr("the server sent more than the signed update information allows");
+        why = download->chosen ? tr("the server sent more than the list of releases said")
+                               : tr("the server sent more than the signed update information allows");
     else if (reply->error() != QNetworkReply::NoError)
         why = reply->errorString();
-    else if (size != download->asset.size || download->hash.result() != download->asset.sha256)
+    else if (download->chosen) {
+        // Checked against its own .minisig: the signed comment names this version and file.
+        const UpdateAsset wanted = download->chosen->assets.value(assetKind());
+        QString refused;
+        const auto checked = signedRelease(part, download->minisig, &refused);
+        if (!checked)
+            why = refused;
+        else if (checked->version != download->chosen->version || checked->name != wanted.name)
+            why = tr("its signature is for %1, not %2").arg(checked->name, wanted.name);
+        else {
+            UpdateAsset asset = wanted;
+            asset.size = checked->size;
+            asset.sha256 = checked->sha256;
+            download->chosen->assets.insert(assetKind(), asset);
+        }
+    } else if (size != download->asset.size || download->hash.result() != download->asset.sha256)
         why = tr("the file isn't the one the signed update information describes");
     if (!why.isEmpty()) {
         QFile::remove(part);
-        setState(Available, tr("The download didn't work: %1.").arg(why), true);
+        setState(back, tr("The download didn't work: %1.").arg(why), true);
         return;
     }
+    if (download->chosen)
+        m_feed = download->chosen;
     QFile::remove(download->target);
     if (!QFile::rename(part, download->target)) {
         QFile::remove(part);
@@ -550,7 +586,7 @@ void Updater::downloadFinished(QNetworkReply *reply, const std::shared_ptr<Downl
         return;
     }
     AppLog::write(QStringLiteral("update: %1 downloaded and checked: %2").arg(newVersion(), download->target));
-    setState(Ready);
+    setState(Ready, QString(), download->chosen.has_value());
 }
 
 void Updater::setJobRunning(bool running)
@@ -579,6 +615,9 @@ void Updater::install()
         setState(Ready, refused, true);
         return;
     }
+    // Going back on purpose: the older copy shouldn't offer this version straight back.
+    if (m_feed->version < m_setup.installed)
+        m_settings->setValue(keyFor("dismissed"), installedVersion());
     if (m_setup.kind == QStringLiteral("appimage"))
         installAppImage();
     else if (m_setup.kind == QStringLiteral("portable"))
@@ -910,8 +949,308 @@ void Updater::tidyUp()
     }
 }
 
+// ---- Install a specific version, Install from a file -----------------------------------
+
+QString Updater::releaseFileName(const QString &kind, const QString &version)
+{
+    if (kind == QStringLiteral("appimage"))
+        return QStringLiteral("Salvor-%1-x86_64.AppImage").arg(version);
+    if (kind == QStringLiteral("portable"))
+        return QStringLiteral("Salvor-%1-windows-x64-portable.zip").arg(version);
+    if (kind == QStringLiteral("setup"))
+        return QStringLiteral("Salvor-%1-windows-x64-setup.exe").arg(version);
+    return QString();
+}
+
+bool Updater::canChooseVersion() const
+{
+    return m_state != Disabled && !assetKind().isEmpty();
+}
+
+bool Updater::canGoBack() const
+{
+    return canChooseVersion() && m_setup.kind == QStringLiteral("appimage");
+}
+
+Updater::State Updater::restState() const
+{
+    if (m_feed)
+        return alreadyDownloaded() ? Ready : Available;
+    return lastChecked().isValid() ? UpToDate : Idle;
+}
+
+// Signed by one of the keys, with the comment the release workflow gives each file
+// ("salvor <version> <file>", tools/make_update_feed.py), for this kind of copy. The
+// size and SHA-256 are of the same bytes the signature was checked over.
+std::optional<Updater::SignedFile> Updater::signedRelease(const QString &path, const QByteArray &minisig,
+                                                          QString *why) const
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        *why = tr("Salvor can't read it");
+        return std::nullopt;
+    }
+    const qint64 size = file.size();
+    if (size <= 0 || size > kMaxUpdateSize) {
+        *why = tr("it's too big to be one of Salvor's releases");
+        return std::nullopt;
+    }
+    uchar *mapped = file.map(0, size);
+    const QByteArray bytes = mapped ? QByteArray::fromRawData(reinterpret_cast<const char *>(mapped), size) : file.readAll();
+    const MinisignResult signature = verifyMinisign(bytes, minisig, m_setup.keys);
+    const QByteArray sha256 = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+    if (mapped)
+        file.unmap(mapped);
+    if (!signature.ok) {
+        *why = tr("its signature was refused (%1)").arg(signature.error);
+        return std::nullopt;
+    }
+    static const QRegularExpression comment(QStringLiteral(R"(^salvor (\S+) ([A-Za-z0-9][A-Za-z0-9._+-]*)$)"));
+    const QRegularExpressionMatch match = comment.match(signature.trustedComment);
+    const auto version = match.hasMatch() ? Version::parse(match.captured(1)) : std::nullopt;
+    if (!version) {
+        *why = tr("its signature isn't for one of Salvor's release files");
+        return std::nullopt;
+    }
+    if (match.captured(2) != releaseFileName(m_setup.kind, version->toString())) {
+        *why = tr("it's %1, which isn't for this kind of copy (this one needs %2)")
+                   .arg(match.captured(2), releaseFileName(m_setup.kind, version->toString()));
+        return std::nullopt;
+    }
+    return SignedFile{*version, match.captured(2), size, sha256};
+}
+
+// A one-file feed for a version chosen by hand, so the usual install, with its check
+// just before and its way back, takes it from there.
+UpdateFeed Updater::chosenFeed(const Version &version, const UpdateAsset &asset) const
+{
+    UpdateFeed feed;
+    feed.channel = channel();
+    feed.version = version;
+    feed.date = QDateTime::currentDateTimeUtc();
+    if (releasesPage().scheme() == QStringLiteral("https"))
+        feed.notes = QUrl(releasesPage().toString() + QStringLiteral("tag/v") + version.toString());
+    feed.assets.insert(assetKind(), asset);
+    return feed;
+}
+
+QString Updater::refusedVersion(const Version &version) const
+{
+    if (version == m_setup.installed)
+        return tr("Salvor %1 is the version already running.").arg(version.toString());
+    if (version < m_setup.installed && !canGoBack())
+        return tr("This copy can't go back to an older version by itself: Windows starts the newest version there is. "
+                  "To go back to %1, uninstall Salvor (or delete the portable folder) and install %1 from its release page.")
+            .arg(version.toString());
+    if (const QString refused = refusedBecauseOfSource(downloadFolder()); !refused.isEmpty())
+        return refused;
+    return {};
+}
+
+void Updater::listVersions()
+{
+    if (!canChooseVersion() || m_listing)
+        return;
+    if (m_setup.listUrl.isEmpty()) {
+        m_versionsProblem = tr("This copy doesn't know where Salvor's releases are listed.");
+        emit versionsChanged();
+        return;
+    }
+    QNetworkRequest request{QUrl(m_setup.listUrl)};
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Salvor/%1").arg(installedVersion()));
+    request.setRawHeader("Accept", "application/vnd.github+json");
+    request.setTransferTimeout(kTransferTimeoutMs);
+    QNetworkReply *reply = m_network->get(request);
+    m_listReply = reply;
+    m_listing = true;
+    m_versionsProblem.clear();
+    emit versionsChanged();
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        reply->deleteLater();
+        if (reply != m_listReply)
+            return;
+        m_listReply = nullptr;
+        m_listing = false;
+        if (reply->error() != QNetworkReply::NoError) {
+            m_versionsProblem = tr("Couldn't get the list of releases: %1").arg(reply->errorString());
+            emit versionsChanged();
+            return;
+        }
+        // GitHub's releases, newest first. Only a guide to what's there: whatever is
+        // chosen is checked against its own signature.
+        const QJsonArray releases = QJsonDocument::fromJson(reply->readAll()).array();
+        const bool stableOnly = channel() == QStringLiteral("stable");
+        const QStringList failed = failedVersions(*m_settings);
+        QList<std::pair<Version, QVariantMap>> found;
+        for (const QJsonValue &value : releases) {
+            const QJsonObject release = value.toObject();
+            const QString tag = release.value(QStringLiteral("tag_name")).toString();
+            const auto version = tag.startsWith(QLatin1Char('v')) ? Version::parse(tag) : std::nullopt;
+            if (!version || release.value(QStringLiteral("draft")).toBool() || (stableOnly && version->isPrerelease()))
+                continue;
+            const QString name = releaseFileName(m_setup.kind, version->toString());
+            qint64 size = 0;
+            bool signedToo = false;
+            for (const QJsonValue &file : release.value(QStringLiteral("assets")).toArray()) {
+                const QString fileName = file.toObject().value(QStringLiteral("name")).toString();
+                if (fileName == name)
+                    size = file.toObject().value(QStringLiteral("size")).toInteger();
+                signedToo = signedToo || fileName == name + QStringLiteral(".minisig");
+            }
+            if (size <= 0 || size > kMaxUpdateSize || !signedToo)
+                continue;
+            const QUrl notes(release.value(QStringLiteral("html_url")).toString());
+            found.append({*version, QVariantMap{
+                {QStringLiteral("version"), version->toString()},
+                {QStringLiteral("date"), QDateTime::fromString(release.value(QStringLiteral("published_at")).toString(), Qt::ISODate)},
+                {QStringLiteral("prerelease"), version->isPrerelease()},
+                {QStringLiteral("installed"), *version == m_setup.installed},
+                {QStringLiteral("older"), *version < m_setup.installed},
+                {QStringLiteral("failed"), failed.contains(version->toString())},
+                {QStringLiteral("notes"), notes.scheme() == QStringLiteral("https") ? notes : QUrl()},
+                {QStringLiteral("size"), size},
+            }});
+        }
+        std::sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return b.first < a.first; });
+        m_versions.clear();
+        for (const auto &[version, entry] : found)
+            m_versions.append(entry);
+        if (m_versions.isEmpty())
+            m_versionsProblem = tr("No releases for this kind of copy were found on this channel.");
+        AppLog::write(QStringLiteral("update: %1 releases listed").arg(m_versions.size()));
+        emit versionsChanged();
+    });
+}
+
+void Updater::installVersion(const QString &text)
+{
+    if (!canChooseVersion() || m_state == Checking || m_state == Downloading || m_state == Installing)
+        return;
+    const auto version = Version::parse(text);
+    qint64 listed = 0;
+    for (const QVariant &entry : std::as_const(m_versions)) {
+        if (entry.toMap().value(QStringLiteral("version")).toString() == text)
+            listed = entry.toMap().value(QStringLiteral("size")).toLongLong();
+    }
+    if (!version || listed <= 0)
+        return;
+    if (const QString refused = refusedVersion(*version); !refused.isEmpty()) {
+        setState(restState(), refused, true);
+        return;
+    }
+    const QString name = releaseFileName(m_setup.kind, version->toString());
+    const QString place = m_setup.releasesUrl + QStringLiteral("v%1/%2").arg(version->toString(), name);
+    UpdateAsset asset;
+    asset.name = name;
+    asset.url = QUrl(place);
+    auto download = std::make_shared<Download>();
+    download->asset = asset;
+    download->asset.size = listed;
+    download->chosen = chosenFeed(*version, asset);
+    download->target = pathFor(name);
+    // The .minisig first: it's small, and without it the file can't be trusted.
+    QNetworkRequest request{QUrl(place + QStringLiteral(".minisig"))};
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Salvor/%1").arg(installedVersion()));
+    request.setTransferTimeout(kTransferTimeoutMs);
+    QNetworkReply *reply = m_network->get(request);
+    m_reply = reply;
+    m_download = download;
+    m_progress = 0;
+    emit progressChanged();
+    AppLog::write(QStringLiteral("update: downloading %1 by choice").arg(place));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, download] {
+        reply->deleteLater();
+        if (download != m_download)
+            return;
+        m_download.reset();
+        m_reply = nullptr;
+        if (download->stop == Download::Stop::Cancelled) {
+            setState(restState());
+            return;
+        }
+        const QByteArray signature = reply->read(16 * 1024);
+        if (reply->error() != QNetworkReply::NoError || signature.isEmpty()) {
+            setState(restState(), tr("The download didn't work: its signature couldn't be fetched (%1).").arg(reply->errorString()), true);
+            return;
+        }
+        download->minisig = signature;
+        startDownload(download);
+    });
+    setState(Downloading);
+}
+
+QVariantMap Updater::checkFile(const QString &path) const
+{
+    QVariantMap out{{QStringLiteral("ok"), false}};
+    QFile signatureFile(path + QStringLiteral(".minisig"));
+    if (!signatureFile.open(QIODevice::ReadOnly)) {
+        out.insert(QStringLiteral("problem"), tr("There's no %1 beside it. Download that too, from the same release, and keep it in the same folder.")
+                                                  .arg(QFileInfo(path).fileName() + QStringLiteral(".minisig")));
+        return out;
+    }
+    QString why;
+    const auto checked = canChooseVersion() ? signedRelease(path, signatureFile.read(16 * 1024), &why) : std::nullopt;
+    if (!checked) {
+        out.insert(QStringLiteral("problem"), canChooseVersion() ? tr("It can't be used: %1.").arg(why)
+                                                                 : tr("This copy of Salvor can't install updates itself."));
+        return out;
+    }
+    out.insert(QStringLiteral("ok"), true);
+    out.insert(QStringLiteral("version"), checked->version.toString());
+    out.insert(QStringLiteral("older"), checked->version < m_setup.installed);
+    out.insert(QStringLiteral("same"), checked->version == m_setup.installed);
+    const QString refused = refusedVersion(checked->version);
+    if (!refused.isEmpty()) {
+        out.insert(QStringLiteral("ok"), false);
+        out.insert(QStringLiteral("problem"), refused);
+    }
+    return out;
+}
+
+void Updater::useFile(const QString &path)
+{
+    if (!canChooseVersion() || m_state == Checking || m_state == Downloading || m_state == Installing)
+        return;
+    QFile signatureFile(path + QStringLiteral(".minisig"));
+    QString why = tr("there's no .minisig beside it");
+    const auto checked = signatureFile.open(QIODevice::ReadOnly) ? signedRelease(path, signatureFile.read(16 * 1024), &why)
+                                                                 : std::nullopt;
+    if (!checked) {
+        setState(restState(), tr("%1 can't be used: %2.").arg(QFileInfo(path).fileName(), why), true);
+        return;
+    }
+    if (const QString refused = refusedVersion(checked->version); !refused.isEmpty()) {
+        setState(restState(), refused, true);
+        return;
+    }
+    UpdateAsset asset;
+    asset.name = checked->name;
+    asset.url = QUrl::fromLocalFile(path);
+    asset.size = checked->size;
+    asset.sha256 = checked->sha256;
+    const std::optional<UpdateFeed> before = m_feed;
+    m_feed = chosenFeed(checked->version, asset);
+    // Copied to where downloads go, then checked again against what was signed.
+    const QString target = downloadedPath();
+    const QString part = target + QStringLiteral(".part");
+    QFile::remove(part);
+    QDir().mkpath(QFileInfo(target).absolutePath());
+    if (!QFile::copy(path, part) || (QFile::remove(target), !QFile::rename(part, target)) || !alreadyDownloaded()) {
+        QFile::remove(part);
+        QFile::remove(target);
+        m_feed = before;
+        setState(restState(), tr("Salvor couldn't copy %1 to %2, or it changed while it was copied.")
+                                  .arg(QFileInfo(path).fileName(), native(downloadFolder())), true);
+        return;
+    }
+    AppLog::write(QStringLiteral("update: %1 from %2, checked against its signature").arg(newVersion(), path));
+    setState(Ready, QString(), true);
+}
+
 // Screenshot aid: SALVOR_DEV_UPDATE=available, downloading, ready, installing,
-// rolledback, failed or disabled shows that state for a made-up version 9.9.0.
+// rolledback, failed or disabled shows that state for a made-up version 9.9.0;
+// versions (an AppImage) or versions-windows (a portable copy) shows a made-up list of
+// releases in Settings → Updates → Another version.
 void Updater::pretend(const QString &state)
 {
     // Its own settings, so the real ones aren't touched.
@@ -943,6 +1282,31 @@ void Updater::pretend(const QString &state)
         setState(Failed, tr("Couldn't reach the update server: %1").arg(QStringLiteral("Host github.com not found")));
     else if (state == QStringLiteral("disabled"))
         setState(Disabled, tr("This copy of Salvor was built without the keys that check updates, so it can't look for them."));
-    else
+    else if (state == QStringLiteral("versions") || state == QStringLiteral("versions-windows")) {
+        // Settings → Updates → Another version, with a made-up list around this version.
+        if (state == QStringLiteral("versions-windows"))
+            m_setup.kind = QStringLiteral("portable");
+        m_feed.reset();
+        const QStringList made = {QStringLiteral("0.1.0-test.8"), QStringLiteral("0.1.0-test.7"), installedVersion(),
+                                  QStringLiteral("0.1.0-test.5"), QStringLiteral("0.1.0-test.4")};
+        QDateTime date(QDate(2026, 12, 28), QTime(10, 0));
+        m_versions.clear();
+        for (const QString &text : made) {
+            const Version version = Version::parse(text).value_or(Version());
+            m_versions.append(QVariantMap{
+                {QStringLiteral("version"), text},
+                {QStringLiteral("date"), date},
+                {QStringLiteral("prerelease"), version.isPrerelease()},
+                {QStringLiteral("installed"), version == m_setup.installed},
+                {QStringLiteral("older"), version < m_setup.installed},
+                {QStringLiteral("failed"), text == made.first()},
+                {QStringLiteral("notes"), QUrl(QStringLiteral("https://github.com/JustinMarxGit/salvor/releases"))},
+                {QStringLiteral("size"), 90000000},
+            });
+            date = date.addDays(-4);
+        }
+        setState(UpToDate);
+        emit versionsChanged();
+    } else
         setState(Available);
 }

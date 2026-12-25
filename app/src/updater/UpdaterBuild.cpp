@@ -10,6 +10,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 UpdaterSetup UpdaterSetup::fromBuild()
 {
@@ -22,6 +23,11 @@ UpdaterSetup UpdaterSetup::fromBuild()
     }
     setup.feedUrl = QStringLiteral(SALVOR_UPDATE_FEED_URL);
     setup.releasesUrl = QStringLiteral(SALVOR_RELEASES_URL);
+    // GitHub's list of the same releases: https://github.com/<owner>/<repo>/releases/download/
+    // is listed at https://api.github.com/repos/<owner>/<repo>/releases.
+    static const QRegularExpression github(QStringLiteral(R"(^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/releases/download/$)"));
+    if (const QRegularExpressionMatch match = github.match(setup.releasesUrl); match.hasMatch())
+        setup.listUrl = QStringLiteral("https://api.github.com/repos/%1/%2/releases?per_page=100").arg(match.captured(1), match.captured(2));
     setup.installed = Version::parse(QStringLiteral(SALVOR_VERSION)).value_or(Version());
 #if defined(SALVOR_UPDATER_OFF)
     setup.kind = QStringLiteral("off");
