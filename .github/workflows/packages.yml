@@ -59,7 +59,7 @@ jobs:
             ca-certificates git build-essential ninja-build python3-pip curl file \
             libext2fs-dev comerr-dev ntfs-3g-dev libjpeg-dev zlib1g-dev uuid-dev \
             libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
-            libfontconfig1-dev libfreetype6-dev libvulkan-dev libdbus-1-3 libsodium-dev libfaad-dev libewf-dev libarchive-dev \
+            libfontconfig1-dev libfreetype6-dev libvulkan-dev libdbus-1-3 libsodium-dev libfaad-dev libewf-dev \
             libx11-xcb1 libxcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
             libxcb-xinerama0 libxcb-xkb1 libxcb-sync1 libxcb-xfixes0 libxcb-shm0 \
@@ -89,6 +89,12 @@ jobs:
           persist-credentials: false
       - name: Let git read the checkout (the container runs as root, the files aren't root's)
         run: git config --global --add safe.directory '*'
+      # Ubuntu 22.04's own libarchive (3.6.0) can't unpack some RAR 4 files, and the
+      # AppImage carries the libarchive it is built with: a current release, from source.
+      - name: Build libarchive
+        run: |
+          bash packaging/ci/build-libarchive.sh /usr/local "$RUNNER_TEMP/libarchive"
+          ldconfig
 
       - name: Name the files
         id: names
@@ -149,7 +155,9 @@ jobs:
           ./"$APPIMAGE_FILE" --engine --version | grep -E 'ewf [0-9]'
           ls AppDir/usr/lib | grep '^libewf\.so'
           # RAR archives in pieces: the engine unpacks them with libarchive, which travels too.
-          ./"$APPIMAGE_FILE" --engine --version | grep -E 'archive [0-9]'
+          # The one built above, not Ubuntu's.
+          libarchive=$(sed -n 's/^version=//p' packaging/ci/build-libarchive.sh)
+          ./"$APPIMAGE_FILE" --engine --version | grep -F "archive $libarchive"
           ls AppDir/usr/lib | grep '^libarchive\.so'
           mkdir -p screenshots
           # Fails if a QML module is missing: the window then never appears.
