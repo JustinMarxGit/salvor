@@ -32,7 +32,7 @@ For a file type PhotoRec doesn't know, press **Add…** under **Your own signatu
 ## Checks
 
 - **Check files** (PhotoRec's **Paranoid**): each file is checked as it's found, and clearly broken ones are left out.
-- **Check, and rebuild fragments** (**brute force**): also tries to put fragmented files, mostly photos, back together a block at a time. Much slower.
+- **Check, and try joining pieces (slow)** (**brute force**): also tries to put fragmented files, mostly photos, back together a block at a time. Much slower.
 - **Don't check**: every file is kept, broken or not.
 
 **Keep partly recovered files** (PhotoRec's Keep corrupted files) keeps files that fail the checks too. Their names start with the letter b, such as `b0123456.jpg`, so you can tell them apart.
