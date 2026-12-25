@@ -3281,6 +3281,7 @@ class RarTests(SearchCase):
         self.assertEqual(stats["missed"], sum(1 for at in whole if at in rebuilt))
         self.assertEqual(stats["joins"], sum(len(runs(p)) - 1 for p in where))
         self.assertEqual(stats["proven"], stats["joins"])
+        self.assertEqual(stats["unchecked"], sum(e["rebuilt"]["unchecked"] for e in self.listed() if "rebuilt" in e))
         return finished
 
     def test_stored_archives_in_pieces_are_joined_back(self):

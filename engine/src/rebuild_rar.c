@@ -1511,6 +1511,7 @@ static int rebuild_archive(rar_ctx_t *rc, const rar_at_t *s, const rebuild_out_t
       rf.first_offset = s->at;
       rf.picture = to_end ? 1.0 : 0.0;
       out->file(out->ctx, &rf);
+      stats->unchecked += unchecked;
       if(whole)
         stats->missed++;
       else

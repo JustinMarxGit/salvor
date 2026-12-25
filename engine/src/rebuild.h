@@ -188,6 +188,7 @@ typedef struct
   unsigned int proven;      /* of those, proven by a checksum across the break */
   unsigned int gaps;        /* lost pieces passed over (Ogg, FLAC: they play with a gap) */
   unsigned int missed;      /* whole ones the scan hadn't listed, listed here */
+  unsigned int unchecked;   /* RAR: files in those listed that nothing could check */
   int stopped;
   int out_of_memory;
 } rebuild_chain_stats_t;

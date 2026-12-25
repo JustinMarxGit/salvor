@@ -2023,6 +2023,8 @@ static cJSON *rebuild_found(const cJSON *request, disk_t *disk, partition_t *par
       cJSON_AddNumberToObject(list, "missed", z->missed);
       if(g == 1)
         cJSON_AddNumberToObject(list, "gaps", z->gaps);
+      if(g == 6)
+        cJSON_AddNumberToObject(list, "unchecked", z->unchecked);
       if(z->out_of_memory)
         cJSON_AddBoolToObject(list, "out_of_memory", 1);
     }
