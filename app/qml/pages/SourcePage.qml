@@ -55,6 +55,34 @@ Rectangle {
         }
     }
 
+    // One tab sending you to another. Its button goes with the tab, so focus follows to the
+    // new tab's own button (with the ring if a key pressed it). Create image comes only from
+    // an E01's "Make a plain copy…", which copies the whole image, not the part chosen.
+    property int focusReason: Qt.OtherFocusReason
+    function goTo(to) {
+        const f = page.Window.activeFocusItem
+        focusReason = f !== null && f.visualFocus === true ? Qt.TabFocusReason : Qt.OtherFocusReason
+        if (to === "create-image")
+            selectedIndex = -1
+        page.tabChosen(to)
+    }
+    onTabChanged: Qt.callLater(() => {
+        const reason = focusReason
+        focusReason = Qt.OtherFocusReason
+        const f = page.Window.activeFocusItem
+        if (!page.visible || (f !== null && f.visible && f.activeFocusOnTab))
+            return
+        for (let i = 0; i < tabRepeater.count; ++i) {
+            const b = tabRepeater.itemAt(i)
+            if (b !== null && b.current) {
+                b.forceActiveFocus(reason)
+                return
+            }
+        }
+        if (diskToolsTab.current)
+            diskToolsTab.forceActiveFocus(reason)
+    })
+
     // Skip the guide: the part of the drive, and the Deep scan settings, it chose.
     function applyGuide(choices) {
         selectedIndex = choices.partIndex
@@ -261,6 +289,7 @@ Rectangle {
                     Accessible.name: qsTr("Tools for this drive")
 
                     Repeater {
+                        id: tabRepeater
                         model: Theme.tabs.slice(0, Theme.tabs.length - 1)
                         delegate: PageTab {
                             required property var modelData
@@ -269,7 +298,10 @@ Rectangle {
                     }
                     // Disk tools sits apart, at the right.
                     Item { Layout.fillWidth: true }
-                    PageTab { entry: Theme.tabs[Theme.tabs.length - 1] }
+                    PageTab {
+                        id: diskToolsTab
+                        entry: Theme.tabs[Theme.tabs.length - 1]
+                    }
                 }
             }
 
@@ -297,6 +329,7 @@ Rectangle {
                 onSelect: index => page.selectedIndex = page.selectedIndex === index ? -1 : index
                 onCopied: page.copied()
                 onChangeTable: page.changeTable()
+                onOpenTab: tab => page.goTo(tab)
             }
 
             PartitionsTab {
@@ -308,7 +341,7 @@ Rectangle {
                 selectedIndex: page.selectedIndex
                 highlight: page.highlight
                 onSelect: index => page.selectedIndex = page.selectedIndex === index ? -1 : index
-                onOpenTab: tab => page.tabChosen(tab)
+                onOpenTab: tab => page.goTo(tab)
                 onBrowse: part => {
                     // One the table has is browsed as it is; a found one as the search gave it.
                     filesTab.found = part.found ? part : null
@@ -343,7 +376,7 @@ Rectangle {
                 selectedIndex: page.selectedIndex
                 highlight: page.highlight
                 onSelect: index => page.selectedIndex = index
-                onOpenTab: tab => page.tabChosen(tab)
+                onOpenTab: tab => page.goTo(tab)
                 onReopen: page.retry()
             }
 
@@ -356,7 +389,7 @@ Rectangle {
                 selectedIndex: page.selectedIndex
                 highlight: page.highlight
                 onSelect: index => page.selectedIndex = index
-                onOpenTab: tab => page.tabChosen(tab)
+                onOpenTab: tab => page.goTo(tab)
                 onReopen: page.retry()
                 onNoted: (text, toast) => page.noted(text, toast)
                 onSettingsWanted: section => page.settingsWanted(section)
@@ -371,7 +404,7 @@ Rectangle {
                 selectedIndex: page.selectedIndex
                 highlight: page.highlight
                 onSelect: index => page.selectedIndex = index
-                onOpenTab: tab => page.tabChosen(tab)
+                onOpenTab: tab => page.goTo(tab)
                 onOpenWanted: file => page.openWanted(file)
                 onNoted: (text, toast) => page.noted(text, toast)
                 onSettingsWanted: section => page.settingsWanted(section)

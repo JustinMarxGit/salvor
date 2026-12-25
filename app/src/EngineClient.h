@@ -34,6 +34,8 @@ class EngineClient : public QObject
     Q_PROPERTY(bool outdated READ outdated NOTIFY stateChanged)
     // The hello reply: versions, platform, admin.
     Q_PROPERTY(QVariantMap info READ info NOTIFY stateChanged)
+    // Open image's file types: EnCase images (.E01) too when the engine has libewf.
+    Q_PROPERTY(QStringList imageNameFilters READ imageNameFilters NOTIFY stateChanged)
     Q_PROPERTY(QVariantList drives READ drives NOTIFY sourcesChanged)
     Q_PROPERTY(QVariantList volumes READ volumes NOTIFY sourcesChanged)
     Q_PROPERTY(bool listing READ listing NOTIFY sourcesChanged)
@@ -90,6 +92,7 @@ public:
     QString problem() const { return m_problem; }
     bool outdated() const { return m_outdated; }
     QVariantMap info() const { return m_info; }
+    QStringList imageNameFilters() const;
     QVariantList drives() const { return m_drives; }
     QVariantList volumes() const { return m_volumes; }
     bool listing() const { return m_listing; }

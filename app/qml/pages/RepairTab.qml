@@ -31,6 +31,13 @@ ColumnLayout {
     spacing: 16
 
     readonly property var source: result ? result.source : null
+    // An EnCase image (E01) is only read, like any drive while read-only mode is on.
+    readonly property bool ewfImage: Theme.isEwf(source)
+    readonly property bool reviewOnly: Engine.readOnly || ewfImage
+    // What preparing a repair leads to: a Write, or (E01, read-only mode) only a look.
+    readonly property string prepareWords: ewfImage ? qsTr("Shows what would change. Salvor only reads E01 images, so nothing is written.")
+        : Engine.readOnly ? qsTr("Shows what would change. Read-only mode is on, so nothing is written.")
+        : qsTr("Nothing is written until you review it and press Write")
     readonly property string sourceName: source ? Theme.sourceName(source) : ""
     readonly property string tableType: result && result.table ? result.table.type : ""
 
@@ -297,7 +304,8 @@ ColumnLayout {
             prepared = put(prepared, at, { key: was.key, part: was.part, action: was.action, treatAs: was.treatAs, finished: f })
             // The drive's name, as the Partitions tab's entry has it.
             const name = source && at === path ? Theme.sourceName(source) : (Desktop.fileName(at) || at)
-            Engine.setPending(at + "#repair", { path: at, name: name, what: "repair", changes: 1, tab: "repair" })
+            Engine.setPending(at + "#repair", { path: at, name: name, what: "repair", changes: 1, tab: "repair",
+                                                readOnly: at === path && tab.ewfImage })
             readPreview(at)
             if (at === path)
                 Qt.callLater(() => {
@@ -545,7 +553,7 @@ ColumnLayout {
                 text: qsTr("Prepare…")
                 enabled: tab.busy === null && tab.ready === null && Engine.state === Engine.Ready
                 Accessible.name: qsTr("Prepare: %1").arg(Theme.repairName(act.action))
-                Accessible.description: qsTr("Nothing is written until you review it and press Write")
+                Accessible.description: tab.prepareWords
                 onClicked: tab.prepare(act.action)
             }
         }
@@ -707,7 +715,21 @@ ColumnLayout {
     Note {
         Layout.maximumWidth: 760
         Layout.topMargin: -8
-        text: qsTr("Check a partition's boot sector, the record the system reads first to open it, against its backup, and put right what TestDisk can. Each repair is prepared and shown to you first; nothing is written until you press Write.")
+        text: tab.reviewOnly ? qsTr("Check a partition's boot sector, the record the system reads first to open it, against its backup, and see what TestDisk would put right. Each repair is prepared and shown to you; here nothing is written.")
+            : qsTr("Check a partition's boot sector, the record the system reads first to open it, against its backup, and put right what TestDisk can. Each repair is prepared and shown to you first; nothing is written until you press Write.")
+    }
+    Callout {
+        Layout.fillWidth: true
+        Layout.maximumWidth: 760
+        visible: tab.ewfImage
+        tone: "info"
+        title: qsTr("Salvor only reads E01 images")
+        text: qsTr("Repairs can be prepared and looked at here, but never written into an E01. To repair what's in it, make a plain copy with Create image, open the copy and repair that.")
+        SButton {
+            text: qsTr("Make a plain copy…")
+            Accessible.description: qsTr("Opens Create image, to copy this E01 to a plain image file that can be written")
+            onClicked: tab.openTab("create-image")
+        }
     }
 
     // ---- choose a partition --------------------------------------------------------------------
@@ -934,7 +956,7 @@ ColumnLayout {
                             onVisibleChanged: tab.focusMarked()
                             text: qsTr("%1…").arg(Theme.repairName(tab.suggested))
                             Accessible.name: qsTr("Prepare: %1").arg(Theme.repairName(tab.suggested))
-                            Accessible.description: qsTr("Nothing is written until you review it and press Write")
+                            Accessible.description: tab.prepareWords
                             onClicked: tab.prepare(tab.suggested)
                         }
                         Note {
@@ -1081,7 +1103,7 @@ ColumnLayout {
                             enabled: tab.busy === null && tab.ready === null && Engine.state === Engine.Ready
                                      && !(repairRow.modelData === "rebuild" && tab.settingsOffered)
                             Accessible.name: qsTr("Prepare: %1").arg(Theme.repairName(repairRow.modelData))
-                            Accessible.description: qsTr("Nothing is written until you review it and press Write")
+                            Accessible.description: tab.prepareWords
                             onClicked: tab.prepare(repairRow.modelData)
                         }
                     }
@@ -1091,7 +1113,8 @@ ColumnLayout {
                 visible: tab.ready !== null && !tab.readyHere
                 font.pixelSize: 12
                 color: Theme.text3
-                text: qsTr("A repair is waiting to be written on this drive (%1). Write it or discard it before preparing another.")
+                text: (tab.reviewOnly ? qsTr("A repair is prepared on this drive (%1). Discard it before preparing another.")
+                                      : qsTr("A repair is waiting to be written on this drive (%1). Write it or discard it before preparing another."))
                     .arg(tab.ready && tab.ready.part ? tab.partWords(tab.ready.part) : tab.sourceName)
             }
         }
@@ -1556,10 +1579,11 @@ ColumnLayout {
                     // Settings changed but not rebuilt with: what's prepared isn't what they say.
                     readonly property bool waiting: settingsShown.visible && preparedSettings.changed
                     // Nor is writing the way on while the partition still can't be read with it.
-                    kind: waiting || (tab.preview !== null && tab.preview.problem !== undefined) ? "default" : "primary"
+                    kind: waiting || tab.reviewOnly || (tab.preview !== null && tab.preview.problem !== undefined) ? "default" : "primary"
                     enabled: !waiting
-                    text: Engine.readOnly ? qsTr("Review the changes…") : qsTr("Review and write…")
+                    text: tab.reviewOnly ? qsTr("Review the changes…") : qsTr("Review and write…")
                     Accessible.description: waiting ? qsTr("Rebuild with the changed settings first, or put them back")
+                        : tab.reviewOnly ? qsTr("Shows the bytes that would change; nothing is written")
                         : qsTr("Shows the bytes that change; nothing is written until you press Write there")
                     onClicked: tab.review()
                 }
@@ -1802,6 +1826,7 @@ ColumnLayout {
             tab.reopen()
         }
         onSettingsWanted: section => tab.settingsWanted(section)
+        onCreateImageWanted: tab.openTab("create-image")
     }
 
     // ---- screenshot aid ---------------------------------------------------------------------------

@@ -374,6 +374,11 @@ QtObject {
         }
     }
 
+    // An EnCase (E01) image: Salvor reads it but never writes to it.
+    function isEwf(source) {
+        return source !== null && source !== undefined && source.ewf === true
+    }
+
     // What to call a drive: its model, else TestDisk's description, else its path.
     function sourceName(source) {
         if (!source)

@@ -150,6 +150,9 @@ private slots:
         QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], good)")), QStringLiteral("null"));
         QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], undefined)")), QStringLiteral("null"));
         QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, parts[0], {})")), QStringLiteral("null"));
+        // An EnCase image (E01) is only read: no repair to write, so the guide's own search.
+        QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', {path: '/x/card.E01', image: true, ewf: true, size: 64}, parts, parts[0], fromBackup)")),
+                 QStringLiteral("null"));
         // The whole drive chosen: the partition the guide would suggest (the biggest).
         QCOMPARE(js(QStringLiteral("Plan.route('format-prompt', drive, parts, null, fromBackup).partIndex")), QStringLiteral("5"));
         // No partition left to repair: look for it.

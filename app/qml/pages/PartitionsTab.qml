@@ -33,6 +33,9 @@ ColumnLayout {
     spacing: 16
 
     readonly property var source: result ? result.source : null
+    // An EnCase image (E01) is only read, like any drive while read-only mode is on.
+    readonly property bool ewfImage: Theme.isEwf(source)
+    readonly property bool reviewOnly: Engine.readOnly || ewfImage
     readonly property string tableType: result ? result.table.type : ""
     readonly property bool gpt: tableType === "gpt"
     readonly property string driveName: source ? Theme.sourceName(source) : ""
@@ -89,7 +92,7 @@ ColumnLayout {
         if (count === 0)
             Engine.discardPending(at)
         else
-            Engine.setPending(at, { path: at, name: s.name, what: "partition-table", changes: count })
+            Engine.setPending(at, { path: at, name: s.name, what: "partition-table", changes: count, readOnly: s.ewf === true })
     }
 
     // Reads the table on the drive when the tab first shows it, or its type changed.
@@ -104,7 +107,7 @@ ColumnLayout {
         const at = path
         const type = tableType
         const n = nextSeq()
-        update(at, { name: driveName, tableType: type, busy: true, problem: null, seq: n, table: null, list: null,
+        update(at, { name: driveName, ewf: tab.ewfImage, tableType: type, busy: true, problem: null, seq: n, table: null, list: null,
                      origins: {}, search: null, check: null, messages: [] })
         Engine.call("check_partitions", { path: at, table: type }, (r, e) => {
             const s = tab.sessions[at]
@@ -1546,7 +1549,7 @@ ColumnLayout {
             : !tab.check.valid ? qsTr("These partitions can't all be in one table")
             : tab.untyped ? qsTr("Some partitions have no type")
             : same ? qsTr("Nothing to write")
-            : Engine.readOnly ? qsTr("Ready to review the table") : qsTr("Ready to write the table")
+            : tab.reviewOnly ? qsTr("Ready to review the table") : qsTr("Ready to write the table")
         text: {
             if (tab.check === null)
                 return ""
@@ -1565,14 +1568,21 @@ ColumnLayout {
                     .arg(tab.partName(tab.rowOf(tab.list[P.overlaps(tab.list, tab.list.indexOf(p))[0]])))
             if (browseFirst !== null)
                 text += " " + qsTr("Safest first: browse %1 and copy what matters to another drive, which writes nothing to this one.").arg(tab.partName(browseFirst))
-            text += " " + (Engine.readOnly ? qsTr("Read-only mode is on, so Review shows exactly what would change and writes nothing.")
-                                           : qsTr("The red Write button shows exactly what changes before anything is written."))
+            text += " " + (tab.ewfImage ? qsTr("Salvor only reads E01 images, so Review shows what would change and writes nothing. To fix the table, make a plain copy with Create image, then open the copy and search it again.")
+                           : Engine.readOnly ? qsTr("Read-only mode is on, so Review shows exactly what would change and writes nothing.")
+                           : qsTr("The red Write button shows exactly what changes before anything is written."))
             return text
         }
         SButton {
             visible: verdict.browseFirst !== null && verdict.d.added.length > 0
             text: verdict.browseFirst !== null ? qsTr("Browse %1").arg(tab.partName(verdict.browseFirst)) : ""
             onClicked: tab.browse(verdict.browseFirst)
+        }
+        SButton {
+            visible: tab.ewfImage
+            text: qsTr("Make a plain copy…")
+            Accessible.description: qsTr("Opens Create image, to copy this E01 to a plain image file that can be written")
+            onClicked: tab.openTab("create-image")
         }
     }
 
@@ -1660,7 +1670,9 @@ ColumnLayout {
     }
     Callout {
         Layout.fillWidth: true
-        visible: tab.ready && !tab.searching && tab.last !== null && tab.last.geometry !== null
+        // An E01 records no drive layout (TestDisk reads it with one head), and nothing is
+        // written to it, so the layout has nothing to put in the wrong place.
+        visible: tab.ready && !tab.searching && tab.last !== null && tab.last.geometry !== null && !tab.ewfImage
         tone: "warn"
         title: qsTr("The partitions found suggest another drive layout")
         text: tab.last !== null && tab.last.geometry !== null
@@ -1718,6 +1730,8 @@ ColumnLayout {
             horizontalAlignment: Text.AlignRight
             // Narrow: one short line between the buttons.
             text: tab.changes === 0 ? qsTr("Nothing to write.")
+                : tab.ewfImage ? (tab.width < 820 ? qsTr("E01 images are only read")
+                                  : qsTr("Salvor only reads E01 images, so nothing can be written. Review shows what would be."))
                 : Engine.readOnly ? (tab.width < 820 ? qsTr("Read-only mode is on")
                                     : qsTr("Read-only mode is on, so nothing can be written. Review shows what would be."))
                 : tab.width < 820 ? qsTr("%n changes, not written", "", tab.changes)
@@ -1729,11 +1743,12 @@ ColumnLayout {
         }
         SButton {
             visible: tab.changes > 0
-            kind: Engine.readOnly ? "default" : "danger"
-            text: Engine.readOnly ? qsTr("Review the changes…") : qsTr("Write partition table…")
+            kind: tab.reviewOnly ? "default" : "danger"
+            text: tab.reviewOnly ? qsTr("Review the changes…") : qsTr("Write partition table…")
             enabled: tab.canWrite
-            Accessible.description: Engine.readOnly ? qsTr("Shows what would be written. Read-only mode is on, so nothing is.")
-                                                    : qsTr("Shows what changes before anything is written")
+            Accessible.description: tab.ewfImage ? qsTr("Shows what would be written. Salvor only reads E01 images, so nothing is.")
+                : Engine.readOnly ? qsTr("Shows what would be written. Read-only mode is on, so nothing is.")
+                : qsTr("Shows what changes before anything is written")
             onClicked: tab.review()
         }
     }
@@ -1865,6 +1880,7 @@ ColumnLayout {
             tab.reopen()
         }
         onSettingsWanted: section => tab.settingsWanted(section)
+        onCreateImageWanted: tab.openTab("create-image")
     }
     UndoWriteDialog {
         id: undoDialog

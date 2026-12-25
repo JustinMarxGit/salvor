@@ -16,12 +16,15 @@ Rectangle {
     // In the guide: only what a beginner needs (a search running, read-only, the
     // permission); pending changes, the log, Expert and versions wait for the tools.
     property bool simple: false
+    // The open source is an EnCase image (E01), which Salvor only reads.
+    property bool ewfImage: false
     implicitHeight: 30
     color: Theme.panel
     // Too little room for every line in full (a running job's line needs some too): the
     // admin link, the pending line and the versions shorten first, then the read-only line.
-    readonly property bool tight: width < (runningJob !== null ? 1500 : 1200)
-    readonly property bool cramped: width < (runningJob !== null ? 1100 : 1000)
+    // An E01's line is longer than the usual green one.
+    readonly property bool tight: width < (runningJob !== null ? 1500 : 1200) + (ewfImage ? 160 : 0)
+    readonly property bool cramped: width < (runningJob !== null ? 1100 : 1000) + (ewfImage ? 160 : 0)
 
     // The first scan still going, else files being saved, for the line at the left.
     readonly property var runningJob: {
@@ -124,7 +127,7 @@ Rectangle {
             }
         }
         Row {
-            visible: status.simple || !Engine.readOnly
+            visible: status.simple || (!Engine.readOnly && !status.ewfImage)
             spacing: 6
             Led {
                 anchors.verticalCenter: parent.verticalCenter
@@ -137,6 +140,24 @@ Rectangle {
             StatusText {
                 text: status.simple ? qsTr("Read-only: Salvor never changes the drive it reads")
                     : status.cramped ? qsTr("Nothing written yet") : qsTr("Read-only until you press Write")
+            }
+        }
+        // An E01 can't be written whatever the settings say: a lock, with nowhere to turn it off.
+        Row {
+            visible: !status.simple && !Engine.readOnly && status.ewfImage
+            spacing: 6
+            Accessible.role: Accessible.StaticText
+            Accessible.name: ewfText.text
+            Glyph {
+                anchors.verticalCenter: parent.verticalCenter
+                name: "lock"
+                size: 12
+                color: Theme.text
+            }
+            StatusText {
+                id: ewfText
+                text: status.cramped ? qsTr("E01: read only") : qsTr("Read-only: E01 images can't be written")
+                color: Theme.text
             }
         }
         // Read-only mode (Settings → Safety): a lock, not the everyday green light, and a
@@ -188,6 +209,9 @@ Rectangle {
             ToolTip.visible: hovered
             ToolTip.delay: 600
             ToolTip.text: entries.length > 1 ? entries.map(e => e.name).filter((n, i, all) => all.indexOf(n) === i).join(", ")
+                : entries.length === 1 && (Engine.readOnly || entries[0].readOnly === true)
+                    ? (entries[0].tab === "repair" ? qsTr("%1: review it on the Repair tab").arg(entries[0].name)
+                                                   : qsTr("%1: review it on the Partitions tab").arg(entries[0].name))
                 : entries.length === 1 ? (entries[0].tab === "repair" ? qsTr("%1: review and write it on the Repair tab").arg(entries[0].name)
                                                                      : qsTr("%1: review and write it on the Partitions tab").arg(entries[0].name)) : ""
             contentItem: RowLayout {

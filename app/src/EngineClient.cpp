@@ -102,6 +102,15 @@ bool EngineClient::canElevate() const
 #endif
 }
 
+QStringList EngineClient::imageNameFilters() const
+{
+    const QString ewf = m_info.value(QStringLiteral("libraries")).toMap().value(QStringLiteral("ewf")).toString();
+    const bool e01 = !ewf.isEmpty() && ewf != QLatin1String("none");
+    return {e01 ? tr("Disk images (*.img *.dd *.raw *.bin *.iso *.dsk *.001 *.E01 *.e01)")
+                : tr("Disk images (*.img *.dd *.raw *.bin *.iso *.dsk *.001)"),
+            tr("All files (*)")};
+}
+
 void EngineClient::setState(State state, const QString &problem)
 {
     m_state = state;

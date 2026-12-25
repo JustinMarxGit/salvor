@@ -50,6 +50,8 @@ Popup {
     signal readAgain(string path)
     // Settings at a section: read-only mode is turned off in "safety".
     signal settingsWanted(string section)
+    // Create image, for an E01: a plain copy can be repaired.
+    signal createImageWanted()
 
     function show(drivePath, driveSource, tableType, list, words) {
         kind = "table"
@@ -135,7 +137,7 @@ Popup {
     }
 
     readonly property bool needsAdmin: source !== null && !source.image && !Engine.admin
-    readonly property bool canWrite: staged !== null && !nothing && !staging && !writing && !needsAdmin && !Engine.readOnly
+    readonly property bool canWrite: staged !== null && !nothing && !staging && !writing && !needsAdmin && !reviewOnly
     readonly property var rows: staged ? P.changedRows(staged.changes, 12) : ({ rows: [], more: false })
     // The offset column's width in characters, the same on both lines of each row.
     readonly property int offsetChars: rows.rows.reduce((n, r) => Math.max(n, Theme.grouped(r.offset).length), 0)
@@ -193,8 +195,10 @@ Popup {
         wrapMode: Text.Wrap
     }
 
-    // Read-only mode: the dialog shows what writing would do, and can't write.
-    readonly property bool reviewOnly: Engine.readOnly
+    // Read-only mode, or an EnCase image (E01), which Salvor only reads: the dialog shows
+    // what writing would do, and can't write.
+    readonly property bool ewfImage: Theme.isEwf(source)
+    readonly property bool reviewOnly: Engine.readOnly || ewfImage
     readonly property string heading: repair ? (reviewOnly ? qsTr("What this repair would change") : qsTr("Write this repair?"))
         : (reviewOnly ? qsTr("What writing this table would change") : qsTr("Write this partition table?"))
     contentItem: ColumnLayout {
@@ -221,12 +225,26 @@ Popup {
             visible: dialog.reviewOnly
             announced: true
             tone: "info"
-            title: qsTr("Read-only mode is on")
-            text: qsTr("Salvor writes nothing to drives while it's on. What's below is exactly what would be written.")
+            title: dialog.ewfImage ? qsTr("Salvor only reads E01 images") : qsTr("Read-only mode is on")
+            text: dialog.ewfImage
+                ? qsTr("An EnCase (E01) file is a sealed copy of a drive, made by forensic tools: Salvor reads it but never changes it. Below is what the change would be. To make it, copy the image to a plain image file (.img) with Create image, open that copy, and make it there.")
+                : qsTr("Salvor writes nothing to drives while it's on. What's below is exactly what would be written.")
             SButton {
+                visible: !dialog.ewfImage
                 text: qsTr("Safety settings…")
                 Accessible.description: qsTr("Read-only mode is turned on and off there")
                 onClicked: dialog.settingsWanted("safety")
+            }
+            SButton {
+                visible: dialog.ewfImage
+                text: qsTr("Make a plain copy…")
+                Accessible.description: qsTr("Closes this and opens Create image, to copy this E01 to a plain image file that can be written")
+                // The tab first, while this button still has focus: focus then follows to the
+                // new tab, with its ring if a key pressed this.
+                onClicked: {
+                    dialog.createImageWanted()
+                    dialog.close()
+                }
             }
         }
 
@@ -253,6 +271,8 @@ Popup {
                     wrapMode: Text.Wrap
                 }
                 Body {
+                    // Nothing is ever written to an E01, so there's nothing to back up.
+                    visible: !dialog.ewfImage
                     text: qsTr("Salvor saves the sectors it replaces first, so the write can be undone later, from here or from Activity.")
                 }
                 Text {
@@ -432,7 +452,7 @@ Popup {
                 // Where the backup goes.
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: dialog.staged !== null && !dialog.nothing
+                    visible: dialog.staged !== null && !dialog.nothing && !dialog.ewfImage
                     spacing: 10
                     Body {
                         Layout.fillWidth: false
@@ -474,6 +494,7 @@ Popup {
                     title: dialog.problem === null ? ""
                         : dialog.problem.code === "in_use" ? qsTr("Something is using this drive")
                         : dialog.problem.code === "system_disk" ? qsTr("Windows is running from this drive")
+                        : dialog.problem.code === "ewf_image" ? qsTr("Salvor only reads E01 images")
                         : dialog.problem.code === "drive_changed" ? (dialog.repair ? qsTr("The drive changed since the repair was prepared") : qsTr("The drive changed since the search"))
                         : dialog.problem.code === "write_failed" || dialog.problem.code === "verify_failed" || dialog.problem.code === "worker_failed"
                         ? qsTr("The write didn't finish") : qsTr("Nothing was written")
@@ -490,7 +511,8 @@ Popup {
                         ? qsTr("Part of the table may have reached the drive, so Salvor is reading it again. The backup was saved first: Undo in Activity puts back what the drive held. (%1)").arg(dialog.problem.message)
                         : dialog.problem.message
                     SButton {
-                        visible: dialog.problem !== null && dialog.problem.code !== "drive_changed" && dialog.problem.code !== "system_disk" && !dialog.partway
+                        visible: dialog.problem !== null && dialog.problem.code !== "drive_changed" && dialog.problem.code !== "system_disk"
+                                 && dialog.problem.code !== "ewf_image" && !dialog.partway
                         text: qsTr("Try again")
                         enabled: !dialog.staging && !dialog.writing
                         onClicked: dialog.stage()

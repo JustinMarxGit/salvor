@@ -16,6 +16,7 @@ ColumnLayout {
     signal copied()
     // Overview → Partition table → Change…
     signal changeTable()
+    signal openTab(string tab)
     spacing: 18
 
     readonly property var source: result ? result.source : null
@@ -59,7 +60,8 @@ ColumnLayout {
             ["size", qsTr("Size"), Theme.bytes(s.size) + " · " + Theme.grouped(s.size) + " " + qsTr("bytes")],
             ["sectors", qsTr("Sectors"), Theme.grouped(s.size / s.sector_size) + " × " + s.sector_size + " " + qsTr("bytes")],
             ["bus", qsTr("Connection"), (Theme.busLabel(s.bus) || qsTr("Unknown")) + (s.removable === true ? ", " + qsTr("removable") : "")],
-            ["geometry", qsTr("Geometry"), "C " + Theme.grouped(r.geometry.cylinders) + " · H " + r.geometry.heads + " · S " + r.geometry.sectors],
+            ["geometry", qsTr("Geometry"), "C " + Theme.grouped(r.geometry.cylinders) + " · H " + r.geometry.heads + " · S " + r.geometry.sectors
+                + (Theme.isEwf(s) ? " " + qsTr("(an E01 doesn't record one)") : "")],
             ["table", qsTr("Partition table"), Theme.tableText(r.table) + " · " + overview.tableHow(r.table)],
             ["hidden", qsTr("Hidden sectors"), hidden.length > 0 ? hidden.join(" + ") : qsTr("None found")],
             ["trim", qsTr("TRIM"), tristate(s.trim)],
@@ -76,14 +78,22 @@ ColumnLayout {
         delegate: Callout {
             required property var modelData
             Layout.fillWidth: true
-            tone: "warn"
+            // An E01 being read-only is how it should be, not a problem with the drive.
+            tone: modelData.code === "ewf" ? "info" : "warn"
             title: modelData.title
             text: modelData.text
+            SButton {
+                visible: modelData.code === "ewf"
+                text: qsTr("Make a plain copy…")
+                Accessible.description: qsTr("Opens Create image, to copy this E01 to a plain image file that can be written")
+                onClicked: overview.openTab("create-image")
+            }
         }
     }
     Callout {
         Layout.fillWidth: true
-        visible: overview.result !== null && overview.result.warnings.length === 0
+        // The E01 note is information, not a problem: the reassurance still holds.
+        visible: overview.result !== null && overview.result.warnings.filter(w => w.code !== "ewf").length === 0
         tone: "ok"
         title: qsTr("Nothing unusual about this drive.")
         text: qsTr("No hidden areas, size limits or encryption that would get in the way of recovery.")

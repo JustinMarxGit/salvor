@@ -113,7 +113,9 @@ export function route(situation, source, parts, part, boot) {
         return { tab: "partitions", feature: "partitions.quick-search", partIndex: -1 }
     if (situation === "format-prompt") {
         const fix = repairFix(boot)
-        if (fix === "")
+        // An EnCase image (E01) is only read, so a repair can't be written: the guide's
+        // own search instead, which writes nothing.
+        if (fix === "" || source.ewf === true)
             return null
         const target = part || suggestedPart(situation, parts)
         // the fix TestDisk holds back until it's told the filesystem: Repair asks for it first

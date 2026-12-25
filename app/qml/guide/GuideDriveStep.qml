@@ -395,7 +395,7 @@ ColumnLayout {
     FileDialog {
         id: imageDialog
         title: qsTr("Open a disk image")
-        nameFilters: [qsTr("Disk images (*.img *.dd *.raw *.bin *.iso *.dsk *.001)"), qsTr("All files (*)")]
+        nameFilters: Engine.imageNameFilters
         onAccepted: {
             const path = Desktop.localPath(selectedFile)
             AppSettings.addRecentImage(path)

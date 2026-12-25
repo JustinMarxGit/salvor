@@ -480,6 +480,7 @@ ApplicationWindow {
 
     footer: StatusBar {
         simple: window.view === "guide"
+        ewfImage: window.view === "source" && window.result !== null && Theme.isEwf(window.result.source)
         onGrantAdmin: window.grantAdmin()
         onShowJob: (path, tab) => window.showJob(path, tab)
         onSettingsWanted: section => settingsDialog.show(section)
@@ -650,7 +651,7 @@ ApplicationWindow {
     FileDialog {
         id: imageDialog
         title: qsTr("Open a disk image")
-        nameFilters: [qsTr("Disk images (*.img *.dd *.raw *.bin *.iso *.dsk *.001)"), qsTr("All files (*)")]
+        nameFilters: Engine.imageNameFilters
         onAccepted: window.openSource(Desktop.localPath(selectedFile))
     }
 
