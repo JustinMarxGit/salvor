@@ -67,6 +67,12 @@ older releases, run `pip install cmake aqtinstall`, then
 Ubuntu 22.04, the base of the AppImage, to check that Qt 6.8 still builds Salvor. The AppImage
 itself is built there with Qt 6.11.3.
 
+Ubuntu 22.04's own libarchive (3.6.0) can't unpack one of libarchive's RAR 4 test files, one
+packed in several blocks. On 22.04, CI and the AppImage use libarchive 3.8.12 instead, built
+from its published source (checked against a pinned SHA-256) by
+`packaging/ci/build-libarchive.sh PREFIX WORKDIR`, which also builds `bsdtar`. Run that, then
+`sudo ldconfig`, in place of installing `libarchive-dev` and `libarchive-tools`.
+
 Then configure, build and test:
 
 ```sh
