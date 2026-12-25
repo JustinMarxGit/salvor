@@ -582,26 +582,31 @@ ColumnLayout {
                                 : qsTr("All %1 parts", "", how.objects).arg(how.objects)])
                         } else if (how && how.pieces !== undefined && how.unchecked !== undefined) {
                             // a RAR archive: every join proven by the file it falls in; files that
-                            // can't be checked (split over parts, locked) are kept as they lie
+                            // can't be checked (begun in an earlier part, locked) are kept as they lie
                             const whole = how.pieces <= 1 && how.to_end
+                            const checked = how.entries - how.unchecked
                             rows.push([whole ? qsTr("Found") : qsTr("Rebuilt"), whole
                                 ? qsTr("In one piece, but missing from PhotoRec's own list: PhotoRec passes over every part but the last of an archive split into several files.")
                                 : how.pieces <= 1
-                                ? qsTr("Its start on its own, given an ending so it opens: the pieces after it couldn't be found on the drive.")
+                                ? qsTr("Only its start was found. Salvor gave it an ending so it opens.")
                                 : qsTr("From %n pieces scattered over the drive. Every join is proven by a file in it matching its checksum.", "", how.pieces)])
                             rows.push([qsTr("Covers"), how.to_end ? view.allFiles(how.entries)
                                 : qsTr("Its first %n files. The file after them is missing or doesn't check out, so it stops there and opens with those.", "", how.entries),
                                 !how.to_end])
-                            rows.push([qsTr("Checked"), how.unchecked === 0 ? qsTr("Every file, against its checksum")
-                                : how.unchecked >= how.entries
-                                ? qsTr("No file in it could be checked. A file such as the end of one split over several parts, or one locked with a password, has nothing to check it against, so it's kept as it was found.")
-                                : qsTr("All but %n files, against their checksums. A file such as the end of one split over several parts, or one locked with a password, has nothing to check it against, so it's kept as it was found.", "", how.unchecked),
+                            // only the fact in the warning tone; why, in plain text below it
+                            rows.push([qsTr("Checked"), how.unchecked === 0
+                                ? (how.entries === 1 ? qsTr("Its one file, against its checksum")
+                                   : how.entries === 2 ? qsTr("Both files, against their checksums")
+                                   : qsTr("Every file, against its checksum"))
+                                : checked <= 0 ? qsTr("No file in it")
+                                : qsTr("%1 of its %n files, against their checksums", "", how.entries).arg(checked),
                                 how.unchecked > 0])
-                            // what to do about one in doubt
-                            if (how.unchecked > 0)
-                                rows.push([qsTr("Next"), qsTr("Open a copy and test it in your archiver. A file split over several parts opens only with the other parts beside it, named in order (name.part1.rar, name.part2.rar…): they may be in this list too.")])
-                            else if (!how.to_end)
+                            if (how.unchecked > 0) {
+                                rows.push([qsTr("Why"), qsTr("A file that began in an earlier part of a set, or one locked with a password, has nothing to check it against, so it's kept as it was found.")])
+                                rows.push([qsTr("Next"), qsTr("Open a copy. If the files inside open, it's fine. If your archive app asks for another part, this archive is one part of a set: the others may be in this list, but Salvor can't yet tell which.")])
+                            } else if (!how.to_end) {
                                 rows.push([qsTr("Next"), qsTr("Open a copy to see the files it holds. The rest of the archive was overwritten, or is in pieces that couldn't be proven to follow.")])
+                            }
                         } else if (how && how.pieces !== undefined && how.entries !== undefined && how.to_end !== undefined) {
                             // a 7z archive: every file in it unpacked to its checksum, or only some
                             const whole = how.pieces <= 1 && how.to_end
@@ -666,11 +671,14 @@ ColumnLayout {
                                 : how.pieces <= 1
                                 ? qsTr("Its start on its own: the pieces after it couldn't be found on the drive.")
                                 : view.chainJoins(how)])
-                            rows.push([qsTr("Covers"), (how.duration > 0
+                            const span = how.duration > 0
                                 ? qsTr("%1 to %2 of %3").arg(Theme.playTime(how.start)).arg(Theme.playTime(how.end)).arg(Theme.playTime(how.duration))
-                                : qsTr("%1 to %2").arg(Theme.playTime(how.start)).arg(Theme.playTime(how.end)))
-                                + (how.gaps > 0 ? " " + qsTr("It plays on past %n gaps where pieces couldn't be found.", "", how.gaps)
-                                   : !how.to_end ? " " + qsTr("The rest was overwritten, or is in pieces that couldn't be placed.") : ""),
+                                : qsTr("%1 to %2").arg(Theme.playTime(how.start)).arg(Theme.playTime(how.end))
+                            rows.push([qsTr("Covers"), how.gaps > 0 && !how.to_end
+                                ? qsTr("%1. It plays on past %n gaps where pieces couldn't be found, then stops: the rest was overwritten, or is in pieces that couldn't be placed.", "", how.gaps).arg(span)
+                                : how.gaps > 0 ? qsTr("%1. It plays on past %n gaps where pieces couldn't be found.", "", how.gaps).arg(span)
+                                : !how.to_end ? qsTr("%1. The rest was overwritten, or is in pieces that couldn't be placed.").arg(span)
+                                : span,
                                 how.gaps > 0 || !how.to_end])
                         } else if (how && how.pieces !== undefined && how.to_end !== undefined) {
                             // a gzip file: whole ones end with their checksum right
@@ -760,8 +768,8 @@ ColumnLayout {
             Text {
                 Layout.fillWidth: true
                 text: view.previewProblem.length > 0 ? view.previewProblem
-                    : showIt.visible ? qsTr("Show it and Open a copy read the file from the drive into Salvor's search folder, so you can check it before you save it.")
-                    : qsTr("Open a copy reads the file from the drive into Salvor's search folder, so you can check it before you save it.")
+                    : showIt.visible ? qsTr("Show it and Open a copy read it from the drive into Salvor's search folder, so you can check it before saving.")
+                    : qsTr("Open a copy reads it from the drive into Salvor's search folder, so you can check it before saving.")
                 font.family: Theme.sans
                 font.pixelSize: 12
                 color: view.previewProblem.length > 0 ? Theme.text : Theme.text3

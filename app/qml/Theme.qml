@@ -261,7 +261,7 @@ QtObject {
             // to where the next piece couldn't be found
             if (how.pieces <= 1)
                 return how.to_end ? qsTr("Whole, checked against its checksum") : qsTr("Its first piece only, up to where it breaks off")
-            return how.to_end ? qsTr("Rebuilt from %n pieces, checked against its checksum", "", how.pieces)
+            return how.to_end ? qsTr("Rebuilt from %n pieces", "", how.pieces)
                 : qsTr("Rebuilt from %n pieces, up to where it breaks off", "", how.pieces)
         }
         if (how.to_end !== undefined) {

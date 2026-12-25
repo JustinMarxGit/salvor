@@ -310,6 +310,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n PNG pictures found in pieces</source>
+        <translation>
+            <numerusform>%n PNG picture found in pieces</numerusform>
+            <numerusform>%n PNG pictures found in pieces</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Only the top of each picture could be found: each ends where a piece couldn&apos;t be found, and opens with the rows it has.</source>
         <translation>
             <numerusform>Only the top of the picture could be found: it ends where a piece couldn&apos;t be found, and opens with the rows it has.</numerusform>
@@ -342,6 +349,13 @@
         <translation>
             <numerusform>%n sound file rebuilt from pieces</numerusform>
             <numerusform>%n sound files rebuilt from pieces</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sound files found in pieces</source>
+        <translation>
+            <numerusform>%n sound file found in pieces</numerusform>
+            <numerusform>%n sound files found in pieces</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -387,6 +401,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n recordings found in pieces</source>
+        <translation>
+            <numerusform>%n recording found in pieces</numerusform>
+            <numerusform>%n recordings found in pieces</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Every one runs to its end.</source>
         <translation>
             <numerusform>It runs to its end.</numerusform>
@@ -412,6 +433,13 @@
         <translation>
             <numerusform>%n gzip file rebuilt from pieces</numerusform>
             <numerusform>%n gzip files rebuilt from pieces</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n gzip files found in pieces</source>
+        <translation>
+            <numerusform>%n gzip file found in pieces</numerusform>
+            <numerusform>%n gzip files found in pieces</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -447,6 +475,13 @@
         <translation>
             <numerusform>%n database rebuilt from pieces</numerusform>
             <numerusform>%n databases rebuilt from pieces</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n databases found in pieces</source>
+        <translation>
+            <numerusform>%n database found in pieces</numerusform>
+            <numerusform>%n databases found in pieces</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -503,6 +538,13 @@
         <translation>
             <numerusform>%n 7z archive rebuilt from pieces</numerusform>
             <numerusform>%n 7z archives rebuilt from pieces</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n 7z archives found in pieces</source>
+        <translation>
+            <numerusform>%n 7z archive found in pieces</numerusform>
+            <numerusform>%n 7z archives found in pieces</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -576,10 +618,10 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n files in them couldn&apos;t be checked: the archives that hold them are marked in the list.</source>
+        <source>%n files in them couldn&apos;t be checked, and their archives say so.</source>
         <translation>
-            <numerusform>%n file in them couldn&apos;t be checked: the archive that holds it is marked in the list.</numerusform>
-            <numerusform>%n files in them couldn&apos;t be checked: the archives that hold them are marked in the list.</numerusform>
+            <numerusform>%n file in them couldn&apos;t be checked, and its archive says so.</numerusform>
+            <numerusform>%n files in them couldn&apos;t be checked, and their archives say so.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -888,6 +930,27 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%1 of its %n files, against their checksums</source>
+        <translation>
+            <numerusform>%1 of its %n file, against its checksum</numerusform>
+            <numerusform>%1 of its %n files, against their checksums</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1. It plays on past %n gaps where pieces couldn&apos;t be found, then stops: the rest was overwritten, or is in pieces that couldn&apos;t be placed.</source>
+        <translation>
+            <numerusform>%1. It plays on past a gap where a piece couldn&apos;t be found, then stops: the rest was overwritten, or is in pieces that couldn&apos;t be placed.</numerusform>
+            <numerusform>%1. It plays on past %n gaps where pieces couldn&apos;t be found, then stops: the rest was overwritten, or is in pieces that couldn&apos;t be placed.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1. It plays on past %n gaps where pieces couldn&apos;t be found.</source>
+        <translation>
+            <numerusform>%1. It plays on past a gap where a piece couldn&apos;t be found.</numerusform>
+            <numerusform>%1. It plays on past %n gaps where pieces couldn&apos;t be found.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>All %n files</source>
         <translation>
             <numerusform>Its %n file</numerusform>
@@ -906,13 +969,6 @@
         <translation>
             <numerusform>Only its first file. The file after it is missing or doesn&apos;t check out, so it stops there and opens with that one file.</numerusform>
             <numerusform>Its first %n files. The file after them is missing or doesn&apos;t check out, so it stops there and opens with those.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>All but %n files, against their checksums. A file such as the end of one split over several parts, or one locked with a password, has nothing to check it against, so it&apos;s kept as it was found.</source>
-        <translation>
-            <numerusform>All but %n file, against their checksums. A file such as the end of one split over several parts, or one locked with a password, has nothing to check it against, so it&apos;s kept as it was found.</numerusform>
-            <numerusform>All but %n files, against their checksums. A file such as the end of one split over several parts, or one locked with a password, has nothing to check it against, so it&apos;s kept as it was found.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -983,13 +1039,6 @@
         <translation>
             <numerusform>From %1 pieces scattered over the drive. Photos have no checksums: each piece is the one whose first rows meet the picture above most smoothly. Look at it before relying on it.</numerusform>
             <numerusform>From %1 pieces scattered over the drive. Photos have no checksums: each piece is the one whose first rows meet the picture above most smoothly. Look at it before relying on it.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>It plays on past %n gaps where pieces couldn&apos;t be found.</source>
-        <translation>
-            <numerusform>It plays on past a gap where a piece couldn&apos;t be found.</numerusform>
-            <numerusform>It plays on past %n gaps where pieces couldn&apos;t be found.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1449,13 +1498,6 @@
         <translation>
             <numerusform>%n of them not checked</numerusform>
             <numerusform>%n of them not checked</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Rebuilt from %n pieces, checked against its checksum</source>
-        <translation>
-            <numerusform>Rebuilt from %n pieces, checked against its checksum</numerusform>
-            <numerusform>Rebuilt from %n pieces, checked against its checksum</numerusform>
         </translation>
     </message>
     <message numerus="yes">

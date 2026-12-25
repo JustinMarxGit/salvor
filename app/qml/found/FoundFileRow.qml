@@ -49,6 +49,13 @@ Rectangle {
         height: 1
         color: Theme.lineSoft
     }
+    // The row the details are for: the fill alone barely shows in dark.
+    Rectangle {
+        visible: row.current
+        width: 3
+        height: parent.height
+        color: Theme.accent
+    }
 
     RowLayout {
         anchors.fill: parent

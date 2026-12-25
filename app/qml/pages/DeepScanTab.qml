@@ -2032,7 +2032,8 @@ ColumnLayout {
                 visible: how !== null && (finishedView.pngsInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt > 0 ? qsTr("%n PNG pictures rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 && how.partial === 0 ? qsTr("%n PNG pictures rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 ? qsTr("%n PNG pictures found in pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No PNG pictures in pieces could be rebuilt")
                     : qsTr("No PNG pictures in pieces")
                 text: {
@@ -2069,7 +2070,8 @@ ColumnLayout {
                 visible: how !== null && (finishedView.soundsInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt > 0 ? qsTr("%n sound files rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 && how.partial === 0 ? qsTr("%n sound files rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 ? qsTr("%n sound files found in pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No sound files in pieces could be rebuilt")
                     : qsTr("No sound files in pieces")
                 text: {
@@ -2106,7 +2108,8 @@ ColumnLayout {
                 visible: how !== null && (finishedView.recordingsInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt > 0 ? qsTr("%n recordings rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 && how.partial === 0 ? qsTr("%n recordings rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 ? qsTr("%n recordings found in pieces", "", rebuilt)
                     : qsTr("No recordings in pieces")
                 text: {
                     if (!how)
@@ -2139,7 +2142,8 @@ ColumnLayout {
                 visible: how !== null && (finishedView.archivesInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt > 0 ? qsTr("%n gzip files rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 && how.partial === 0 ? qsTr("%n gzip files rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 ? qsTr("%n gzip files found in pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No gzip files in pieces could be rebuilt")
                     : qsTr("No gzip files in pieces")
                 text: {
@@ -2175,7 +2179,8 @@ ColumnLayout {
                 visible: how !== null && (finishedView.databasesInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt > 0 ? qsTr("%n databases rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 && how.partial === 0 ? qsTr("%n databases rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 ? qsTr("%n databases found in pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No databases in pieces could be rebuilt")
                     : qsTr("No databases in pieces")
                 text: {
@@ -2213,7 +2218,8 @@ ColumnLayout {
                 visible: how !== null && (finishedView.sevenZipInPieces || finishedView.kindsRebuilt === 1)
                 tone: rebuilt > 0 ? "ok" : "info"
                 title: !how ? ""
-                    : rebuilt > 0 ? qsTr("%n 7z archives rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 && how.partial === 0 ? qsTr("%n 7z archives rebuilt from pieces", "", rebuilt)
+                    : rebuilt > 0 ? qsTr("%n 7z archives found in pieces", "", rebuilt)
                     : how.broken > 0 ? qsTr("No 7z archives in pieces could be rebuilt")
                     : qsTr("No 7z archives in pieces")
                 text: {
@@ -2285,7 +2291,7 @@ ColumnLayout {
                     // the last part of a file split over parts, or one locked with a password:
                     // the details of each archive say which
                     if (how.unchecked > 0)
-                        bits.push(qsTr("%n files in them couldn't be checked: the archives that hold them are marked in the list.", "", how.unchecked))
+                        bits.push(qsTr("%n files in them couldn't be checked, and their archives say so.", "", how.unchecked))
                     if (rebuilt > 0 || how.missed > 0)
                         bits.push(qsTr("They're in the list below, with how each was put together."))
                     return bits.join(" ")
