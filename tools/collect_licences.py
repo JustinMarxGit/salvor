@@ -21,7 +21,8 @@ library can't be shipped without one. Where each is looked up:
                 inside it, with its copyrights
     ICU         Qt's build brings its own on Linux: packaging/licences/icu-<major>.txt
     libarchive  the AppImage's is built by packaging/ci/build-libarchive.sh: its COPYING
-    the rest    the package the file was copied from: dpkg, or pacman in MSYS2
+    the rest    the package the file was copied from: dpkg, or pacman in MSYS2 (whose faad2
+                has no licence file: packaging/licences/faad2.txt)
 """
 import argparse
 import json
@@ -192,12 +193,15 @@ def msys2(bundle, files):
         notices = [root / n.lstrip("/") for n in run("pacman", "-Qlq", package).splitlines()
                    if "/share/licenses/" in n and not n.endswith("/")]
         licence = info.get("Licenses", "").replace("spdx:", "")
+        name = package.removeprefix(package_prefix + "-")
+        # A package that leaves its licence out (faad2): ours, from its source.
+        if not notices and (OURS / f"{name}.txt").exists():
+            notices = [OURS / f"{name}.txt"]
         if not notices:
             raise Problem(f"{package} ({mine[0].name}, {licence}) has no licence file")
         text = []
         for n in sorted(notices):
             text += ["-" * 80, n.name, "", n.read_text(encoding="utf-8", errors="replace"), ""]
-        name = package.removeprefix(package_prefix + "-")
         out.append({"name": name, "version": info.get("Version", ""), "licence": licence if len(licence) < 80 else "",
                     "source": f"https://packages.msys2.org/packages/{package}",
                     "files": mine, "text": "\n".join(text), "texts": set()})

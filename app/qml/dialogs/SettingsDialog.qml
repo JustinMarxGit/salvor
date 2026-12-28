@@ -1301,7 +1301,7 @@ Popup {
                             text: qsTr("Credits")
                         }
                         Body { text: qsTr("TestDisk, PhotoRec and fidentify are by Christophe Grenier (CGSecurity) and their contributors. Salvor is an independent project, not affiliated with or endorsed by CGSecurity.") }
-                        Body { text: qsTr("Salvor also uses Qt, FAAD2, libarchive, libjpeg-turbo, zlib, libsodium, cJSON and the IBM Plex typefaces.")
+                        Body { text: qsTr("Salvor also uses Qt, FAAD2, libarchive, libjpeg-turbo, zlib, libsodium, cJSON and the IBM Plex typefaces.") + " Code from FAAD2 is copyright (c) Nero AG, www.nero.com."
                                     + (Desktop.platform === "windows" ? "" : " " + qsTr("On Linux it reads NTFS with libntfs-3g, ext2, ext3 and ext4 with e2fsprogs, and EnCase images with libewf.")) }
                         SButton {
                             id: licencesButton
