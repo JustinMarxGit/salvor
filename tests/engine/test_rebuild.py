@@ -3,7 +3,7 @@
 videos, photos, documents, PDFs, pictures and sound in pieces, put back together after
 PhotoRec's pass.
 
-    python3 -I tests/engine/test_rebuild.py path/to/salvor-engine
+    python3 -I tests/engine/test_rebuild.py path/to/salvor-engine [Class[.test]...]
 
 The Matroska files are made here, byte by byte, as ffmpeg's muxer writes them (a CRC-32
 at the start of every Cluster, unless a test leaves it out): PCM audio, so ffmpeg can
@@ -2887,7 +2887,7 @@ class SevenZipTests(SearchCase):
     def test_small_blocks(self):
         # 512-byte blocks, pieces of 16 to 64 KiB: eight times as many places a break
         # may be, so text and a program here (in a photo wrong pieces unpack so far that
-        # the time allowed runs out first: see the test below).
+        # the engine stops trying first: see SevenZipTinyPieces).
         files = [seven_zip(notes(12)), self.files[2]]
         for seed in (13, 16):
             with self.subTest(seed=seed):
@@ -2895,30 +2895,6 @@ class SevenZipTests(SearchCase):
                 where = self.lay_out(files, seed=seed, blocks=(32, 64, 128), block=512)
                 self.scan(blocksize=512)
                 self.check(files, where, [2, 2])
-
-    def test_pieces_too_small_to_tell_are_never_joined_wrong(self):
-        # Several breaks in one LZMA2 chunk, or in data stored as it is (a zip in a 7z):
-        # a wrong piece may unpack as far as the right one before its error, and only
-        # the CRC-32s can tell. What is rebuilt may be in part, but what it says checks
-        # out does.
-        files = self.files + [seven_zip([("backup/photos.zip", random.Random(5).randbytes(300000)),
-                                         ("notes/log.txt", log_text(random.Random(6), 200000))])]
-        for seed, blocks, block in ((21, (2, 3, 4, 6), 4096), (22, (8, 16, 32, 64), 512)):
-            with self.subTest(seed=seed):
-                self.new_search()
-                where = self.lay_out(files, seed=seed, blocks=blocks, block=block)
-                self.scan(blocksize=block)
-                rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
-                saved = self.save(list(rebuilt.values()))
-                for data, pieces in zip(files, where):
-                    entry = rebuilt.get(pieces[0][0])
-                    if entry is None:
-                        continue
-                    info = entry["rebuilt"]
-                    if info["to_end"] or info["proven"]:
-                        self.assertEqual(saved[entry["id"]], data)
-                    else:
-                        self.assertLess(info["entries"], info["entries_total"])
 
     def test_a_lost_piece_is_left_blank(self):
         # A folder for each file: past a lost piece, the folder it was in can't be
@@ -3001,6 +2977,45 @@ class SevenZipTests(SearchCase):
         finished = self.scan(formats=("jpg",))
         self.assertEqual([e for e in self.listed() if "rebuilt" in e], [])
         self.assertNotIn("7z", finished["rebuilt"])
+
+
+class SevenZipTinyPieces:
+    """7z archives cut into pieces too small to tell apart. Several breaks in one LZMA2
+    chunk, or in data stored as it is (a zip in a 7z): a wrong piece may unpack as far as
+    the right one before its error, and only the CRC-32s can tell. What is rebuilt may be
+    in part, but what it says checks out does. The engine tries pieces until it has
+    unpacked all it may (SZ_ALL_BUDGET), so each layout is a class, a ctest, of its own."""
+    seed = blocks = block = None
+
+    def test_never_joined_wrong(self):
+        files = [seven_zip(project(91)), seven_zip(project(92), solid=False, packed_header=False),
+                 seven_zip([("bin/tool.exe", program(93)), ("bin/README.txt", log_text(random.Random(94), 60000))],
+                           method=BCJ_LZMA2),
+                 seven_zip([("backup/photos.zip", random.Random(5).randbytes(300000)),
+                            ("notes/log.txt", log_text(random.Random(6), 200000))])]
+        self.new_search()
+        where = self.lay_out(files, seed=self.seed, blocks=self.blocks, block=self.block)
+        self.scan(formats=("7z",), blocksize=self.block)
+        rebuilt = {e["runs"][0][0]: e for e in self.listed() if "rebuilt" in e}
+        self.assertTrue(rebuilt)
+        saved = self.save(list(rebuilt.values()))
+        for data, pieces in zip(files, where):
+            entry = rebuilt.get(pieces[0][0])
+            if entry is None:
+                continue
+            info = entry["rebuilt"]
+            if info["to_end"] or info["proven"]:
+                self.assertEqual(saved[entry["id"]], data)
+            else:
+                self.assertLess(info["entries"], info["entries_total"])
+
+
+class SevenZipTiny4kTests(SevenZipTinyPieces, SearchCase):
+    seed, blocks, block = 21, (2, 3, 4, 6), 4096
+
+
+class SevenZipTiny512Tests(SevenZipTinyPieces, SearchCase):
+    seed, blocks, block = 22, (8, 16, 32, 64), 512
 
 
 # ---- RAR, from libarchive's test archives and stored ones made here -------------------------
@@ -3563,8 +3578,24 @@ class FreeSpaceTests(unittest.TestCase):
             shutil.rmtree(out, ignore_errors=True)
 
 
+def check_groups(listed):
+    """The classes ctest runs one by one (engine/CMakeLists.txt) against those with tests here."""
+    loader = unittest.defaultTestLoader
+    here = {name for name, value in globals().items()
+            if isinstance(value, type) and issubclass(value, unittest.TestCase)
+            and loader.getTestCaseNames(value)}
+    problems = [f"{name} isn't in engine/CMakeLists.txt, so ctest never runs it"
+                for name in sorted(here - set(listed))]
+    problems += [f"{name} is in engine/CMakeLists.txt but has no tests here"
+                 for name in sorted(set(listed) - here)]
+    return "\n".join(problems)
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        sys.exit("usage: test_rebuild.py path/to/salvor-engine")
+        sys.exit("usage: test_rebuild.py path/to/salvor-engine [Class[.test]...]\n"
+                 "       test_rebuild.py --groups Class...")
+    if sys.argv[1] == "--groups":
+        sys.exit(check_groups(sys.argv[2:]) or 0)
     ENGINE = os.path.abspath(sys.argv.pop(1))
     unittest.main(verbosity=2)

@@ -106,6 +106,10 @@ if(SALVOR_WITH_LIBARCHIVE)
   endif()
 endif()
 target_compile_options(salvor-engine PRIVATE -Wall -Wextra)
+# The 7z rebuild unpacks up to 16 GiB while it tries pieces: optimised in debug builds too,
+# or its tests take minutes. It counts bytes, not time, so the results are the same.
+set_source_files_properties(src/rebuild_7z.c src/rebuild_lzma.c PROPERTIES
+  COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
 install(TARGETS salvor-engine RUNTIME DESTINATION "${SALVOR_ENGINE_INSTALL_DIR}")
 
 add_test(NAME engine-version COMMAND salvor-engine --version)
@@ -130,10 +134,22 @@ if(Python3_FOUND)
   add_test(NAME engine-deepscan
     COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_deepscan.py"
             "$<TARGET_FILE:salvor-engine>")
-  # Rebuild: Matroska videos in shuffled pieces, put back together after a deep scan.
-  add_test(NAME engine-rebuild
+  # Rebuild: files in shuffled pieces, put back together after a deep scan. The slowest
+  # tests by far, so each class of test_rebuild.py is a test of its own, for ctest to run
+  # side by side. Every class must be here: engine-rebuild-groups fails for one left out.
+  set(_rebuild_groups RebuildTests PhotoTests DocumentTests PdfTests MovieTests ChainTests
+    RecordingTests ArchiveTests DatabaseTests SevenZipTests SevenZipTiny4kTests
+    SevenZipTiny512Tests RarTests FreeSpaceTests)
+  foreach(_group IN LISTS _rebuild_groups)
+    string(REGEX REPLACE "Tests$" "" _name "${_group}")
+    string(TOLOWER "${_name}" _name)
+    add_test(NAME "engine-rebuild-${_name}"
+      COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_rebuild.py"
+              "$<TARGET_FILE:salvor-engine>" "${_group}")
+  endforeach()
+  add_test(NAME engine-rebuild-groups
     COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_rebuild.py"
-            "$<TARGET_FILE:salvor-engine>")
+            --groups ${_rebuild_groups})
   # Fix a video file: MKV and WebM videos left unfinished or damaged, made to play and seek.
   add_test(NAME engine-fixvideo
     COMMAND Python3::Interpreter -I "${PROJECT_SOURCE_DIR}/tests/engine/test_fixvideo.py"
