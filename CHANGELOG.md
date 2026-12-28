@@ -5,6 +5,8 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+## 0.1.0-test.7 (2026-12-28)
+
 - **Licences.** Settings → About → Licences… shows the licence of Salvor and of everything
   that comes with it: Qt and the code inside it, and every library in the AppImage and the
   Windows builds, each with its version and where its source is. The AppImage left out some
