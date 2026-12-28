@@ -190,8 +190,11 @@ def msys2(bundle, files):
     out = []
     for package, mine in packages.items():
         info = dict(re.findall(r"^(\S[\w ]*?) *: (.*)$", run("pacman", "-Qi", package), re.M))
-        notices = [root / n.lstrip("/") for n in run("pacman", "-Qlq", package).splitlines()
-                   if "/share/licenses/" in n and not n.endswith("/")]
+        inside = [n for n in run("pacman", "-Qlq", package).splitlines() if not n.endswith("/")]
+        # ICU keeps its own beside its data (share/icu/<version>/LICENSE).
+        notices = [root / n.lstrip("/") for n in
+                   [n for n in inside if "/share/licenses/" in n]
+                   or [n for n in inside if re.search(r"/(LICENSE|COPYING)(\.\w+)?$", n)]]
         licence = info.get("Licenses", "").replace("spdx:", "")
         name = package.removeprefix(package_prefix + "-")
         # A package that leaves its licence out (faad2): ours, from its source.
