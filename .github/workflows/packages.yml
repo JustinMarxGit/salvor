@@ -135,7 +135,15 @@ jobs:
             --desktop-file AppDir/usr/share/applications/salvor.desktop \
             --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/salvor.png \
             --custom-apprun packaging/linux/AppRun \
-            --plugin qt --output appimage
+            --plugin qt
+          # Every library's notices, for Settings → About → Licences. Fails for a library
+          # without any. They take the place of linuxdeploy's copies of Ubuntu's copyright
+          # files, which leave out Qt, ICU and what Ubuntu keeps in /lib (ntfs-3g, ext2fs).
+          python3 -I tools/collect_licences.py appimage --bundle AppDir/usr \
+            --qt "/opt/qt/$QT_VERSION/gcc_64" --libarchive "$RUNNER_TEMP/libarchive/src" \
+            --out AppDir/usr/share/licenses/salvor
+          rm -r AppDir/usr/share/doc
+          linuxdeploy-plugin-appimage-x86_64.AppImage --appdir AppDir
           test -s "$APPIMAGE_FILE"
 
       - name: What went into the AppImage
@@ -204,7 +212,7 @@ jobs:
           update: false
           install: git
           pacboy: >-
-            gcc:p cmake:p ninja:p zlib:p libjpeg-turbo:p libiconv:p libsodium:p faad2:p libarchive:p
+            gcc:p cmake:p ninja:p python:p zlib:p libjpeg-turbo:p libiconv:p libsodium:p faad2:p libarchive:p
             qt6-base:p qt6-declarative:p qt6-tools:p
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -266,6 +274,8 @@ jobs:
             echo "The launcher needs MSYS2's DLLs; it should be linked statically." >&2
             exit 1
           fi
+          # Every DLL's notices, for Settings → About → Licences. Fails for one without any.
+          python3 -I tools/collect_licences.py msys2 --bundle "$APP" --out "$APP/licences"
           # Without it Qt looks for the QML modules where MSYS2 keeps them, not in qml\.
           cp packaging/windows/qt.conf "$APP/"
           cp LICENSE "$DIST/LICENSE.txt"

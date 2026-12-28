@@ -66,6 +66,7 @@ qt_add_executable(salvor WIN32
   src/Identifier.cpp src/Identifier.h
   src/SearchFolders.cpp src/SearchFolders.h
   src/Languages.cpp src/Languages.h
+  src/Licences.cpp src/Licences.h
   src/UserGuide.cpp src/UserGuide.h
   src/SearchIndex.cpp src/SearchIndex.h
   src/updater/SameDrive.cpp src/updater/SameDrive.h
@@ -124,6 +125,7 @@ qt_add_qml_module(salvor
     qml/dialogs/FixVideoDialog.qml
     qml/dialogs/fixvideo.mjs
     qml/dialogs/IdentifyDialog.qml
+    qml/dialogs/LicencesDialog.qml
     qml/dialogs/LoadBackupDialog.qml
     qml/dialogs/PartitionTypeDialog.qml
     qml/dialogs/PartitionTypeList.qml
@@ -198,6 +200,15 @@ qt_add_resources(salvor user_guide
   BASE "${PROJECT_SOURCE_DIR}/docs/guide"
   FILES ${SALVOR_GUIDE_PAGES})
 
+# Settings → About → Licences: what's built into every copy (src/Licences.cpp).
+set_source_files_properties("${PROJECT_SOURCE_DIR}/LICENSE" PROPERTIES QT_RESOURCE_ALIAS GPL-3.0.txt)
+set_source_files_properties("${PROJECT_SOURCE_DIR}/LICENSES/GPL-2.0-or-later.txt" PROPERTIES QT_RESOURCE_ALIAS GPL-2.0.txt)
+set_source_files_properties("${PROJECT_SOURCE_DIR}/third_party/cjson/LICENSE" PROPERTIES QT_RESOURCE_ALIAS cJSON.txt)
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL.txt" PROPERTIES QT_RESOURCE_ALIAS IBM-Plex.txt)
+set(SALVOR_LICENCES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/LICENSES/GPL-2.0-or-later.txt"
+  "${PROJECT_SOURCE_DIR}/third_party/cjson/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/OFL.txt")
+qt_add_resources(salvor licences PREFIX /licences FILES ${SALVOR_LICENCES})
+
 # The generated QML type registrations include the headers by name.
 target_include_directories(salvor PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(salvor PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2
@@ -269,6 +280,13 @@ qt_add_resources(tst_userguide tst_user_guide
   FILES ${SALVOR_GUIDE_PAGES})
 target_compile_definitions(tst_userguide PRIVATE "SALVOR_GUIDE_DIR=\"${PROJECT_SOURCE_DIR}/docs/guide\"")
 add_test(NAME app-userguide COMMAND tst_userguide)
+
+# The licences: those built in, and a bundle's as tools/collect_licences.py writes them.
+qt_add_executable(tst_licences "${PROJECT_SOURCE_DIR}/tests/app/tst_licences.cpp" src/Licences.cpp src/Licences.h)
+target_include_directories(tst_licences PRIVATE src)
+target_link_libraries(tst_licences PRIVATE Qt6::Qml Qt6::Test)
+qt_add_resources(tst_licences tst_licence_texts PREFIX /licences FILES ${SALVOR_LICENCES})
+add_test(NAME app-licences COMMAND tst_licences)
 
 # testdisk.log: Create, Append and No log, and debug lines only with debug detail.
 qt_add_executable(tst_toollog "${PROJECT_SOURCE_DIR}/tests/app/tst_toollog.cpp" src/ToolLog.cpp src/ToolLog.h)

@@ -92,4 +92,8 @@ To build from source, see [docs/building.md](docs/building.md).
   UFS and ReFS headers were GPL-2.0-only, which can't be combined with it, so the fork
   has them rewritten as GPL-2.0-or-later from public descriptions of those filesystems
   ([docs/testdisk-fork.md](docs/testdisk-fork.md#headers-rewritten-for-libewf)).
+- **Everything else the downloads carry** (Qt, ICU, libntfs-3g, e2fsprogs and more) is listed
+  with its licence and where its source is in Settings → About → Licences. The files are in
+  `usr/share/licenses/salvor` in the AppImage and `licences` in the Windows version folder,
+  gathered by `tools/collect_licences.py` when the downloads are built.
 - Salvor is an independent project and is not affiliated with CGSecurity.

@@ -5,6 +5,11 @@ tags ending in `-test.N` are test builds.
 
 ## Unreleased
 
+- **Licences.** Settings → About → Licences… shows the licence of Salvor and of everything
+  that comes with it: Qt and the code inside it, and every library in the AppImage and the
+  Windows builds, each with its version and where its source is. The AppImage left out some
+  of these before (Qt's, ICU's, libntfs-3g's and e2fsprogs' among them), and the Windows
+  builds nearly all.
 - **RAR archives in pieces are put back together too** (Deep scan → Files in pieces), RAR 4
   and RAR 5, including the parts of an archive split into several files. Each file in a
   RAR archive has a checksum (CRC-32): where an archive breaks off, the piece that carries

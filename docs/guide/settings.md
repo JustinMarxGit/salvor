@@ -83,4 +83,4 @@ Only an AppImage can go back to an older version this way. A Windows copy always
 
 ## About
 
-The versions of Salvor, the TestDisk core, its libraries, Qt and your system, with **Copy version details** for a problem report. Then the licence (GNU GPL) and credits: TestDisk, PhotoRec and fidentify are by Christophe Grenier (CGSecurity); Salvor is an independent project. **Help → About Salvor** opens this page too.
+The versions of Salvor, the TestDisk core, its libraries, Qt and your system, with **Copy version details** for a problem report. Then the licence (GNU GPL) and credits: TestDisk, PhotoRec and fidentify are by Christophe Grenier (CGSecurity); Salvor is an independent project. **Licences…** shows the full licence of Salvor and of everything that comes with it. **Help → About Salvor** opens this page too.

@@ -15,6 +15,12 @@ Popup {
             category = name
         open()
     }
+    LicencesDialog { id: licencesDialog }
+    // Screenshot aid (SALVOR_DEV_PANEL=settings:about:licences[:<name>]): the licences.
+    function showLicences(name) {
+        licencesDialog.show()
+        licencesDialog.pick(Licences.entries.findIndex(e => e.name === name), false)
+    }
     // Screenshot aid (SALVOR_DEV_PANEL=settings:deep-scan:pick): the folder picker.
     function pickSaveFolder() {
         saveFolderDialog.open()
@@ -1295,7 +1301,14 @@ Popup {
                             text: qsTr("Credits")
                         }
                         Body { text: qsTr("TestDisk, PhotoRec and fidentify are by Christophe Grenier (CGSecurity) and their contributors. Salvor is an independent project, not affiliated with or endorsed by CGSecurity.") }
-                        Body { text: qsTr("IBM Plex Sans and IBM Plex Mono (SIL Open Font License 1.1) · cJSON (MIT) · Qt (LGPL 3).") }
+                        Body { text: qsTr("Salvor also uses Qt, FAAD2, libarchive, libjpeg-turbo, zlib, libsodium, cJSON and the IBM Plex typefaces.")
+                                    + (Desktop.platform === "windows" ? "" : " " + qsTr("On Linux it reads NTFS with libntfs-3g, ext2, ext3 and ext4 with e2fsprogs, and EnCase images with libewf.")) }
+                        SButton {
+                            id: licencesButton
+                            Layout.topMargin: 6
+                            text: qsTr("Licences…")
+                            onClicked: licencesDialog.show(licencesButton, licencesButton.visualFocus)
+                        }
                         SButton {
                             Layout.topMargin: 6
                             kind: "link"

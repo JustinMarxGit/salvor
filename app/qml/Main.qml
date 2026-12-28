@@ -85,10 +85,13 @@ ApplicationWindow {
         else if (panel === "help")
             topBar.showHelp()
         else if (panel.startsWith("settings")) {
-            // settings:<category>[:pick], pick opening the save folder's picker.
+            // settings:<category>[:pick], pick opening the save folder's picker;
+            // settings:about:licences[:<name>], the licences, at that one.
             settingsDialog.show(panel.split(":")[1] || "general")
             if (panel.split(":")[2] === "pick")
                 settingsDialog.pickSaveFolder()
+            else if (panel.split(":")[2] === "licences")
+                settingsDialog.showLicences(panel.split(":")[3] || "")
         } else if (panel === "commandline") {
             commandLineDialog.show()
         } else if (panel.startsWith("userguide")) {
