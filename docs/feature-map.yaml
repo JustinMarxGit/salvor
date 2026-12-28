@@ -1345,7 +1345,8 @@ features:
   note: >-
     Either direction: MFT from the mirror, or the mirror from the MFT. Upstream can't
     write this without ncurses (use_MFT is only set there, ntfs_fix.c); the staging
-    disk and hooks fix that.
+    disk and hooks fix that. When TestDisk can't tell which copy is right, Expert mode
+    offers both, as its menu does (ntfs_fix.choose_mirror, ntfs_fix.choose_mft).
 
 - id: repair.ext-superblocks
   title: ext backup superblocks

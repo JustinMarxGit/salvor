@@ -580,6 +580,55 @@ class RepairTests(unittest.TestCase):
         self.assertEqual(read(image, mirror, 4096), good)
         self.assertIn("ntfs_fix.mirror_from_mft", [a["site"] for a in done["asked"]], done)
 
+    def ntfs_copies(self):
+        """An NTFS image with files: its partition, and where its MFT and the mirror are."""
+        image = self.image("7", "mkntfs", "-q", "-F", "-L", "SALVOR", files=True)
+        f = ntfs_fields(read(image, self.part_offset, SECTOR))
+        cluster = f["bytes_per_sector"] * f["sectors_per_cluster"]
+        return (image, self.partition(image), self.part_offset + f["mft_lcn"] * cluster,
+                self.part_offset + f["mftmirr_lcn"] * cluster)
+
+    @needs("sfdisk", "mkntfs", "ntfscp")
+    def test_ntfs_mft_side_chosen_when_both_copies_read(self):
+        # The copies differ in the unused end of a record, so TestDisk lists the files with
+        # either and can't tell which is right. In Expert mode it asks; nothing is taken
+        # for granted.
+        image, part, mft, mirror = self.ntfs_copies()
+        write(image, mirror + 1024 + 900, b"\x5A" * 8)
+        first, second = read(image, mft, 4096), read(image, mirror, 4096)
+        self.assertNotEqual(first, second)
+        words = "Both MFT seems ok but they don't match, use chkdsk."
+        done = self.stage(image, part, "repair_mft")
+        self.assertEqual((done["result"], done["changed"], done["asked"]), ("completed", False, []), done)
+        self.assertIn(words, " ".join(done["messages"]))
+        done = self.stage(image, part, "repair_mft", expert=True)
+        self.assertEqual((done["result"], done["changed"]), ("completed", False), done)
+        self.assertIn(words, " ".join(done["messages"]))
+        self.assertEqual([(a["site"], a["answer"]) for a in done["asked"]],
+                         [("ntfs_fix.choose_mirror", False), ("ntfs_fix.choose_mft", False)])
+        # Outside Expert mode TestDisk doesn't ask, so an answer changes nothing.
+        done = self.stage(image, part, "repair_mft", answers={"ntfs_fix.choose_mirror": True})
+        self.assertFalse(done["changed"], done)
+        for site, at, wanted in (("ntfs_fix.choose_mirror", mft, second), ("ntfs_fix.choose_mft", mirror, first)):
+            with self.subTest(site=site):
+                write(image, mft, first)
+                write(image, mirror, second)
+                self.repaired(image, part, "repair_mft", expert=True, answers={site: True})
+                self.assertEqual(read(image, at, 4096), wanted)
+                self.assertEqual(read(image, mft, 4096), read(image, mirror, 4096))
+
+    @needs("sfdisk", "mkntfs", "ntfscp")
+    def test_ntfs_mft_side_chosen_when_neither_copy_reads(self):
+        image, part, mft, mirror = self.ntfs_copies()
+        write(image, mft, bytes(1024))
+        write(image, mirror, b"\x5A" * 1024)
+        done = self.stage(image, part, "repair_mft", expert=True)
+        self.assertFalse(done["changed"], done)
+        self.assertIn("MFT and MFT mirror are bad", " ".join(done["messages"]))
+        self.assertEqual([a["site"] for a in done["asked"]], ["ntfs_fix.choose_mirror", "ntfs_fix.choose_mft"])
+        self.repaired(image, part, "repair_mft", expert=True, answers={"ntfs_fix.choose_mirror": True})
+        self.assertEqual(read(image, mft, 1024), b"\x5A" * 1024)
+
     # ---- exFAT -------------------------------------------------------------------------
 
     @needs("sfdisk", "mkfs.exfat")

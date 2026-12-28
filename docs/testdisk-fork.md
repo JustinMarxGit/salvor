@@ -236,6 +236,7 @@ asked (default No, as before, so a front end without hooks still skips them):
 | `fat_repair.copy_fat`, `fat_repair.remove_invalid`, `fat_repair.remove_invalid_2` and the same three under `fat_repair.end.` | Repair FAT's fixes, before and after it rebuilds the tables (`fat_adv.c`) |
 | `fat.init_root` | Clear a FAT12/16 root folder that holds broken entries (`fat_adv.c`) |
 | `ntfs_fix.mirror_from_mft`, `ntfs_fix.mft_from_mirror` | Repair MFT: copy the MFT over its mirror, or the mirror over the MFT (`ntfs_fix.c`) |
+| `ntfs_fix.choose_mirror`, `ntfs_fix.choose_mft` | Repair MFT in Expert mode, when both copies read or neither does: keep the mirror, or keep the MFT. The ncurses menu's two choices; no by default |
 
 Each boot sector screen (`fat32.boot`, `fat1x.boot`, `ntfs.boot`, `exfat.boot`,
 `hfs.boot`) calls `ui_menu(site, options)` with the letters it offers, after it has

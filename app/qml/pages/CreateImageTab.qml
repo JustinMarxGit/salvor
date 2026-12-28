@@ -140,7 +140,11 @@ ColumnLayout {
     readonly property string folderProblem: folderInfo && folderInfo.problem ? folderInfo.problem : fatWords
     readonly property double need: Math.max(0, total - Math.max(0, existing))
     readonly property bool roomShort: folderInfo !== null && folderProblem.length === 0 && fileState !== "done" && folderInfo.free < need
-    onFileChanged: look++
+    // Once the names above have settled: freeFile reads look, so not while it's worked out.
+    onFileChanged: Qt.callLater(lookAgain)
+    function lookAgain() {
+        look++
+    }
     onVisibleChanged: if (visible) {
         look++
         revealStart()

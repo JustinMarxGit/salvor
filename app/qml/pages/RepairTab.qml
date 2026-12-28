@@ -281,11 +281,15 @@ ColumnLayout {
             params.numbers = extra && extra.numbers ? extra.numbers : {}
             if (extra && extra.answers && Object.keys(extra.answers).length > 0)
                 params.answers = extra.answers
+        } else if (action === "repair_mft" && extra) {
+            params.answers = extra.answers
         }
+        // The MFT's two choices come back when the one prepared here is discarded.
+        const choice = action === "repair_mft" && extra ? outcomes[key] : undefined
         outcomes = put(outcomes, key, undefined)
         const id = Engine.stageRepair(params)
         if (id > 0)
-            preparing = put(preparing, path, { id: id, key: key, action: action, part: drive ? null : p, treatAs: params.treat_as || "" })
+            preparing = put(preparing, path, { id: id, key: key, action: action, part: drive ? null : p, treatAs: params.treat_as || "", choice: choice })
     }
     // The rebuild again with other Expert settings, in place of the one prepared here.
     function rebuildWith(numbers, answers) {
@@ -301,7 +305,7 @@ ColumnLayout {
     }
     function prepareEnded(at, was, f) {
         if (f.result === "completed" && f.changed) {
-            prepared = put(prepared, at, { key: was.key, part: was.part, action: was.action, treatAs: was.treatAs, finished: f })
+            prepared = put(prepared, at, { key: was.key, part: was.part, action: was.action, treatAs: was.treatAs, choice: was.choice, finished: f })
             // The drive's name, as the Partitions tab's entry has it.
             const name = source && at === path ? Theme.sourceName(source) : (Desktop.fileName(at) || at)
             Engine.setPending(at + "#repair", { path: at, name: name, what: "repair", changes: 1, tab: "repair",
@@ -320,7 +324,16 @@ ColumnLayout {
             return
         }
         const said = (f.messages || []).join(" ").trim()
-        const words = f.result === "completed" && said.length > 0 && f.numbers
+        const mft = was.action === "repair_mft" ? R.mftChoice(f) : null
+        const words = mft !== null
+            ? { tone: "warn", mft: mft,
+                title: mft.copies === "both" ? qsTr("TestDisk can't tell which copy of the MFT is right")
+                                             : qsTr("TestDisk can't read the files with either copy of the MFT"),
+                text: (mft.copies === "both"
+                       ? qsTr("It reads the partition's files with the MFT and with its mirror, but the two differ. Nothing was changed. If the partition opens in Windows, let Windows check it instead (chkdsk).")
+                       : qsTr("The MFT and its mirror both look damaged. Nothing was changed. Copy what you can off the partition first: Deep scan finds files without the MFT."))
+                      + (mft.asks ? "" : " " + qsTr("Expert mode (in Salvor's Settings) lets you choose which copy to keep.")) }
+            : f.result === "completed" && said.length > 0 && f.numbers
             ? { tone: "warn", title: qsTr("TestDisk built nothing with these settings"),
                 text: qsTr("It said: “%1”. Fill in a setting below it couldn't work out, or change one you know is wrong, and rebuild.").arg(said) }
             : f.result === "completed" && said.length > 0
@@ -356,6 +369,8 @@ ColumnLayout {
         })
     }
     function discard() {
+        if (ready !== null && ready.choice)
+            outcomes = put(outcomes, ready.key, ready.choice)
         prepared = put(prepared, path, undefined)
         previews = put(previews, path, undefined)
         Engine.discardPending(path + "#repair")
@@ -370,7 +385,14 @@ ColumnLayout {
             ? qsTr("The boot sector of %1 changes, to the one TestDisk rebuilt from what the partition holds, and TestDisk adds a new root folder in free space holding the folders it found (with their entries in the FAT). The files on the partition aren't moved.").arg(name)
             : qsTr("Only the boot sector of %1 changes, to the one TestDisk rebuilt from what the partition holds. The files on the partition aren't touched.").arg(name)
         case "repair_fat": return qsTr("The file allocation tables of %1 change: TestDisk makes its copies agree and clears entries that lead nowhere. Files whose entries are cleared may not open afterwards.").arg(name)
-        case "repair_mft": return qsTr("The MFT of %1 or its mirror changes: the one TestDisk could read the files with is copied over the other.").arg(name)
+        case "repair_mft": {
+            const kept = R.mftKept(r.finished.asked)
+            const why = kept !== null && kept.chosen ? qsTr("You chose the copy to keep; TestDisk couldn't tell which is right.")
+                                                     : qsTr("TestDisk could read the files with the copy it keeps.")
+            return (kept !== null && kept.keep === "mirror"
+                ? qsTr("Only the first records of the MFT of %1 change: the MFT's mirror is copied over them.").arg(name)
+                : qsTr("Only the MFT's mirror on %1 changes: the first records of the MFT are copied over it.").arg(name)) + " " + why
+        }
         case "init_root": return qsTr("The root folder of %1 is emptied. What was in it is no longer listed there; copy what you can off the partition first.").arg(name)
         case "mbr_code": return qsTr("Only the start-up code in the first sector of %1 changes. The partition table in the same sector stays as it is.").arg(name)
         case "delete_table": {
@@ -1178,6 +1200,36 @@ ColumnLayout {
             title: tab.outcomes[tab.partKey] ? tab.outcomes[tab.partKey].title : ""
             text: tab.outcomes[tab.partKey] ? tab.outcomes[tab.partKey].text : ""
         }
+        // Repair the MFT in Expert mode, when TestDisk can't tell: its two choices.
+        ColumnLayout {
+            id: mftChoice
+            readonly property var choice: tab.outcomes[tab.partKey] && tab.outcomes[tab.partKey].mft ? tab.outcomes[tab.partKey].mft : null
+            Layout.fillWidth: true
+            visible: choice !== null && choice.asks && AppSettings.expertMode
+            spacing: 8
+            RowLayout {
+                spacing: 8
+                SectionLabel { text: qsTr("Choose the copy to keep") }
+                Tag { text: qsTr("Expert") }
+            }
+            Note { text: qsTr("Salvor prepares your choice and shows the files in the root folder as they'd read with it. Nothing is written until you press Write, so you can look at one, discard it, and look at the other.") }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 8
+                SButton {
+                    text: qsTr("Keep the MFT…")
+                    enabled: tab.busy === null && tab.ready === null && Engine.state === Engine.Ready
+                    Accessible.description: qsTr("Copies the MFT over its mirror (Fix MFT mirror using MFT). %1").arg(tab.prepareWords)
+                    onClicked: tab.prepare("repair_mft", { answers: R.mftAnswers("mft") })
+                }
+                SButton {
+                    text: qsTr("Keep the mirror…")
+                    enabled: tab.busy === null && tab.ready === null && Engine.state === Engine.Ready
+                    Accessible.description: qsTr("Copies the mirror over the MFT (Fix MFT using MFT mirror). %1").arg(tab.prepareWords)
+                    onClicked: tab.prepare("repair_mft", { answers: R.mftAnswers("mirror") })
+                }
+            }
+        }
         ColumnLayout {
             Layout.fillWidth: true
             visible: outcomeSettings.finished !== null
@@ -1863,6 +1915,12 @@ ColumnLayout {
                 devTimer.until(() => tab.busy === null && (tab.preview === null || !tab.preview.reading), () => tab.devSteps(rest))
             })
             return
+        } else if (parts[0] === "keep") {
+            prepare("repair_mft", { answers: R.mftAnswers(parts[1]) })
+            devTimer.until(() => tab.busy === null && (tab.preview === null || !tab.preview.reading), () => tab.devSteps(rest))
+            return
+        } else if (parts[0] === "discard") {
+            discard()
         } else if (parts[0] === "again") {
             const numbers = {}
             let answers = {}

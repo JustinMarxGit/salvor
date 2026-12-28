@@ -10,6 +10,11 @@ tags ending in `-test.N` are test builds.
   Windows builds, each with its version and where its source is. The AppImage left out some
   of these before (Qt's, ICU's, libntfs-3g's and e2fsprogs' among them), and the Windows
   builds nearly all.
+- **Choose which copy of the MFT to keep** (Repair → Repair the MFT, NTFS). When TestDisk
+  can read a partition's files with the MFT and with its mirror but the two differ, or
+  with neither, it can't tell which is right. In Expert mode Salvor now offers both, as
+  TestDisk does, and shows the files as they'd read with the one you pick before anything
+  is written. Before, Expert mode said "Nothing needed changing" there, which was wrong.
 - **RAR archives in pieces are put back together too** (Deep scan → Files in pieces), RAR 4
   and RAR 5, including the parts of an archive split into several files. Each file in a
   RAR archive has a checksum (CRC-32): where an archive breaks off, the piece that carries

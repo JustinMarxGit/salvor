@@ -14,59 +14,111 @@ sites:
     reason: Salvor's Create image tab picks the file with the desktop's own picker; create_image takes
       it as destination.
   adv.c:interface_adv:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   chgarchn.c:change_arch_type_ncurses:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   chgtypen.c:change_part_type_int_ncurses:get_string#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   chgtypen.c:change_part_type_int_ncurses:screen_buffer_display#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   chgtypen.c:change_part_type_list_ncurses:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   chgtypen.c:gpt_change_part_type:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   dimage.c:disk_image:check_enter_key_or_s#1:
     status: hooked
   dirn.c:copy_progress:check_enter_key_or_s#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   dirn.c:dir_aff_ncurses:ask_location#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   dirn.c:dir_aff_ncurses:ask_location#2:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   dirn.c:dir_aff_ncurses:ask_location#3:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   dirn.c:dir_aff_ncurses:ask_string_ncurses#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   dirn.c:dir_aff_ncurses:ask_string_ncurses#2:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   dirn.c:dir_aff_ncurses:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   dirpart.c:dir_partition:screen_buffer_display#1:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   dirpart.c:dir_partition:screen_buffer_display#2:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   dirpart.c:dir_partition:screen_buffer_display#3:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   diskacc.c:interface_check_disk_access_ncurses:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   diskcapa.c:interface_check_disk_capacity_ncurses:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   edit.c:dump_editor:wmenuSelect#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   edit.c:interface_editor_location:get_string#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   edit.c:interface_editor_location:get_string#2:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   edit.c:interface_editor_location:get_string#3:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   edit.c:interface_editor_location:get_string#4:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   edit.c:interface_editor_location:wmenuSimple#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   edit.c:interface_editor_ncurses:wmenuSelect#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   ext2_sb.c:interface_superblock:screen_buffer_display#1:
-    status: todo
+    status: waived
+    reason: The Quit key of a list that's already in the log; ext_superblocks sends the list to the app
+      (tests/engine/test_repair.py).
   ext2_sbn.c:search_superblock:check_enter_key_or_s#1:
     status: hooked
   fat1x.c:fat1x_boot_sector:screen_buffer_display_ext#1:
@@ -78,7 +130,9 @@ sites:
     reason: The boot sector menu. ui_menu reports the choices it offers; the choice comes from stage_repair
       as a /cmd word.
   fat_adv.c:ask_root_directory:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   fat_adv.c:fat32_find_root_cluster:check_enter_key_or_s#1:
     status: hooked
   fat_adv.c:fat_find_type:check_enter_key_or_s#1:
@@ -96,38 +150,62 @@ sites:
     reason: Key check beside the ncurses progress. Progress goes through ui_progress (photorec.unformat);
       Stop sets need_to_stop, checked just below.
   geometryn.c:change_geometry_ncurses:get_string#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   geometryn.c:change_geometry_ncurses:get_string#2:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   geometryn.c:change_geometry_ncurses:get_string#3:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   geometryn.c:change_geometry_ncurses:get_string#4:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   geometryn.c:change_geometry_ncurses:wmenuSimple#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   godmode.c:ask_mbr_order_i386:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   godmode.c:ask_write_partition_table:ask_confirmation#1:
     status: waived
     reason: salvor-engine doesn't call it; stage_partitions stages partitions_to_write's table and the
       app's Review changes asks before commit writes it
   godmode.c:interface_part_bad_ncurses:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   godmode.c:search_part:ask_confirmation#1:
     status: waived
     reason: Stop comes from the front end through ui_stop_requested, already confirmed there
   godmode.c:search_part:check_enter_key_or_s#1:
     status: hooked
   godmode.c:warning_geometry_ncurses:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   hiddenn.c:interface_check_hidden_ncurses:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   intrface.c:ask_structure_ncurses:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   nodisk.c:intrf_no_disk_ncurses:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   nodisk.c:intrf_no_disk_ncurses:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   ntfs_adv.c:menu_write_ntfs_boot_sector_ncurses:ask_confirmation#1:
     status: waived
     reason: In the ncurses menu only; the /cmd path's confirmation is ui_ask (ntfs_adv.write).
@@ -138,97 +216,183 @@ sites:
   ntfs_adv.c:rebuild_NTFS_BS:check_enter_key_or_s#1:
     status: hooked
   ntfs_fix.c:repair_MFT:wmenuSelect_ext#1:
-    status: todo
+    status: hooked
   ntfs_udl.c:ntfs_undelete_menu_ncurses:ask_int_ncurses#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   ntfs_udl.c:ntfs_undelete_menu_ncurses:ask_location#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   ntfs_udl.c:ntfs_undelete_menu_ncurses:ask_location#2:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   ntfs_udl.c:ntfs_undelete_menu_ncurses:ask_location#3:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   ntfs_udl.c:ntfs_undelete_menu_ncurses:ask_string_ncurses#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   ntfs_udl.c:ntfs_undelete_menu_ncurses:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   ntfs_udl.c:ntfs_undelete_part:screen_buffer_display#1:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   ntfs_udl.c:ntfs_undelete_part:screen_buffer_display#2:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   ntfs_udl.c:ntfs_undelete_part:screen_buffer_display#3:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   partgptn.c:add_partition_gpt_ncurses:ask_number#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partgptn.c:add_partition_gpt_ncurses:ask_number#2:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partgptn.c:add_partition_gpt_ncurses:wmenuSimple#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   parti386n.c:add_partition_i386_ncurses:ask_number#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   parti386n.c:add_partition_i386_ncurses:ask_number#2:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   parti386n.c:add_partition_i386_ncurses:ask_number#3:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   parti386n.c:add_partition_i386_ncurses:ask_number#4:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   parti386n.c:add_partition_i386_ncurses:ask_number#5:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   parti386n.c:add_partition_i386_ncurses:ask_number#6:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   parti386n.c:add_partition_i386_ncurses:wmenuSimple#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partmacn.c:add_partition_mac_ncurses:ask_number#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partmacn.c:add_partition_mac_ncurses:ask_number#2:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partmacn.c:add_partition_mac_ncurses:wmenuSimple#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partmacn.c:write_part_mac_warning_ncurses:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partsunn.c:add_partition_sun_ncurses:ask_number#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partsunn.c:add_partition_sun_ncurses:ask_number#2:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partsunn.c:add_partition_sun_ncurses:wmenuSimple#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partxboxn.c:add_partition_xbox_ncurses:ask_number#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partxboxn.c:add_partition_xbox_ncurses:ask_number#2:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   partxboxn.c:add_partition_xbox_ncurses:wmenuSimple#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   pblocksize.c:menu_choose_blocksize:wgetch#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   pblocksize.c:menu_choose_blocksize:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   pdiskseln.c:do_curses_photorec:ask_confirmation#1:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   pdiskseln.c:photorec_disk_selection_ncurses:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   pfree_whole.c:ask_mode_ext2:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   pfree_whole.c:ask_mode_ext2:wmenuSelect_ext#2:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   pfree_whole.c:ask_mode_ext2:wmenuSelect_ext#3:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   pfree_whole.c:ask_mode_ext2:wmenuSelect_ext#4:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   pfree_whole.c:ask_mode_ext2:wmenuSelect_ext#5:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   pfree_whole.c:ask_mode_ext2:wmenuSelect_ext#6:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   pfree_whole.c:ask_mode_ext2:wmenuSelect_ext#7:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   phnc.c:photorec_progressbar:check_enter_key_or_s#1:
     status: waived
     reason: The ncurses progress bar. Every pass reports through ui_progress (photorec.*) beside it, and
       Stop sets need_to_stop, which every pass checks.
   phrecn.c:interface_cannot_create_file:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Asks whether to go on when a file can't be created (Windows, antivirus). A deep scan stops
+      instead and ends cannot_write, which the app explains.
   phrecn.c:interface_file_select_ncurses:wmenuSelect#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   phrecn.c:interface_options_photorec_ncurses:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   phrecn.c:photorec:ask_confirmation#1:
     status: waived
     reason: Asked when photorec.ses can't be saved after a stop. In Salvor Stop means stop; the failure
@@ -245,21 +409,37 @@ sites:
     status: waived
     reason: The end screen. photorec() returns how the recovery ended, and the engine reports it (job_finished).
   ppartseln.c:menu_photorec:ask_location#1:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   ppartseln.c:menu_photorec:ask_location#2:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   ppartseln.c:menu_photorec:wmenuSelect#1:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   tanalyse.c:interface_analyse_ncurses:screen_buffer_display#1:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   tdelete.c:write_clean_table:ask_YN#1:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   tdelete.c:write_clean_table:ask_confirmation#1:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   tdiskop.c:menu_disk_ncurses:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   tdisksel.c:testdisk_disk_selection_ncurses:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   texfat.c:exFAT_boot_sector:screen_buffer_display_ext#1:
     status: hooked
     reason: The boot sector menu. ui_menu reports the choices it offers; the choice comes from stage_repair
@@ -269,23 +449,37 @@ sites:
     reason: The boot sector menu. ui_menu reports the choices it offers; the choice comes from stage_repair
       as a /cmd word.
   tload.c:interface_load_ncurses:wmenuSelect#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   tlog.c:ask_testdisk_log_creation:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   tmbrcode.c:write_MBR_code:ask_YN#1:
-    status: todo
+    status: waived
+    reason: The ncurses confirmation. stage_repair (mbr_code) runs it on the staging disk, and the app's
+      Review changes asks before commit writes it.
   tmbrcode.c:write_MBR_code:ask_confirmation#1:
-    status: todo
+    status: waived
+    reason: The ncurses confirmation. stage_repair (mbr_code) runs it on the staging disk, and the app's
+      Review changes asks before commit writes it.
   tntfs.c:ntfs_boot_sector:screen_buffer_display_ext#1:
     status: hooked
     reason: The boot sector menu. ui_menu reports the choices it offers; the choice comes from stage_repair
       as a /cmd word.
   toptions.c:interface_options_ncurses:wmenuSelect_ext#1:
-    status: todo
+    status: waived
+    reason: Part of an ncurses screen, compiled only with HAVE_NCURSES, which salvor-engine is built without.
+      What the screen offers has its place in feature-map.yaml.
   tpartwr.c:interface_write:screen_buffer_display_ext#1:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
   tpartwr.c:interface_write:screen_buffer_display_ext#2:
-    status: todo
+    status: waived
+    reason: Only salvor-engine testdisk and photorec (TestDisk's own command lines) reach it, driven by
+      /cmd; the app's requests don't call it.
 hooks:
   dimage.append:
     ask: dimage.c:disk_image
@@ -389,6 +583,10 @@ hooks:
     ask: ntfs_adv.c:rebuild_NTFS_BS
   ntfs_adv.write:
     ask: ntfs_adv.c:menu_write_ntfs_boot_sector_cli
+  ntfs_fix.choose_mft:
+    ask: ntfs_fix.c:repair_MFT
+  ntfs_fix.choose_mirror:
+    ask: ntfs_fix.c:repair_MFT
   ntfs_fix.mft_from_mirror:
     ask: ntfs_fix.c:repair_MFT
   ntfs_fix.mirror_from_mft:

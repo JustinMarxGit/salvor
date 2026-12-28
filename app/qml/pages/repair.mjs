@@ -217,3 +217,33 @@ export function newRootOffer(asked) {
 export function newRootAnswers(make) {
     return make ? { "fat.new_root_cluster": true, "fat.new_root_cluster.write": true } : {}
 }
+
+// ---- Repair the MFT, when TestDisk can't tell which copy is right --------------------------
+
+// Whether a repair_mft left the choice open (stage_repair's job_finished): "both" when it
+// could read the files with either copy, "neither" with neither one, null when it took a
+// side or there was nothing to do. asks: TestDisk asked which to keep (Expert mode).
+export function mftChoice(finished) {
+    if (!finished || finished.result !== "completed" || finished.changed)
+        return null
+    const said = (finished.messages || []).join(" ")
+    const copies = said.includes("Both MFT seems ok") ? "both" : said.includes("MFT and MFT mirror are bad") ? "neither" : ""
+    if (copies.length === 0)
+        return null
+    return { copies: copies, asks: (finished.asked || []).some(q => q.site === "ntfs_fix.choose_mirror") }
+}
+
+// The answers that keep a copy: "mirror" goes over the MFT, "mft" over the mirror.
+export function mftAnswers(keep) {
+    return { [keep === "mirror" ? "ntfs_fix.choose_mirror" : "ntfs_fix.choose_mft"]: true }
+}
+
+// The copy a prepared repair_mft keeps, "mirror" or "mft", and whether it was chosen
+// rather than found by TestDisk.
+export function mftKept(asked) {
+    const yes = (asked || []).find(q => q.answer && q.site.startsWith("ntfs_fix."))
+    if (!yes)
+        return null
+    return { keep: yes.site === "ntfs_fix.choose_mirror" || yes.site === "ntfs_fix.mft_from_mirror" ? "mirror" : "mft",
+             chosen: yes.site.startsWith("ntfs_fix.choose_") }
+}

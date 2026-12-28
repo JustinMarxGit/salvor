@@ -32,7 +32,7 @@ TestDisk offers only the repairs that suit the partition's filesystem and state,
 - **Copy the boot sector over its backup** (Org. BS): makes the backup a good spare again. Same filesystems.
 - **Rebuild the boot sector** (Rebuild BS): TestDisk works out a new boot sector from what the partition holds, such as where its tables are and its cluster size. FAT and NTFS.
 - **Repair the FAT** (Repair FAT): the FAT (file allocation table) maps which parts of the partition each file uses. This makes its two copies agree and clears entries that lead nowhere. TestDisk calls it dangerous: copy what you can off first.
-- **Repair the MFT** (Repair MFT): the MFT lists every file on NTFS, and NTFS keeps a mirror of its first records. TestDisk copies whichever it can read the files with over the other.
+- **Repair the MFT** (Repair MFT): the MFT lists every file on NTFS, and NTFS keeps a mirror of its first records. TestDisk copies whichever it can read the files with over the other. When it can read them with both, or with neither, it can't tell which copy is right and changes nothing. In Expert mode you can then choose: **Keep the MFT…** or **Keep the mirror…** prepares that copy and shows the files as they'd read with it, before anything is written.
 - **Clear the root folder** (Init Root, Expert mode only, FAT12 and FAT16): empties a root folder full of broken entries so the partition opens again. What was in it is no longer listed.
 
 Press **Prepare…** on one. Only one repair can wait on a drive at a time: write it or discard it before preparing another.

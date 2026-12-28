@@ -666,10 +666,12 @@ static void on_progress(const char *site, uint64_t done, uint64_t total)
 /* What was staged is only written after Review, so TestDisk's confirmations are
    answered yes unless the request says otherwise; each goes back to the app. The
    ones that are a real choice rather than a confirmation are answered no unless the
-   request says yes: a new FAT32 root folder made from the folders found. */
+   request says yes: a new FAT32 root folder made from the folders found, and which copy
+   of the MFT to keep when TestDisk can't tell. */
 static int no_unless_asked(const char *site)
 {
-  return strcmp(site, "fat.new_root_cluster") == 0 || strcmp(site, "fat.new_root_cluster.write") == 0;
+  return strcmp(site, "fat.new_root_cluster") == 0 || strcmp(site, "fat.new_root_cluster.write") == 0
+    || strcmp(site, "ntfs_fix.choose_mirror") == 0 || strcmp(site, "ntfs_fix.choose_mft") == 0;
 }
 
 static int on_ask(const char *site, const char *question)

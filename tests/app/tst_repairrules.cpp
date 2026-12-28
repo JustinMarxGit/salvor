@@ -215,6 +215,36 @@ private slots:
                  QStringLiteral("{\"fat.new_root_cluster\":true,\"fat.new_root_cluster.write\":true}"));
         QCOMPARE(js(QStringLiteral("R.newRootAnswers(false)")), QStringLiteral("{}"));
     }
+
+    void mftCopies()
+    {
+        // stage_repair's repair_mft when TestDisk can't tell (tests/engine/test_repair.py).
+        const QString both = QStringLiteral("{result: 'completed', changed: false, asked: %1, "
+                                            "messages: [\"Both MFT seems ok but they don't match, use chkdsk.\"]}");
+        const QString asked = QStringLiteral("[{site: 'ntfs_fix.choose_mirror', answer: false}, {site: 'ntfs_fix.choose_mft', answer: false}]");
+        QCOMPARE(js(QStringLiteral("R.mftChoice(%1)").arg(both.arg(asked))), QStringLiteral("{\"copies\":\"both\",\"asks\":true}"));
+        QCOMPARE(js(QStringLiteral("R.mftChoice(%1)").arg(both.arg(QStringLiteral("[]")))),
+                 QStringLiteral("{\"copies\":\"both\",\"asks\":false}"));
+        QCOMPARE(js(QStringLiteral("R.mftChoice({result: 'completed', changed: false, asked: [], "
+                                   "messages: ['MFT and MFT mirror are bad. Failed to repair them.']}).copies")), QStringLiteral("\"neither\""));
+        QCOMPARE(js(QStringLiteral("R.mftChoice({result: 'completed', changed: false, asked: [], "
+                                   "messages: ['MFT and MFT mirror match perfectly.']})")), QStringLiteral("null"));
+        // A copy chosen: prepared, so nothing is left open.
+        QCOMPARE(js(QStringLiteral("R.mftChoice({result: 'completed', changed: true, messages: ['MFT and MFT mirror are bad.']})")),
+                 QStringLiteral("null"));
+
+        QCOMPARE(js(QStringLiteral("R.mftAnswers('mirror')")), QStringLiteral("{\"ntfs_fix.choose_mirror\":true}"));
+        QCOMPARE(js(QStringLiteral("R.mftAnswers('mft')")), QStringLiteral("{\"ntfs_fix.choose_mft\":true}"));
+
+        // Which copy a prepared repair keeps: what Review changes says.
+        QCOMPARE(js(QStringLiteral("R.mftKept([{site: 'ntfs_fix.mirror_from_mft', answer: true}])")),
+                 QStringLiteral("{\"keep\":\"mft\",\"chosen\":false}"));
+        QCOMPARE(js(QStringLiteral("R.mftKept([{site: 'ntfs_fix.mft_from_mirror', answer: true}])")),
+                 QStringLiteral("{\"keep\":\"mirror\",\"chosen\":false}"));
+        QCOMPARE(js(QStringLiteral("R.mftKept([{site: 'ntfs_fix.choose_mirror', answer: false}, {site: 'ntfs_fix.choose_mft', answer: true}])")),
+                 QStringLiteral("{\"keep\":\"mft\",\"chosen\":true}"));
+        QCOMPARE(js(QStringLiteral("R.mftKept([])")), QStringLiteral("null"));
+    }
 };
 
 QTEST_GUILESS_MAIN(RepairRulesTest)
