@@ -22,7 +22,7 @@ library can't be shipped without one. Where each is looked up:
     ICU         Qt's build brings its own on Linux: packaging/licences/icu-<major>.txt
     libarchive  the AppImage's is built by packaging/ci/build-libarchive.sh: its COPYING
     the rest    the package the file was copied from: dpkg, or pacman in MSYS2 (whose faad2
-                has no licence file: packaging/licences/faad2.txt)
+                and older lz4 have no licence file: packaging/licences/<name>.txt)
 """
 import argparse
 import json
@@ -187,7 +187,7 @@ def msys2(bundle, files):
         packages.setdefault(owner, []).append(f)
     # Windows' path of an MSYS2 one, for a Python that doesn't know /ucrt64.
     root = pathlib.Path(run("cygpath", "-m", "/").strip() or "/")
-    out = []
+    out, missing = [], []
     for package, mine in packages.items():
         info = dict(re.findall(r"^(\S[\w ]*?) *: (.*)$", run("pacman", "-Qi", package), re.M))
         inside = [n for n in run("pacman", "-Qlq", package).splitlines() if not n.endswith("/")]
@@ -197,17 +197,21 @@ def msys2(bundle, files):
                    or [n for n in inside if re.search(r"/(LICENSE|COPYING)(\.\w+)?$", n)]]
         licence = info.get("Licenses", "").replace("spdx:", "")
         name = package.removeprefix(package_prefix + "-")
-        # A package that leaves its licence out (faad2): ours, from its source.
+        # A package that leaves its licence out (faad2, lz4 before 1.12): ours, from its source.
         if not notices and (OURS / f"{name}.txt").exists():
             notices = [OURS / f"{name}.txt"]
         if not notices:
-            raise Problem(f"{package} ({mine[0].name}, {licence}) has no licence file")
+            missing.append(f"{package} {info.get('Version', '')} ({mine[0].name}, {licence}) has no licence file: "
+                           f"add its source's as {(OURS / name).relative_to(ROOT)}.txt")
+            continue
         text = []
         for n in sorted(notices):
             text += ["-" * 80, n.name, "", n.read_text(encoding="utf-8", errors="replace"), ""]
         out.append({"name": name, "version": info.get("Version", ""), "licence": licence if len(licence) < 80 else "",
                     "source": f"https://packages.msys2.org/packages/{package}",
                     "files": mine, "text": "\n".join(text), "texts": set()})
+    if missing:
+        raise Problem("\n  ".join(missing))
     return out
 
 
